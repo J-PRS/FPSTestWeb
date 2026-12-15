@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BotBrain } from '../../../shared/botBrain.js';
+import { BotBrain, type BrainCtx } from '../../../shared/botBrain.js';
+import { rollSkill } from '../../../shared/botSkill.js';
 import { STATUS } from '../../../shared/status.js';
 import { CLASS_STATS } from '../../../shared/botClasses.js';
 import { PERKS } from '../../../shared/perks.js';
@@ -84,9 +85,52 @@ function rotateCoverage(player: Player, nm: NetworkManager, rot: number): void {
   player.setSkill(SKILL_ORDER[rot % SKILL_ORDER.length]!);
 }
 
+function pilotSkill(pos: THREE.Vector3): ReturnType<typeof rollSkill> {
+  return rollSkill({ x: pos.x, y: pos.y, z: pos.z }, 'medium');
+}
+
+function brainContext(deps: PilotDeps, nm: NetworkManager, world: WorldState, terrain: Terrain, player: Player, skill: ReturnType<typeof rollSkill>): BrainCtx {
+  const p = player;
+  // Enemies from the wire roster - same truth the senses render. Aim where
+  // a human aims: the rendered mesh, not the wire record running ahead of it.
+  const enemies: BrainCtx['enemies'] = [];
+  for (const [id, rec] of nm.getPlayers()) {
+    if (world.localTeam && rec.team && rec.team === world.localTeam) {continue;}
+    const rp = world.remotePlayers.get(id);
+    enemies.push({ id, pos: rp ? rp.position : rec.position, vel: rec.velocity, alive: !rec.isDead, aimY: -0.7, hpFrac: (rec.health ?? 100) / 200 });
+  }
+  // Nearest loose token as the pickup read - headhunt brains chase it.
+  let pickup: { x: number; y: number; z: number } | null = null;
+  let bestD = Infinity;
+  for (const nug of deps.entities.nuggets) {
+    const d = Math.hypot(nug.pos.x - p.pos.x, nug.pos.z - p.pos.z);
+    if (d < bestD) {bestD = d; pickup = { x: nug.pos.x, y: nug.pos.y, z: nug.pos.z };}
+  }
+  return {
+    id: nm.getLocalPlayerId(),
+    pos: p.pos,
+    vel: p.vel,
+    enemies,
+    pickup,
+    groundY: (x, z): number => terrain.getHeight(x, z),
+    now: performance.now(),
+    energy: p.energy,
+    moveSkill: skill.movement,
+    thrift: skill.thrift,
+    airLove: skill.airLove,
+    speedScale: CLASS_STATS[p.appliedClass].speedScale,
+    healthFrac: p.health / p.maxHealth,
+    held: p.heldTokens,
+    team: world.localTeam || undefined,
+  };
+}
+
 export function startBotPilot(deps: PilotDeps): () => void {
   const { player, networkManager: nm, world, terrain } = deps;
   const brain = new BotBrain({ x: player.pos.x, y: player.pos.y, z: player.pos.z });
+  // Server/offline bots feed the brain their rolled skill matrix; omitting
+  // it made the external pilot a distorted movement personality.
+  const skill = pilotSkill(player.pos);
   const fwdKey = codeFor('forward');
   const skiKey = codeFor('ski');
   const aimPoint = new THREE.Vector3();
@@ -104,39 +148,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
 
   const think = (): void => {
     const p = player;
-    // Enemies from the wire roster - same truth the senses render.
-    const enemies: { id: string; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive: boolean; aimY: number; hpFrac: number }[] = [];
-    for (const [id, rec] of nm.getPlayers()) {
-      if (world.localTeam && rec.team && rec.team === world.localTeam) {continue;}
-      // Aim where a HUMAN aims: the rendered mesh, not the wire record.
-      // The wire position runs ahead of the interp'd render by the view
-      // lag - leading from it sends every bolt in front of the drawn
-      // body at real latency, and the paint lane (which sweeps the
-      // rendered ghost) can never fire. Measurement truth requires the
-      // pilot's aim to share the human's reference frame.
-      const rp = world.remotePlayers.get(id);
-      enemies.push({ id, pos: rp ? rp.position : rec.position, vel: rec.velocity, alive: !rec.isDead, aimY: -0.7, hpFrac: (rec.health ?? 100) / 200 });
-    }
-    // Nearest loose token as the pickup read - headhunt brains chase it.
-    let pickup: { x: number; y: number; z: number } | null = null;
-    let bestD = Infinity;
-    for (const nug of deps.entities.nuggets) {
-      const d = Math.hypot(nug.pos.x - p.pos.x, nug.pos.z - p.pos.z);
-      if (d < bestD) {bestD = d; pickup = { x: nug.pos.x, y: nug.pos.y, z: nug.pos.z };}
-    }
-    const out = brain.think(0.1, {
-      id: nm.getLocalPlayerId(),
-      pos: p.pos,
-      vel: p.vel,
-      enemies,
-      pickup,
-      groundY: (x, z): number => terrain.getHeight(x, z),
-      now: performance.now(),
-      energy: p.energy,
-      healthFrac: p.health / p.maxHealth,
-      held: p.heldTokens,
-      team: world.localTeam || undefined,
-    });
+    const out = brain.think(0.1, brainContext(deps, nm, world, terrain, p, skill));
     ({ dest, move } = out);
     firing = Boolean(out.fire);
     // Wander the slots like a human scroll - the brain always fires the

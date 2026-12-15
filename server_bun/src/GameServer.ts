@@ -638,7 +638,7 @@ export class GameServer {
    *  (ops callers only) adds the per-player id→name roster. */
   listRooms(withNames = false): {
     name: string; mode?: string; map?: string; players: number; humans: number;
-    active: number; names?: { id: string; name: string | undefined }[]; maxPlayers: number;
+    active: number; names?: { id: string; name: string | undefined }[]; maxPlayers: number; locked?: boolean;
     spectators?: number; scores?: TeamScores;
     ffaLeader?: [string, number]; winAt?: number; timeLeftMs?: number;
   }[] {
@@ -659,6 +659,7 @@ export class GameServer {
         ? [...r.players.getAllPlayers().values()].map(p => ({ id: p.id, name: p.name }))
         : undefined,
       maxPlayers: r.maxPlayers,
+      locked: r.spec.passwordEnv !== undefined || undefined,
       spectators: r.spectators.size > 0 ? r.spectators.size : undefined,
       // Live match state so the lobby row shows more than occupancy.
       scores: r.modeSpec?.teams ? (Object.assign({}, r.scores)) : undefined,

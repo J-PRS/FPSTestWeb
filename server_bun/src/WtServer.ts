@@ -4,6 +4,7 @@ import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
 import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../shared/wire.ts';
+import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
 // dropped wholesale (measured: 1400B datagrams → 0% delivered on
@@ -55,7 +56,7 @@ type WtModule = {
  * send/close/readyState/data.
  */
 export class WtSocketAdapter {
-  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow() };
+  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow(), socketTransport: 'wt' };
   // The session knows its peer - a literal string put EVERY WT client in
   // one per-IP join-throttle bucket (the same bug the RTC adapter had).
   readonly remoteAddress: string;
@@ -86,7 +87,7 @@ export class WtSocketAdapter {
       // 'rotation' = the client's deliberate pre-death cycle - everything
       // else close-reasoned is worth a warn; rotations whisper.
       if (info?.reason === 'rotation') { this.sawRotationClose = true; }
-      const log = info?.reason === 'rotation' ? logger.info : logger.warn;
+      const log = info?.reason === 'rotation' ? logger.info.bind(logger) : logger.warn.bind(logger);
       log('wt session.closed resolved', { code: info?.closeCode, reason: info?.reason });
       this.die(`session.closed code=${info?.closeCode ?? '?'} ${info?.reason ?? ''}`);
     }).catch((error): void => this.die(`session.closed err: ${error instanceof Error ? error.message : error}`));
@@ -135,18 +136,19 @@ export class WtSocketAdapter {
   private async pumpBin(stream: WtDuplex): Promise<void> {
     this.binWriter = stream.writable.getWriter();
     const rr = stream.readable.getReader();
-    let carry = new Uint8Array(0);
+    let carry: Uint8Array = new Uint8Array(0);
+    let lastResyncLog = 0;
     for (;;) {
       const { done, value } = await rr.read();
       if (done) {break;}
       const merged = new Uint8Array(carry.length + value.length);
       merged.set(carry); merged.set(value);
       carry = merged;
-      while (carry.length >= 2) {
-        const n = carry[0]! | (carry[1]! << 8);
-        if (carry.length < 2 + n) {break;}
-        this.game.onMessage(this.asSocket(), carry.subarray(2, 2 + n));
-        carry = carry.subarray(2 + n);
+      const drained = drainU16WireFrames(carry, (frame): void => this.game.onMessage(this.asSocket(), frame));
+      carry = drained.rest;
+      if (drained.dropped > 0 && wallNow() - lastResyncLog > 1000) {
+        lastResyncLog = wallNow();
+        logger.warn('wt bin uplink resynced', { dropped: drained.dropped, playerId: this.data.playerId || undefined });
       }
     }
     // Bin lane ending while JSON lives degrades to base64 - don't die.

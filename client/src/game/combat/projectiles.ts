@@ -625,11 +625,11 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   // surfaces in any future dump instead of needing re-instrumentation.
   fxJobSample('rbRW', RibbonTrail.perfRewriteMs); RibbonTrail.perfRewriteMs = 0;
   fxJobSample('rbFL', RibbonTrail.perfFlushMs); RibbonTrail.perfFlushMs = 0;
-  fxJobSample('rbFull', RibbonTrail.perfFull); RibbonTrail.perfFull = 0;
-  fxJobSample('rbScan', RibbonTrail.perfScans); RibbonTrail.perfScans = 0;
-  // Shell census rides the job table as a pseudo-ms count - the probe
-  // reads it to scale per-call costs without a second round trip.
-  fxJobSample('pN', deps.world.projectiles.length);
+  fxJobSample('rbFullRewrites', RibbonTrail.perfFull); RibbonTrail.perfFull = 0;
+  fxJobSample('rbScanVerts', RibbonTrail.perfScans); RibbonTrail.perfScans = 0;
+  // Shell census rides the job table as a count, not milliseconds - the
+  // probe reads it to scale per-call costs without a second round trip.
+  fxJobSample('pCount', deps.world.projectiles.length);
   catchRiders(deps.world.projectiles);
 }
 

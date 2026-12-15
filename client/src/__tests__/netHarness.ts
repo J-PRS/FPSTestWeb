@@ -36,6 +36,8 @@ export interface NmWithDispatch {
 
   replayWireMessage(d: ServerMessage | Uint8Array): void;
 
+  pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean): void;
+
   getPlayers(): Map<string, RemotePlayerState>;
 
   lastHealthEventAt: number;

@@ -116,6 +116,8 @@ function poolFor(scene: THREE.Scene): Pool {
 }
 
 export class DeployCg {
+  /** See DeployTurret.aimOverride - server-target slew for wired replicas, never set offline. */
+  aimOverride: THREE.Vector3 | null = null;
   readonly id: number;
   readonly candId: string;
   readonly pos = new THREE.Vector3();
@@ -207,6 +209,15 @@ export class DeployCg {
     this.flash.material.opacity = Math.max(0, this.flashT / 0.06);
     this.flash.visible = this.flashT > 0; // opacity-0 sprites still cost a draw call
     this.fireCd -= dt;
+    // Wired-replica aim override - same contract as DeployTurret's: the
+    // wire names the victim, the replica slews there and never self-fires.
+    if (this.aimOverride) {
+      this.spinV = Math.min(SPIN_MAX, this.spinV + dt * 10);
+      this.rotor.rotation.z += this.spinV * dt;
+      this.slewTo(this.aimOverride.x, this.aimOverride.y, this.aimOverride.z, dt);
+      this.syncMatrices();
+      return null;
+    }
     let best: (typeof enemies)[0] | null = null;
     let bestD2 = RANGE * RANGE;
     for (const e of enemies) {

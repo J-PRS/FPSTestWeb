@@ -72,12 +72,14 @@ export function dirtGeyser(pos: THREE.Vector3, vel: THREE.Vector3): void {
   const up = vel.clone().normalize().negate();
   up.y = Math.abs(up.y) + 0.9;
   up.normalize();
-  // Clods - dense dirt chunks, heavy gravity, gone inside half a second.
+  // Clods - dense dirt chunks, heavy gravity, gone inside two thirds
+  // of a second. 2026-12-15 power pass: roughly double the throw weight -
+  // the hose reads anemic at range when each impact is a 12-clod puff.
   blastBurst(pos, {
-    count: 12, dir: up, spread: 0.9,
-    spdMin: 7, spdMax: 16, vy: 0,
-    lifeMin: 0.28, lifeMax: 0.55,
-    sizeMin: 0.1, sizeMax: 0.24,
+    count: 22, dir: up, spread: 0.9,
+    spdMin: 9, spdMax: 22, vy: 0,
+    lifeMin: 0.3, lifeMax: 0.65,
+    sizeMin: 0.14, sizeMax: 0.34,
     gravity: -25,
     c1: [0.35, 0.26, 0.17], c2: [0.2, 0.14, 0.09],
     opacity: 0.95, spin: 4,
@@ -85,23 +87,23 @@ export function dirtGeyser(pos: THREE.Vector3, vel: THREE.Vector3): void {
   // Dust veil - big soft puffs at low alpha so point-blank hits don't
   // white out the view; settles instead of lingering.
   blastBurst(pos, {
-    count: 6, dir: up, spread: 1.2,
-    spdMin: 1.5, spdMax: 4, vy: 0,
-    lifeMin: 0.7, lifeMax: 1.2,
-    sizeMin: 0.5, sizeMax: 1.1,
+    count: 9, dir: up, spread: 1.2,
+    spdMin: 2, spdMax: 5.5, vy: 0,
+    lifeMin: 0.9, lifeMax: 1.6,
+    sizeMin: 0.7, sizeMax: 1.5,
     gravity: -2,
     c1: [0.52, 0.46, 0.35], c2: [0.38, 0.33, 0.25],
-    opacity: 0.32, spin: 1,
+    opacity: 0.38, spin: 1,
   }, false);
-  // Spark spit - the incendiary flash: few, small, dead in 0.15s.
+  // Spark spit - the incendiary flash: few, small, dead inside 0.2s.
   blastBurst(pos, {
-    count: 5, dir: up, spread: 0.5,
-    spdMin: 8, spdMax: 16, vy: 0,
-    lifeMin: 0.08, lifeMax: 0.15,
-    sizeMin: 0.05, sizeMax: 0.1,
+    count: 9, dir: up, spread: 0.5,
+    spdMin: 10, spdMax: 24, vy: 0,
+    lifeMin: 0.1, lifeMax: 0.2,
+    sizeMin: 0.07, sizeMax: 0.14,
     gravity: -10,
     c1: [1, 0.85, 0.45], c2: [1, 0.5, 0.15],
-    opacity: 0.9,
+    opacity: 0.95,
   }, true);
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { SessionManager } from '../../src/SessionManager.ts';
 import { SessionRegistry } from '../../src/sessionRegistry.ts';
 import { mkRoom } from './harness.ts';
+import type { WebSocketData } from '../../src/types.ts';
 
 // Reconnect (F5) flow: a dropped socket starts a grace period instead of
 // killing the session; a rejoin with the right token reclaims the slot -
@@ -12,7 +13,7 @@ function fakeWs() {
   return {
     remoteAddress: '10.0.0.1',
     readyState: 1, // OPEN - ConnectionManager's send guard requires it
-    data: {} as { playerId?: string },
+    data: {} as WebSocketData,
     closed: [] as { code: number; reason: string }[],
     sent: [] as unknown[],
     send(d: string | ArrayBuffer) { this.sent.push(JSON.parse(typeof d === 'string' ? d : new TextDecoder().decode(d))); },
@@ -192,5 +193,35 @@ describe('grace reconnect', () => {
     const owner = fakeWs();
     mgr.handle(owner as never, { type: 'join', playerId: 'p1', room: 'other', token: room.sessionTokens.get('p1') });
     expect(removed).toEqual(['p1']);
+  });
+});
+
+describe('socket-owned transport truth', () => {
+  it('a wt socket owns binLane caps even when the join omits transport', () => {
+    const room = mkRoom({}, 'tdm');
+    const { mgr } = mkSessions(room);
+    const ws = fakeWs();
+    ws.data.socketTransport = 'wt';
+    join(mgr, ws, 'p1'); // the production bug shape: no reliable client stamp
+    expect(room.players.getPlayer('p1')!.transport).toBe('wt');
+    const gs = ws.sent.find((m) => (m as { type?: string }).type === 'gameState') as { caps?: { binLane?: number } };
+    expect(gs.caps?.binLane).toBe(1);
+  });
+
+  it('reclaim restamps transport from the live socket, not the old seat', () => {
+    const room = mkRoom({}, 'tdm');
+    const { mgr, registry } = mkSessions(room);
+    const ws1 = fakeWs();
+    ws1.data.socketTransport = 'ws';
+    join(mgr, ws1, 'p1');
+    expect(room.players.getPlayer('p1')!.transport).toBe('ws');
+    dropToGrace(registry, 'p1');
+
+    const ws2 = fakeWs();
+    ws2.data.socketTransport = 'wt';
+    join(mgr, ws2, 'p1', room.sessionTokens.get('p1'));
+    expect(room.players.getPlayer('p1')!.transport).toBe('wt');
+    const gs = ws2.sent.find((m) => (m as { type?: string }).type === 'gameState') as { caps?: { binLane?: number } };
+    expect(gs.caps?.binLane).toBe(1);
   });
 });

@@ -93,7 +93,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       g.computeBoundingSphere();
       const c = g.boundingSphere!.center.clone();
       g.translate(-c.x, -c.y, -c.z);
-      gibBake(g.uuid);
+      gibBake(g.uuid, 'playerGib:rigid');
       out.push({ geo: g, pos: c });
       continue;
     }
@@ -128,7 +128,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     g.computeBoundingSphere();
     const c = g.boundingSphere!.center.clone();
     g.translate(-c.x, -c.y, -c.z);
-    gibBake(g.uuid);
+    gibBake(g.uuid, 'playerGib:skinned');
     out.push({ geo: g, pos: c });
   }
   return out;

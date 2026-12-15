@@ -23,9 +23,10 @@ describe('urlParams live reads', (): void => {
     expect(urlParams.bots).toBe(4);
     // switchRoom() rewrites the URL via replaceState - the getter must
     // follow it, or every later join reads the PREVIOUS room.
-    setSearch('?room=beta&map=t2%2Fdanger');
+    setSearch('?room=beta&map=t2%2Fdanger&roompass=secret');
     expect(urlParams.room).toBe('beta');
     expect(urlParams.map).toBe('t2/danger');
+    expect(urlParams.roompass).toBe('secret');
     expect(urlParams.bots).toBeUndefined();
   });
 

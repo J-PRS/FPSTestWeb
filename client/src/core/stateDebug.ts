@@ -1387,6 +1387,26 @@ function significantSnapshotDiffs(
 }
 
 
+/** Local-net context attached to desync/snap rows. The raw position delta
+ *  alone could not separate a dead uplink, a hidden-tab freeze, packet loss,
+ *  or a genuinely diverged sim; these fields make the next dump causal
+ *  without needing the reader to correlate five distant log lines. */
+function localNetObservability(networkManager: NetworkManager, player: Player): Record<string, unknown> {
+  const now = Date.now();
+  return {
+    tier: networkManager.getTransportTier(),
+    pingMs: Math.round(networkManager.getPing()),
+    srvPingMs: networkManager.serverPingMs === null ? null : Math.round(networkManager.serverPingMs),
+    lossPct: Number(networkManager.getPacketLoss().toFixed(1)),
+    jitterMs: Number(networkManager.getJitter().toFixed(1)),
+    posSendAgeMs: now - networkManager.lastPositionSendTime,
+    hpEventAgeMs: now - networkManager.lastHealthEventAt,
+    hidden: typeof document === 'undefined' ? undefined : document.hidden,
+    dead: player.isDead,
+    speed: player.vel ? Number(Math.hypot(player.vel.x, player.vel.y, player.vel.z).toFixed(1)) : undefined,
+  };
+}
+
 /** Local-player snapshot heal: health converges on server truth unless a
  *  fresh event wrote it (tick-stale hashes must not resurrect old hp);
  *  position stays correction-owned except a >30m delta on a dead send
@@ -1422,7 +1442,7 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
       player.pos.set(sp.position.x, sp.position.y, sp.position.z);
       player.syncMovement();
       player.markTeleport();
-      logger.warn('[StateHash] local pos snapped to server truth', { dist: Math.round(dist), at: sp.position });
+      logger.warn('[StateHash] local pos snapped to server truth', { dist: Math.round(dist), at: sp.position, net: localNetObservability(networkManager, player) });
     }
   }
 
@@ -1728,6 +1748,8 @@ hashMismatchCount += 1;
             // a kill with no respawn following, a hit that never landed.
 
             recentEvents: networkManager.recentEvents().slice(-8),
+
+            localNet: localNetObservability(networkManager, ctx.getPlayer()),
 
           });
 

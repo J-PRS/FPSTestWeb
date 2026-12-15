@@ -11,7 +11,7 @@ HOST="${FPS_DEPLOY_HOST:?set FPS_DEPLOY_HOST - see DEPLOYMENT/server.md}"
 RDIR="${FPS_REMOTE_DIR:-kribes}"
 BUN="${FPS_BUN:-.bun/bin/bun}"
 
-dirty=$(git status --porcelain -- server_bun shared client/src/demo maps/rimrock.json maps/rimrock.bin maps/duel.json maps/headhunt.json maps/igunffa.json maps/igunffa_rimrock.json maps/escalade_test.json maps/escalade.bin maps/ballroom.json maps/deathball.bin)
+dirty=$(git status --porcelain -- server_bun shared client/src/demo maps/rimrock.json maps/rimrock.bin maps/duel.json maps/headhunt.json maps/botlab.json maps/igunffa.json maps/igunffa_rimrock.json maps/escalade_test.json maps/escalade.bin maps/ballroom.json maps/deathball.bin)
 if [ -n "$dirty" ]; then
   echo "deploy: uncommitted changes under server/shared - commit first:"
   echo "$dirty" | head -20
@@ -23,7 +23,7 @@ echo "deploy: stamping build $BUILD"
 tar -czf /tmp/kribes_sync.tgz \
   server_bun/src server_bun/tests server_bun/package.json \
   shared client/src/demo maps/rimrock.json maps/rimrock.bin \
-  maps/duel.json maps/headhunt.json maps/igunffa.json \
+  maps/duel.json maps/headhunt.json maps/botlab.json maps/igunffa.json \
   maps/igunffa_rimrock.json maps/escalade_test.json maps/escalade.bin \
   maps/ballroom.json maps/deathball.bin
 echo "$BUILD" > /tmp/kribes_build.txt
@@ -49,6 +49,12 @@ ssh -i "$KEY" "$HOST" "
       [ \"\$humans\" = \"0\" ] && break
       sleep 5
     done
+    # systemctl cannot reap a manually-started/orphaned fleet outside its
+    # cgroup (2026-12-15 split-brain prod). After the drain window, kill
+    # every exact fleet/worker command before the supervised restart; the
+    # anchored pattern cannot match this remote shell itself.
+    pids=\$(pgrep -f '^[^ ]*bin/bun src/(fleet|server)[.]ts$' 2>/dev/null || true)
+    if [ -n \"\$pids\" ]; then echo \"deploy: reaping fleet/worker pids \$pids\"; kill \$pids 2>/dev/null || true; sleep 1; fi
     sudo systemctl restart kribes-fleet; sleep 8; systemctl is-active kribes-fleet;
   else
     pgrep -f '^[^ ]*bin/bun src/server.ts' | xargs -r kill; sleep 2;
@@ -61,3 +67,23 @@ ssh -i "$KEY" "$HOST" "
   grep -ci 'failed to start' ~/$RDIR/server.log || true" </dev/null
 echo "deploy: verifying..."
 curl -s --max-time 8 "https://${FPS_DEPLOY_URL:-play.jprice.app}/health"
+echo
+
+# Public /health is an aggregate and can look correct while one orphaned
+# worker keeps serving the old build (2026-12-15: b88 worker held the live
+# room behind a new aggregate stamp). Verify every fleet worker directly.
+bad=0
+for port in 8001 8002 8003; do
+  health=$(ssh -i "$KEY" "$HOST" "curl -s -m 3 http://127.0.0.1:$port/health" </dev/null 2>/dev/null || true)
+  echo "deploy: worker :$port $health"
+  case "$health" in
+    *"\"build\":\"$BUILD\""*) ;;
+    *) bad=1 ;;
+  esac
+done
+active=$(ssh -i "$KEY" "$HOST" "systemctl is-active kribes-fleet 2>/dev/null" </dev/null 2>/dev/null || true)
+echo "deploy: fleet service $active"
+if [ "$bad" != 0 ] || [ "$active" != "active" ]; then
+  echo "deploy: FAILED - fleet is not uniformly on $BUILD; inspect orphan fleet/worker processes before trusting prod"
+  exit 1
+fi

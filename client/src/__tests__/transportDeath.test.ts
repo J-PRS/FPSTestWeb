@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ConnectionConfig } from '../networking/WebSocketConnection.js';
 import { WebTransportGameTransport } from '../networking/tiersWebTransport.js';
+import { MAGIC, WIRE_POSITION, WIRE_SHOT } from '../../../shared/wireCore.js';
 
 // Transport death contract - the 64KB-carry silent-death bug: a lane must
 // NEVER go dead without first firing onDisconnect. If it does, the tier
@@ -156,5 +157,31 @@ describe('WebTransport lane-death contract', (): void => {
     await flush();
     expect(config.onMessage).toHaveBeenCalled();
     expect(config.onDisconnect).not.toHaveBeenCalled();
+  });
+
+  it('shot claims stay reliable while volatile movement prefers datagrams', (): void => {
+    const { wt } = fakeWt();
+    const t = new WebTransportGameTransport(makeConfig(), wt);
+    const reliable: string[] = [];
+    const bin: Uint8Array[] = [];
+    const datagrams: Uint8Array[] = [];
+    const priv = t as unknown as {
+      open: boolean;
+      writer: { write(chunk: Uint8Array): Promise<void> } | null;
+      binWriter: { write(chunk: Uint8Array): Promise<void> } | null;
+      dgWriter: { write(chunk: Uint8Array): Promise<void> } | null;
+    };
+    priv.open = true;
+    priv.writer = { write: async (chunk): Promise<void> => { reliable.push(new TextDecoder().decode(chunk)); } };
+    priv.binWriter = { write: async (chunk): Promise<void> => { bin.push(chunk); } };
+    priv.dgWriter = { write: async (chunk): Promise<void> => { datagrams.push(chunk); } };
+    expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 1]))).toBe(true);
+    expect(bin.length).toBe(0);
+    expect(datagrams.length).toBe(0);
+    expect(reliable.length).toBe(1);
+    expect(reliable[0]).toContain('"type":"bin"');
+    expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);
+    expect(bin.length).toBe(0);
+    expect(datagrams.length).toBe(1);
   });
 });

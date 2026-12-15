@@ -93,6 +93,13 @@ export class Debris {
     // full of debris that only ages out after alt-tab. Explosions,
     // splats and scorches already self-abort on hidden; debris joins.
     if (typeof document !== 'undefined' && document.hidden) {
+      // `parts` are owned fresh geometry (unlike borrowed shardGeos): the
+      // caller bakes them before constructing us, so aborting here still
+      // has to close them or a hidden-tab kill strands every body part.
+      for (const part of opts.parts ?? []) {
+        gibDispose(part.geo.uuid);
+        part.geo.dispose();
+      }
       this.dead = true;
       return;
     }
@@ -151,7 +158,7 @@ this.paintBudget -= 1;
     markLeakPooled(this.ghost, false);
     markProbe(this.ghost, { kind: 'fxMesh', label: 'debrisGhost' });
     this.ghost.geometry = new THREE.IcosahedronGeometry(shellRadius, 0);
-    gibBake(this.ghost.geometry.uuid);
+    gibBake(this.ghost.geometry.uuid, 'debrisGhost');
     if (this.ghost.material !== this.ghostMat) {this.ghost.material = this.ghostMat;}
     this.ghost.scale.setScalar(1);
     this.ghost.position.set(px, py, pz);

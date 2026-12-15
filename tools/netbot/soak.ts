@@ -29,9 +29,11 @@ const DROP_EVERY = arg('--drop-every', 0, num);
 const ROOM = arg('--room', '', String);
 const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
-// RTC transport excised 2026-12-10 - all bots run ws (the only client lane left).
+const REPORT_EVERY = arg('--report-every', 0, num);
+const RECONNECT = arg('--reconnect', 1, num) !== 0;
+const TRANSPORT = arg('--transport', 'ws', String) === 'wt' ? 'wt' as const : 'ws' as const;
 
-console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=ws${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
+console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${TRANSPORT}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
 // Unique ids per run - the server pins each playerId to an HMAC identity
 // token permanently (anti-impersonation), so reusing netbot_N across runs
@@ -41,7 +43,7 @@ const RUN_TAG = Date.now().toString(36);
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
-  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo) });
+  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}`, transport: TRANSPORT });
   const bot = new NetBot(nc, { hopEveryMs: HOP_EVERY > 0 ? HOP_EVERY : undefined, dropEveryMs: DROP_EVERY > 0 ? DROP_EVERY : undefined, loadout: lo });
   bots.push({ nc, bot });
 }
@@ -56,8 +58,36 @@ for (const b of bots) {
 console.log('all bots joined');
 for (const b of bots) {b.bot.start();}
 
+// Persistent harnesses must survive transient socket death: the bot's
+// intervals keep running while NetClient re-handshakes with its session
+// token, and gameplay sends stay gated until the fresh gameState lands.
+const reconnecting = new Set<string>();
+const reconnectTimer = RECONNECT ? setInterval(() => {
+  for (const { nc } of bots) {
+    if (!nc.closed || reconnecting.has(nc.id)) {continue;}
+    reconnecting.add(nc.id);
+    const priorClose = nc.closeInfo;
+    void nc.connect()
+      .then(() => console.log(`netbot ${nc.id} rejoined after ${priorClose}`))
+      .catch((error: unknown) => console.log(`netbot ${nc.id} rejoin failed: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => reconnecting.delete(nc.id));
+  }
+}, 2000) : null;
+
+const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
+  const parts = bots.map(({ nc }) => {
+    const t = nc.tel;
+    const rejects = [...t.rejects.values()].reduce((a, n) => a + n, 0);
+    const ms = (v: number | undefined): string => v === undefined ? '-' : String(Math.round(v));
+    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
+  });
+  console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);
+}, REPORT_EVERY * 1000) : null;
+
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 
+if (reconnectTimer) {clearInterval(reconnectTimer);}
+if (reportTimer) {clearInterval(reportTimer);}
 for (const b of bots) { b.bot.stop(); b.nc.close(); }
 await new Promise((r) => setTimeout(r, 300)); // let the last wire events land
 

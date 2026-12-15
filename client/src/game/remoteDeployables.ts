@@ -132,6 +132,12 @@ export class RemoteDeployables {
   /** Server id → item for our OWN plants - deploySpawn echoes back to the
    *  owner, letting server-driven events (turretShot) find the visual. */
   private byId = new Map<number, Item>();
+  /** Server-engagement state per deploy id: the turretShot wire names
+   *  the real victim every shot - the replica slews there instead of
+   *  scanning the client foe pool (which lacks remote players online,
+   *  so scanned barrels pointed at creatures while firing at players).
+   *  vec is the persistent per-item aim point - no per-frame allocation. */
+  private aimState = new Map<number, { targetId: string; until: number; vec: THREE.Vector3 }>();
   /** The remote replica map - roster reconcile drives lifecycle on it. */
   replicas(): Map<number, Item> { return this.remote; }
   private weldBeams = new Map<string, { beam: LightningBeam; last: number; len: number }>();
@@ -374,6 +380,7 @@ export class RemoteDeployables {
           scanT += dt;
           // Engaged yaw wins over the patrol sweep - the offline
           // authority writes aimYaw when it has a firing solution.
+          if (item.aimUntil !== undefined && performance.now() > item.aimUntil) { item.aimYaw = undefined; item.aimUntil = undefined; }
           head.rotation.y = item.aimYaw ?? Math.sin(scanT * 0.5) * 0.7;
         }
         // Burnout wisp - a downed asset smokes gently so the site reads
@@ -664,6 +671,10 @@ export class RemoteDeployables {
   turretShot(id: number, targetId: string): void {
     const item = this.byId.get(id);
     if (!item) {return;}
+    const aim = this.aimState.get(id) ?? { targetId, until: 0, vec: new THREE.Vector3() };
+    aim.targetId = targetId;
+    aim.until = performance.now() + 3000;
+    this.aimState.set(id, aim);
     const nm = this.deps.lazyNetworkManager();
     const t = nm.getPlayers().get(targetId);
     const tp = targetId === nm.getLocalPlayerId()
@@ -700,6 +711,13 @@ export class RemoteDeployables {
   sentryShot(id: number, owner: string, x: number, y: number, z: number): void {
     const item = this.byId.get(id);
     if (!item) {return;}
+    // The wire aim point IS the firing solution - point the head along
+    // the bolt's bearing. Online nothing else writes aimYaw (the scan
+    // is the offline authority's), so without this a live base gun does
+    // its idle sine sweep while firing at players. 3s silence drops
+    // back to the patrol sweep.
+    item.aimYaw = Math.atan2(x - item.pos.x, z - item.pos.z);
+    item.aimUntil = performance.now() + 3000;
     const target = { pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), alive: true };
     this.rockets.spawn(item.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), target, 1, owner);
     sfx.shotAt(item.pos, WeaponType.MissileLauncher);
@@ -795,7 +813,32 @@ export class RemoteDeployables {
     this.deps.lazyCombat?.()?.applyForceToPrey?.(v, d.blastRadius ?? 6, d.knockback ?? 12, 'push');
   }
 
+  /** Resolve server-named victims to live positions BEFORE any item
+   *  ticks. Own adopted plants tick in the host loop a frame earlier -
+   *  invisible in a rate-limited slew. 3s silence drops the override
+   *  back to the cosmetic scan (turret cadence is 1.25s, cg 0.6s). */
+  private resolveAimOverrides(): void {
+    const nowMs = performance.now();
+    const nm = this.deps.lazyNetworkManager();
+    const localId = nm.getLocalPlayerId();
+    for (const [id, a] of this.aimState) {
+      const item = this.byId.get(id);
+      const body = item?.v as { aimOverride?: THREE.Vector3 | null } | undefined;
+      if (!item || !body || item.dead) { this.aimState.delete(id); continue; }
+      const rp = a.targetId === localId ? undefined : nm.getPlayers().get(a.targetId);
+      const tp = a.targetId === localId ? this.deps.lazyPlayer().pos : rp?.position;
+      if (tp && !(rp?.isDead ?? false) && nowMs <= a.until) {
+        a.vec.set(tp.x, tp.y + 1, tp.z); // feet -> capsule center, same as the shot visual
+        body.aimOverride = a.vec;
+        continue;
+      }
+      body.aimOverride = null;
+      if (nowMs > a.until) {this.aimState.delete(id);}
+    }
+  }
+
   update(dt: number): void {
+    this.resolveAimOverrides();
     for (const i of this.remote.values()) {
       // Same isolation as the local item loop - one throwing replica
       // must not freeze the rest of the chain.

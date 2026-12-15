@@ -33,6 +33,17 @@ interface GhostRow {
   /** Wall-ms since the last server update - separates "buffered interp"
    *  (fresh) from "no wire truth arrived" (stale). */
   silence: number;
+  /** Raw render-clock overrun past the newest usable snapshot. CAP alone
+   *  cannot split a one-interval coast from a multi-second post-gap tail. */
+  overMs: number;
+  /** Age of the newest usable buffered snapshot - unlike silence, stale
+   *  unordered rows cannot make this look fresh. */
+  snapAgeMs: number;
+  /** Buffer intent vs literal view epoch: separates a deliberately deep
+   *  interpolation cushion from extrapolation overshoot. */
+  delayMs: number;
+  lagMs: number;
+  arrMs: number;
 }
 const rows: GhostRow[] = [];
 let nextAt = 0;
@@ -54,6 +65,11 @@ export function sampleRemoteGhosts(remotes: Iterable<RemotePlayer>): void {
       spd: Math.hypot(rp.vel.x, rp.vel.y, rp.vel.z),
       sim: rp.isSimulating, conv: rp.interpConverging, cap: rp.interpAtCap,
       silence: Date.now() - rp.lastUpdateTime,
+      overMs: rp.interpRenderOvershootMs,
+      snapAgeMs: rp.interpNewestSnapshotAgeMs,
+      delayMs: rp.renderDelayMs,
+      lagMs: rp.viewLagMs,
+      arrMs: rp.interpArrivalIntervalMs,
     });
   }
   if (rows.length > MAX_ROWS) {rows.splice(0, rows.length - MAX_ROWS);}
@@ -69,8 +85,9 @@ registerDiag('ghosts', () => {
   const rw = rows.map((r) => r.rw);
   const wg = rows.map((r) => r.wg);
   const rg = rows.map((r) => r.rg);
+  const now = performance.now();
   const worst = rows.slice().toSorted((a, b) => b.rg - a.rg).slice(0, 5)
-    .map((r) => `${r.id.slice(0, 12)} rg=${r.rg.toFixed(1)} rgY=${r.rgY.toFixed(1)} rw=${r.rw.toFixed(1)} wg=${r.wg.toFixed(1)} @${Math.round(r.spd)}m/s ${r.sim ? 'SIM' : ''}${r.conv ? 'CONV' : ''}${r.cap ? 'CAP' : ''} sil=${Math.round(r.silence)}ms`);
+    .map((r) => `${r.id.slice(0, 12)} rg=${r.rg.toFixed(1)} rgY=${r.rgY.toFixed(1)} rw=${r.rw.toFixed(1)} wg=${r.wg.toFixed(1)} @${Math.round(r.spd)}m/s ${r.sim ? 'SIM' : ''}${r.conv ? 'CONV' : ''}${r.cap ? 'CAP' : ''} sil=${Math.round(r.silence)}ms snap=${Math.round(r.snapAgeMs)}ms over=${Math.round(r.overMs)}ms lag=${Math.round(r.lagMs)}/${Math.round(r.delayMs)}ms arr=${Math.round(r.arrMs)}ms ago=${Math.round(now - r.t)}ms`);
   return {
     ghosts: {
       n: rows.length,

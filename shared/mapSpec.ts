@@ -120,6 +120,10 @@ export interface MapSpec {
   /** Standing lobby: the room mints at boot and never disposes for
    *  emptiness - always joinable, hibernates while nobody's in it. */
   standing?: boolean;
+  /** Env var holding this room's join password - the secret itself must
+   *  never live in the committed spec. Absent = open room; set but unset
+   *  in the server environment = fail closed. */
+  passwordEnv?: string;
   /** Ambient population: a standing room that keeps its botFill roster
    *  playing even with zero humans online - the free-tier box idles
    *  anyway, and an always-live match is ambient telemetry plus a live
@@ -769,6 +773,8 @@ export function resolveMapSpec(raw: unknown): MapSpec {
     botFill: clampInt((src as { botFill?: unknown }).botFill, 0, 24, 0, 'botFill') || undefined,
     maxPlayers: clampInt((src as { maxPlayers?: unknown }).maxPlayers, 1, 64, 0, 'maxPlayers') || undefined,
     standing: (src as { standing?: unknown }).standing === true ? true : undefined,
+    passwordEnv: typeof (src as { passwordEnv?: unknown }).passwordEnv === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test((src as { passwordEnv?: string }).passwordEnv!)
+      ? (src as { passwordEnv?: string }).passwordEnv : undefined,
     ambientBots: (src as { ambientBots?: unknown }).ambientBots === true ? true : undefined,
     gungame: (src as { gungame?: unknown }).gungame === true ? true : undefined,
     igun: (src as { igun?: unknown }).igun === true ? true : undefined,

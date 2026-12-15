@@ -10,9 +10,11 @@ import { hmParseBin, type Heightfield } from '../../shared/heightfield.ts';
 import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { SolidWorld } from '../../shared/solidWorld.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
+import { ServerClock } from '../../shared/serverClock.ts';
 
 import { fileURLToPath } from 'node:url';
 import { LatencyLink } from './latency.ts';
+import { WtBotSocket } from './wtSocket.ts';
 /** The slice of the WebSocket surface NetClient actually uses - a real
  *  WebSocket satisfies it unchanged. */
 export interface BotSocket {
@@ -146,23 +148,35 @@ export class NetClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimer: ReturnType<typeof setInterval> | null = null;
   pingMs = 0;
-  private clockOffset = 0;
-  private clockSynced = false;
+  private readonly serverClock = new ServerClock();
+  /** Server-measured ping/pong RTT - the reference uplinkBias subtracts,
+   *  distinct from the client-measured pingMs event-loop number. */
+  srvPingMs: number | undefined;
   /** Estimated server wall-clock now - the value fireAt claims carry. */
   serverNowMs(): number | undefined {
-    return this.clockSynced ? Date.now() + this.clockOffset : undefined;
+    return this.serverClock.serverNow(Date.now());
   }
+  /** Clock-sync observability for harness reports - same meaning as the
+   *  browser dump's clk field. Undefined until the first server probe. */
+  get clockOffsetMs(): number | undefined {
+    return this.serverClock.isSynced ? this.serverClock.offsetMs : undefined;
+  }
+  get clockSampleMs(): number | undefined { return this.serverClock.sampleMs; }
+  get clockBiasMs(): number | undefined { return this.serverClock.biasMs; }
+  get clockBiasStreak(): number { return this.serverClock.biasStreak; }
   closed = false;
   closeInfo = '';
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws'; bots?: number; armorClass?: string; adminKey?: string } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
     const transport = this.joinOpts.transport ?? 'ws';
-    const ws: AnySocket = new WebSocket(this.url);
+    const ws: AnySocket = transport === 'wt'
+      ? await WtBotSocket.dial(this.url) as unknown as AnySocket
+      : new WebSocket(this.url) as AnySocket;
     if (ws instanceof WebSocket) {ws.binaryType = 'arraybuffer';}
     this.ws = ws;
     this.joined = false;
@@ -177,7 +191,7 @@ export class NetClient {
         // Join retries until the first gameState lands - a swallowed or
         // throttled join would otherwise leave the bot a silent ghost,
         // the same failure a real client's retry button papers over.
-        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey });
+        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name });
         ws.send(joinMsg);
         let tries = 0;
         this.joinTimer = setInterval(() => {
@@ -509,19 +523,15 @@ export class NetClient {
       }
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
+      case 'srvPing': { this.srvPingMs = m.rtt; break;
+      }
       // Server-issued RTT probe - echo verbatim like the browser's
       // pingReceived; the timestamp is the server's clock, not ours.
       // stamp + rtt/2 also seeds the clock offset fireAt rides on - 
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });
-        const sample = m.timestamp + this.pingMs / 2 - Date.now();
-        if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
-          this.clockOffset = sample;
-          this.clockSynced = true;
-        } else {
-          this.clockOffset += (sample - this.clockOffset) * 0.2;
-        }
+        this.serverClock.pingReceived(m.timestamp, this.pingMs, Date.now(), m.clk);
         break;
       }
     }

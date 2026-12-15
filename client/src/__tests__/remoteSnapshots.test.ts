@@ -68,6 +68,10 @@ describe('SnapshotBuffer - extrapolation bounds', (): void => {
     const { pos } = sample(buf);
     // Coast, not freeze: 2s bound × vx=10 → 20 (a freeze would give ~2.5).
     expect(pos.x).toBeCloseTo(20, 0);
+    // Diagnostics need the raw overshoot, not just the boolean cap flag:
+    // a fresh-wire-but-still-coasting row is the post-gap recovery class.
+    expect(buf.renderOvershootMs).toBeGreaterThan(4000);
+    expect(buf.newestArrivalAgeMs).toBeGreaterThan(4000);
   });
 
   it('falls back to the target position with an empty buffer', (): void => {

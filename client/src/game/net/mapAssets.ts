@@ -443,22 +443,22 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     // Async-compile the whole scene now that the map is committed: KHR
     // links off-thread, so first draws drop to introspection cost spread
     // across natural looking-around instead of one frozen frame.
-    try { compileAtSpawn(deps.lazyScene()); deps.logger.warn(`joinCompile fired t=${(performance.now()/1000).toFixed(1)}s`); } catch { /* lazy compiles stay lazy */ }
+    try { compileAtSpawn(deps.lazyScene()); deps.logger.info(`joinCompile fired t=${(performance.now()/1000).toFixed(1)}s`); } catch { /* lazy compiles stay lazy */ }
 
     deps.world.onTerrainApplied?.(file);
 
     deps.logger.info(`Terrain swapped to maps/${file}`);
-    // Shipped boot diag - WARN+ lines reach logs/client.log, which is the
-    // only telemetry a mobile "terrain invisible" report produces.
+    // Boot diag stays in Alt+Q; successful terrain application is routine,
+    // while the failure branch below remains WARN.
     const st = deps.lazyTerrain().levelStats;
-    deps.logger.warn(`terrain applied ${file ?? BOOT_HEIGHTMAP} preset=${deps.lazyTerrain().preset} levels=${st.levels} vis=${st.visible} win=${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio} gl=${glRendererString()}`);
+    deps.logger.info(`terrain applied ${file ?? BOOT_HEIGHTMAP} preset=${deps.lazyTerrain().preset} levels=${st.levels} vis=${st.visible} win=${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio} gl=${glRendererString()}`);
     // Second frame's read - camera/field positions settle after the
     // apply; a player under the drawn surface explains a sky-only view.
     setTimeout((): void => {
       try {
         const p = deps.lazyPlayer().pos;
         const terr = deps.lazyTerrain();
-        deps.logger.warn(`terrain pos p=(${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}) h=${sampleHeight(p.x, p.z).toFixed(1)} rh=${terr.getRenderedHeight(p.x, p.z).toFixed(1)}`);
+        deps.logger.info(`terrain pos p=(${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}) h=${sampleHeight(p.x, p.z).toFixed(1)} rh=${terr.getRenderedHeight(p.x, p.z).toFixed(1)}`);
       } catch { /* diag must never break the game */ }
     }, 3000);
 

@@ -6,7 +6,7 @@
 // balancing the count. Alt+Q diag section.
 import { registerDiag } from '../core/fxDiag.js';
 
-const open = new Set<string>();
+const open = new Map<string, string>();
 
 export const gibFlow = {
   baked: 0,
@@ -19,9 +19,9 @@ export const gibFlow = {
   instanceDisposed: 0,
 };
 
-export function gibBake(uuid: string): void {
+export function gibBake(uuid: string, owner = 'unknown'): void {
   gibFlow.baked += 1;
-  open.add(uuid);
+  open.set(uuid, owner);
 }
 
 export function gibDispose(uuid: string): void {
@@ -29,11 +29,21 @@ export function gibDispose(uuid: string): void {
   if (!open.delete(uuid)) {gibFlow.overDisposed += 1;}
 }
 
+/** Live open-count by producing system. Aggregate gibOpen alone could not
+ *  distinguish pooled/intentional retention from a body-part leak in prod
+ *  dumps; the owner split makes the next dump actionable without source maps. */
+export function gibOpenByOwner(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const owner of open.values()) {out[owner] = (out[owner] ?? 0) + 1;}
+  return out;
+}
+
 registerDiag('gibflow', () => ({
   gibBaked: gibFlow.baked,
   gibDisposed: gibFlow.disposed,
-  gibDelta: gibFlow.baked - gibFlow.disposed,
-  gibOpen: open.size,
+  gibNaiveDelta: gibFlow.baked - gibFlow.disposed,
+  gibOpenExact: open.size,
+  gibOpenBy: gibOpenByOwner(),
   gibOverDisposed: gibFlow.overDisposed,
   gibInstDelta: gibFlow.spawned - gibFlow.instanceDisposed,
 }));

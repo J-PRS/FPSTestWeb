@@ -20,6 +20,7 @@ import { recWireOut } from '../core/telemetry.js';
 import type { SpawnPoint,StructureSpec,InteriorSpec,WeatherSpec,AtmosphereSpec,WaterSpec } from '../../../shared/mapSpec.js';
 import type { ResultToken } from '../../../shared/resultToken.js';
 import { UdpLane } from './udpLane.js';
+import { ServerClock } from '../../../shared/serverClock.js';
 import { patchRemotePlayer as patchRosterPlayer, resetRemoteRoster, upsertRemotePlayer as upsertRosterPlayer, type RemotePlayerState } from './remoteRoster.js';
 export type { RemotePlayerState };
 
@@ -34,7 +35,7 @@ const logger = new ChildLogger('NetworkManager');
  *  tab's pick and mustn't leak into room mints (lobby ANY bug). */
 function joinCreationHints(): { room?: string; mode?: string; map?: string; bots?: number;
   unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean;
-  instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number } {
+  instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; roomPassword?: string } {
   return {
     room: urlParams.room ?? undefined,
     mode: urlParams.get('mode') ?? readJoinSpec().mode,
@@ -47,6 +48,7 @@ function joinCreationHints(): { room?: string; mode?: string; map?: string; bots
     gungame: urlParams.gungame || readJoinSpec().gungame || undefined,
     igun: urlParams.igun || readJoinSpec().igun || undefined,
     perkSlots: urlParams.perkSlots ?? readJoinSpec().perkSlots,
+    roomPassword: urlParams.roompass ?? undefined,
   };
 }
 
@@ -63,6 +65,7 @@ export interface SwitchRoomOpts {
   instagib?: boolean;
   gungame?: boolean;
   igun?: boolean;
+  roomPassword?: string;
 }
 
 export class NetworkManager {
@@ -277,7 +280,7 @@ export class NetworkManager {
           hiddenAtMs = performance.now();
           return;
         }
-        this.clockSynced = false;
+        this.serverClock.invalidate();
         // Wake-from-freeze beyond a blip: rAF stopped, snapshot queues
         // went stale, victim interpolation/ghost state drifted minutes
         // behind truth (the missing-IFF/voided-hits class). Surgical
@@ -346,6 +349,8 @@ export class NetworkManager {
   connect(url: string, makeTransport?: TransportFactory, resolveUrl?: () => Promise<string | null>): Promise<void> {
     this.onlineExpected = true;
     this.lastUrl = url;
+    this.maxInputAck = -1; // fresh session = fresh seq space - a stale
+    // high-watermark would eat the watchdog reset on the new lane
     serverStamp.url = url; // Alt+Q names the endpoint - "which box am I on"
     bindServerLanePoller((): string | null => {
       // ws(s)://host/ws -> http(s)://host - the /admin/diag lane counters
@@ -949,57 +954,31 @@ this.sendDrops += 1;
    *  server's wall clock, so stamp + rtt/2 approximates server-now.
    *  fireAt claims ride on this: the server measures (arrival - fireAt)
    *  as the claim's true uplink transit instead of an EMA guess. */
-  private clockOffset = 0;
-  private clockSynced = false;
+  private readonly serverClock = new ServerClock();
 
   /** Server-side RTT probe - echo verbatim; the timestamp is the
-   *  server's clock, not ours. `clk` is the server's own measure of our
-   *  offset error (from fireAt uplink transit, + = we run behind): the
-   *  stamp+rtt/2 estimator can't see asymmetric links, so the feedback
-   *  closes the loop the geometry can't. Gains below. */
+   *  server's clock, not ours. Clock estimation and persistence-gated
+   *  clk feedback live in shared ServerClock so bot pilots exercise the
+   *  exact control loop players do. */
   pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean): void {
     if (workerEchoed !== true) {this.send({ type: 'pong', timestamp });}
     // rxAt is the worker's receipt stamp: measuring against dispatch
     // time would fold the main-thread queue wait (which hit triple
-    // digits under load) straight into the clock - the fireAt noise
-    // the prod collapse forensics caught oscillating ±200ms.
-    const sample = timestamp + this.telemetry.ping / 2 - (rxAt ?? Date.now());
-    // Big jumps re-seat outright (clock step / reconnect); small ones
-    // EMA so jitter doesn't wander the offset around.
-    if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
-      this.clockOffset = sample;
-      this.clockSynced = true;
-    } else {
-      this.clockOffset += (sample - this.clockOffset) * 0.2;
-    }
-    if (clkBias !== undefined && Number.isFinite(clkBias)) {
-      // Dead-band: the server's bias measurement is queue-noise-limited
-      // both ways (uplink inflates positive; reorder/lucky-pong artifacts
-      // dip negative), so small readings are noise, not signal - chasing
-      // them pumps the offset hundreds of ms off truth in either
-      // direction (probes: +71..+219 positive runaway on the EMA
-      // estimator, -177 negative drift on the min-filter, both on a
-      // zero-offset localhost link where the raw samples read 0-2ms).
-      // Large persistent readings are the one thing the sample estimator
-      // genuinely cannot see - asymmetric links - and those keep the
-      // full proportional correction.
-      if (Math.abs(clkBias) >= 30) {
-        this.clockOffset += clkBias * 0.6;
-      }
-    }
+    // digits under load) straight into the clock.
+    this.serverClock.pingReceived(timestamp, this.telemetry.ping, rxAt ?? Date.now(), clkBias);
   }
 
   /** Estimated server wall-clock right now - undefined until the first
    *  probe lands (claims simply omit fireAt before that). */
   serverNowMs(): number | undefined {
-    return this.clockSynced ? Date.now() + this.clockOffset : undefined;
+    return this.serverClock.serverNow(Date.now());
   }
 
   /** Clock-sync observability: shotFired claims omit fireAt while this
    *  is false, starving the server's uplink-bias instrument - the
    *  collapsed-lag-window/strict-refuse chain. Exposed for diag dumps. */
-  get clockIsSynced(): boolean { return this.clockSynced; }
-  get clockOffsetMs(): number { return this.clockOffset; }
+  get clockIsSynced(): boolean { return this.serverClock.isSynced; }
+  get clockOffsetMs(): number { return this.serverClock.offsetMs; }
 
   resendInputs(lastSeq: number): void {
     this.inputs.resend(lastSeq, (m): void => this.sendInputMsg(m), this.isConnected());
@@ -1016,6 +995,7 @@ this.sendDrops += 1;
   private lastBinaryTxAt = 0;
   private stallRebuildAt = 0;
   private stallQuietNudges = 0;
+  private maxInputAck = -1;
   onUplinkStall(): void {
     if (!this.isConnected() || this.lastBinaryTxAt === 0) {return;}
     const silent = Date.now() - this.lastBinaryTxAt;
@@ -1045,15 +1025,24 @@ this.sendDrops += 1;
   }
 
   ackInputs(inputAck: number): void {
+    // Strictly-advancing consumption is the ONLY honest proof of life for
+    // the stall watchdog: on a flapping lane stale position acks keep
+    // arriving while the server starves, and resetting the nudge counter
+    // on those meant the rebuild escalation mathematically never fired
+    // (the permanent "nudge 1" field pattern, 2026-12-15).
+    if (inputAck > this.maxInputAck) {
+      this.maxInputAck = inputAck;
+      this.stallQuietNudges = 0;
+    }
     this.inputs.inputsAfter(inputAck);
   }
 
   ackPositionSeq(_seq: number): void {
     // Position history was dead bookkeeping (see note at field site) -
-    // the seam stays for wireIn. One live use: an ack IS proof the
-    // server sees our frames, so the uplink-stall quiet-nudge counter
-    // resets here or a healed lane would rebuild on stale suspicion.
-    this.stallQuietNudges = 0;
+    // the seam stays for wireIn. Deliberately NOT a stall-counter reset:
+    // these acks can be stale traffic squeaking through a flapping lane
+    // while the server's blindness clock never clears - real life is
+    // input consumption advancing (ackInputs).
   }
 
   confirmClaimHit(targetId: string, shotId?: string, lane?: string): void {
@@ -1606,7 +1595,7 @@ this.sendDrops += 1;
    *  to a reload join). */
   switchRoom(o: SwitchRoomOpts): boolean {
     if (!this.isConnected()) {return false;}
-    this.send({ type: 'switchRoom', room: o.room, map: o.map, bots: o.bots, mode: o.mode, unlisted: o.unlisted || undefined, noCreatures: o.noCreatures || undefined, noBalls: o.noBalls || undefined, instagib: o.instagib || undefined, gungame: o.gungame || undefined, igun: o.igun || undefined });
+    this.send({ type: 'switchRoom', room: o.room, map: o.map, bots: o.bots, mode: o.mode, unlisted: o.unlisted || undefined, noCreatures: o.noCreatures || undefined, noBalls: o.noBalls || undefined, instagib: o.instagib || undefined, gungame: o.gungame || undefined, igun: o.igun || undefined, roomPassword: o.roomPassword });
     return true;
   }
 

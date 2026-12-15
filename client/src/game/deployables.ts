@@ -188,6 +188,9 @@ export interface Item {
    *  arc ("aiming improperly" is the cosmetic head lying). */
   head?: THREE.Object3D;
   aimYaw?: number;
+  /** Wall-clock expiry on the wire-driven aimYaw - silence drops the
+   *  sentry head back to its patrol sweep. */
+  aimUntil?: number;
 }
 
 

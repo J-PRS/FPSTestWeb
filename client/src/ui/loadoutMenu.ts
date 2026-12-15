@@ -147,7 +147,7 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
   const allWeaponOpts = ALL_WEAPON_OPTS;
   for (let i = 0; i < Player.LOADOUT_SLOTS; i += 1) {
     const { cell, cap } = mkCellDom(weaponCells);
-    cap.textContent = `SLOT ${i + 1}`;
+    cap.textContent = `WEAPON (${i + 1})`; // panel grammar is ROLE (KEY) - matches SIDEARM (F), BELT (C)
     const drop = mkDropFn(weaponOpts, (v): void => deps.lazyPlayer().setLoadoutSlot(i, Number(v)), allWeaponOpts);
     cell.append(drop.el);
     ui.slotDrops.push(drop);

@@ -40,6 +40,7 @@ export interface AnimHost {
   readonly model: PlayerModel;
   readonly loaded: boolean;
   wireSki: boolean | undefined;
+  wireJet: boolean | undefined;
   /** True while dead-reckoning/converge owns the body - those paths skip
    *  the terrain floor deliberately, so a buried sample during them is
    *  expected-transient, not an unbury-class anomaly. */
@@ -59,6 +60,12 @@ export interface AnimHost {
   readonly lastUpdateTime: number;
   tickGhost(dt: number): void;
   tickAuras(dt: number): void;
+}
+
+/** Exact wire input wins over the velocity heuristic: a held jet can be
+ *  level-flight thrust, and a blast jump can climb without any jet input. */
+export function pickAirborneJet(velY: number, wireJet: boolean | undefined): boolean {
+  return wireJet ?? velY > 3;
 }
 
 /** Anim LOD table - Infinity = freeze everything (renderer already
@@ -351,7 +358,7 @@ export class RemoteAnim {
   // into forward thrust, roll into lateral strafe.
   private tickAnimState(dt: number, speed: number, airborne: boolean): void {
     const {h} = this;
-    const jetting = airborne && h.velocity.y > 3;
+    const jetting = airborne && pickAirborneJet(h.velocity.y, h.wireJet);
     let state: AnimationState;
     if (airborne) {state = jetting ? 'jet' : 'jump';}
     else {state = pickLocomotionAnim(h.model.animationState, speed, h.wireSki);}

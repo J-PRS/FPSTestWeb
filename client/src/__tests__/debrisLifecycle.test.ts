@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
-import { gibFlow, gibBake } from '../effects/gibFlow.js';
+import { gibFlow, gibBake, gibOpenByOwner } from '../effects/gibFlow.js';
 import { bakeDeathParts, buildGibParts } from '../entities/playerGibs.js';
 import type { Terrain } from '../world/terrain.js';
 
@@ -111,6 +111,26 @@ describe('debris geometry lifecycle', () => {
     expect(disposeCount).toBe(0);
   });
 
+  it('hidden-tab abort disposes owned baked parts instead of stranding them', () => {
+    const scene = new THREE.Scene();
+    const parts = Array.from({ length: 4 }, () => ({
+      geo: new THREE.TetrahedronGeometry(0.2, 0),
+      pos: new THREE.Vector3(),
+    }));
+    const beforeTagged = gibOpenByOwner().testHiddenPart ?? 0;
+    for (const p of parts) {gibBake(p.geo.uuid, 'testHiddenPart');}
+    expect(gibOpenByOwner().testHiddenPart).toBe(beforeTagged + parts.length);
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    try {
+      const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x44_66_FF), { parts });
+      expect(d.dead).toBe(true);
+      d.dispose();
+      expect(gibOpenByOwner().testHiddenPart ?? 0).toBe(beforeTagged);
+    } finally {
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    }
+  });
+
   it('gibFlow open set returns to zero after a parts kill settles', () => {
     const scene = new THREE.Scene();
     const pre = snap();
@@ -119,11 +139,14 @@ describe('debris geometry lifecycle', () => {
       pos: new THREE.Vector3(),
     }));
     // parts are baked outside the debris - count them as bakeDeathParts does
-    for (const p of parts) {gibBake(p.geo.uuid);}
+    const beforeTagged = gibOpenByOwner().testPart ?? 0;
+    for (const p of parts) {gibBake(p.geo.uuid, 'testPart');}
+    expect(gibOpenByOwner().testPart).toBe(beforeTagged + parts.length);
     const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x44_66_FF), { parts });
     runToDeath(d);
     d.dispose();
     const post = snap();
     expect(post.over).toBe(pre.over);
+    expect(gibOpenByOwner().testPart ?? 0).toBe(beforeTagged);
   });
 });

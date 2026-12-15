@@ -12,6 +12,13 @@ import os
 import sys
 
 skip = {x for x in os.environ.get('SKIPN', '').split(',') if x}
+# Harness squads are disposable measurement clients, never a match worth
+# delaying a deploy for. They carry canonical visible names so operators
+# can recognize them in the room list too.
+skip_prefixes = ('BOTLAB-', 'NETBOT-')
+def deployment_blocking(n):
+    return n not in skip and not n.startswith(skip_prefixes)
+
 total = 0
 for line in sys.stdin:
     if not line.strip():
@@ -24,5 +31,5 @@ for line in sys.stdin:
     if not isinstance(rooms, list) or any('humanNames' not in r for r in rooms):
         total += j.get('humans', 0)
     else:
-        total += sum(1 for r in rooms for n in r['humanNames'] if n not in skip)
+        total += sum(1 for r in rooms for n in r['humanNames'] if deployment_blocking(n))
 print(total)

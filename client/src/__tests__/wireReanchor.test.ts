@@ -212,9 +212,8 @@ describe('bounce keyframe replay (wire level)', (): void => {
  *  0.3s - inside the band the local clock is kept so jitter doesn't pop. */
 describe('echoExactAge noise band (wire level)', (): void => {
   function syncClock(h: ReturnType<typeof makeDeps>): void {
-    const nmMutable = h.nm as unknown as { clockSynced: boolean; clockOffset: number };
-    nmMutable.clockSynced = true;
-    nmMutable.clockOffset = 0;
+    const now = Date.now();
+    h.nm.pingReceived(now, 0, now);
   }
 
   function timedEcho(shotId: string, srvAge: number, t: number): ServerMessage {
@@ -269,9 +268,8 @@ describe('echoExactAge noise band (wire level)', (): void => {
 describe('synced keyframe replay (wire level)', (): void => {
   it('replays the elapsed wire-clock delta ballistically', async (): Promise<void> => {
     const h = makeDeps();
-    const nmMutable = h.nm as unknown as { clockSynced: boolean; clockOffset: number };
-    nmMutable.clockSynced = true;
-    nmMutable.clockOffset = 0;
+    const now = Date.now();
+    h.nm.pingReceived(now, 0, now);
     feed(h.nm, {
       type: 'projectileCreated', projectileId: 'sp-88', ownerId: 'BOT-X',
       position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
