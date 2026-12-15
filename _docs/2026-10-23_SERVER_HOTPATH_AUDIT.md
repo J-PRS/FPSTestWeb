@@ -226,3 +226,13 @@ record the phase deltas here (append a "Measured" subsection per item).
   `RoomFlags.snapshot()` is edge-triggered - cold paths, left as-is.
 - **#6** - deferred: AOE-clone rate is ~blast-rate (~50/s), below the
   run noise floor.
+- **ServerBots wall/row batching (2026-12-15)** - bot heartbeat, rewind,
+  and lastValid upkeep now share one wall stamp per room tick and refresh
+  lastValid Vec3 rows in place. Command: `FPS_NO_STANDING=1 bun
+  _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Before `CPU.20261215.110045.52140.0.001`:
+  wallNow self 1021ms, 0.379%/client, 264 CCU/core. After
+  `CPU.20261215.111051.63404.0.001`: wallNow self 643ms, 0.354%/client,
+  282 CCU/core. Treat capacity as directional noise; the hard claims are
+  wallNow -37% in the same harness shape plus removal of two Vec3
+  allocations per bot per tick by construction.

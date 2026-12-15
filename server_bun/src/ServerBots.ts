@@ -39,7 +39,7 @@ import { driveMove as driveMoveInto, legacyMove as legacyMoveInto } from './botD
 import { BotMpc } from './botMpc.ts';
 import { BotGreedy } from './botGreedy.ts';
 import { simNow } from './simClock.ts';
-import { wallNow } from './wallClock.ts';
+import { wallNow, wallMs, type WallMs } from './wallClock.ts';
 import { botRand } from '../../shared/botRand.ts';
 import { WeaponType, HEALBEAM_ENERGY, HEALBEAM_RANGE, BELT_MAX, BELT_THROW_COST, idSeed } from '../../shared/weapons.ts';
 import { ENERGY, type MoveState } from '../../shared/movement.ts';
@@ -920,6 +920,9 @@ export class ServerBots {
     }
   }
 
+  /** Wall stamp shared by every bot upkeep row in the current tick. */
+  private wallTick: WallMs = wallMs(0);
+
   /** The per-tick tail: quarter-phase stuck probe, lastValid mirror,
    *  seq bump, and the rewind feed (bots never send positions, so
    *  nothing else fills their rewind buffer). */
@@ -927,15 +930,15 @@ export class ServerBots {
     // The stuck leash is 2.5-5s - sampling every 4 ticks keeps the
     // alarm honest without paying a map probe per bot per tick.
     if ((this.room.tickSeq & 3) === ((this.thinkPhase.get(id) ?? 0) & 3)) {this.checkStuck(id, p, brain, now);}
-    p.lastValidPosition = Object.assign({}, p.position);
-    p.lastValidVelocity = Object.assign({}, p.velocity);
+    p.lastValidPosition.x = p.position.x; p.lastValidPosition.y = p.position.y; p.lastValidPosition.z = p.position.z;
+    p.lastValidVelocity.x = p.velocity.x; p.lastValidVelocity.y = p.velocity.y; p.lastValidVelocity.z = p.velocity.z;
     p.lastSeq += 1; // tick stream keys staleness off seq
     // Bots never send positions, so nothing else feeds their rewind
     // buffer - without samples, hit validation rewinds to the stale
     // spawn seed and legit shots at moving bots get rejected.
     // history.t is wall domain (receive-time) - simNow() would drift
     // the samples away from what rewinds compare against under warp.
-    pushRewindSample(p, wallNow());
+    pushRewindSample(p, this.wallTick);
   }
 
   /** Transit legs: mid-range rollout ownership - stale-park override,
@@ -1051,6 +1054,7 @@ export class ServerBots {
     if (this.brains.size === 0) {return;}
     this.thinkPhaseNow = (this.thinkPhaseNow + 1) % ServerBots.THINK_DIV;
     const now = simNow();
+    this.wallTick = wallNow(); // one tick stamp feeds every bot heartbeat/rewind row
     // 10s window roll (same pattern as the TickLoop phase rollup): the
     // cumulative prof counters diff into a per-second rate /metrics can
     // show - bot CPU on a live server was only measurable in soaks.
@@ -1065,7 +1069,7 @@ export class ServerBots {
       const p = this.room.players.getPlayer(id);
       if (!p) {continue;}
       if (this.corpseWatch(id, brain, p, now)) {continue;}
-      p.lastSeen = wallNow(); // wall domain - skipRecord/idle reaper
+      p.lastSeen = this.wallTick; // wall domain - skipRecord/idle reaper
         // compare it against wallNow, so stamping simNow here makes a
         // frozen-clock harness read every bot as permanently silent.
         // or the idle reaper would cull them on schedule
@@ -1118,7 +1122,7 @@ export class ServerBots {
 
   private meterHumans(dt: number): void {
     const now = simNow();
-    const wall = wallNow(); // lastSeen is wall domain; one sample is enough for a 2s silence gate
+    let wall: number | null = null; // lazy: bot-only rooms must not pay a wall read per tick
     const players = this.room.players.getAllPlayers();
     this.meterPhase = (this.meterPhase + 1) % ServerBots.METER_DIV;
     const phase = this.meterPhase, sdt = dt * ServerBots.METER_DIV;
@@ -1130,6 +1134,7 @@ export class ServerBots {
       // A closed socket freezes the last position but the player is
       // gone - charging sheep to a corpse-of-a-session just spams
       // maxed warns through the grace window.
+      wall ??= wallNow(); // lastSeen is wall domain; sample only when a metered human exists
       if (wall - p.lastSeen > 2000) {continue;}
       const sh = this.room.moveSim.simState(id);
       const ground = Math.max(

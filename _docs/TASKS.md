@@ -186,7 +186,7 @@
   - [x] **#1 `projStep` scratch** - DONE (f7e962bd): `into?: Vec3` in `shared/projSim.ts`; one `stepScratch` per `RoomProjectiles` covers from/detonate.
   - [~] **#2 dhypot3 sweep** - hot paths DONE (f7e962bd): projContact + CombatHandler + combatBlast. Remaining warm/cold: `botArsenal.ts` ~15, `CreatureSim.ts` ~4, `Room.ts` ~4, `claimLedger`/`combatAoe`/`botBeam` 1 each. NOTE: Oct-23 wire wave landed more alloc removals (evScratch ring, rewind sample pool, chord-lattice cache) - re-audit before grinding the tail.
   - [x] **#4 spatial-grid reuse** - DONE (f7e962bd): persistent `gridCells` + `bodyScratch`, per-query sort kept (contact-order parity).
-  - [ ] **#5 roster builders** - inspect `Room.ts:1168` first (per-tick?); `RoomFlags.snapshot()` allocates 3 objects per flag on every `flagUpdate` broadcast.
+  - [x] **#5 roster builders** - inspected and left as-is: `Room.ts:1168` (`reshuffleBots`) is match-end only and `RoomFlags.snapshot()` is edge-triggered, so both are cold paths (see `_docs/2026-10-23_SERVER_HOTPATH_AUDIT.md`).
   - [ ] **#3 / #6 measure first** - `ConnectionManager.ts:210` JSON envelope and `combatBlast.ts:475` power-scaled AOE stats are tidiness until `/wire` and AOE profiles say otherwise.
   - [ ] **Measure every landed item** - `bun _tools/profload.ts --bots 64 --secs 40` before/after, append a "Measured" subsection per item in the audit doc.
 - ~~**Replay through real netHandlers**~~ - DONE: `netReplay.test.ts` feeds committed `.rec` captures through `handleMessage`/`handleBinaryMessage` via a DOM-stubbed harness (`netHarness.ts`).
