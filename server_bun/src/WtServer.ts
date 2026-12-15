@@ -4,6 +4,7 @@ import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
 import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../shared/wire.ts';
+import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
 // dropped wholesale (measured: 1400B datagrams → 0% delivered on
@@ -135,18 +136,19 @@ export class WtSocketAdapter {
   private async pumpBin(stream: WtDuplex): Promise<void> {
     this.binWriter = stream.writable.getWriter();
     const rr = stream.readable.getReader();
-    let carry = new Uint8Array(0);
+    let carry: Uint8Array = new Uint8Array(0);
+    let lastResyncLog = 0;
     for (;;) {
       const { done, value } = await rr.read();
       if (done) {break;}
       const merged = new Uint8Array(carry.length + value.length);
       merged.set(carry); merged.set(value);
       carry = merged;
-      while (carry.length >= 2) {
-        const n = carry[0]! | (carry[1]! << 8);
-        if (carry.length < 2 + n) {break;}
-        this.game.onMessage(this.asSocket(), carry.subarray(2, 2 + n));
-        carry = carry.subarray(2 + n);
+      const drained = drainU16WireFrames(carry, (frame): void => this.game.onMessage(this.asSocket(), frame));
+      carry = drained.rest;
+      if (drained.dropped > 0 && wallNow() - lastResyncLog > 1000) {
+        lastResyncLog = wallNow();
+        logger.warn('wt bin uplink resynced', { dropped: drained.dropped, playerId: this.data.playerId || undefined });
       }
     }
     // Bin lane ending while JSON lives degrades to base64 - don't die.

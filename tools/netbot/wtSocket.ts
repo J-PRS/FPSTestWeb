@@ -3,6 +3,8 @@
 // non-browser pressure clients use the production QUIC lane instead of
 // TCP/WebSocket head-of-line blocking.
 
+import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
+
 type Duplex = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
@@ -113,7 +115,7 @@ export class WtBotSocket {
 
   private async pumpBin(stream: Duplex): Promise<void> {
     const rr = stream.readable.getReader();
-    let carry = new Uint8Array(0);
+    let carry: Uint8Array = new Uint8Array(0);
     try {
       for (;;) {
         const { done, value } = await rr.read();
@@ -121,13 +123,10 @@ export class WtBotSocket {
         const merged = new Uint8Array(carry.length + value.length);
         merged.set(carry); merged.set(value);
         carry = merged;
-        while (carry.length >= 2) {
-          const n = carry[0]! | (carry[1]! << 8);
-          if (carry.length < 2 + n) {break;}
-          const frame = carry.subarray(2, 2 + n);
+        const drained = drainU16WireFrames(carry, (frame): void => {
           this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
-          carry = carry.subarray(2 + n);
-        }
+        });
+        carry = drained.rest;
       }
     } catch { /* bin lane loss degrades; reliable lane owns session death */ }
   }

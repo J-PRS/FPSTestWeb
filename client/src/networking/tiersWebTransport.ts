@@ -3,6 +3,7 @@ import type { ServerMessage } from '../../../shared/protocol.js';
 import type { GameTransport } from './transport.js';
 import { netLogger } from './netLog.js';
 import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT } from '../../../shared/wireCore.js';
+import { drainU16WireFrames } from '../../../shared/u16WireFrames.js';
 
 const logger = netLogger('NetWt');
 
@@ -203,18 +204,19 @@ export class WebTransportGameTransport implements GameTransport {
       this.binWriter = stream.writable.getWriter();
       logger.info('wt bin lane open');
       const rr = stream.readable.getReader();
-      let carry = new Uint8Array(0);
+      let carry: Uint8Array = new Uint8Array(0);
+      let lastResyncLog = 0;
       for (;;) {
         const { done, value } = await rr.read();
         if (done) {break;}
         const merged = new Uint8Array(carry.length + value.length);
         merged.set(carry); merged.set(value);
         carry = merged;
-        while (carry.length >= 2) {
-          const n = carry[0]! | (carry[1]! << 8);
-          if (carry.length < 2 + n) {break;}
-          this.config.onBinaryMessage?.(carry.subarray(2, 2 + n));
-          carry = carry.subarray(2 + n);
+        const drained = drainU16WireFrames(carry, (frame): void => this.config.onBinaryMessage?.(frame));
+        carry = drained.rest;
+        if (drained.dropped > 0 && performance.now() - lastResyncLog > 1000) {
+          lastResyncLog = performance.now();
+          logger.warn(`wt bin lane resynced after ${drained.dropped} corrupt bytes`);
         }
       }
     } catch { /* lane reset */ }
