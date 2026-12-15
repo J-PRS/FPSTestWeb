@@ -1,8 +1,9 @@
 /* oxlint-disable vitest/no-conditional-in-test -- table/fuzz harness: branchy drives and ?? fallbacks ARE the test logic */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
 import { RibbonTrail } from '../effects/RibbonTrail.js';
+import { wallClockSweepAll } from '../effects/arena.js';
 
 // Trails need no GL - BufferGeometry is pure data; the batch mesh just
 // sits in the scene graph.
@@ -198,6 +199,37 @@ describe('RibbonTrail discontinuity + ownership', (): void => {
     }
     expect(r.done).toBe(true);
     expect(RibbonTrail.reapedStale).toBe(before + 1);
+  });
+
+  it('protect mode preserves a global hidden-tab stall instead of mass-reaping live ribbons', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
+    r.push(pos(0), vel());
+    r.update(0.01);
+    (r as unknown as { lastUpdateAt: number }).lastUpdateAt = performance.now() - 5000;
+    const before = RibbonTrail.reapedStale;
+    RibbonTrail.sweepStale(2000, { globalStall: 'protect' });
+    expect(RibbonTrail.reapedStale).toBe(before);
+    expect(r.alive).toBe(true);
+    r.dispose();
+  });
+
+  it('the arena wall-clock sweep reaps a visible wedged-stage ribbon generation', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 0.05 });
+    r.push(pos(0), vel());
+    r.push(pos(1), vel());
+    r.stop();
+    // Every stamp stale means either a legitimate global freeze or a wedged
+    // visible fx stage. The wall-clock owner must clean the second case.
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    try {
+      (r as unknown as { lastUpdateAt: number }).lastUpdateAt = 5000;
+      const before = RibbonTrail.reapedStale;
+      for (let i = 0; i < 4 && RibbonTrail.reapedStale === before; i += 1) {wallClockSweepAll();}
+      expect(RibbonTrail.reapedStale).toBe(before + 1);
+    } finally {
+      nowSpy.mockRestore();
+      if (r.alive) {r.dispose();}
+    }
   });
 });
 

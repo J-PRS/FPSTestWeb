@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EMIT_GAIN } from '../core/config.js';
 import { settings } from '../core/settings.js';
 import { registerDiag, glitch } from '../core/fxDiag.js';
+import { onWallClockSweep } from './arena.js';
 import { type TrailBatch, RIBBON_SAMPLES, RIBBON_FLOATS_PER_SLOT, claimableBatch,
   retireBatchIfOverflow, slotLit, litAudit, sweepLit, reapedLit,
   batchStats, smearCuts,
@@ -317,7 +318,7 @@ export class RibbonTrail {
    *  tick, its owner retakes update() the same frame, and lastUpdateAt
    *  refreshes - nothing is lost. */
   static reapedStale = 0;
-  static sweepStale(staleMs = 2000): void {
+  static sweepStale(staleMs = 2000, opts: { globalStall?: 'protect' | 'reap' } = {}): void {
     const now = performance.now();
     // Global-stall guard: a hidden tab/paused loop idles EVERY ribbon at
     // once, and the ms stamp can't tell owner-dead from loop-dead. The
@@ -331,7 +332,7 @@ export class RibbonTrail {
     for (const r of RibbonTrail.liveSet) {if (r.lastUpdateAt > freshest) {freshest = r.lastUpdateAt;}}
     const globalStall = freshest > 0 && now - freshest > staleMs;
     for (const r of RibbonTrail.liveSet) {
-      if (globalStall) {r.lastUpdateAt = now; continue;}
+      if (globalStall && opts.globalStall !== 'reap') {r.lastUpdateAt = now; continue;}
       const idleMs = now - r.lastUpdateAt;
       if (idleMs <= staleMs) {continue;}
       if (!r.done) {
@@ -970,6 +971,15 @@ RibbonTrail.nanPushes += 1;
     pool.push(this);
   }
 }
+
+// The gameplay lane already sweeps ribbons while it is healthy. This hook is
+// only for the opposite shape: the lane itself is wedged. Visible wedges reap
+// even a global stamp stall; hidden tabs keep the old protect behavior because
+// their frozen ribbons are legitimate suspended content, not garbage.
+onWallClockSweep((): void => {
+  const visible = typeof document === 'undefined' || !document.hidden;
+  RibbonTrail.sweepStale(2000, { globalStall: visible ? 'reap' : 'protect' });
+});
 
 // One census section for the whole ribbon layer - registered once at
 // module load so __trailDump needs no wiring changes when it grows.
