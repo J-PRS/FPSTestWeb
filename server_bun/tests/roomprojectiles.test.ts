@@ -320,6 +320,17 @@ describe('spawn replay / roster fill', () => {
     expect(room.projectiles.spawnReplay().length).toBe(0);
   });
 
+  it('the proj sim joins the worldState registry - resync replays in-flight shells', () => {
+    const { room, shooter } = arena();
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    const sim = room.sims.find((s) => s.name === 'proj');
+    expect(sim?.worldState).toBeDefined();
+    const frames = sim!.worldState!() as unknown as { type: string }[];
+    expect(frames.length).toBe(1);
+    expect(frames[0]!.type).toBe('projectileCreated');
+  });
+
   it('resendSpawnTo targets live ids at the requester and skips dead ones', () => {
     const { room, shooter } = arena();
     const id = room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
