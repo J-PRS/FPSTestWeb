@@ -43,7 +43,12 @@ export class WebTransportGameTransport implements GameTransport {
   // reconnect after a stable >10s session is a 150ms re-probe that lands
   // back on a fresh wt session - a controlled blip instead of a dead lane.
   private rotateTimer: ReturnType<typeof setTimeout> | null = null;
-  private static readonly ROTATE_MS = 50_000;
+  // Credit-exhaustion math after the 2026-12-15 windows fix: at the default
+  // 2MiB connection window browsers died at 90-113s (~20KB/s effective burn);
+  // the 32x server windows push a fully-broken refresh horizon to ~50min.
+  // Rotation is now insurance, not a crutch: 5min resets credit long before
+  // the worst-case horizon, rare enough that the sub-second blip is invisible.
+  private static readonly ROTATE_MS = 300_000;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -78,7 +83,11 @@ export class WebTransportGameTransport implements GameTransport {
       this.preOpen.length = 0;
       this.config.onConnect?.();
       // Jitter +-5s so a room of simultaneous joins doesn't rotate in lockstep.
-      const jitter = (Math.random() - 0.5) * 10_000;
+      // ?norotate=1 opts out - the interop-death experiments need the
+      // unmitigated baseline to measure against (rotation would mask the
+      // 90-113s death window at 50s).
+      if (noRotatePin) {return;}
+      const jitter = (Math.random() - 0.5) * 30_000;
       this.rotateTimer = setTimeout((): void => {
         if (!this.open) {return;}
         logger.warn('wt proactive rotation - fresh session before the ~100s interop death');
@@ -321,7 +330,13 @@ export class WebTransportGameTransport implements GameTransport {
   }
 }
 
-export async function tryWebTransport(config: ConnectionConfig): Promise<GameTransport | null> {
+// Dev pin (?norotate=1 via TierOpts): the worker can't read window.location,
+// so the pin rides the init message like ?net does. Module scope is honest
+// here - the worker process hosts exactly one game connection.
+let noRotatePin = false;
+
+export async function tryWebTransport(config: ConnectionConfig, opts?: { norotate?: boolean }): Promise<GameTransport | null> {
+  if (opts?.norotate) {noRotatePin = true;}
   if (typeof WebTransport === 'undefined') {return null;}
   // WT runs on its own QUIC port - ask /wthash (plain HTTP on the WS port)
   // for the port + the cert's DER SHA-256 so self-signed dev certs pin

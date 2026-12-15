@@ -39,7 +39,7 @@ type Up =
   | { kind: 'nlog'; level: NetLogLevel; name: string; msg: string; ctx?: unknown };
 
 type Down =
-  | { kind: 'init'; net?: string; losssim?: string }
+  | { kind: 'init'; net?: string; losssim?: string; norotate?: string }
   | { kind: 'connect'; url: string; resolve: boolean }
   | { kind: 'send'; s: string }
   | { kind: 'send'; b: Uint8Array }
@@ -75,7 +75,7 @@ setNetLogSink((level, name, msg, ctx): void => {
 });
 
 let inner: GameTransport | null = null;
-let opts: { net?: string } = {};
+let opts: { net?: string; norotate?: boolean } = {};
 // ?losssim=N test instrumentation: drop N% of inbound game events before
 // they cross to main. Reproduces datagram-loss conditions on any tier for
 // hit-reg/net-resilience repro harnesses. Inert when the param is absent.
@@ -127,7 +127,7 @@ function postEv(item: EvItem): void {
   // drop in the field. Text/json events pass through untouched.
   if (lossRate > 0 && item.b && item.b.length > 0) {
     const tag = item.b[0]!;
-    const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0d;
+    const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0D;
     // Reorder mode (losssim=reorder): WT datagrams deliver UNORDERED -
     // the production tier JP plays on. Every lab test on the ws tier
     // silently eliminated reordering. Here: 30% of tick frames are
@@ -250,15 +250,19 @@ function disconnectAll(): void {
   resolveWaiters.clear();
 }
 
+function applyInit(m: Extract<Down, { kind: 'init' }>): void {
+  opts = { net: m.net, norotate: m.norotate === '1' };
+  lossBurst = m.losssim === 'burst';
+  lossReorder = m.losssim === 'reorder';
+  lossRate = (lossBurst || lossReorder) ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
+  if (lossRate > 0) {post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: `losssim active: inbound drop ${(lossRate * 100).toFixed(0)}%` });}
+}
+
 w.addEventListener('message', (e: MessageEvent<Down>): void => {
   const m = e.data;
   switch (m.kind) {
     case 'init': {
-      opts = { net: m.net };
-      lossBurst = m.losssim === 'burst';
-      lossReorder = m.losssim === 'reorder';
-      lossRate = (lossBurst || lossReorder) ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
-      if (lossRate > 0) {post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: `losssim active: inbound drop ${(lossRate * 100).toFixed(0)}%` });}
+      applyInit(m);
       break;
     }
     case 'connect': {

@@ -21,7 +21,7 @@ const logger = netLogger('NetTiers');
 
 /** Tier pin - the net worker can't read ?net off window.location, so the
  *  caller (WorkerTransport init / page code) passes it down. */
-export interface TierOpts { net?: string }
+export interface TierOpts { net?: string; norotate?: boolean }
 
 /** Best-tier selection: ?net=wt|ws pins a single tier; otherwise WT and
  *  RTC probe in parallel and the better of whatever succeeded wins. WS is
@@ -47,8 +47,8 @@ function muteable(config: ConnectionConfig): { config: ConnectionConfig; arm(): 
 /** ?net=ws|wt pins a single tier for testing. The raced probes were
  *  the session layer's bug source once - muteable/gen/flap-breaker/miss-
  *  cache now hold that fault line, so the ladder is the default again. */
-async function pinnedTier(want: string | null | undefined, config: ConnectionConfig): Promise<GameTransport> {
-  if (want === 'wt') {return (await tryWebTransport(config)) ?? new WebSocketConnection(config);}
+async function pinnedTier(want: string | null | undefined, config: ConnectionConfig, opts?: TierOpts): Promise<GameTransport> {
+  if (want === 'wt') {return (await tryWebTransport(config, opts)) ?? new WebSocketConnection(config);}
   logger.info('tier: WebSocket');
   return new WebSocketConnection(config);
 }
@@ -57,7 +57,7 @@ async function pinnedTier(want: string | null | undefined, config: ConnectionCon
 
 export async function connectGameTransport(config: ConnectionConfig, opts?: TierOpts): Promise<GameTransport> {
   const want = opts?.net ?? 'auto';
-  if (want !== 'auto') {return pinnedTier(want, config);}
+  if (want !== 'auto') {return pinnedTier(want, config, opts);}
   const now = Date.now();
   const probeWt = now >= missUntil.wt;
   const wtC = muteable(config);
@@ -67,7 +67,7 @@ export async function connectGameTransport(config: ConnectionConfig, opts?: Tier
   let capExpired = false;
   const wt = probeWt
     ? await Promise.race([
-        tryWebTransport(wtC.config).then(
+        tryWebTransport(wtC.config, opts).then(
           (t): GameTransport | null => { if (capExpired) { t?.disconnect(); return null; } return t; },
           (error: unknown): null => { logger.warn('wt probe threw', { err: error instanceof Error ? error.message : String(error) }); return null; },
         ),

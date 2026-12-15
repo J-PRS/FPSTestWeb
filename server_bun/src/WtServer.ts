@@ -3,7 +3,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
-import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../shared/wire.ts';
+import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../shared/wire.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
 // dropped wholesale (measured: 1400B datagrams → 0% delivered on
@@ -216,7 +216,7 @@ export class WtSocketAdapter {
    *  vs events (a segment beating its ballSpawn was the BALL DESYNC churn). */
   private static isTickFrame(msg: string | Uint8Array): msg is Uint8Array {
     return typeof msg !== 'string' && msg.length >= 2 && msg[0] === 0x54 &&
-      (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4);
+      (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4 || msg[1] === WIRE_TICK_V5);
   }
 
   send(msg: string | Uint8Array): number {
@@ -328,7 +328,15 @@ export class WtServer {
         // our own lane watchdogs can name the death and degrade cleanly.
         // Our app-level idle reap (120s) and liveness probes own those
         // decisions; the QUIC layer just shouldn't pre-empt them.
-        limits: { idleTimeoutMs: 180_000, backpressureTimeoutMs: 30_000 },
+        // Windows jacked 32x - convicted 2026-12-15 as the root fix for the
+        // ~100s browser wt death (E_SESSION_IDLE_TIMEOUT with empty reason):
+        // the default 2MiB/256KiB credit exhausted mid-session, traffic
+        // stalled, and Chrome's 30s idle timeout (the min of both sides'
+        // advertised timeouts, per RFC 9000) swept the starved corpse. Proof:
+        // _tools/e2e/_wtdeath_exp.ts browser soak, rotation disabled, busy
+        // room - +264s clean where every pre-fix session died at 90-113s.
+        // Ceilings, not allocations; measured burn is ~KB/s per session.
+        limits: { idleTimeoutMs: 180_000, backpressureTimeoutMs: 30_000, receiveWindow: 64 * 1024 * 1024, streamReceiveWindow: 8 * 1024 * 1024, sendWindow: 64 * 1024 * 1024 },
         onSession: (session): void => this.onSession(session),
         // The native QUIC layer knows WHY a session died (idle, backpressure,
         // path failure) and only speaks through this callback - without it
