@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, leakCensus, markLeakPooled, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, leakCensus, leakScanIntervalMs, markLeakPooled, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -68,6 +68,22 @@ describe('leakWatch', () => {
     const c = leakCensus();
     expect(c.topSites.length).toBeGreaterThan(0);
     expect(c.topSites[0].orphans).toBeGreaterThan(0);
+  });
+
+  it('probe cadence override clamps inside the production interval', () => {
+    const loc = window.location as unknown as { search: string };
+    try {
+      loc.search = '?leakscan=5';
+      expect(leakScanIntervalMs()).toBe(5000);
+      loc.search = '?leakscan=0.1';
+      expect(leakScanIntervalMs()).toBe(1000);
+      loc.search = '?leakscan=99';
+      expect(leakScanIntervalMs()).toBe(20_000);
+      loc.search = '';
+      expect(leakScanIntervalMs()).toBe(20_000);
+    } finally {
+      loc.search = '';
+    }
   });
 
   it('explicit pool ownership parks off-scene resources outside the orphan census', () => {

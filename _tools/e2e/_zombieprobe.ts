@@ -15,7 +15,7 @@ try { appendFileSync(PROGRESS_LOG, `\n=== run ${new Date().toISOString()} ===\n`
 const MINUTES = Number(process.argv[2] ?? 4);
 // Default to the isolated probe server, never JP's live :8000 game. Pass
 // ZOMBIE_URL explicitly when a live-server measurement is intentional.
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8002&bots=8&autopilot=1&debug=1';
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8002&bots=8&autopilot=1&debug=1&leakscan=5';
 const client = await launchClient(URL);
 
 type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number } };
@@ -116,10 +116,10 @@ const lastOrigin = samples[samples.length - 1]?.origin ?? null;
 type LeakScan = { t: number; orphans: number };
 const lastLeakSample = [...samples].reverse().find((sm) => sm.leaks);
 const rawHist = (lastLeakSample?.leaks as { hist?: (LeakScan | number)[] } | undefined)?.hist ?? [];
-// leakWatch scans on its own 20s cadence. Sampling `orphansNow` every 5s
-// repeats the same scan several times, so the old probe treated scanner
-// steps as if they were fresh evidence and then divided those repeats into
-// bogus thirds. The scan timestamps are the real evidence series.
+// leakWatch production scans on a 20s cadence; this probe opts into
+// ?leakscan=5 so a 60s run has enough independent scans. Sampling
+// `orphansNow` every 5s can still repeat the same scan near boot/clock
+// skew, so the scan timestamps remain the real evidence series.
 const leakScans: LeakScan[] = rawHist.map((h) => typeof h === 'number' ? { t: 0, orphans: h } : h)
   .filter((h, i, arr) => h.t !== 0 && arr.findIndex((x) => x.t === h.t) === i);
 let leakVerdict = 'NO-SCANS';
@@ -134,9 +134,11 @@ if (leakScans.length > 0) {
     const lateFloor = Math.min(...leakSeries.slice(-third));
     floorRise = lateFloor - midFloor;
   }
-  // The instrument's real conviction needs roughly 140s of strict scanner
-  // growth. A <=60s probe has only warm-up scans and must say so instead
-  // of numerically pretending repeated 5s reads were independent evidence.
+  // Production conservatism is wall-time-based (~140s of strict scanner
+  // growth at 20s cadence). The probe deliberately compresses cadence to
+  // 5s; pooled retention is explicitly owned now, so strict growth across
+  // accelerated scans is meaningful probe evidence rather than repeated
+  // reads of one scanner step.
   leakVerdict = leakScans.length < 5 ? 'INSUFFICIENT-SCANS'
     : strictRise && growth >= 40 ? 'LEAK SUSPECT'
       : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';

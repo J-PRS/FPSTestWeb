@@ -199,6 +199,18 @@ let scene: THREE.Scene | null = null;
 let scanTimer = 0;
 let pinnedDropped = 0;
 const SCAN_MS = 20_000;
+const MIN_SCAN_MS = 1000;
+/** Probe cadence override: `?leakscan=5` compresses the scanner to 5s so
+ *  a 60s zombie probe gets enough independent scans for a real verdict.
+ *  Production stays at 20s; values clamp into [1s, 20s]. */
+export function leakScanIntervalMs(): number {
+  if (typeof window === 'undefined') {return SCAN_MS;}
+  const raw = new URLSearchParams(window.location.search).get('leakscan');
+  if (!raw) {return SCAN_MS;}
+  const secs = Number(raw);
+  if (!Number.isFinite(secs) || secs <= 0) {return SCAN_MS;}
+  return Math.min(SCAN_MS, Math.max(MIN_SCAN_MS, Math.round(secs * 1000)));
+}
 const history: { t: number; orphans: number }[] = [];
 
 function collectSceneUuids(): Set<string> {
@@ -395,9 +407,9 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
   });
   const tick = (): void => {
     scan();
-    scanTimer = window.setTimeout(tick, SCAN_MS);
+    scanTimer = window.setTimeout(tick, leakScanIntervalMs());
   };
-  scanTimer = window.setTimeout(tick, SCAN_MS);
+  scanTimer = window.setTimeout(tick, leakScanIntervalMs());
   Object.defineProperty(window, '__leaks', { get: () => leakCensus, configurable: true });
   // In-production interception self-test: create a ShaderMaterial exactly
   // like the shock system does, run it through the scene, dispose it, and
