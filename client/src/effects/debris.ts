@@ -151,7 +151,7 @@ this.paintBudget -= 1;
     markLeakPooled(this.ghost, false);
     markProbe(this.ghost, { kind: 'fxMesh', label: 'debrisGhost' });
     this.ghost.geometry = new THREE.IcosahedronGeometry(shellRadius, 0);
-    gibBake(this.ghost.geometry.uuid);
+    gibBake(this.ghost.geometry.uuid, 'debrisGhost');
     if (this.ghost.material !== this.ghostMat) {this.ghost.material = this.ghostMat;}
     this.ghost.scale.setScalar(1);
     this.ghost.position.set(px, py, pz);

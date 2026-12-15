@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
 import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, registerLeakWatchScene, releaseLeakResource, resetLeakWatch, retainLeakResource, scanLeakWatchNow } from '../core/leakWatch.js';
+import { markProbe } from '../core/fxDiag.js';
 import { PlayerCollider } from '../entities/playerCollider.js';
 
 describe('leakWatch', () => {
@@ -64,6 +65,7 @@ describe('leakWatch', () => {
     const scene = new THREE.Scene();
     installLeakWatch(scene);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    markProbe(mesh, { kind: 'fxMesh', label: 'leakTestPart' });
     scene.add(mesh);
     scene.remove(mesh);
     scanLeakWatchNow();
@@ -71,22 +73,8 @@ describe('leakWatch', () => {
     expect(c.topSites.length).toBeGreaterThan(0);
     expect(c.topSites[0].orphans).toBeGreaterThan(0);
     expect(c.orphanExamples?.[0]?.carrier).toContain('Mesh');
-  });
-
-  it('probe cadence override clamps inside the production interval', () => {
-    const loc = window.location as unknown as { search: string };
-    try {
-      loc.search = '?leakscan=5';
-      expect(leakScanIntervalMs()).toBe(5000);
-      loc.search = '?leakscan=0.1';
-      expect(leakScanIntervalMs()).toBe(1000);
-      loc.search = '?leakscan=99';
-      expect(leakScanIntervalMs()).toBe(20_000);
-      loc.search = '';
-      expect(leakScanIntervalMs()).toBe(20_000);
-    } finally {
-      loc.search = '';
-    }
+    expect(c.orphanExamples?.[0]?.carrier).toContain('leakTestPart');
+    expect(c.orphanExamples?.[0]?.scans).toBeGreaterThan(0);
   });
 
   it('explicit pool ownership parks off-scene resources outside the orphan census', () => {
@@ -131,6 +119,24 @@ describe('leakWatch', () => {
     markLeakRetained(root, true);
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBe(0);
+  });
+});
+
+describe('leakWatch probe cadence', () => {
+  it('override clamps inside the production interval', () => {
+    const loc = window.location as unknown as { search: string };
+    try {
+      loc.search = '?leakscan=5';
+      expect(leakScanIntervalMs()).toBe(5000);
+      loc.search = '?leakscan=0.1';
+      expect(leakScanIntervalMs()).toBe(1000);
+      loc.search = '?leakscan=99';
+      expect(leakScanIntervalMs()).toBe(20_000);
+      loc.search = '';
+      expect(leakScanIntervalMs()).toBe(20_000);
+    } finally {
+      loc.search = '';
+    }
   });
 });
 

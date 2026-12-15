@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
-import { gibFlow, gibBake } from '../effects/gibFlow.js';
+import { gibFlow, gibBake, gibOpenByOwner } from '../effects/gibFlow.js';
 import { bakeDeathParts, buildGibParts } from '../entities/playerGibs.js';
 import type { Terrain } from '../world/terrain.js';
 
@@ -119,11 +119,14 @@ describe('debris geometry lifecycle', () => {
       pos: new THREE.Vector3(),
     }));
     // parts are baked outside the debris - count them as bakeDeathParts does
-    for (const p of parts) {gibBake(p.geo.uuid);}
+    const beforeTagged = gibOpenByOwner().testPart ?? 0;
+    for (const p of parts) {gibBake(p.geo.uuid, 'testPart');}
+    expect(gibOpenByOwner().testPart).toBe(beforeTagged + parts.length);
     const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x44_66_FF), { parts });
     runToDeath(d);
     d.dispose();
     const post = snap();
     expect(post.over).toBe(pre.over);
+    expect(gibOpenByOwner().testPart ?? 0).toBe(beforeTagged);
   });
 });

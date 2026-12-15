@@ -453,6 +453,8 @@ export interface LeakCensus {
     carrier: string;
     birthCarrier: string;
     resourceRetained: boolean;
+    scans: number;
+    ageMs: number;
   }[];
 }
 
@@ -481,7 +483,9 @@ function fingerprintOrphans(): string[] {
 }
 
 function objectLabel(o: THREE.Object3D): string {
-  return `${o.constructor.name}${o.name ? `(${o.name})` : ''}`;
+  const { dbg } = o.userData as { dbg?: { kind?: string; label?: string } };
+  const probe = dbg ? `[${dbg.kind ?? 'dbg'}${dbg.label ? `:${dbg.label}` : ''}]` : '';
+  return `${o.constructor.name}${o.name ? `(${o.name})` : ''}${probe}`;
 }
 
 function carrierChain(o: THREE.Object3D): string {
@@ -492,7 +496,8 @@ function carrierChain(o: THREE.Object3D): string {
 
 function orphanExamples(): NonNullable<LeakCensus['orphanExamples']> {
   const out: NonNullable<LeakCensus['orphanExamples']> = [];
-  for (const [uuid, e] of entries) {
+  const worstFirst = [...entries.entries()].toSorted((a, b) => b[1].orphanScans - a[1].orphanScans);
+  for (const [uuid, e] of worstFirst) {
     if (out.length >= 8) {break;}
     if (e.inScene || e.pooled) {continue;}
     const obj = live.get(uuid) as (THREE.BufferGeometry & THREE.Material) | undefined;
@@ -506,6 +511,8 @@ function orphanExamples(): NonNullable<LeakCensus['orphanExamples']> {
       carrier: carrier ? carrierChain(carrier) : 'none/dead',
       birthCarrier: e.birthCarrier,
       resourceRetained: resourceRetained(obj),
+      scans: e.orphanScans,
+      ageMs: Math.round(performance.now() - e.at),
     });
   }
   return out;
@@ -572,6 +579,7 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
       leakConvicted: c.convicted,
       leakGrowing: c.growing,
       leakTop: c.topSites.map((s) => `${s.kind} x${s.orphans} @ ${s.site}`),
+      leakExamples: (c.orphanExamples ?? []).slice(0, 4).map((e) => `${e.kind} ${e.print} scans=${e.scans} age=${Math.round(e.ageMs / 1000)}s carrier=${e.carrier} birth=${e.birthCarrier}`),
       leakDisposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} tex ${disposeTruth.texture.hits}/${disposeTruth.texture.calls}`,
     };
   });
