@@ -8,12 +8,12 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // Hornet: the light frame's infiltrator launcher. Small fast arced
-// charges that glue on contact and pop 1.5s after attaching - one stick
-// is a mosquito bite, the weapon is the victim-grouped chain: shells
-// stuck on one victim merge into a single amplified blast. Visually the
-// charge reads as a wasp-waisted dart: dark body, hot amber sting-light
-// that quickens on the fuse. Smaller and meaner than the sticky bomb -
-// this is a knife, not a grenade.
+// charges that glue on contact and sit armed until the owner's reload
+// press detonates them - one stick is a mosquito bite, the weapon is
+// the victim-grouped chain: shells stuck on one victim merge into a
+// single amplified blast. Visually the charge reads as a wasp-waisted
+// dart: dark body, hot amber sting-light. Smaller and meaner than the
+// sticky bomb - this is a knife, not a grenade.
 export const HORNET_CONFIG: ProjectileConfig = {
   name: 'hornet',
   displayName: 'Hornet',
@@ -32,7 +32,7 @@ export const HORNET_CONFIG: ProjectileConfig = {
   aoeRadius: WEAPONS[49].aoeRadius,
   damageColor: '#ffbb33',
   // Sparse hot embers - the dart is small and fast; a fat trail would
-  // out-read the payload. The fuse fizz shares the sticky's spark logic.
+  // out-read the payload. The armed spark shares the sticky's spark logic.
   trailColors: [
     new THREE.Color(1, 0.8, 0.35),
     new THREE.Color(1, 0.55, 0.12),
@@ -58,14 +58,14 @@ export const HORNET_CONFIG: ProjectileConfig = {
   ribbonLife: 0.2,
   ribbonColor: 0xFF_AA_22,
   // Near-black dart + hot amber armed-light: smaller shell than the
-  // sticky bomb, same "live ordnance" pulse that quickens on the fuse.
+  // sticky bomb, same "live ordnance" pulse without a fuse countdown.
   meshColor: 0x2A_24_18,
   meshType: 'ball',
   glowShell: true,
   glowColor: 0xFF_BB_22,
   glowOpacity: 0.7,
   glowScale: 1.3,
-  glowPulse: { hz: 2, depth: 0.6, fuseRamp: true },
+  glowPulse: { hz: 2, depth: 0.6 },
   meshRampIn: true,
   meshRampInDuration: 0.05,
   meshStartScale: 0.3,

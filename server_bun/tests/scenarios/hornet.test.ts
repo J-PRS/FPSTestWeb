@@ -39,7 +39,8 @@ const setup = (): { room: ReturnType<typeof mkRoom>; a: TestPlayer; b: TestPlaye
   room.players.getPlayer(a.id)!.armorClass = 'light';
   const pb = room.players.getPlayer(b.id)!;
   // Deep pool so the amp line never clips at the victim's health floor.
-  pb.maxHealth = pb.health = 500;
+  pb.maxHealth = 500;
+  pb.health = 500;
   return { room, a: a as TestPlayer, b: pb as unknown as TestPlayer };
 };
 
@@ -103,12 +104,11 @@ describe('scenario: hornet victim chain', () => {
     const w = watch(room);
     const [a] = twoPlayers(room);
     freeze(room, a.id, { x: 0, y: 61.1, z: 0 });
-    const toA: ServerMessage[] = [];
-    const origSend = room.connections.sendToPlayer.bind(room.connections);
-    room.connections.sendToPlayer = (pid, m) => { if (pid === a.id) {toA.push(m);} else {origSend(pid, m);} };
+    const sent: Array<[string, ServerMessage]> = [];
+    room.connections.sendToPlayer = (pid, m) => { sent.push([pid, m]); };
     room.players.getPlayer(a.id)!.armorClass = 'medium';
     fire(room, a.id);
-    expect(toA.filter((m) => m.type === 'shotRejected').length).toBe(1);
+    expect(sent.filter(([pid]) => pid === a.id).filter(([, m]) => m.type === 'shotRejected').length).toBe(1);
     expect(w.count('projectileCreated')).toBe(0);
     room.players.getPlayer(a.id)!.armorClass = 'light';
     fire(room, a.id);

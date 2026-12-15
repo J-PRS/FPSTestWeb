@@ -5,6 +5,7 @@ import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.j
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import * as sfx from '../core/sfx.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Player-deployable jump pad - a throw-down launch plate. Reads as a
 // dish tilted to the surface normal: the geometry IS the instruction
@@ -17,6 +18,8 @@ const _dark = new THREE.MeshLambertMaterial({ color: 0x1C_22_29 });
 const _geoDish = new THREE.CylinderGeometry(0.95, 1.15, 0.22, 8);
 const _geoRib = new THREE.BoxGeometry(0.16, 0.1, 1.7);
 const _geoPad = new THREE.BoxGeometry(1.5, 0.06, 1.5);
+for (const g of [_geoDish, _geoRib, _geoPad]) {markLeakRetained(g, true);}
+for (const m of [_metal, _dark]) {markLeakMaterialRetained(m, true);}
 const _UP = new THREE.Vector3(0, 1, 0);
 
 export class DeployPad {

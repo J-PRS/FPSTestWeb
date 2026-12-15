@@ -4,6 +4,7 @@ import { getGlowTexture } from '../effects/glowTexture.js';
 import { unfoldDone as bodyUnfoldDone, tickUnfold, damageDeploy, healDeploy } from './deployBody.js';
 import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Inventory station platform - the Tribes refit deck: step on slow, get
 // rooted for the channel, come out with the banked loadout applied. A
@@ -23,6 +24,8 @@ const _geoPlate = new THREE.CylinderGeometry(1.2, 1.35, 0.3, 8);
 const _geoTrim = new THREE.TorusGeometry(1.1, 0.07, 6, 8);
 const _geoPost = new THREE.BoxGeometry(0.1, 1.4, 0.1);
 const _geoStep = new THREE.BoxGeometry(0.5, 0.12, 0.28);
+for (const g of [_geoPlate, _geoTrim, _geoPost, _geoStep]) {markLeakRetained(g, true);}
+for (const m of [_plateMat, _darkMat, _trimMat, _postMat]) {markLeakMaterialRetained(m, true);}
 
 export class DeployInvstation {
   readonly id: number;

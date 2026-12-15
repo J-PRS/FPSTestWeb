@@ -4,6 +4,7 @@ import { getGlowTexture } from '../effects/glowTexture.js';
 import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.js';
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Jammer emitter - a short pylon whose bubble hides its side from pulse
 // detection. The big faint ring IS the contract: it shows exactly which
@@ -19,6 +20,8 @@ const _glowMat = new THREE.SpriteMaterial({
 const _geoPost = new THREE.CylinderGeometry(0.16, 0.3, 1.5, 6);
 const _geoHead = new THREE.SphereGeometry(0.34, 8, 6);
 const _geoFin = new THREE.BoxGeometry(0.08, 0.5, 0.5);
+for (const g of [_geoPost, _geoHead, _geoFin]) {markLeakRetained(g, true);}
+for (const m of [_metal, _dark, _glowMat]) {markLeakMaterialRetained(m, true);}
 
 export class DeployJammer {
   readonly id: number;

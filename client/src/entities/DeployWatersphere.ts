@@ -4,6 +4,7 @@ import { tickUnfold, unfoldDone, damageDeploy } from './deployBody.js';
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Watersphere - a pocket of sea planted on dry ground: a full translucent
 // sphere centered on the seed, half-buried (DeployShield's trick - reads
@@ -27,6 +28,8 @@ const _sheen = new THREE.SpriteMaterial({
 });
 const _core = new THREE.SphereGeometry(0.4, 8, 6);
 const _coreMat = new THREE.MeshLambertMaterial({ color: 0x18_38_55 });
+for (const g of [_sphere, _core]) {markLeakRetained(g, true);}
+for (const m of [_water, _sheen, _coreMat]) {markLeakMaterialRetained(m, true);}
 // Waterline tint - pale sea-foam blue.
 const SHORE_TINT: readonly [number, number, number] = [0.55, 0.82, 0.95];
 
