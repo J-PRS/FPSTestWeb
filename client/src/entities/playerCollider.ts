@@ -4,6 +4,7 @@ import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../cor
 import { urlParams } from '../core/params.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';
 import { ChildLogger } from '../core/Logger.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 
 const logger = new ChildLogger('PlayerModel');
 
@@ -52,6 +53,7 @@ export class PlayerCollider {
     // Hitbox visualization is a debug overlay - same flag as the
     // AOE blast wireframes (menu DEBUG toggle / ?debug).
     this.gizmo.visible = this.shown && (urlParams.debug || this.force || debugOverlaysOn());
+    markLeakPooled(this.gizmo, false);
     model.add(this.gizmo); // Add as child of model so it moves with it
     logger.debug('COLLIDER GIZMO ADDED to model', { children: model.parent?.children.length });
   }
@@ -93,6 +95,7 @@ export class PlayerCollider {
    *  the gizmo off so it doesn't trace the weapon swap. */
   reattach(model: THREE.Group): void {
     if (this.gizmo && !model.children.includes(this.gizmo)) {
+      markLeakPooled(this.gizmo, false);
       model.add(this.gizmo);
       this.gizmo.visible = this.shown && (urlParams.debug || this.force || debugOverlaysOn());
       logger.debug('COLLIDER GIZMO RE-ADDED to model');
@@ -103,12 +106,14 @@ export class PlayerCollider {
     if (this.gizmo && model) {
       this.gizmo.visible = false;
       model.remove(this.gizmo);
+      markLeakPooled(this.gizmo, true); // death holds it parentless for a possible respawn reattach
       logger.debug('COLLIDER GIZMO REMOVED from model');
     }
   }
 
   dispose(): void {
     if (this.gizmo) {
+      markLeakPooled(this.gizmo, false);
       this.gizmo.geometry.dispose();
       this.gizmo = null;
     }

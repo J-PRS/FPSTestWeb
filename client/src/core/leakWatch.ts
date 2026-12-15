@@ -299,7 +299,7 @@ export function leakScanIntervalMs(): number {
   if (!Number.isFinite(secs) || secs <= 0) {return SCAN_MS;}
   return Math.min(SCAN_MS, Math.max(MIN_SCAN_MS, Math.round(secs * 1000)));
 }
-const history: { t: number; orphans: number }[] = [];
+const history: { t: number; orphans: number; convicted: number }[] = [];
 
 function collectSceneUuids(): Set<string> {
   // One traversal per scene per scan, not one per entry - the scan itself
@@ -358,6 +358,7 @@ function scan(): void {
   if (!scene) {return;}
   const inSceneSet = collectSceneUuids();
   let orphans = 0;
+  let convictedNow = 0;
   for (const [uuid, e] of entries) {
     const obj = live.get(uuid);
     if (!obj) {continue;}
@@ -388,9 +389,10 @@ function scan(): void {
     } else {
       e.orphanScans += 1;
       orphans += 1;
+      if (e.orphanScans >= 3) {convictedNow += 1;}
     }
   }
-  history.push({ t: performance.now(), orphans });
+  history.push({ t: performance.now(), orphans, convicted: convictedNow });
   if (history.length > 30) {history.shift();}
   alarmIfGrowing();
 }
@@ -404,7 +406,7 @@ function scan(): void {
 // orphan-count strictly increasing across the last 8 scans, total rise >= 40.
 let alarmed = 0;
 function alarmIfGrowing(): void {
-  if (history.length < 9) {return;}
+  if (history.length < 8) {return;}
   // Strictly-increasing at every transition, not just non-decreasing
   // across the window: measured warm-up (2026-12-10, 7min continuous
   // combat) steps once or twice then plateaus EXACTLY (99,99,115,115,
@@ -416,7 +418,10 @@ function alarmIfGrowing(): void {
   // before plateauing hard (soak round-0 false positive, 2026-12-10) -
   // it cannot sustain 7 strictly-increasing transitions. A real leak
   // drips forever, so it can; the cost is detection latency, not misses.
-  const recent = history.slice(-8).map((h) => h.orphans);
+  // Raw orphans include load/frustum transients that resolve next scan.
+  // Only persistence-convicted rows are leak evidence; a true leak never
+  // reattaches or disposes itself, so it cannot hide behind this filter.
+  const recent = history.slice(-8).map((h) => h.convicted);
   const strictRise = recent.every((v, i) => i === 0 || v > recent[i - 1]!);
   const rise = recent[recent.length - 1]! - recent[0]!;
   if (!strictRise || rise < 40) {return;}
@@ -437,7 +442,7 @@ export interface LeakCensus {
   /** orphan count trend over the scan history - positive slope = leak */
   growing: boolean;
   topSites: { site: string; orphans: number; kind: string }[];
-  history: { t: number; orphans: number }[];
+  history: { t: number; orphans: number; convicted: number }[];
   /** bounded forensic samples for probe output - aggregate counts alone
    *  cannot distinguish a bad carrier chain from a genuinely leaked clone. */
   orphanExamples?: {

@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
 import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, registerLeakWatchScene, releaseLeakResource, resetLeakWatch, retainLeakResource, scanLeakWatchNow } from '../core/leakWatch.js';
+import { PlayerCollider } from '../entities/playerCollider.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -43,6 +44,7 @@ describe('leakWatch', () => {
     const c = leakCensus();
     expect(c.orphansNow).toBeGreaterThanOrEqual(2);
     expect(c.convicted).toBeGreaterThanOrEqual(2);
+    expect(c.history.at(-1)?.convicted).toBeGreaterThanOrEqual(2);
   });
 
   it('re-entering the scene clears the orphan count (pool reuse pattern)', () => {
@@ -222,6 +224,30 @@ describe('leakWatch ownership carriers', () => {
     const pooledRoot = new THREE.Group();
     pooledRoot.add(new THREE.Mesh(geo, loose.material as THREE.Material));
     markLeakRetained(pooledRoot, true);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+  });
+
+  it('death-detached collider gizmos count as owned until reuse or dispose', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const model = new THREE.Group();
+    scene.add(model);
+    const collider = new PlayerCollider();
+    collider.attach(model, 1, 0);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+
+    collider.remove(model); // death: parentless, but PlayerCollider retains it for respawn
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+
+    collider.reattach(model);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+
+    collider.remove(model);
+    collider.dispose();
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBe(0);
   });
