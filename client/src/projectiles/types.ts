@@ -121,6 +121,7 @@ export interface ProjectileConfig {
   /** Keep full streak width even flying straight down the firer's view
    *  axis (billboard view-angle suppression opt-out) - fat tracers. */
   ribbonKeepWidth?: boolean;
+  ribbonCoreColor?: number;
   /** Distance-LOD opt-out: the streak keeps full length+width at any
    *  range. For shells fast enough that the 150m lod compression kicks
    *  in within a fraction of a second and reads as a broken trail. */

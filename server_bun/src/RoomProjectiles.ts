@@ -588,6 +588,11 @@ export class RoomProjectiles {
       if (s.ttl <= 0) { this.planted.delete(id); continue; }
       const owner = this.room.players.getPlayer(s.ownerId);
       if (!owner) {continue;}
+      // Decor plants (longbow arrows) are never reclaimed - they carry no
+      // belt cost, so a scoop would print free charges. They exist only
+      // so the `planted` gone flag tells replicas the contact happened
+      // (the embed coin-flip fix); the ttl above is their whole life.
+      if (!BELT_THROW_WEAPONS.has(s.weaponType)) {continue;}
       // Bounding-sphere early-out first - the shaft midpoint rejects
       // everything beyond arm's reach + half-length before the seg-seg
       // solve runs (broad phase before narrow, per Ericson).

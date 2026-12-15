@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { weaponDef } from '../weapons.js';
+import { chargeFrac } from '../../../shared/weapons.ts';
 import { DISC_RATE } from '../core/config.js';
 import { THROW_TOTAL } from './ViewModel.js';
 import { CLASS_STATS } from '../../../shared/botClasses.js';
@@ -92,31 +93,47 @@ function chargeGatesOpen(p: Player, wt: number, nowS: number): boolean {
   }
 
 function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef>): void {
-    if (p.bowDrawWid !== null && p.bowDrawWid !== wid) {p.bowDrawWid = null;} // swapped mid-draw
+    if (p.bowDrawWid !== null && p.bowDrawWid !== wid) {cancelBowBank(p);} // swapped mid-draw
+    if (p.input.reloadPending) {cancelBowBank(p);} // reload cancels the draw - deliberate input, deterministic outcome; the server clears its stamp off the same intent
     const nowS = performance.now() / 1000;
     if (p.input.mouseHeld) {
-      if (p.bowDrawWid === null && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) {
+      if (p.bowDrawWid === null && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) { // cadence gates the bank: a held press auto-banks the frame the window opens, so honest rhythm pays nothing - only sub-cadence tap spam is eaten, which is the point
         p.bowDrawWid = wid;
         p.bowDrawAt = nowS;
+        p.movement.getState().bowDrawing = true; // 0.7x ground cap while the string is back - prediction walks the same tax the server shadow does
         p.onBowDraw?.(wid);
       }
       return;
     }
+    looseChargeDraw(p, def, nowS);
+  }
+
+  /** The loose: drop the bank, gate the shot, scale the predicted
+   *  shell's speed by the client-measured charge so it flies the
+   *  server's server-measured arc. Damage never rides this - payment
+   *  is server truth. */
+function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: number): void {
     if (p.bowDrawWid === null) {return;}
     p.bowDrawWid = null;
+    p.movement.getState().bowDrawing = false;
     if (!chargeGatesOpen(p, def.weaponType, nowS)) {return;}
     p.fireTimer = def.rate;
     p.shootAnimTimer = 0.3;
-    // Client-measured charge scales the PREDICTED shell's speed so it
-    // flies the server's server-measured arc. Symmetric transit means
-    // the two measurements agree to within jitter; the echo reanchor
-    // eats the rest. Damage never rides this - payment is server truth.
     const cd = getWeaponStats(def.weaponType)?.chargeDraw;
     const st = getWeaponStats(def.weaponType);
-    const frac = cd === undefined ? 1 : Math.min((nowS - p.bowDrawAt) / cd.time, 1);
+    const frac = cd === undefined ? 1 : chargeFrac(cd, nowS - p.bowDrawAt);
     const speedMult = cd === undefined || st === undefined ? 1
       : (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed;
     p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult });
+  }
+
+  /** Bank cancel paths shared by swap/reload/melee - one deterministic
+   *  outcome per deliberate input, and the server clears its own stamp
+   *  off the same intent edge. */
+function cancelBowBank(p: Player): void {
+    if (p.bowDrawWid === null) {return;}
+    p.bowDrawWid = null;
+    p.movement.getState().bowDrawing = false;
   }
 
   /** Per-frame probe for the vm's draw pose: -1 idle, else the client-clock
@@ -124,7 +141,7 @@ function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef
 export function bowChargeProbe(p: Player): number {
     if (p.bowDrawWid === null) {return -1;}
     const cd = getWeaponStats(weaponDef(p.bowDrawWid).weaponType)?.chargeDraw;
-    return Math.min((performance.now() / 1000 - p.bowDrawAt) / (cd?.time ?? 0.7), 1);
+    return cd === undefined ? 1 : chargeFrac(cd, performance.now() / 1000 - p.bowDrawAt);
   }
 
   // Weapon triggers: selected weapon (LMB) plus C/F belt throws.
@@ -137,7 +154,7 @@ export function fireWeapons(p: Player): void {
     wid = unshoulderOnPull(p, wid);
     const def = weaponDef(wid);
     if (getWeaponStats(def.weaponType)?.chargeDraw === undefined) {
-      if (p.bowDrawWid !== null) {p.bowDrawWid = null;} // non-charge weapon up - no bank survives
+      if (p.bowDrawWid !== null) {p.bowDrawWid = null; p.movement.getState().bowDrawing = false;} // non-charge weapon up - no bank survives
       standardFireTick(p, wid, def);
     } else {
       chargeDrawTick(p, wid, def);

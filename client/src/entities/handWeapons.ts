@@ -54,8 +54,19 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   group.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) {return;}
+    if (!mesh.visible) {return;} // rest-hidden parts (the longbow's nocked arrow) are draw-cycle decor, not silhouette
     // Mixed indexed/non-indexed sources won't merge - flatten first.
     const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    // mergeGeometries is all-or-nothing on attribute sets: one uv-less
+    // custom geometry (the arrow loft) nulls the ENTIRE merge and the
+    // weapon silently falls back to the generic prop. Normalize to
+    // position+normal+uv, zero-filling uv where absent.
+    for (const name of Object.keys(g.attributes)) {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') {g.deleteAttribute(name);}
+    }
+    if (!g.getAttribute('uv')) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((g.getAttribute('position') as THREE.BufferAttribute).count * 2), 2));
+    }
     g.applyMatrix4(mesh.matrixWorld);
     parts.push(g);
     // The copy rides into the merge; the builder's ORIGINAL part geometry
@@ -79,7 +90,18 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   merged.computeBoundingBox();
   const size = new THREE.Vector3();
   merged.boundingBox!.getSize(size);
-  const s = 1.05 / Math.max(size.x, size.y, size.z);
+  // Tall weapons (the bow) must not squash to gun length on their long
+  // axis - scale off the horizontal span instead so the limbs keep
+  // life-size presence in the remote's hands.
+  const horiz = Math.max(size.x, size.z);
+  // tall weapons normalize on HEIGHT to war-bow scale, not gun length
+  // tall weapons normalize on HEIGHT to war-bow scale, not gun length.
+  // 2.1m limb-tip to limb-tip: a war bow IS imposing - at gun length it
+  // read as a toy crossbow in remote hands. Only the longbow hits this
+  // branch (every gun is wider than tall).
+  const HAND_SCALE: Partial<Record<number, number>> = { [WeaponType.BoltLauncher]: 1.5 }; // per-weapon presence bump - the bolt launcher read as a popgun in remote hands at gun-normalized scale
+  const sBase = (size.y > horiz * 1.6 ? 2.1 / size.y : 1.05 / Math.max(size.x, size.y, size.z));
+  const s = sBase * (HAND_SCALE[id] ?? 1);
   merged.scale(s, s, s);
   merged.computeBoundingBox();
   const box = merged.boundingBox!;

@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
+import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -89,6 +89,9 @@ export interface CombatDeps {
   energyOf?: (playerId: string) => number | null;
   /** Shadow-sim grounded state - groundedOnly weapons refuse otherwise. */
   groundedOf?: (playerId: string) => boolean;
+  /** Bow-draw ground-speed tax - stamps the shadow sim's bowDrawing
+   *  flag so validation walks the same 0.7x cap the client predicts. */
+  setBowDrawing?: (playerId: string, drawing: boolean) => void;
   /** Dome occlusion for blast sweeps - the shell dies at the shield's
    *  edge, so its splash must not reach anyone inside that dome. */
   shieldBlocked?: (from: Vec3, to: Vec3, shooterId: string) => boolean;
@@ -627,12 +630,14 @@ w.n += 1;
     if (getWeaponStats(msg.weaponType)?.chargeDraw === undefined) {return;}
     if (player.weapon !== msg.weaponType) {return;} // draws only bank for the held weapon - the held-edge clears on swap
     this.draws.set(playerId, { wt: msg.weaponType, start: simNow() });
+    this.deps.setBowDrawing?.(playerId, true); // ground-speed tax - cleared on the loose
   }
 
   /** Weapon swap (held edge) or any lifecycle teardown: drop the draw so
    *  a banked full charge never survives into a later tap-loose. */
   clearDraw(playerId: string): void {
     this.draws.delete(playerId);
+    this.deps.setBowDrawing?.(playerId, false);
   }
 
   /** The loose's charge fraction in [0,1]: server-measured elapsed since
@@ -645,8 +650,9 @@ w.n += 1;
     if (cd === undefined) {return 1;}
     const d = this.draws.get(playerId);
     this.draws.delete(playerId);
+    this.deps.setBowDrawing?.(playerId, false); // the loose frees the feet
     if (d === undefined || d.wt !== weaponType) {return 0;}
-    return Math.max(0, Math.min(1, (simNow() - d.start) / 1000 / cd.time));
+    return chargeFrac(cd, (simNow() - d.start) / 1000);
   }
 
   handleShotFired(playerId: string, msg: ShotMsg): void {
@@ -880,6 +886,7 @@ w.n += 1;
    *  aim offset), so a forged position can't widen the arc - the old
    *  aoeShot claim carried a client position for exactly this math. */
   private meleeIntent(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3): void {
+    this.clearDraw(playerId); // the swing throws the bow hand forward - no draw survives a melee lunge
     const meleeStats = getWeaponStats(WeaponType.Melee);
     const reach = meleeStats ? meleeStats.aoeRadius * 0.7 : 2.2;
     const l = dhypot3(dir.x, dir.y, dir.z) || 1;
@@ -1067,6 +1074,7 @@ w.n += 1;
   reload(playerId: string, weaponType: number | undefined, fireAt?: number): void {
     const player = this.playerManager.getPlayer(playerId);
     if (!player || player.isDead || weaponType === undefined) { this.hb('drop.reload'); return; }
+    this.clearDraw(playerId); // reload cancels the draw - the client already dropped its prediction, the shadow's speed tax dies here
     const totalS = magReloadS(weaponType);
     if (totalS <= 0) { this.hb('drop.reload'); return; }
     this.manualDetTrigger(playerId, weaponType);

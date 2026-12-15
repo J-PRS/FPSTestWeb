@@ -735,6 +735,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     hitGrow: 0.2,
     maxLifetime: 8, // ~1.2km at full draw - bounds min-charge lobs and desynced replicas
     chargeDraw: { time: 0.7, minSpeed: 60, minDamage: 25 },
+    plants: 12, // NOT a reclaim - the sweep skips non-belt weapons. The server-side corpse exists purely so the `planted` gone flag reaches replicas before the destroy edge: without it the embed visibility raced the wire and stuck arrows coin-flipped invisible
   },
   [WeaponType.ClusterBomb]: {
     aimAxis: 'arcJudge',

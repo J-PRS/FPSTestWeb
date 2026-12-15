@@ -233,6 +233,14 @@ function launchKinematics(deps: CombatDeps, config: ProjectileConfig, e: FireArg
   const cfg2 = speed !== config.speed || inherit !== (config.inherit ?? 0.5)
     ? Object.assign({}, config, { speed, maxLifetime: (config.maxLifetime ?? 12) * (config.speed / speed), inherit })
     : config;
+  // chargeDraw trail follows the draw: speedMult IS the linear charge
+  // proxy (minSpeed + range*frac)/speed, so a tap leaves a faint wisp
+  // and a full draw streaks at the config's full presence. Only touches
+  // the per-shot clone - the shared config table stays pristine.
+  if (e.speedMult !== undefined && cfg2.ribbonWidth !== undefined) {
+    cfg2.ribbonWidth *= e.speedMult;
+    if (cfg2.ribbonLife !== undefined) {cfg2.ribbonLife *= 0.5 + 0.5 * e.speedMult;}
+  }
   const bonus = cap > 0 && config.speed > cap ? Math.min(1.5, config.speed / cap) : 1;
   return { spawnDir, cfg2, bonus };
 }

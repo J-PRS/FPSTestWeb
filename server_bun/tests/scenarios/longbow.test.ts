@@ -142,14 +142,14 @@ describe('scenario: longbow charge draw', () => {
     void room2; // (bystander wiring rides the two-player harness - see blast rows: aoeDamage 0 / aoeRadius 0 in the stat row itself)
   });
 
-  it('the 0.41s breakpoint: a light-class victim dies to a snap draw', () => {
+  it('the 0.45s breakpoint: a light-class victim dies to a snap draw', () => {
     const { room, a, b } = setup();
     // Rebuild the victim as a true light: 75hp, the spec's kill line.
     b.armorClass = 'light';
     b.maxHealth = 75;
     b.health = 75;
     draw(room, a.id);
-    step(room, 9); // 0.45s - just past the 0.41s kill draw
+    step(room, 10); // 0.5s - just past the 0.45s kill draw (100ms tap floor shifted the spec math: frac = (t-0.1)/0.6, light needs 0.588)
     loose(room, a.id);
     step(room, 10);
     expect(b.health).toBeLessThanOrEqual(0);

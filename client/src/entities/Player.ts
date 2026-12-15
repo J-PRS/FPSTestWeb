@@ -221,6 +221,10 @@ export class Player {
   tryMelee(): void {
     if (this.meleeCooldown > 0) {return;}
     this.meleeCooldown = MELEE_COOLDOWN;
+    // No melee while drawn: the lunge throws the bow hand forward, so
+    // the draw dies here - one input, one deterministic outcome. The
+    // server clears its own stamp off the same melee intent.
+    if (this.bowDrawWid !== null) {this.bowDrawWid = null; this.movement.getState().bowDrawing = false;}
     const dir = this.getAimDir();
     this.syncMovement();
     this.model?.weaponPunch();

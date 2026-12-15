@@ -329,6 +329,13 @@ this.structEpoch += 1;
     if (sh) {sh.sim.state.team = team;}
   }
 
+  /** Bow-draw ground-speed tax - the shadow walks the same 0.7x cap the
+   *  client predicts, so drawing never reads as a speed hack. */
+  setBowDrawing(playerId: string, drawing: boolean): void {
+    const sh = this.shadows.get(playerId);
+    if (sh) {sh.sim.state.bowDrawing = drawing;}
+  }
+
   /** Arm the post-re-seat report grace - see the resyncAt comment on the
    *  shadow: pre-gameState frames still in flight are muted ~1 RTT. */
   markReseated(playerId: string): void {

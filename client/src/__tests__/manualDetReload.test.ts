@@ -24,6 +24,8 @@ function hornetPlayer(calls: Array<{ wt: number; cycling: boolean | undefined }>
     beltCharges: 0,
     loadedShell: undefined,
     setLoadoutSlot: (): void => { throw new Error('hornet must stay shouldered on light'); },
+    bowDrawWid: null,
+    movement: { getState: (): Record<string, unknown> => ({}) },
   } as unknown as Player;
 }
 

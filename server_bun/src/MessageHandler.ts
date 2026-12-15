@@ -218,6 +218,8 @@ export interface RoomInfo {
   earlyRelayed?: (playerId: string, shotId?: string) => boolean;
   energyOf?: (playerId: string) => number | null;
   groundedOf?: (playerId: string) => boolean;
+  /** Bow-draw ground-speed tax - CombatHandler stamps the shadow sim. */
+  setBowDrawing?: (playerId: string, drawing: boolean) => void;
   /** Wire-invisible cloak: position-bearing emits must not leak to
    *  non-teammates while this holds (records, relays, snapshots). */
   cloakHidden?: (playerId: string) => boolean;

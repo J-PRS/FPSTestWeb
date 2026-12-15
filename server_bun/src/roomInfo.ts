@@ -224,6 +224,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
     onThrowFlag: (pid): void | undefined => room.flags?.throwFor(pid),
     energyOf: (pid): number | null => room.moveSim.energyOf(pid),
     groundedOf: (pid): boolean => room.moveSim.simState(pid)?.onGround ?? false,
+    setBowDrawing: (pid, drawing): void => { room.moveSim.setBowDrawing(pid, drawing); },
     // Wire-invisible cloak predicate - same terms as the tickRecords
     // hidden flag: masked CLOAK claim, modeled tank alive, shoot-
     // reveal window closed (lastFireSim is sim-ms domain).

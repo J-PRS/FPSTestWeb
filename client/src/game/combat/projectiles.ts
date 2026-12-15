@@ -534,6 +534,11 @@ function primeGhostEpochs(deps: CombatCtx['deps'], remotePlayerPositions: Map<st
  *  re-paid + re-chimed every frame of the shrink (the "5x pickup sound"
  *  bug). Same bounding-sphere + seg-seg math as the server sweep. */
 function trySpearHarvest(deps: CombatCtx['deps'], p: Projectile): void {
+  // Belt spears only - the harvest pays back the belt charge the throw
+  // cost. Weapon arrows (Longbow) are battlefield decor by design: the
+  // row carries no plants, the server never reclaims them, and a local
+  // pickup would be a ghost chime over a free belt charge.
+  if (p.config.weaponType !== WeaponType.Javelin) {return;}
   const offline = !deps.lazyNetworkManager()?.authoritySims();
   const pl = p.shooterId == null ? deps.lazyPlayer() : null;
   let ownerPos = pl?.pos;

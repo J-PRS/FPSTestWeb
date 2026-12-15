@@ -1,0 +1,153 @@
+/** Longbow viewmodel draw-cycle machinery - extracted from ViewModel
+ *  purely for the file-size ceiling; the design notes live on each
+ *  function. All functions take the vm and mutate its public longbow
+ *  state (lbRaise/lbHold/lbChargeVis/lbParts). */
+import * as THREE from 'three';
+import type { ViewModel } from '../ViewModel.ts';
+import { WeaponType } from '../../../../shared/weapons.js';
+
+const UP_Y = new THREE.Vector3(0, 1, 0);
+const strA = new THREE.Vector3();
+const strB = new THREE.Vector3();
+const strD = new THREE.Vector3();
+
+  /** Longbow carry/draw pose state: undrawn the bow rides low and
+   *  canted; the draw swings it up into frame; on loose the pose HOLDS
+   *  through the string snap (~90ms visual charge decay) and only then
+   *  settles - lowering concurrent with the snap read as the shot
+   *  deflating, the weak feel. Cant is a HOLD style: traditional
+   *  archers keep it through the draw, it even deepens at full
+   *  commitment. */
+  export function tickLongbowPose(vm: ViewModel, dt: number, isLb: boolean): void {
+    if (isLb && vm.bowCharge >= 0) {vm.lbHold = 0.24;} else {vm.lbHold = Math.max(0, vm.lbHold - dt);}
+    vm.lbRaise += ((isLb && (vm.bowCharge >= 0 || vm.lbHold > 0) ? 1 : 0) - vm.lbRaise) * Math.min(dt * 9, 1);
+    if (vm.bowCharge >= 0) {vm.lbChargeVis = vm.bowCharge;} else {vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 11);}
+  }
+
+  /** Progressive-bend deform + curl-aware tip for one limb. The blade
+   *  vertices rotate about the pivot x-axis by theta = flex*t^2 (t =
+   *  fractional distance out the blade) - root barely moves, outer
+   *  third does the work, exactly how a real limb distributes curvature.
+   *  Nub and string tip ride the SAME rotation math - rotations about
+   *  one axis compose exactly, so nothing detaches mid-draw. Returns
+   *  the bow-space tip anchor for the string solver. */
+  function curlLimbTip(arm: THREE.Object3D, curl: { limb: THREE.Mesh; base: Float32Array; camDist: number; hookZ: number; side: number }, side: number, flex: number, armY: number): [number, number] {
+    const phi = side * flex;
+    const posA = (curl.limb.geometry.getAttribute('position') as THREE.BufferAttribute);
+    const arr = posA.array as Float32Array, {base} = curl;
+    for (let i = 0; i < arr.length; i += 3) {
+      const bx = base[i]!, by = base[i + 1]!, bz = base[i + 2]!;
+      const t = Math.min(Math.max(-bz / (curl.camDist - 0.01), 0), 1);
+      const th = phi * t * t;
+      const cs = Math.cos(th), sn = Math.sin(th);
+      arr[i] = bx;
+      arr[i + 1] = by * cs - bz * sn;
+      arr[i + 2] = by * sn + bz * cs;
+    }
+    posA.needsUpdate = true;
+    curl.limb.geometry.computeVertexNormals();
+    const ty0 = side * curl.camDist, tz0 = curl.hookZ;
+    const csT = Math.cos(phi), snT = Math.sin(phi);
+    const ty1 = ty0 * csT - tz0 * snT, tz1 = ty0 * snT + tz0 * csT;
+    const nub = arm.children.find((ch): boolean => ch.type === 'Mesh' && ch !== curl.limb);
+    if (nub) {
+      nub.position.set(0, ty1, tz1);
+      nub.rotation.x = phi;
+    }
+    const phiA = arm.rotation.x;
+    const csA = Math.cos(phiA), snA = Math.sin(phiA);
+    return [side * armY + ty1 * csA - tz1 * snA, -0.02 + ty1 * snA + tz1 * csA];
+  }
+
+  function initLongbowParts(vm: ViewModel): void {
+    if (vm.lbParts) {return;}
+    const w = vm.weapons.get(WeaponType.Longbow);
+    vm.lbParts = w ? {
+      armU: w.getObjectByName('armU') ?? null,
+      armD: w.getObjectByName('armD') ?? null,
+      strU: w.getObjectByName('strLegU') ?? null,
+      strD: w.getObjectByName('strLegD') ?? null,
+      string: w.getObjectByName('bowString') ?? null,
+      arrow: w.getObjectByName('bowArrow') ?? null,
+      arrowGlow: w.getObjectByName('bowArrowGlow') ?? null,
+      geom: (w.userData.bowGeomV as NonNullable<typeof vm.lbParts>['geom'] | undefined) ?? null,
+    } : null;
+  }
+
+  export function tickLongbow(vm: ViewModel): void {
+    // Bake adoption evicts the procedural pivots and replaces them with
+    // GLB nodes - a cached reference gone parentless IS that eviction.
+    // Rebind instead of rotating detached ghosts forever.
+    if (vm.lbParts?.armU && !vm.lbParts.armU.parent) {vm.lbParts = null;}
+    initLongbowParts(vm);
+    const p = vm.lbParts;
+    if (!p?.geom) {return;}
+    const g = p.geom;
+    const c = Math.max(vm.lbChargeVis, 0); // visual charge - on loose this decays over ~90ms instead of dying in a frame, so the snap-back reads as a snap
+    // Limb flex: drawing pulls the cam tips back toward the shooter -
+    // rotation.x magnitude shrinks from the rest sweep by the flex
+    // travel. Full draw keeps most of the sweep (compound cams do the
+    // work; the limbs read tense, not folded).
+    // Progressive bend: the hinge rotation stays at REST sweep - real
+    // limbs do not hinge, curvature distributes along the blade. The
+    // draw flex lives in a per-frame vertex curl: theta grows with t^2
+    // out the blade, so the root barely moves and the outer third does
+    // most of the work - exactly how a real limb bends. Rotations are
+    // all about the same x pivot axis so they compose exactly, and the
+    // string tips + nubs are rotated by the same math: nothing detaches.
+    const a = g.sweep;
+    if (p.armU) {p.armU.rotation.x = -a;}
+    if (p.armD) {p.armD.rotation.x = a;}
+    const flex = c * 0.55; // tip curl at full draw - distributed reads smaller than hinge, so more than the old rigid 0.3
+    const nockZ = g.nockZ0 + g.drawMax * c;
+    if (p.string) {p.string.position.z = nockZ;}
+    if (p.arrow) {
+      p.arrow.visible = vm.bowCharge >= 0;
+      p.arrow.position.z = nockZ - 0.01;
+      p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
+    }
+    // Bodkin heat: cubic ramp so the metal only embers near full draw -
+    // dim ice at mid, bright blue-white at full commitment. Emissive on
+    // the conformal shell, no bloom-pulse scale games.
+    if (p.arrowGlow) {
+      const mat = (p.arrowGlow as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      const heat = c * c * c;
+      mat.emissive.setRGB(heat * 0.35 * c, heat * 0.65 * c, heat); // ice-blue charge heat, not fire - the bow's whole fiction is machined cold precision
+    }
+    // String legs: cam rim -> nock, re-solved per frame in bow space.
+    // Arm pivot (0, +-armY, -0.02); cam at local (0, +-camDist, 0) swung
+    // by rotation.x - the y/z resolve to pivot + (+-camDist*cos, -camDist*sin).
+    for (const [leg, side] of [[p.strU, 1], [p.strD, -1]] as const) {
+      if (!leg) {continue;}
+      solveStringLeg(vm, leg, side, flex, nockZ);
+    }
+  }
+
+  /** One string leg: curl-aware cam tip -> nock, stretched and oriented
+   *  in bow space. Rim attach pulls the anchor camR along the leg so the
+   *  string reads wrapped on the nub edge, not spearing its center. */
+  function solveStringLeg(vm: ViewModel, leg: THREE.Object3D, side: number, flex: number, nockZ: number): void {
+    const p = vm.lbParts!, g = p.geom!; // caller null-gates both
+    const a = g.sweep;
+    const arm = side > 0 ? p.armU : p.armD;
+    const curl = arm?.userData.curl as { limb: THREE.Mesh; base: Float32Array; camDist: number; hookZ: number; side: number } | undefined;
+    const h = g.hookZ ?? 0;
+    let camY: number, camZ: number;
+    if (arm && curl) {
+      [camY, camZ] = curlLimbTip(arm, curl, side, flex, g.armY);
+    } else {
+      camY = side * (g.armY + g.camDist * Math.cos(a) + h * Math.sin(a));
+      camZ = -0.02 - g.camDist * Math.sin(a) + h * Math.cos(a);
+    }
+    strA.set(0, camY, camZ);
+    strB.set((g as { nockX?: number }).nockX ?? 0, g.nockY, nockZ);
+    strD.subVectors(strB, strA);
+    const full = strD.length();
+    if (full < 1e-6) {return;}
+    strA.addScaledVector(strD, g.camR / full);
+    strD.subVectors(strB, strA);
+    const len = strD.length();
+    leg.position.copy(strA).addScaledVector(strD, 0.5);
+    leg.scale.set(1, len, 1);
+    leg.quaternion.setFromUnitVectors(UP_Y, strD.multiplyScalar(1 / len));
+  }
