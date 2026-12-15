@@ -23,6 +23,7 @@ import { Hopper } from '../entities/Hopper.js';
 import { Explosion } from '../effects/explosion.js';
 import { LightningBeam } from '../effects/lightningBeam.js';
 import { registerDiag } from '../core/fxDiag.js';
+import { markLeakRetained } from '../core/leakWatch.js';
 import { onWallClockSweep } from '../effects/arena.js';
 import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
@@ -51,6 +52,7 @@ const PING_TTL = 3;
 // Ping rings share one geometry - every ring is the same unit annulus,
 // scaled at runtime. Per-ping RingGeometry was pure churn.
 const PING_GEO = new THREE.RingGeometry(0.8, 1, 24);
+markLeakRetained(PING_GEO, true); // bounded module static shared by every ping ring
 
 /** Merge a group's direct-child meshes into one mesh per material -
  *  bakes the child's local transform into the geometry. Children in
