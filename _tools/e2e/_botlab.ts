@@ -1,0 +1,207 @@
+/** _botlab.ts - a squad of real prod clients driven by the shared BotBrain
+ *  through the normal input/prediction/wire paths. Default target is the
+ *  public standing headhunt room: server bots are measurement noise, but the
+ *  MVP proves the real client/server path without deploy machinery. Set
+ *  BOTLAB_ROOM=botlab-1 plus BOTLAB_PASS once the locked room exists.
+ *
+ *    E2E_GPU=1 bun _tools/e2e/_botlab.ts [secs] [count]
+ *
+ *  The optional password is operator-local, never committed. `_tools/devin_scratch/
+ *  botlab.pass` is the fallback for repeat runs on this box.
+ */
+import { readFileSync } from 'node:fs';
+import { launchClient, closeClient, type Client } from './browser.ts';
+
+const SECS = Number(process.argv[2] ?? 60);
+const COUNT = Math.max(2, Math.min(6, Number(process.argv[3] ?? process.env.BOTLAB_N ?? 4)));
+const ROOM = process.env.BOTLAB_ROOM ?? 'headhunt-1';
+const PASS = process.env.BOTLAB_PASS ?? ((): string => {
+  try { return readFileSync('_tools/devin_scratch/botlab.pass', 'utf8').trim(); } catch { return ''; }
+})();
+const NETPIN = process.env.BOTLAB_NET ? `&net=${process.env.BOTLAB_NET}` : '&net=ws';
+const passPart = PASS ? `&roompass=${encodeURIComponent(PASS)}` : '';
+const base = `https://anabatic.gg/pub/${encodeURIComponent(ROOM)}?autopilot=1${passPart}${NETPIN}`;
+
+interface Sample {
+  id: string;
+  name: string;
+  pilot?: {
+    pos: number[];
+    vel: number;
+    connected: boolean;
+    dead: boolean;
+    keys: string[];
+    mouseHeld: boolean;
+    jetPending?: boolean;
+  };
+  remotes: {
+    id: string;
+    wire: number[] | null;
+    pos: number[] | null;
+    ageMs: number;
+    atCap: boolean;
+    viewLagMs: number;
+    renderDelayMs: number;
+    underruns: number;
+  }[];
+  counts: Record<string, number>;
+  paint: unknown;
+  gd: unknown;
+  sceneChildren: number;
+}
+
+interface ClientRow {
+  label: string;
+  id: string;
+  client: Client;
+}
+
+const dist = (a: number[], b: number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+function preload(id: string, name: string): string {
+  return `
+    sessionStorage.setItem('fps-player-id', ${JSON.stringify(id)});
+    localStorage.setItem('fps-name', ${JSON.stringify(name)});
+    localStorage.setItem('fps-onboarded', '1');
+    localStorage.setItem('fps-autoq', 'false');
+  `;
+}
+
+async function probe(c: Client): Promise<Sample | null> {
+  return c.page.evaluate(`(() => {
+    const insp = window.__inspect;
+    const world = insp?.world;
+    const remotes = world?.remotePlayers ? [...world.remotePlayers.entries()].map(([id, r]) => ({
+      id,
+      wire: r.wirePosition ? [r.wirePosition.x, r.wirePosition.y, r.wirePosition.z] : null,
+      pos: r.position ? [r.position.x, r.position.y, r.position.z] : null,
+      ageMs: r.lastUpdateTime ? Date.now() - r.lastUpdateTime : -1,
+      atCap: Boolean(r.atCap),
+      viewLagMs: r.viewLagMs ?? -1,
+      renderDelayMs: r.renderDelayMs ?? -1,
+      underruns: r.interpUnderruns ?? -1,
+    })) : [];
+    return {
+      id: sessionStorage.getItem('fps-player-id') || '',
+      name: localStorage.getItem('fps-name') || '',
+      pilot: window.__pilotProbe ? window.__pilotProbe() : undefined,
+      remotes,
+      counts: {
+        projectiles: world?.projectiles?.length ?? -1,
+        explosions: world?.explosions?.length ?? -1,
+        debris: world?.debrisList?.length ?? -1,
+        scorches: world?.scorches?.length ?? -1,
+        remotes: remotes.length,
+      },
+      paint: window.__paintCount ? window.__paintCount() : null,
+      gd: window.__gdStats ? { n: window.__gdStats.n, sum: window.__gdStats.sum, max: window.__gdStats.max, over2: window.__gdStats.over2, over4: window.__gdStats.over4 } : null,
+      sceneChildren: insp?.scene?.children?.length ?? -1,
+    };
+  })()`).catch(() => null) as Promise<Sample | null>;
+}
+
+function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number; renderBad: number; missing: number } {
+  let maxWire = 0;
+  let maxRender = 0;
+  let wireBad = 0;
+  let renderBad = 0;
+  let missing = 0;
+  let checked = 0;
+  let oldest = 0;
+  for (const truth of samples) {
+    if (!truth?.pilot) {missing += 1; continue;}
+    // Dead seats stop broadcasting movement; comparing the respawned or
+    // corpse-frame truth against the last live wire row manufactures a
+    // huge transient error that is not a replication anomaly.
+    if (truth.pilot.dead) {continue;}
+    for (const observer of samples) {
+      if (!observer || observer.id === truth.id) {continue;}
+      const row = observer.remotes.find((r): boolean => r.id === truth.id);
+      if (!row?.wire) {missing += 1; continue;}
+      checked += 1;
+      const wireErr = dist(truth.pilot.pos, row.wire);
+      const renderErr = row.pos ? dist(truth.pilot.pos, row.pos) : wireErr;
+      maxWire = Math.max(maxWire, wireErr);
+      maxRender = Math.max(maxRender, renderErr);
+      oldest = Math.max(oldest, row.ageMs);
+      if (wireErr > 8) {wireBad += 1;}
+      if (renderErr > 20) {renderBad += 1;}
+    }
+  }
+  return {
+    line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing}`,
+    wireBad, renderBad, missing,
+  };
+}
+
+const glitchLines = new Map<string, number>();
+async function blockUploadNoise(c: Client): Promise<void> {
+  await c.page.setRequestInterception(true);
+  c.page.on('request', (r): void => {
+    if (r.url().includes('/client-log') || r.url().includes('/demos/upload')) {void r.abort(); return;}
+    void r.continue();
+  });
+}
+
+function tapConsole(label: string, c: Client): void {
+  c.page.on('console', (m): void => {
+    const t = m.text();
+    if (!t.includes('[GLITCH:') && m.type() !== 'error') {return;}
+    const key = `${label}:${/GLITCH:([a-z-]+)/.exec(t)?.[1] ?? (m.type() === 'error' ? 'pageerror' : 'console')}`;
+    glitchLines.set(key, (glitchLines.get(key) ?? 0) + 1);
+    console.error(`[${label}] ${t.slice(0, 260)}`);
+  });
+}
+
+const rows: ClientRow[] = [];
+const runTag = Date.now().toString(36).slice(-6);
+for (let i = 0; i < COUNT; i += 1) {
+  const label = String.fromCharCode(65 + i);
+  const id = `botlab_${label.toLowerCase()}${runTag}`;
+  const client = await launchClient(`${base}&side=${label.toLowerCase()}`, {
+    preload: preload(id, `BOTLAB-${label}`),
+    noReap: i > 0,
+  });
+  tapConsole(label, client);
+  await blockUploadNoise(client);
+  rows.push({ label, id, client });
+}
+
+let wireBad = 0;
+let renderBad = 0;
+let missing = 0;
+try {
+  console.log(`botlab room=${ROOM} clients=${COUNT} secs=${SECS} net=${process.env.BOTLAB_NET ?? 'ws'}`);
+  await Promise.all(rows.map((r): Promise<unknown> => r.client.page.waitForFunction(`window.__pilotProbe && window.__pilotProbe().connected`, { timeout: 120000 })));
+  console.log('all pilots connected');
+  const t0 = Date.now();
+  while ((Date.now() - t0) / 1000 < SECS) {
+    await new Promise((r): void => { setTimeout(r, 5000); });
+    const samples = await Promise.all(rows.map((r): Promise<Sample | null> => probe(r.client)));
+    const rel = crossCheck(samples);
+    wireBad += rel.wireBad;
+    renderBad += rel.renderBad;
+    missing += rel.missing;
+    const states = samples.map((s, i): string => `${rows[i]!.label}:${s?.pilot ? `${s.pilot.connected ? 'c' : 'x'}${s.pilot.dead ? 'd' : 'a'}${s.pilot.jetPending ? 'j' : '-'} v${s.pilot.vel.toFixed(0)}` : '?'}`).join(' ');
+    console.log(`t+${Math.round((Date.now() - t0) / 1000)}s ${rel.line} ${states}`);
+  }
+  const endSamples = await Promise.all(rows.map((r): Promise<Sample | null> => probe(r.client)));
+  console.log(`=== final ${crossCheck(endSamples).line}`);
+  for (let i = 0; i < rows.length; i += 1) {
+    const s = endSamples[i];
+    if (s) {console.log(`=== counts ${rows[i]!.label} ${JSON.stringify(s.counts)} scene=${s.sceneChildren} paint=${JSON.stringify(s.paint)} gd=${JSON.stringify(s.gd)}`);}
+  }
+  for (const row of rows) {
+    const dump = await row.client.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);
+    console.log(`=== parity ${row.label} ===`);
+    for (const line of dump as string[]) {console.log(line.slice(0, 500));}
+  }
+  console.log(`=== verdict: ${missing === 0 && wireBad === 0 ? 'PASS' : 'ANOMALIES'} missing=${missing} wireBad=${wireBad} renderBad=${renderBad} console=${[...glitchLines.entries()].map(([k, n]) => `${k}:${n}`).join(' ') || '0'}`);
+} finally {
+  if (process.env.BOTLAB_KEEP === '1') {
+    console.log('=== keeping squad browsers alive (BOTLAB_KEEP=1)');
+    setInterval((): void => undefined, 60_000);
+  } else {
+    await Promise.allSettled(rows.map((r): Promise<void> => closeClient(r.client)));
+  }
+}
