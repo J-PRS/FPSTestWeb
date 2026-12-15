@@ -93,6 +93,13 @@ export class Debris {
     // full of debris that only ages out after alt-tab. Explosions,
     // splats and scorches already self-abort on hidden; debris joins.
     if (typeof document !== 'undefined' && document.hidden) {
+      // `parts` are owned fresh geometry (unlike borrowed shardGeos): the
+      // caller bakes them before constructing us, so aborting here still
+      // has to close them or a hidden-tab kill strands every body part.
+      for (const part of opts.parts ?? []) {
+        gibDispose(part.geo.uuid);
+        part.geo.dispose();
+      }
       this.dead = true;
       return;
     }
