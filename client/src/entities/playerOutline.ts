@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { markLeakRetained } from '../core/leakWatch.js';
 
 // Inverted-hull outline: per SkinnedMesh a clone sharing the SAME
 // skeleton (animates for free, no geometry copy) with a flat BackSide
@@ -45,6 +46,10 @@ function weldBodyHullGeometry(sk: THREE.SkinnedMesh): THREE.BufferGeometry {
     skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
     if (!welded.index) {welded.dispose(); return sk.geometry;}
     welded.computeVertexNormals();
+    // Cache-owned derivative geometry: the source geometry's own census
+    // entry remains the leak signal; counting the weld separately only
+    // duplicates intentional retention.
+    markLeakRetained(welded, true);
     hullWeldCache.set(sk.geometry.uuid, welded);
     return welded;
   } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
@@ -170,6 +175,7 @@ export class PlayerOutline {
           const welded = mergeVertices(posOnly);
           posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
           hgeo = welded;
+          markLeakRetained(welded, true);
           hullWeldCache.set(m.geometry.uuid, welded);
         }
       }

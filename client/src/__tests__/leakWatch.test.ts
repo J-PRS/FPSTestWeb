@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, leakCensus, leakScanIntervalMs, markLeakPooled, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -100,5 +100,33 @@ describe('leakWatch', () => {
     markLeakPooled(mesh, false);
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
+  });
+
+  it('retention marks on a resource itself cover cache-owned geometry', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scene.remove(mesh);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(2);
+    markLeakRetained(mesh.geometry, true);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(1);
+  });
+
+  it('retention marks on a detached root cover resources carried by its children', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const root = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    root.add(mesh);
+    scene.add(root);
+    scene.remove(root);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
+    markLeakRetained(root, true);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
   });
 });

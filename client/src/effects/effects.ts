@@ -7,6 +7,7 @@ import { impactBurst, blastBurst } from './vfx.js';
 import * as du from './effectDust.js';
 import type { Terrain } from '../world/terrain.js';
 import { registerDiag, markProbe } from '../core/fxDiag.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 import { waterSplashAt } from './waterSplash.js';
 
 // All live managers (normally one per scene) feed the Alt+Q fx section - 
@@ -184,8 +185,7 @@ export class EffectsManager {
     for (let i = this.beams.length - 1; i >= 0; i -= 1) {
       const b = this.beams[i]!;
       if (b.dieAtMs === undefined || now < b.dieAtMs) {continue;}
-      this.scene.remove(b.mesh);
-      this.beamPool.push(b);
+      this.releaseBeam(b);
       this.beams[i] = this.beams[this.beams.length - 1]!;
       this.beams.pop();
     }
@@ -199,10 +199,15 @@ export class EffectsManager {
     }
   }
 
+  private releaseBeam(b: BeamFx): void {
+    this.scene.remove(b.mesh);
+    markLeakPooled(b.mesh, true);
+    this.beamPool.push(b);
+  }
+
   private purgeTransient(): void {
     for (const b of this.beams) {
-      this.scene.remove(b.mesh);
-      this.beamPool.push(b);
+      this.releaseBeam(b);
     }
     this.beams.length = 0;
     for (const p of this.particles) {
@@ -369,6 +374,7 @@ export class EffectsManager {
     b.maxLife = lifeS;
     b.life = b.maxLife;
     b.dieAtMs = performance.now() + (lifeS + 2) * 1000; // wall-clock backstop - frozen-laser insurance
+    markLeakPooled(b.mesh, false);
     this.scene.add(b.mesh);
     this.beams.push(b);
   }
@@ -391,8 +397,7 @@ export class EffectsManager {
       const b = this.beams[i];
       b.life -= dt;
       if (b.life <= 0) {
-        this.scene.remove(b.mesh);
-        this.beamPool.push(b);
+        this.releaseBeam(b);
         this.beams[i] = this.beams[this.beams.length - 1];
         this.beams.pop();
         continue;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad';
 import { compileAtSpawn, compileHookActive } from '../core/compileHook.js';
+import { markLeakRetained } from '../core/leakWatch.js';
 import { takeRig } from './rigPool.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -654,9 +655,12 @@ export class PlayerModel {
     } catch { /* lazy compile fallback */ }
     for (const o of hidden) {o.visible = false;}
     model.visible = false;
-    if (!issued) {reveal(); return;}
-    setTimeout(reveal, 150);
-    if (this._detached) {this.scene.remove(this.model!);}
+    if (issued) {setTimeout(reveal, 150);}
+    else {reveal();}
+    if (this._detached) {
+      markLeakRetained(this.model!, true);
+      this.scene.remove(this.model!);
+    }
     logger.debug('MODEL ADDED to scene', { children: this.scene.children.length });
 
     // Collider gizmo (wireframe capsule for hitbox visualization) -
@@ -1413,6 +1417,10 @@ export class PlayerModel {
   setSceneDetached(detached: boolean): void {
     this._detached = detached;
     if (!this.model) {return;}
+    // A detached live rig is still owned by this player model and will be
+    // re-added whole. Mark the root so leakWatch does not convict its
+    // intentionally retained resources as orphans while it is off-scene.
+    markLeakRetained(this.model, detached);
     if (detached) {this.scene.remove(this.model);}
     else {this.scene.add(this.model);}
   }
@@ -1521,6 +1529,7 @@ export class PlayerModel {
     this.releaseVeil();
     this.ghost.dispose();
     if (this.model) {
+      markLeakRetained(this.model, false);
       this.scene.remove(this.model);
       logger.debug('MODEL REMOVED from scene');
       this.anim.dispose();

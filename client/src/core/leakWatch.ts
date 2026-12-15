@@ -102,12 +102,18 @@ function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: 
   }
 }
 
-/** Explicit pool ownership marker. Free-list keepers are intentional,
- *  constant-size retention - without the marker they read as off-scene
- *  orphans for every scan until reuse, which hides real growth in noise.
- *  Set true when the object enters the pool, false when it leaves. */
+/** Explicit intentional-retention marker. Detached live rigs and free-list
+ *  keepers are owned constant-size populations - without the marker they
+ *  read as off-scene orphans for every scan until reuse, hiding real
+ *  growth in noise. Set true while intentionally retained off-scene. */
+export function markLeakRetained(obj: { userData: Record<string, unknown> }, retained: boolean): void {
+  obj.userData.leakPooled = retained;
+}
+
+/** Pool-owned variant of markLeakRetained, named at the call site so a
+ *  free-list and a live-but-detached rig do not read as the same policy. */
 export function markLeakPooled(obj: THREE.Object3D, pooled: boolean): void {
-  obj.userData.leakPooled = pooled;
+  markLeakRetained(obj, pooled);
 }
 
 function texturesOf(mat: THREE.Material): THREE.Texture[] {
@@ -242,7 +248,14 @@ function carrierAttached(e: Entry): boolean {
 }
 
 function carrierPooled(e: Entry): boolean {
-  return e.carrier?.deref()?.userData.leakPooled === true;
+  const c = e.carrier?.deref();
+  if (!c) {return false;}
+  // Detached rigs mark their root; the resource carriers are meshes deep
+  // inside that root. Pool carriers tend to be the mesh itself.
+  for (let o: THREE.Object3D | null = c; o; o = o.parent) {
+    if (o.userData.leakPooled === true) {return true;}
+  }
+  return false;
 }
 
 function scan(): void {
@@ -271,7 +284,8 @@ function scan(): void {
       continue;
     }
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
-    e.pooled = !e.inScene && carrierPooled(e);
+    const resourceRetained = (obj as { userData?: Record<string, unknown> }).userData?.leakPooled === true;
+    e.pooled = !e.inScene && (resourceRetained || carrierPooled(e));
     if (e.inScene || e.pooled) {
       e.orphanScans = 0;
     } else {

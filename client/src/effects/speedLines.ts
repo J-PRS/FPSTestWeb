@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { markProbe } from '../core/fxDiag.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 
 // World-space speed lines - thin streak quads floating in a disc
 // perpendicular to the player's velocity. They're ~stationary in the
@@ -116,6 +117,7 @@ export class SpeedLines {
       markProbe(mesh, { kind: 'fxMesh', label: 'speedLine' });
       s = { mesh, mat, life: 0, maxLife: 0, drift: new THREE.Vector3(), dead: true };
     }
+    markLeakPooled(s.mesh, false);
     this.scene.add(s.mesh);
     s.dead = false;
     return s;
@@ -124,6 +126,7 @@ export class SpeedLines {
   private free(s: Streak): void {
     this.scene.remove(s.mesh);
     s.dead = true;
+    markLeakPooled(s.mesh, true);
     this.pool.push(s);
   }
 
