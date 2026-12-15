@@ -555,6 +555,17 @@ describe('RoomMoveSim', () => {
     expect(b.maxAbs).toBeGreaterThan(20);
   });
 
+  test('uplinkBias clips physically impossible reference artifacts', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    for (let i = 0; i < 5; i++) {m.feedTransit('p1', 40);} // reference 20ms
+    for (let i = 0; i < 30; i++) {m.feedUplink('p1', -300);}
+    const b = m.uplinkBiasStats();
+    expect(b.n).toBe(1);
+    expect(b.avg).toBeGreaterThanOrEqual(-30);
+    expect(b.maxAbs).toBeLessThanOrEqual(30);
+  });
+
   test('pong floor keeps a sparse clean sample past stalled echoes', () => {
     let now = 1_000_000;
     setWallNow(() => now);

@@ -977,7 +977,17 @@ sh.gapStreak += 1;
       // Negative uplink still counts here: bias = uplink - pong reference
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
-      const bias = uplinkMs - ref;
+      const rawBias = uplinkMs - ref;
+      // Physical plausibility cap: the client clock estimator is already
+      // bounded inside half the clean RTT, so a larger residual cannot be
+      // actionable wire asymmetry - it is reference-floor noise, reconnect
+      // backlog, or prior control overshoot. The asymmetric downward snap
+      // otherwise treats one impossible negative sample as truth and holds
+      // it for seconds (prod rows: raw uplink 30-50ms with bias -100..-366
+      // on a ~50ms RTT while client clocks stayed pinned near +200).
+      const biasCap = Math.max(30, ref * 1.5);
+      const bias = Math.max(-biasCap, Math.min(biasCap, rawBias));
+      if (bias !== rawBias) {hb('uplink.biasClip');}
       // Asymmetric filter: downward snaps, upward leaks at 0.1. Queueing
       // and resend delay can only INFLATE a sample's uplink, never shrink
       // it - so a new low is always truth and snaps in, while upward moves
