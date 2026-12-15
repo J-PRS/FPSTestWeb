@@ -23,7 +23,7 @@ const PICKUP_R = 2.2;   // planar grab radius, same feel as flag pickup
 const TOKEN_R = 3.8;    // headhunt tokens reach further - scooping a
                         // scattered pile at ski speed is the mode's loop
 const PICKUP_TTL_S = 60; // dropped loot decays - no infinite accumulation
-const MAX_PICKUPS = 64;  // cap so a ball-farm can't flood the room
+const MAX_PICKUPS = 200; // perf backstop only - score currency must never be refused
 
 type GrabSeg = { pl: PlayerState; ax: number; ay: number; az: number; abx: number; aby: number; abz: number; len2: number; mx: number; my: number; mz: number; half: number; radMul: number };
 
