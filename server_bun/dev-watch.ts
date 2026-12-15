@@ -23,6 +23,10 @@ const say = (s: string): void => { // oxlint-disable-next-line no-console
 let child: Subprocess | null = null;
 let restarting = false;
 let pending = false;
+// Every pid this supervisor has ever spawned. portConflict kills a
+// squatter from this set without asking - it isn't a foreign process,
+// it's our own zombie child that outlived its kill (Windows).
+const spawnedPids = new Set<number>();
 
 const PORT = Number(process.env.FPS_PORT) || 8000;
 const STATE_PORT = PORT + 1;
@@ -88,6 +92,7 @@ function boot(): void {
     // watcher, so this default can't leak there.
     env: Object.assign({}, process.env, { FPS_STATE_URL: STATE_URL, FPS_DEMO: process.env.FPS_DEMO ?? 'logs/demos', FPS_ADMIN_TOKEN: process.env.FPS_ADMIN_TOKEN ?? 'devdemo' }),
   });
+  spawnedPids.add(child.pid);
   // Crash or /dev/shutdown outside a restart(): dev means "server is up",
   // so a dead child respawns. restart() itself serializes its own boot.
   // A child that dies in <3s never bound (EADDRINUSE) - two in a row means
@@ -173,7 +178,13 @@ async function portConflict(): Promise<void> {
       }
     }
     say(`[dev-watch] :${PORT} is held by ${owner.name} (pid ${owner.pid}) - the server can't bind.`);
-    if (await ask(`[dev-watch] kill ${owner.name}? [y/N] `) === 'y' && await killOwner(owner)) {
+    // Own zombie child: kill() is TerminateProcess on Windows yet a child
+    // occasionally outlives it (2026-12-15: pid held :8000+udp9898 while
+    // respawns crash-looped). That's not a foreign process - no prompt.
+    // Pid reuse is the hole; the bun image-name check narrows it.
+    const ownZombie = spawnedPids.has(owner.pid) && /^bun/i.test(owner.name);
+    if (ownZombie) { say(`[dev-watch] pid ${owner.pid} is a former child - killing without asking`); }
+    if ((ownZombie || await ask(`[dev-watch] kill ${owner.name}? [y/N] `) === 'y') && await killOwner(owner)) {
       say(`[dev-watch] ${owner.name} killed - waiting for port release...`);
       await new Promise((r) => setTimeout(r, 2000));
       bindFails = 0;

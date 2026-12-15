@@ -23,10 +23,20 @@ const wtServer = new WtServer(gameServer);
 // Off unless FPS_UDP_PORT is set - nothing else on the box needs it.
 const udpPort = Number(process.env.FPS_UDP_PORT ?? 0);
 if (udpPort > 0) {
-  const { UdpLane } = await import('./UdpLane.ts');
-  const lane = new UdpLane();
-  await lane.listen(udpPort);
-  gameServer.attachUdpLane(lane);
+  try {
+    const { UdpLane } = await import('./UdpLane.ts');
+    const lane = new UdpLane();
+    await lane.listen(udpPort);
+    gameServer.attachUdpLane(lane);
+  } catch (error) {
+    // Volatile lane only - ws already carries everything, so a bind
+    // failure (zombie squatter) must degrade, not crash: a crash here
+    // exit-1s, which dev-watch reads as a generic crash and respawn-loops
+    // forever instead of routing to portConflict like the TCP exit-9 path.
+    logger.error('udp lane bind failed - continuing without volatile lane', {
+      port: udpPort, error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
