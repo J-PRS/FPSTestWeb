@@ -414,8 +414,8 @@ function buildProjectileRibbons(scene: THREE.Scene, config: ProjectileConfig): R
     ];
   }
   // Unset ribbonRampIn falls back to the mesh's own spawn-grow window:
-  // the streak and the shell ramp in together instead of the trail
-  // flashing full width from the first frame. Explicit 0 opts out.
+  // the streak's reach ramps in with the shell instead of appearing at
+  // full length from the first frame. Explicit 0 opts out.
   const ramp = config.ribbonRampIn ?? (config.meshRampIn === true ? (config.meshRampInDuration ?? RAMP_IN_DUR) : 0);
   if (ramp > 0) {for (const r of ribbons) {r.rampIn(ramp);}}
   return ribbons;

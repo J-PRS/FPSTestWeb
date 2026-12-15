@@ -158,15 +158,15 @@ export class RibbonTrail {
   private baseColor: THREE.Color;
   private width: number;
   private life: number;
-  // Emitter ramp - spawn-scale for streaks: the trail starts at `from`
-  // of its life AND width, growing to full over `dur`. Lives on the
-  // emitter: fade windows and write widths evaluate against the CURRENT
-  // scale each update, so samples aren't re-tuned after spawn.
+  // Emitter ramp - LIFETIME-only spawn grow-in: effLife starts at `from`
+  // of the configured life and grows to full over `dur`, so the streak
+  // extends in length behind the shell. Width is unaffected - a full-
+  // width tracer whose reach is what ramps.
   private rampDur = 0;
   private rampFrom = 1;
-  emitScale = 1; // public - census/diag reads it (ramp x lod product)
-  /** Distance-LOD scale alone - effLife uses this, not emitScale, so the
-   *  spawn ramp can't starve the first samples of life. */
+  emitScale = 1; // public - census/diag reads it (lod product)
+  /** Distance-LOD scale alone - emitScale is only this now that the
+   *  spawn ramp is lifetime-only. */
   private lodScale = 1;
   private vOffset: number; // offset along the ribbon's in-plane "up" (⊥ side)
   private billboard: boolean; // width axis faces the camera each frame
@@ -605,14 +605,11 @@ RibbonTrail.nanPushes += 1;
     this.pushed += 1;
   }
 
-  /** Ramp the emitter in over `dur` seconds starting at `from` scale -
-   *  the projectile mesh's spawn-grow, applied to the streak. */
+  /** Ramp the emitter's effective life in over `dur` seconds starting
+   *  at `from` fraction - the streak grows in length behind the shell;
+   *  width is not ramped. */
   rampIn(dur: number, from = 0): void {
     this.rampDur = dur; this.rampFrom = from;
-    // Seed the scale now - between spawn and the first update() the
-    // verts would otherwise write at the reset emitScale=1, which is
-    // the one-frame full-width flash ramp exists to prevent.
-    this.emitScale = from;
   }
 
   /** Stop emitting - ribbon fades out where it is. */
@@ -705,12 +702,10 @@ RibbonTrail.nanPushes += 1;
     this.batch.debugTick(RibbonTrail.debugFrame);
     const cam = camPos ?? sharedCamPos ?? undefined;
     this.time += dt;
-    // Two independent scales: ramp scales WIDTH only (a spawn-grow);
-    // lod scales life+width (the distance cull). Sharing one field let
-    // the ramp collapse effLife to ~2% - every sample pushed during the
-    // ramp faded black inside a frame and liveFrom skipped it forever,
-    // leaving a dead leading segment that made the trail pop in mid-air.
-    const ramp = this.rampDur > 0 ? Math.min(1, this.rampFrom + (1 - this.rampFrom) * (this.time / this.rampDur)) : 1;
+    // The spawn ramp is LIFETIME-only (effLife carries it in
+    // rewriteSamples) - width stays full. The scan floor freezes while
+    // the ramp grows because lod growth compounded with it can revive
+    // early-dead samples.
     this.lodScale = 1;
     // Distance LOD: aux ribbons (thin accent lanes next to the main
     // streak) cull hard past 150m - they rasterize as thin lines across
@@ -726,7 +721,7 @@ RibbonTrail.nanPushes += 1;
       // aux lanes keep the hard cull (they're the sky-line offenders).
       else {this.lodScale = Math.max(0.35, Math.min(1, (200 - d) / 50));}
     }
-    this.emitScale = ramp * this.lodScale;
+    this.emitScale = this.lodScale;
     // Width-zero ribbons (aux lanes hard-culled past 150m) draw degenerate
     // verts no matter what the rewrite would produce - skip the whole
     // scan and force one full rewrite when the lane comes back into range.
@@ -826,8 +821,21 @@ RibbonTrail.nanPushes += 1;
     // ribbons fast, but width already shrinks them to nothing - a 7ms
     // effLife made every sample die in ONE FRAME when emission stopped,
     // which is the trail-vanishes-at-once-on-hit pop at range.
-    const effLife = this.life * Math.max(this.lodScale, 0.5);
-    for (let i = this.liveFrom; i < this.count; i += 1) {
+    // The spawn ramp scales lifetime too: effLife grows 0->full over the
+    // ramp, so the streak extends behind the shell. Epsilon floor - a
+    // zero effLife makes age/effLife NaN for the just-pushed head (0/0),
+    // which poisons the shared color buffer.
+    const lifeRamp = this.rampDur > 0 ? Math.min(1, this.rampFrom + (1 - this.rampFrom) * (this.time / this.rampDur)) : 1;
+    const effLife = Math.max(this.life * lifeRamp * Math.max(this.lodScale, 0.5), 1e-4);
+    // The ramp alone can never revive a dead sample (if effLife's slope
+    // is below aging's 1x, dead stays dead; above it nothing dies) - but
+    // the lod factor can grow mid-ramp when a shell approaches a camera,
+    // and the two growths compounded CAN outpace aging. Scan the whole
+    // ring until the ramp settles: 48 iterations for a few frames is
+    // cheaper than proving no lod interaction per shell.
+    const ramping = this.rampDur > 0 && this.time < this.rampDur;
+    const scanFrom = ramping ? 0 : this.liveFrom;
+    for (let i = scanFrom; i < this.count; i += 1) {
       // oldest -> newest
       const s = (this.head - this.count + 1 + i + MAX_SAMPLES) % MAX_SAMPLES;
       const fade = Math.max(0, 1 - (this.time - this.st[s]) / effLife);

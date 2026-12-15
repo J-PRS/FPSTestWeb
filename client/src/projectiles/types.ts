@@ -116,7 +116,7 @@ export interface ProjectileConfig {
   ribbonLanes?: number; // 1 = single strip; 3 = main band + 2 offset core lanes (default)
   ribbonWidth?: number;
   ribbonLife?: number;
-  ribbonRampIn?: number; // emitter ramp-in seconds: streak spawns at 10% life+width, grows to full - the mesh spawn-grow applied to the trail
+  ribbonRampIn?: number; // emitter ramp-in seconds: the streak's effective life grows 0->full over this window, so the trail extends in length behind the shell; width is not ramped
   ribbonColor?: number;
   /** Keep full streak width even flying straight down the firer's view
    *  axis (billboard view-angle suppression opt-out) - fat tracers. */

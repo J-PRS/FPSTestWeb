@@ -71,8 +71,9 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   ribbonWidth: 0.875,
   ribbonKeepWidth: true,
   ribbonLife: 0.055,
-  // Streak grows in behind the slug - same 10%→full ramp as the bolt
-  // mesh, applied to both width and trail length.
+  // Streak grows in behind the slug - lifetime ramp 0→full over 0.2s,
+  // so the tracer extends in length as the bolt pulls away. Width is
+  // full from the first frame.
   ribbonRampIn: 0.2,
   ribbonColor: 0xFF_66_33,
   // Distance-LOD opt-out: at 250 m/s the shell crosses the 150m lod fade
