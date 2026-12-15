@@ -20,6 +20,7 @@ import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
 import { Hopper } from '../entities/Hopper.js';
+import { DeployInvstation } from '../entities/DeployInvstation.js';
 import { Explosion } from '../effects/explosion.js';
 import { LightningBeam } from '../effects/lightningBeam.js';
 import { registerDiag } from '../core/fxDiag.js';
@@ -120,6 +121,7 @@ const REMOTE_SPEC: Partial<Record<DeployKind, {
   jammer:      { make: (s, t, p) => new DeployJammer(s, t, p) },
   motion:      { make: (s, t, p) => new DeployMotion(s, t, p) },
   hopper:      { make: (s, t, p) => new Hopper(s, t, p),            scans: true },
+  invstation:  { make: (s, t, p) => new DeployInvstation(s, t, p) },
 };
 
 export class RemoteDeployables {
@@ -719,6 +721,14 @@ export class RemoteDeployables {
     this.byId.get(id)?.boing?.();
     this.deps.lazyEffects().spawnBounce(v, _boingDir.set(n.x, n.y, n.z).normalize());
     sfx.bounce();
+  }
+
+  /** Inventory station channel flare - invUse/invBreak/invDone ride the
+   *  same id keyspace as the replica/own-plant maps. */
+  invChannel(id: number, active: boolean): void {
+    const it = this.byId.get(id) ?? this.remote.get(id);
+    const body = it?.v as { setChannel?: (a: boolean) => void } | undefined;
+    body?.setChannel?.(active);
   }
 
   /** Loiter munition committed its dive - the replica flies the same

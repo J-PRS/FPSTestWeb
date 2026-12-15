@@ -468,6 +468,7 @@ function wirePlayerStatusHooks(): void {
     viewModel.setMend(on);
     if (on) {sfx.mendOn();} else {sfx.mendOff();}
   };
+  player.onStationRoot = (on): void => { hud.setRefit(on); };
   player.onDeploy = (): void => entities.deployables.deploy();
 }
 

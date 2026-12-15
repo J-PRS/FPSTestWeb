@@ -13,7 +13,7 @@ import { logger } from './logger.ts';
 import { weaponStats } from './weaponStats.ts';
 import { aoeDamage } from '../../shared/combat.ts';
 import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN, WeaponType } from '../../shared/weapons.ts';
-import { tickCg, tickDrone, tickHopper, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
+import { tickCg, tickDrone, tickHopper, tickInvstation, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, DEPLOY_HP, type DeployKind } from '../../shared/deployables.ts';
 import { DEPLOY_ITEMS, deploySolid, type WaterDome } from '../../shared/deployItems.ts';
@@ -29,6 +29,7 @@ const TICK_SPEC: Record<string, { tick: (room: RoomDeployables, d: Deployed, dt:
   turret:      { tick: (r, d, dt) => tickTurret(r, d, dt),      standsDown: true },
   mine:        { tick: (r, d, dt) => tickMine(r, d, dt),        standsDown: true },
   station:     { tick: (r, d, dt) => tickStation(r, d, dt) },
+  invstation:  { tick: (r, d, dt) => tickInvstation(r, d, dt) },
   drone:       { tick: (r, d, dt) => tickDrone(r, d, dt),       standsDown: true },
   sensor:      { tick: (r, d, dt) => tickSensor(r, d, dt) },
   baseturret:  { tick: (r, d, dt) => tickSentry(r, d, dt),      standsDown: true },
@@ -75,6 +76,9 @@ export interface Deployed {
   respawnT: number;
   /** Jump pad's per-body re-trigger cooldown (pid → sim-ms last launch). */
   padHits?: Map<string, number>;
+  /** Inventory station's open channel: the rooted player, the refit
+   *  deadline (sim ms), and the pin they must stay near. */
+  invUse?: { pid: string; endAt: number; pin: Vec3 };
   /** Loiter munition mid-dive: the kamikaze point + launch velocity +
    *  elapsed fuse + the committed target. Present only while diving -
    *  the detonation removes the item either way. */

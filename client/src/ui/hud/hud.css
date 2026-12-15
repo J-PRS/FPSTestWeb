@@ -883,6 +883,10 @@ body.underwater #gl {
   box-shadow: inset 0 0 18vmax rgba(80,230,140,0.35),
               inset 0 0 5vmax rgba(150,255,190,0.25);
 }
+.status-vignette.refit {
+  box-shadow: inset 0 0 18vmax rgba(255, 190, 90, 0.35),
+              inset 0 0 5vmax rgba(255, 220, 150, 0.25);
+}
 .status-hint {
   pointer-events: none; z-index: 5;
   font: 600 13px/1 monospace; letter-spacing: 0.2em; text-shadow: 0 1px 3px #000;
@@ -890,6 +894,7 @@ body.underwater #gl {
 .status-hint.cloak { color: #b9c8ff; opacity: 0.75; }
 .status-hint.shield { color: #9adcf9; opacity: 0.8; }
 .status-hint.mend { color: #8ff5ae; opacity: 0.8; }
+.status-hint.refit { color: #ffd27a; opacity: 0.85; }
 
 /* Spectator hint - only chrome shown while flying */
 #spectate-hint {

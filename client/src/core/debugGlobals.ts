@@ -39,6 +39,9 @@ export interface TestHandle {
   parity: { fatesSeen: number; echoesStamped: number; echoesConfirmed: number; destroysSeen: number; msgSeen: Record<string, number> };
   /** bloomSync.ts counters - seed-resync probes/resyncs/misses. */
   bloomSync: { probes: number; resyncs: number; misses: number };
+  /** The full Alt+Q diagnostic census as text - probes read weld-beam/pool/
+   *  ribbon/leak vitals straight from the same sections a manual dump shows. */
+  diag: () => Promise<string>;
 }
 
 declare global {
