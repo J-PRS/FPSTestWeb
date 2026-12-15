@@ -68,6 +68,9 @@ export class WtSocketAdapter {
    *  oversized tick frame can't stall an event behind it. Set when the
    *  client's second bidi stream arrives (caps.binLane handshake). */
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private reliableChain: Promise<void> = Promise.resolve();
+  private binChain: Promise<void> = Promise.resolve();
+  private chainedWriteBytes = 0;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -210,7 +213,7 @@ export class WtSocketAdapter {
   getBufferedAmount(): number {
     // Both lanes' queues count toward the drown check - a client
     // backlogging on the bin lane alone would otherwise escape it.
-    return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0));
+    return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0)) + this.chainedWriteBytes;
   }
 
   /** TICK frame sniff - the volatile seq'd state lane is the one class
@@ -223,14 +226,11 @@ export class WtSocketAdapter {
 
   send(msg: string | Uint8Array): number {
     if (!this.open) {return 0;}
-    // Volatile seq'd tick frames → stream-2 when it's up: reliable AND
-    // HoL-isolated from the JSON lane. The datagram lane measured ~33%
-    // seq loss on loopback (QUIC drops dgrams exceeding the congestion
-    // window - cc'd but never retransmitted), too lossy for the primary
-    // state lane; datagrams remain only as the pre-binLane fallback.
-    // Other binary (ballSeg etc.) must STAY on stream 1: its relative
-    // order against JSON spawn/roster events is load-bearing (a segment
-    // beating its ballSpawn left stale regimes - the BALL DESYNC churn).
+    // Volatile seq'd tick frames use stream-2 when it is up; without
+    // stream-2 the small ones fall back to QUIC datagrams. Other binary
+    // (ballSeg etc.) must STAY on stream 1: its relative order against
+    // JSON spawn/roster events is load-bearing (a segment beating its
+    // ballSpawn left stale regimes - the BALL DESYNC churn).
     const isTick = WtSocketAdapter.isTickFrame(msg);
     if (isTick && !this.binWriter && msg.byteLength <= WT_MAX_DATAGRAM) {
       this.session.sendDatagram(msg).catch((): void => { return; });
@@ -252,7 +252,18 @@ export class WtSocketAdapter {
       // A rejecting write = dead stream - drop the writer so the next
       // frame reroutes to the datagram/JSON fallback instead of silently
       // eating every tick (the 26s inbound-starvation the dual diff caught).
-      this.binWriter.write(frame).catch((): void => { this.binWriter = null; });
+      // Serialize explicitly: the native facade corrupts concatenated
+      // u16 frames when write() calls pipeline before the prior native
+      // write completes. Web Streams should queue them itself; in this
+      // interop it observably does not, so the promise chain is the real
+      // write queue. chainedWriteBytes keeps that queue visible to the
+      // socket drown/backlog gates while it is outside desiredSize.
+      const writer = this.binWriter;
+      this.chainedWriteBytes += frame.byteLength;
+      this.binChain = this.binChain.then(async (): Promise<void> => {
+        try { await writer.write(frame); }
+        finally { this.chainedWriteBytes -= frame.byteLength; }
+      }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
       return msg.byteLength;
     }
     if (!this.writer) {return 0;}
@@ -267,7 +278,12 @@ export class WtSocketAdapter {
     // stream only fails when the session is already gone. Swallowing it
     // kept a half-dead session registered: hit confirms vanish silently
     // while the client trusts the lane. Die loud so the client reseats.
-    this.writer.write(bytes).catch((): void => { this.die('reliable write rejected'); });
+    const {writer} = this;
+    this.chainedWriteBytes += bytes.byteLength;
+    this.reliableChain = this.reliableChain.then(async (): Promise<void> => {
+      try { await writer.write(bytes); }
+      finally { this.chainedWriteBytes -= bytes.byteLength; }
+    }).catch((): void => { this.die('reliable write rejected'); });
     return bytes.byteLength;
   }
 
