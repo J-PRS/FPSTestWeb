@@ -237,6 +237,8 @@ try {
     if (s) {console.log(`=== counts ${rows[i]!.label} ${JSON.stringify(s.counts)} scene=${s.sceneChildren} paint=${JSON.stringify(s.paint)} gd=${JSON.stringify(s.gd)}`);}
   }
   for (const row of rows) {
+    const shellDiag = await row.client.page.evaluate(`(() => { const d = window.__trailDump ? window.__trailDump() : null; return d && d.jerks !== undefined ? { jerks: d.jerks, jerksOwn: d.jerksOwn, jerksWire: d.jerksWire, jerksSim: d.jerksSim, jerksSimAir: d.jerksSimAir, simByWt: d.simByWt, offPeak: d.offPeak, bigOffShells: d.bigOffShells, kf: d.kf, echoTransitMs: d.echoTransitMs, echoN: d.echoN } : null; })()`).catch(() => null);
+    if (shellDiag) {console.log(`=== shells ${row.label} ${JSON.stringify(shellDiag)}`);}
     const dump = await row.client.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);
     console.log(`=== parity ${row.label} ===`);
     for (const line of dump as string[]) {console.log(line.slice(0, 500));}

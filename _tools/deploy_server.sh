@@ -49,6 +49,12 @@ ssh -i "$KEY" "$HOST" "
       [ \"\$humans\" = \"0\" ] && break
       sleep 5
     done
+    # systemctl cannot reap a manually-started/orphaned fleet outside its
+    # cgroup (2026-12-15 split-brain prod). After the drain window, kill
+    # every exact fleet/worker command before the supervised restart; the
+    # anchored pattern cannot match this remote shell itself.
+    pids=\$(pgrep -f '^[^ ]*bin/bun src/(fleet|server)[.]ts$' 2>/dev/null || true)
+    if [ -n \"\$pids\" ]; then echo \"deploy: reaping fleet/worker pids \$pids\"; kill \$pids 2>/dev/null || true; sleep 1; fi
     sudo systemctl restart kribes-fleet; sleep 8; systemctl is-active kribes-fleet;
   else
     pgrep -f '^[^ ]*bin/bun src/server.ts' | xargs -r kill; sleep 2;
