@@ -64,7 +64,7 @@ class InstBucket {
         .replace('#include <common>', '#include <common>\nvarying float vAlpha;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
     };
-    this.mesh = new THREE.InstancedMesh(geo, mat, POOL_MAX);
+    this.mesh = new THREE.InstancedMesh(g, mat, POOL_MAX);
     this.mesh.matrixWorldAutoUpdate = false;
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(POOL_MAX * 3), 3);
     this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
