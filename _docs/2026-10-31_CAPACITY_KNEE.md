@@ -199,6 +199,14 @@ claim: the same profload command (`bun _tools/profload.ts --bots 64 --secs 40
 still has socket `send` dominating and its small anonymous Room/bodySource rows
 are inside run-to-run combat noise.
 
+Input-edge draining then stopped allocating a fresh splice batch plus a fresh
+pre-edge input object for every shadow with queued input. The batch and input
+snapshot are synchronous per-shadow scratch state, and the drain is extracted
+so `tickShadow` stays under its complexity budget. This is exact allocation
+removal by construction, not a CPU claim: the edge objects themselves and the
+seq snapshots still allocate, and no profload comparison is cited because the
+effect is inside run-to-run combat noise.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

@@ -762,6 +762,14 @@ sh.gapStreak += 1;
    *  The bodies list reuses bodyScratch for the same reason. */
   private readonly gridCells = new Map<number, number[]>();
   private readonly bodyScratch: ({ id: string } & BodyCapsule)[] = [];
+  /** Shared drain scratch - tickShadow is synchronous per shadow, so one
+   *  array can carry each pending-edge batch without splice allocating
+   *  a new batch per player per tick. */
+  private readonly edgeScratch: Shadow['pending'] = [];
+  /** Pre-edge input snapshot for stamped slicing - synchronous scratch,
+   *  refreshed field-by-field so optional sprint state cannot leak
+   *  across shadows. */
+  private readonly preInScratch: MoveInput = { forward: 0, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: false, jetHeld: false };
 
   tick(dt: number): void {
     const bodies = this.bodySource ? this.bodyScratch : null;
@@ -821,20 +829,32 @@ sh.gapStreak += 1;
     this.onUplinkStall?.(pid);
   }
 
+  /** Phase 0 for one shadow: drain queued edges through setInput in seq
+   *  order - seq-journal anchors, jet gating, and rising-edge antes all
+   *  land before the econ pass reads the final jetWanted. Stamped slicing
+   *  also needs the input state that governed BEFORE the first edge fired.
+   *  Returns the synchronous scratch batch, or null when no edges queued. */
+  private drainInputEdges(pid: string, sh: Shadow): Shadow['pending'] | null {
+    if (sh.pending.length === 0) {return null;}
+    const edges = this.edgeScratch;
+    edges.length = 0;
+    for (const e of sh.pending) {edges.push(e);}
+    sh.pending.length = 0;
+    const preIn = this.preInScratch;
+    // Object.assign writes into the reusable target (no allocation) and
+    // future-proofs new input fields; sprint still needs the explicit
+    // overwrite because an absent optional key would not erase a prior one.
+    Object.assign(preIn, sh.sim.input);
+    preIn.sprint = sh.sim.input.sprint;
+    for (const e of edges) {this.setInput(pid, e.input, e.status, e.seq);}
+    return edges;
+  }
+
   /** One shadow's tick: edge drain → jet economy → integrator (or the
    *  resting skip) → kill zone + step accounting + NaN invariants. */
   private tickShadow(pid: string, sh: Shadow, dt: number, bodies: BodyCapsule[] | null,
       bodiesNear: ((x: number, z: number) => BodyCapsule[]) | undefined): void {
-    // Phase 0 (per shadow): drain the queued edges through setInput in
-    // seq order - seq-journal anchors, jet gating, and rising-edge
-    // antes all land before the econ pass reads the final jetWanted.
-    const edges = sh.pending.length > 0 ? sh.pending.splice(0, sh.pending.length) : null;
-    // Stamped slicing needs the input state that governed BEFORE the
-    // first edge fired - setInput is about to overwrite it, so capture
-    // it here (the drain must still see edges in seq order for
-    // anchors/gating/antes).
-    const preIn = edges ? Object.assign({}, sh.sim.input) : null;
-    if (edges) {for (const e of edges) {this.setInput(pid, e.input, e.status, e.seq);}}
+    const edges = this.drainInputEdges(pid, sh);
     if (bodies) {
       // Shared list for every shadow - collideBodies skips selfId, so
       // rebuilding N-1 copies per tick was pure churn.
@@ -857,7 +877,7 @@ sh.gapStreak += 1;
       // feed it the raw tick delta. Count consumed steps ourselves for
       // the seq-anchored journal (simTicks is in STEP quanta).
       if (edges) {
-        landing = this.replayEdges(sh, edges, preIn, dt, jetting);
+        landing = this.replayEdges(sh, edges, this.preInScratch, dt, jetting);
       } else {
         sh.sim.update(dt);
         landing = Math.max(landing, sh.sim.landingImpact);
@@ -877,6 +897,7 @@ sh.gapStreak += 1;
     const steps = Math.floor(sh.acc / MoveSim.STEP);
     sh.acc -= steps * MoveSim.STEP;
     sh.simTicks += steps;
+    if (edges) {edges.length = 0;}
     // A NaN shadow is invisible on the wire AND keeps consuming
     // claims - the poison always enters through an ungated lane, so
     // name the field that broke, don't silence it.
