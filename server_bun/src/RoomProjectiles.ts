@@ -56,6 +56,12 @@ export interface LiveProj {
   /** Slugger perk: direct-hit bonus stamped at spawn when the launch
    *  speed was capped down (min(1.5, orig/cap)). 1 = no trade. */
   directBonus: number;
+  /** Spawn-time damage scale independent of the slugger trade:
+   *  chambered loads (javelin 1.5x) and charge draws (Longbow
+   *  0.227-1.0). Player payments read this - directBonus can't carry
+   *  it or the slugger term would double-count against shellDamage's
+   *  own re-derived slug multiplier. */
+  dmgMult: number;
   /** This shell's fuse - maxLifetime jittered per id so burst weapons
    *  (flak) pop raggedly. Client replicas derive the same value from the
    *  projectileId, so both ends' pops line up. */
@@ -212,6 +218,7 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
     pull: shotId ?? id,
     ownerTeam,
     ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
+    dmgMult,
     directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
   };
 }
@@ -232,6 +239,17 @@ function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, d
     z: dir.z * effSpeed + ownerVel.z * inh,
   };
   return { capped, speedRatio, vel };
+}
+
+/** Charge-draw scaling (Longbow): only the dir*effSpeed component of the
+ *  launch velocity scales - inherited body velocity is the shooter's own
+ *  speed, unaffected by draw. Applied after the cap/speedRatio math so
+ *  slugger logic stays charge-agnostic; damage scales separately through
+ *  dmgMult, so speedRatio never double-counts either side. */
+function scaleLaunchDir(vel: Vec3, ownerVel: Vec3, inh: number, speedMult: number): void {
+  vel.x = (vel.x - ownerVel.x * inh) * speedMult + ownerVel.x * inh;
+  vel.y = (vel.y - ownerVel.y * inh) * speedMult + ownerVel.y * inh;
+  vel.z = (vel.z - ownerVel.z * inh) * speedMult + ownerVel.z * inh;
 }
 
 /** Single-chamber perk gate: does this pull fade the owner's previous
@@ -333,8 +351,8 @@ export class RoomProjectiles {
    *  Burst weapons (flak/shotgun) fire the whole pellet fan - a pull
    *  registers `burst` shells fanned by golden-angle cone offsets, same
    *  coverage the client spawnFan produces. */
-  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
-    const { shotId, lagS = 0, dmgMult = 1, variant = 0 } = ext;
+  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
+    const { shotId, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
     if (!spawnGate(this.room, ownerId, weaponType)) {return null;}
     const stats = getWeaponStats(weaponType);
     const { burst, spread } = burstShape(stats);
@@ -342,7 +360,7 @@ export class RoomProjectiles {
     // here (not spawnOne) so a pellet fan doesn't fizzle its own siblings;
     // CombatHandler also calls fizzleOwner for beam/melee/hitscan pulls.
     if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk, this.room.players.getPlayer(ownerId)?.perk2)) {this.fizzleOwner(ownerId);}
-    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, variant });}
+    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, speedMult, variant });}
     // One pull = one nonce for every pellet - unclaimed (bot) fans get a
     // minted pull id so the ledger can dedupe connects per trigger pull.
     const pullId = shotId ?? `pf-${(this.nextId += 1)}`;
@@ -372,8 +390,8 @@ export class RoomProjectiles {
     return first;
   }
 
-  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
-    const { shotId, pellet, lagS = 0, dmgMult = 1, variant = 0 } = ext;
+  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
+    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
     const stats = getWeaponStats(weaponType);
     if (!stats || stats.speed <= 0) {return null;} // hitscan-class - no body
     const owner = this.room.players.getPlayer(ownerId);
@@ -386,6 +404,7 @@ export class RoomProjectiles {
     const id = `sp-${((this.nextId += 1) - 1)}`;
     const launch = launchVelocity(stats, dir, ownerVel, owner.perk, owner.perk2);
     const { capped, speedRatio, vel } = launch;
+    if (speedMult !== 1) {scaleLaunchDir(vel, ownerVel, projectileInherit(stats.inherit, perkModsReadonly(owner.perk, owner.perk2)), speedMult);}
     const g = stats.gravity ? GRAVITY : 0;
     // The lag fast-forward must move the shell, not just stamp its age:
     // aging without advancing left the server shell trailing every
@@ -869,7 +888,7 @@ export class RoomProjectiles {
     const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
     if (directHitId) {
-      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull, gd);
+      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, { shotId: proj.pull, gd, dmgScale: proj.dmgMult });
       // Direct-lane payment decomposition: body hits earn the ramp
       // (rampAge defined), wake contacts pay the flat line. Paired with
       // shot.aoePay this splits every victim payment into its lane -
@@ -991,7 +1010,7 @@ export class RoomProjectiles {
   piercePay(proj: LiveProj, playerId?: string, ballId?: number, crawlerId?: number): void {
     const rampAge = proj.p.age;
     const fly = flyRampMult(mergeChamber(perkModsReadonly(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
-    if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, proj.pull); return;}
+    if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, { shotId: proj.pull }); return;}
     const dmg = (roomDirectDamage(proj.weaponType, this.room.mods?.instagib === true, rampAge, this.room.mods?.igun === true) || proj.stats.aoeDamage) * fly;
     if (ballId !== undefined) {
       const killed = this.room.ballSim?.handleHit(proj.ownerId, ballId, dmg).killed ?? false;

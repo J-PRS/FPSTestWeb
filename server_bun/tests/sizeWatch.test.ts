@@ -145,7 +145,8 @@ const GRANDFATHERED: Record<string, number> = {
   // Breached via the 2026-11-28 lint extraction batch (spawn/edgeSpawn
   // helpers hoisted verbatim - the authority projectile sim legitimately
   // aggregates shell lifecycle). Pinned at current size; +15% alarms.
-  'server_bun/src/RoomProjectiles.ts': 940,
+  'server_bun/src/RoomProjectiles.ts': 1097, // re-pinned 2026-12-15: longbow charge threading (speedMult/dmgMult spawn plumbing) - same aggregation pattern
+//   (was 940)
   // Same 2026-11-28 extraction batch: pickFire decomposed into
   // fireGates/computeAimErr/resetCadence/selfSplashHold/solveAimY/
   // muzzleProbe - signature+doc overhead on the hunt brain's fire

@@ -1340,6 +1340,15 @@ this.sendDrops += 1;
     if (this.claimIntents.length > NetworkManager.FIRE_JOURNAL_CAP) {this.claimIntents.shift();}
   }
 
+  /** Fire-DOWN on a chargeDraw weapon (Longbow): the draw starts. No
+   *  claim journal - a lost draw degrades the loose to the min-charge
+   *  tap shot, which is the honest floor anyway, so there is nothing
+   *  to replay. The server measures duration on its own clock. */
+  sendBowDraw(a: { weaponType?: number }): void {
+    if (!this.connected) {return;}
+    this.send(Object.assign({}, {type: 'bowDraw' as const}, a, {fireAt: this.serverNowMs()}));
+  }
+
   /** Recent predicted intents eligible for post-reclaim replay
    *  (shotFired/deploy/slam - the claims the client already acted on
    *  locally). Bounded - a dead lane never earns an unbounded intent

@@ -327,6 +327,13 @@ export class Player {
   /** Trigger handler - receives the weapon's def so combat dispatches by
    *  kind (projectile / pellet fan / beam) instead of a per-weapon table. */
   onWeaponFire: ((def: WeaponDef, e: FireEvent) => void) | null = null;
+  /** Charge-draw state (Longbow): wid of the banked draw + the local
+   *  stamp it started at (performance.now()/1000) - cosmetic only, the
+   *  server measures its own. null = no draw banked. Cleared on loose,
+   *  swap, death. The vm/HUD reads bowDrawFrac() for the pull weight. */
+  bowDrawWid: number | null = null;
+  bowDrawAt = 0;
+  onBowDraw: ((wid: number) => void) | null = null;
   /** Magazine reload intent (reloadMult rows) - the wire hook sends it;
    *  cycling=false is a manual-det trigger pull that starts no mag cycle
    *  locally, so the viewmodel must not fake the reload dip. */

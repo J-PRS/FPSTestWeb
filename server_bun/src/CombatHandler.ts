@@ -132,7 +132,7 @@ export interface CombatDeps {
   rng?: () => number;
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Only
    *  SERVER_SIMMED_WEAPONS route here; returns the LiveProj id. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number }) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   detonateSticks?: (ownerId: string, weaponType: number) => void;
@@ -235,6 +235,13 @@ export class CombatHandler {
   private lastFireNotify = new Map<string, number>();
   /** 1s sliding window of server-simmed fire intents - the flood gate. */
   private simmedFireTimes = new Map<string, number[]>();
+  /** In-progress bow draws (chargeDraw weapons): playerId -> weapon +
+   *  sim-clock draw start. Both endpoints stamp arrival in the SAME
+   *  clock, so uplink transit cancels out of the measured duration and
+   *  a forged instant-full-charge is impossible by construction - the
+   *  duration never rides the wire. Consumed by the loose; cleared on
+   *  death/swap so a banked draw never survives into a later tap. */
+  private draws = new Map<string, { wt: number; start: number }>();
   /** Beam intents (LG/Repair) get their own window - they already pay in
    *  the beam branch and never own a shell, so they must not also
    *  consume the projectile-spawn flood/cadence budget below. */
@@ -590,6 +597,7 @@ w.n += 1;
       if (key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`)) {this.lastEnvCredit.delete(key);}
     }
     this.chargeBank.delete(playerId);
+    this.draws.delete(playerId);
     for (const key of this.healTicks.keys()) {
       if (key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`)) {this.healTicks.delete(key);}
     }
@@ -608,6 +616,39 @@ w.n += 1;
    *  Origin is server-stamped (rewound to fire time, like spawn sanity
    *  checks) so a forged claim can't paint shots from arbitrary points;
    *  dir stays cosmetic - observers only use it to aim a beam flash. */
+  /** Fire-DOWN on a chargeDraw weapon: stamp the draw start. Validation
+   *  is deliberately thin - the stamp costs nothing and pays nothing on
+   *  its own; all the money gates live on the loose (shotFired). A draw
+   *  for a non-charge weapon, or one the player doesn't hold, is noise:
+   *  ignored rather than rejected, since the loose validates again. */
+  handleBowDraw(playerId: string, msg: { weaponType?: number }): void {
+    const player = this.playerManager.getPlayer(playerId);
+    if (!player || player.isDead || msg.weaponType === undefined) {return;}
+    if (getWeaponStats(msg.weaponType)?.chargeDraw === undefined) {return;}
+    if (player.weapon !== msg.weaponType) {return;} // draws only bank for the held weapon - the held-edge clears on swap
+    this.draws.set(playerId, { wt: msg.weaponType, start: simNow() });
+  }
+
+  /** Weapon swap (held edge) or any lifecycle teardown: drop the draw so
+   *  a banked full charge never survives into a later tap-loose. */
+  clearDraw(playerId: string): void {
+    this.draws.delete(playerId);
+  }
+
+  /** The loose's charge fraction in [0,1]: server-measured elapsed since
+   *  the draw stamp, clamped to the row's full-draw time. No draw on
+   *  record (lost packet, tap-fire) degrades to 0 = the min-charge tap
+   *  shot, which is exactly what a tap SHOULD pay. Consumes the draw. */
+  private consumeCharge(playerId: string, weaponType: number | undefined): number {
+    const st = weaponType === undefined ? undefined : getWeaponStats(weaponType);
+    const cd = st?.chargeDraw;
+    if (cd === undefined) {return 1;}
+    const d = this.draws.get(playerId);
+    this.draws.delete(playerId);
+    if (d === undefined || d.wt !== weaponType) {return 0;}
+    return Math.max(0, Math.min(1, (simNow() - d.start) / 1000 / cd.time));
+  }
+
   handleShotFired(playerId: string, msg: ShotMsg): void {
     // Bloom bookkeeping consumes ONE seed per unique claim: the client
     // grows its predicted cone per pull whether the intent is accepted
@@ -1171,10 +1212,24 @@ win.violations += 1;
     const lagMs = this.lagWindowMs(playerId, msg);
     const lagS = lagMs / 1000;
     const spawn = this.loadedSpawn(player, msg);
+    // Charge draw (Longbow): the server-measured fraction scales muzzle
+    // speed AND damage together - speed rides the launch vector through
+    // speedMult, damage through the existing dmgMult plumbing. minSpeed/
+    // minDamage are absolute row values, so the multipliers are the
+    // lerp endpoints normalized against the full-charge row figures.
+    const cdw = getWeaponStats(spawn.wt)?.chargeDraw;
+    let speedMult = 1;
+    let {dmgMult} = spawn;
+    if (cdw !== undefined) {
+      const frac = this.consumeCharge(playerId, msg.weaponType);
+      const st = getWeaponStats(spawn.wt)!;
+      speedMult = (cdw.minSpeed + (st.speed - cdw.minSpeed) * frac) / st.speed;
+      dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;
+    }
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
       ndir,
-      ownerVel, { shotId: msg.shotId, lagS, dmgMult: spawn.dmgMult, variant: spawn.variant });
+      ownerVel, { shotId: msg.shotId, lagS, dmgMult, speedMult, variant: spawn.variant });
     // '' = stillborn: the shell died inside its birth fast-forward
     // (point-blank contact in the uplink window). detonate() already
     // emitted the gone edge that reconciles the shooter's predicted
@@ -1583,8 +1638,8 @@ win.violations += 1;
     this.serverHit(ownerId, targetId, damage, 'Turret hit');
   }
 
-  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
-    botAttack(this, shooterId, targetId, weaponType, airtime, shotId, gd);
+  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, opts: { shotId?: string; gd?: number; dmgScale?: number } = {}): void {
+    botAttack(this, shooterId, targetId, weaponType, airtime, opts);
   }
 
   // Double-damage pickup: multiplies OUTGOING damage while the buff lasts.

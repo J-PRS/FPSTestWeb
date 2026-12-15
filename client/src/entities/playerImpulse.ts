@@ -66,6 +66,50 @@ export function beltPressPaid(charges: number, cost: number, item: string, loade
     return charges >= cost || (item === 'javelin' && loadedShell !== undefined);
   }
 
+  /** Charge-draw inversion (Longbow): the press BANKS the draw, the
+   *  RELEASE looses - wantFireWeapon's tap/hold logic never applies.
+   *  The loose is the ordinary fire path, so cadence/ammo/anim all
+   *  ride the same gates every other weapon pays. A swap or death
+   *  mid-draw drops the bank silently - the server cleared its own
+   *  on the same edges, so neither end invents a charge. */
+function standardFireTick(p: Player, wid: number, def: ReturnType<typeof weaponDef>): void {
+    // The ordinary trigger path - every non-charge weapon: tap/hold
+    // intent through wantFireWeapon, paced by fireTimer. Extracted from
+    // fireWeapons when the charge-draw inversion fork landed.
+    const wantFire = wantFireWeapon(p, wid, def.auto);
+    if (!p.input.mouseHeld) {p.input.needsRelease = false;}
+    if (wantFire && p.fireTimer <= 0) {
+      p.fireTimer = def.rate;
+      p.shootAnimTimer = 0.3;
+      p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+    }
+  }
+
+function chargeGatesOpen(p: Player, wt: number, nowS: number): boolean {
+    return p.throwLockT <= 0 && p.weaponDrawT <= 0
+      && reloadOf(p.ammoPool, wt, nowS) === undefined
+      && (ammoOf(p.ammoPool, wt, nowS) ?? 1) >= 1;
+  }
+
+function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef>): void {
+    if (p.bowDrawWid !== null && p.bowDrawWid !== wid) {p.bowDrawWid = null;} // swapped mid-draw
+    const nowS = performance.now() / 1000;
+    if (p.input.mouseHeld) {
+      if (p.bowDrawWid === null && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) {
+        p.bowDrawWid = wid;
+        p.bowDrawAt = nowS;
+        p.onBowDraw?.(wid);
+      }
+      return;
+    }
+    if (p.bowDrawWid === null) {return;}
+    p.bowDrawWid = null;
+    if (!chargeGatesOpen(p, def.weaponType, nowS)) {return;}
+    p.fireTimer = def.rate;
+    p.shootAnimTimer = 0.3;
+    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+  }
+
   // Weapon triggers: selected weapon (LMB) plus C/F belt throws.
 export function fireWeapons(p: Player): void {
     // Dead men don't fire - there was no gate here (belt releases already
@@ -75,12 +119,11 @@ export function fireWeapons(p: Player): void {
     let wid = p.armory.secondaryWid ?? p.loadout[p.weaponIndex];
     wid = unshoulderOnPull(p, wid);
     const def = weaponDef(wid);
-    const wantFire = wantFireWeapon(p, wid, def.auto);
-    if (!p.input.mouseHeld) {p.input.needsRelease = false;}
-    if (wantFire && p.fireTimer <= 0) {
-      p.fireTimer = def.rate;
-      p.shootAnimTimer = 0.3;
-      p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+    if (getWeaponStats(def.weaponType)?.chargeDraw === undefined) {
+      if (p.bowDrawWid !== null) {p.bowDrawWid = null;} // non-charge weapon up - no bank survives
+      standardFireTick(p, wid, def);
+    } else {
+      chargeDrawTick(p, wid, def);
     }
     if (p.weaponDrawT <= 0) {p.input.firePending = false;}
 

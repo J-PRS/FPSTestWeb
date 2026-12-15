@@ -32,11 +32,13 @@ export interface PlayerHookCtx {
    *  gun instead of the stock prop. */
   sendHeld: (wt: number) => void;
   sendReload: (wt: number) => void;
+  sendBowDraw: (wt: number) => void;
 }
 
 export function wirePlayerHooks(c: PlayerHookCtx): void {
   const { player, combat, effects, viewModel, speedLines, world, scene, terrain } = c;
   player.onWeaponFire = combat.onWeaponFire;
+  player.onBowDraw = (wid): void => { c.sendBowDraw(weaponDef(wid).weaponType); };
   player.onBelt = combat.onBelt;
   // Magazine reload: this hook is the wire intent + the lower/raise dip
   // timed so the gun comes back exactly when the mag is ready. cycling=false

@@ -94,7 +94,8 @@ function beamDamage(h: AttackHost, shooterId: string, targetId: string, perk: st
   return lgTickDamage(n) * blastPairedDirect(perkMods(perk, perk2).directDamage, getWeaponStats(WeaponType.Lightning)?.aoeRadius);
 }
 
-export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
+export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, opts: { shotId?: string; gd?: number; dmgScale?: number } = {}): void {
+  const { shotId, gd, dmgScale = 1 } = opts;
 
     const shooter = h.playerManager.getPlayer(shooterId);
     if (!shooter || shooter.isDead) {return;}
@@ -111,7 +112,11 @@ export function botAttack(h: AttackHost, shooterId: string, targetId: string, we
     const stats = getWeaponStats(weaponType);
     if (weaponType === WeaponType.Melee && !meleeInReach(h, shooter, targetId, stats?.aoeRadius ?? 3.2)) {return;}
     const sm = perkMods(shooter.perk, shooter.perk2);
-    let damage = shellDamage(weaponType, airtime, stats, sm, mods);
+    // dmgScale: the shell's own spawn-time multiplier (chambered loads,
+    // charge draws) - re-derived perks stay inside shellDamage; this is
+    // the piece only the projectile record knew. Default 1: bodiless
+    // intents (bot melee/beams) carry no shell scale.
+    let damage = shellDamage(weaponType, airtime, stats, sm, mods) * dmgScale;
     if (weaponType === WeaponType.Lightning) {damage = beamDamage(h, shooterId, targetId, shooter.perk, shooter.perk2);}
     h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime, direct: true, lane: airtime === undefined ? 'wake' : 'body', gd });
   }

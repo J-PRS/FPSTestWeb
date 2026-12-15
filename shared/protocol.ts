@@ -163,6 +163,12 @@ export type ClientMessage =
   // spawns an authoritative shell, echoes shotId on projectileCreated,
   // and declares all outcomes - pos/shotId only help binding, never truth.
   | { type: 'shotFired'; weaponType?: number; dir?: Vec3; pos?: Vec3; vel?: Vec3; shotId?: string; fireAt?: number }
+  // bowDraw: fire-DOWN on a chargeDraw weapon (Longbow) - the draw starts.
+  // The loose is the ordinary shotFired that follows on fire-up; the
+  // server measures the draw on its own clock between the two arrivals,
+  // so a forged instant-full-charge claim is impossible by construction
+  // (the duration never rides the wire). JSON-only: one per pull.
+  | { type: 'bowDraw'; weaponType?: number; fireAt?: number }
   /** Chamber toggle: load the belt item (`weaponType` = its projectile
    *  type) into the held weapon declared by its row's `loadable.into`,
    *  or unload+refund when already chambered. Rare, rides JSON. */

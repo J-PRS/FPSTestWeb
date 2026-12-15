@@ -703,6 +703,39 @@ export const WEAPONS: Record<number, WeaponStats> = {
     stickAmp: 1,
     manualDet: true,
   },
+  [WeaponType.Longbow]: {
+    sfxKey: WeaponType.BoltLauncher, // placeholder voice until the bow string/cable sfx lands
+    aimAxis: 'arcJudge',
+    fireInterval: 0.5, // post-release recovery floor - caps even tap-spam at 2/s
+    tier: 'medium',
+    gib: true,
+    // Longbow: the powered war bow. The trigger is inverted - fire-down
+    // starts the draw, fire-up looses. Charge fraction (server-measured,
+    // clamped to 0.7s) scales muzzle speed 60->160 and direct damage
+    // 25->110, both linear. Gravity is constant across charges, so the
+    // arc differential comes from speed alone - the draw IS a trajectory
+    // bet. Kinetic kill only: no blast, ever - that is what separates it
+    // from the Hornet. Payment is the standard contact lane, Bombard-
+    // style: the arrow IS the damage, there is no payload. Embedded
+    // arrows riding players/terrain are pure client decor off the gone
+    // edge - no server stick state, because nothing about them is
+    // gameplay. The numbers on record: light dies at ~0.41s of draw
+    // (75hp), medium never dies to one arrow, heavy eats two full
+    // draws. Spec: _docs/2026-12-15_LONGBOW_SPEC.md.
+    directDamage: 110, // FULL draw - scaled down by charge fraction at spawn
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 20, // the arrow shoves like the javelin's lesser brother - stagger is the hit feedback
+    forceMode: 'push',
+    speed: 160, // FULL draw muzzle speed - sits in the hole between bolt 120 and slugs 250
+    gravity: true,
+    bodyRadius: 0.15,
+    hitMin: 0,
+    hitMax: 0.25, // honest contact, no wake - the arc is the skill, the proxy stays honest
+    hitGrow: 0.2,
+    maxLifetime: 8, // ~1.2km at full draw - bounds min-charge lobs and desynced replicas
+    chargeDraw: { time: 0.7, minSpeed: 60, minDamage: 25 },
+  },
   [WeaponType.ClusterBomb]: {
     aimAxis: 'arcJudge',
     fireInterval: 1,

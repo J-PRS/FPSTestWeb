@@ -249,6 +249,25 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id, m): void => h.combat.handleShotFired(id, m),
   },
 
+  bowDraw: {
+    // One per trigger-press of a charge weapon - same cadence ceiling as
+    // the loose it precedes, so the shotFired gate's numbers carry over.
+    limit: { maxCount: 40, windowMs: 1000 },
+    validate: (obj) => {
+      const wt = optWeaponType(obj.weaponType);
+      if (!wt.ok) {return { success: false, error: 'weaponType: unknown weapon' };}
+      return {
+        success: true,
+        data: {
+          type: 'bowDraw',
+          weaponType: wt.v,
+          fireAt: isFiniteNumber(obj.fireAt) ? obj.fireAt : undefined,
+        },
+      };
+    },
+    handle: (h, id, m): void => h.combat.handleBowDraw(id, m),
+  },
+
   kitUpdate: {
     limit: { maxCount: 4, windowMs: 1000 },
     validate: (obj) => {
@@ -635,6 +654,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const p = h.playerManager.getPlayer(id);
       if (!p || p.weapon === m.weapon) {return;}
       p.weapon = m.weapon;
+      h.combat.clearDraw(id); // a draw never survives the swap - no banked full-charge taps
       h.broadcast({ type: 'weaponUpdate', playerId: id, weapon: m.weapon });
     },
   },
