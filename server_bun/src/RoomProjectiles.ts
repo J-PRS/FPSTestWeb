@@ -35,6 +35,7 @@ import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shar
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
+import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain } from './projManualDet.ts';
 import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
@@ -285,7 +286,8 @@ export class RoomProjectiles {
    *  flight sweep detonates against. */
   get solidColliders(): readonly StructureCollider[] { return this.solids; }
   solidIndex: ColliderIndex | null = null;
-  private projs = new Map<string, LiveProj>();
+  // Cluster-visible (projManualDet writes through) - hands off outside.
+  projs = new Map<string, LiveProj>();
   private nextId = 1;
   /** Watersphere domes, refreshed once per tick - the drag pass reads
    *  this for every flying shell. */
@@ -504,6 +506,11 @@ export class RoomProjectiles {
     }
   }
 
+  /** Manual detonation (manualDet rows) - machinery in projManualDet. */
+  detonateSticks(ownerId: string, weaponType: number): void {
+    detonateSticksCluster(this, ownerId, weaponType);
+  }
+
   /** Mid-flight bounce keyframe: the replica reseats to this exact
    *  post-reflection state, so initial-condition noise can't amplify
    *  across the remaining ricochets - chaos bounded to one segment.
@@ -521,7 +528,7 @@ export class RoomProjectiles {
     // old for bounce keyframes - its replicas keep the drift they had.
   }
 
-  private edgeGone(proj: LiveProj, at: Vec3, age: number, fizzle = false, planted = false, hit = false): void {
+  edgeGone(proj: LiveProj, at: Vec3, age: number, fizzle = false, planted = false, hit = false): void { // cluster-visible, see projs
     // contactAge beats the stamped arg: callers pass post-step p.age but
     // a swept contact sits dt*(1-t) earlier on the arc.
     const ageAt = proj.contactAge ?? age;
@@ -610,7 +617,11 @@ export class RoomProjectiles {
     // all read fields inline), so one reused Vec3 per room is enough.
     const from = this.stepScratch;
     integrate(proj, stats, from, dt, this.domes);
-    if (shellExpired(proj)) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); return; }
+    if (shellExpired(proj)) {
+      from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;
+      if (manualDetFizzle(this, proj, stats, from)) {return;}
+      this.detonate(proj, from); return;
+    }
     if (proj.stuck) {return;} // frozen - only the fuse ends it now
     // Ceiling escape: a shell that can never descend to the terrain
     // ceiling again is dead ordnance - nothing exists up there to hit,
@@ -880,14 +891,17 @@ export class RoomProjectiles {
     // splash/shove/knock, so the server must pay it or every entity in
     // the annulus reads as a prediction miss (kb-echo + nugrest snaps).
     const radiusScale = bodyDirect ? directHitAoeBonus(proj.weaponType) : 1;
-    this.room.messages.serverBlast(proj.ownerId, at, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z } });
-    this.clusterRain(proj, at);
+    const merge = victimMergeAbsorb(this, proj);
+    const dmgScale = merge?.dmgScale;
+    const blastAt = merge?.at ?? at;
+    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale });
+    this.clusterRain(proj, blastAt);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;
-      this.room.ballSim?.splashDamage(proj.ownerId, at, br, proj.stats.aoeDamage, ballId);
-      this.room.creatureSim?.splashDamage(proj.ownerId, at, br, proj.stats.aoeDamage, crawlerId);
+      this.room.ballSim?.splashDamage(proj.ownerId, blastAt, br, proj.stats.aoeDamage, ballId);
+      this.room.creatureSim?.splashDamage(proj.ownerId, blastAt, br, proj.stats.aoeDamage, crawlerId);
     }
-    this.stickyChain(proj, at);
+    stickyChain(this, proj, blastAt);
   }
 
   /** Riders pop where the host died - collect before deleting, their
@@ -970,21 +984,6 @@ export class RoomProjectiles {
    *  the same cascade happen server-side so blasts land when shown.
    *  Age to sib.ttl (not maxLifetime): jitteredTtl may roll past
    *  maxLifetime, and cooking to the base fuse would leave those stuck. */
-  private stickyChain(proj: LiveProj, at: Vec3): void {
-    if (proj.weaponType !== WeaponType.Sticky) {return;}
-    const r2 = proj.stats.aoeRadius * proj.stats.aoeRadius;
-    for (const sib of this.projs.values()) {
-      if (sib.weaponType !== WeaponType.Sticky) {continue;}
-      const dx = sib.p.pos.x - at.x, dy = sib.p.pos.y - at.y, dz = sib.p.pos.z - at.z;
-      if (dx * dx + dy * dy + dz * dz <= r2) {
-        // A cook flag, never an age jump: jumping p.age to the fuse
-        // stamps the destroy edge with a synthetic epoch seconds ahead
-        // of every replica's honest clock (the wt18 traj-epoch class).
-        sib.cooked = true;
-      }
-    }
-  }
-
   /** Pierce contact (stats.pierce): pay the direct line to ONE body
    *  WITHOUT the blast/death edges - the skewer keeps flying until
    *  terrain, a wall, or a dome takes it. Same damage math detonate

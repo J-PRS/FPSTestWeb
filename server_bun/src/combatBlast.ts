@@ -681,8 +681,8 @@ export class BlastRunner {
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 } = {}): void {
-    const { shotId, attribWeaponType, power, air, radiusScale, vel } = opts;
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number } = {}): void {
+    const { shotId, attribWeaponType, power, air, radiusScale, vel, dmgScale } = opts;
     let base = getWeaponStats(weaponType);
     if (!base || base.aoeRadius <= 0) {return;}
     // Direct-hit blast bloom (shared/weapons.ts): the client predicts the
@@ -693,7 +693,11 @@ export class BlastRunner {
     // fields and multiply the payload envelope - same formula the client
     // predicts with.
     const stats = power === undefined ? base : ((((((Object.assign({}, base, {aoeDamage: base.aoeDamage * power,aoeRadius: base.aoeRadius * power,knockbackForce: base.knockbackForce * power})))))));
-    this.processAOE(ownerId, position, excludeTargetId, stats, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air, vel });
+    // Damage-only scaling (Hornet victim-chain): the merged cluster pays
+    // like shaped charges on the victim's body - radius and knockback
+    // stay at the single-charge envelope or a full chain area-wipes.
+    const scaled = dmgScale === undefined ? stats : Object.assign({}, stats, { aoeDamage: stats.aoeDamage * dmgScale, directDamage: (stats.directDamage ?? 0) * dmgScale });
+    this.processAOE(ownerId, position, excludeTargetId, scaled, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air, vel });
     // Live nuggets are fair game too - a shell near a gem can punt it.
     // Both loose objects' knocks live inside processAOE above.
   }

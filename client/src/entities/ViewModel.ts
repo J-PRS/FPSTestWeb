@@ -45,6 +45,13 @@ const THROW_DIP_ROLL = 0.18; // rolls outward, weapon tips to the right
 const SWITCH_DIP_Y = -0.34;
 const SWITCH_DIP_ROT = -0.35; // muzzle tips down as it holsters
 
+// Manual-det inactive pose: shallow on purpose - the gun drops just
+// enough to read INACTIVE while staying inside the viewport, muzzle
+// tipping down. The full holster dip would sink it past the frustum
+// floor (rest y already sits near the bottom edge at this depth).
+const EMPTY_DIP_Y = -0.09;
+const EMPTY_DIP_ROT = -0.45;
+
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil
 const PUNCH_Z = 0.06;
@@ -454,6 +461,11 @@ export class ViewModel {
 
   /** Magazine reload dip - durS is the reload's whole length, the raise
    *  lands exactly when the mag is ready (vmEnvelopes owns the shape). */
+  /** Manual-det dry-mag pose target (0..1) - set per-frame by the game
+   *  loop from the ammo pool; lerped in update(). 1 = fully empty. */
+  emptyDipTarget = 0;
+  private emptyDip = 0;
+
   startReload(durS: number): void {
     this.env.startReload(durS);
   }
@@ -513,12 +525,17 @@ export class ViewModel {
     const { dip, switchDip, punch, thrust, swing, reload } = this.env.tick(dt);
     // The reload dip rides the switch pose constants - lower down, back
     // when ready is the same read as a holster/draw cycle.
+    // Manual-det empty pose: a dry Hornet sits half-lowered until the
+    // detonation press - the gun reads INACTIVE without leaving the
+    // viewport, which is the whole "your charges are armed, the trigger
+    // is the reload key" tell. External target, lerped here.
+    this.emptyDip += (this.emptyDipTarget - this.emptyDip) * Math.min(dt * 8, 1);
     const lowDip = Math.max(switchDip, reload);
     const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(
       this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X,
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
       REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     );
     // Kick contribution isolated for inspect consumers: the recoil is
@@ -532,7 +549,7 @@ export class ViewModel {
     this.group.position.lerp(target, Math.min(dt * 20, 1));
     // Muzzle rise is the readable half of a kick - pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
-    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
+    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
       + this.kickRoll * this.kickAmount;
     // Post-write truth: lerped position and instant rotations resolve to

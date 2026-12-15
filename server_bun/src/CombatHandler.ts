@@ -135,6 +135,7 @@ export interface CombatDeps {
   fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
+  detonateSticks?: (ownerId: string, weaponType: number) => void;
   /** Beam-intent resolution - the honest ray against terrain, walls,
    *  players, and creatures; earliest contact wins. Absent = beam
    *  intents stay cosmetic relays only. */
@@ -1027,6 +1028,7 @@ w.n += 1;
     if (!player || player.isDead || weaponType === undefined) { this.hb('drop.reload'); return; }
     const totalS = magReloadS(weaponType);
     if (totalS <= 0) { this.hb('drop.reload'); return; }
+    this.manualDetTrigger(playerId, weaponType);
     let backMs = this.deps.transitOf?.(playerId) ?? 0;
     // Per-claim age when stamped: a resend-lane reload arrives tens of ms
     // behind the transit EMA (1% loss links measure 40-100ms gaps), and the
@@ -1044,6 +1046,13 @@ w.n += 1;
     }
     const backdateS = Math.min(backMs / 1000, totalS / 2);
     if (startReload(player.ammoPool, weaponType, wallNow() / 1000 - backdateS)) { this.hb('reload'); }
+  }
+
+  /** Manual-det trigger pull (Hornet): the reload key IS the detonator.
+   *  Every live stuck charge pops before the mag cycle starts, so the
+   *  boom is committed ahead of the escape-window reload downtime. */
+  private manualDetTrigger(playerId: string, weaponType: number): void {
+    if (getWeaponStats(weaponType)?.manualDet === true) { this.deps.detonateSticks?.(playerId, weaponType); }
   }
 
   /** One heal tick on a resolved teammate contact: pair-paced, tank-

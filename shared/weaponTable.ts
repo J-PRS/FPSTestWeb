@@ -52,6 +52,7 @@ export enum WeaponType {
   FastDiscLauncher = 46, // the flat fast spinfusor: 130 m/s straight disc, small splash - the fast-straight-proj pick in place of the benched universal rocket
   Stone = 47,            // belt throw: a literal rock - non-explosive, gravity arc, 80 on a direct body, crumbles to shards on any contact like the Bombard
   Autocannon = 48,       // heavy rotary cannon: the chaingun's bigger brother - 4 fat barrels, slow thumping slugs, tight bloom ceiling
+  Hornet = 49,           // light-only infiltrator launcher: fast small sticky charges, victim-grouped chain blast - the mag is the gank
 }
 
 export interface WeaponStats {
@@ -204,6 +205,18 @@ export interface WeaponStats {
    *  weapon. Both ends read this so a stuck bomb looks and kills
    *  identically. */
   stick?: boolean;
+  /** Victim-grouped chain amplification (Hornet): shells stuck on the
+   *  same victim do NOT pop individually - when the first fuse expires
+   *  they merge into one blast whose damage scales n x base x
+   *  (1 + stickAmp x (n-1)), so single sticks stay weak and a full
+   *  committed cluster pays the dream number. Requires stick. */
+  stickAmp?: number;
+  /** Manual detonation (Hornet): stuck charges carry NO fuse - they sit
+   *  armed until the owner's reload intent pops them all at once (the
+   *  victim-grouped stickAmp merge still applies). ttl becomes the
+   *  safety cleanup window and expires as a silent fizzle, never a
+   *  blast. Requires stick. */
+  manualDet?: boolean;
   /** Rideable payload (belt sticky): while airborne, a same-owner
    *  projectile passing inside RIDE_CATCH_R swallows it - it stops
    *  simming, centers on the host, and detonates where the host dies.
