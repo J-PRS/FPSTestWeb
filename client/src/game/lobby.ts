@@ -8,7 +8,7 @@
  * /s/NAME reload - the path is the shareable link either way.
  */
 
-import { buildLobbyPanel , type LobbyPanelEls } from './lobbyPanel.js';
+import { buildLobbyPanel } from './lobbyPanel.js';
 import { urlParams, writeJoinSpec } from '../core/params.js';
 import { settings } from '../core/settings.js';
 import { Logger } from '../core/Logger.js';
@@ -40,6 +40,8 @@ export interface RoomRow {
   winAt?: number;
   /** ms until the match clock's horn - omitted while unarmed. */
   timeLeftMs?: number;
+  /** Spec-password room - lobby rows show a lock and prompt before join. */
+  locked?: boolean;
 }
 
 export interface MapRow {
@@ -105,8 +107,6 @@ export class Lobby {
   private rows: HTMLDivElement;
   private mapSelect: HTMLSelectElement;
   private modeSelect: HTMLSelectElement;
-  private botsInput: HTMLInputElement;
-  private els: LobbyPanelEls;
   private maps: MapRow[] = [];
   private mapsFailed = false;
   // MAP picker family filter - [T2]/[T1]/[Q3] badges mark ports;
@@ -135,8 +135,6 @@ export class Lobby {
     this.rows = els.rows;
     this.mapSelect = els.mapSelect;
     this.modeSelect = els.modeSelect;
-    this.botsInput = els.botsInput;
-    this.els = els;
   }
 
   /** Populate the mode + map pickers once per open - cheap, menu is
@@ -400,7 +398,7 @@ export class Lobby {
     row.className = 'lb-room';
     const name = document.createElement('span');
     name.className = 'lb-name';
-    name.textContent = r.name;
+    name.textContent = r.locked ? `\u{1F512} ${r.name}` : r.name;
     const mode = document.createElement('span');
     mode.className = 'lb-mode';
     const map = document.createElement('span');
@@ -410,7 +408,12 @@ export class Lobby {
     const ping = document.createElement('span');
     ping.className = 'lb-ping';
     row.append(name, mode, map, occ, ping);
-    row.addEventListener('click', (): void => this.join(r.name));
+    row.addEventListener('click', (): void => {
+      if (!r.locked) {this.join(r.name); return;}
+      const roomPassword = window.prompt(`Password for ${r.name}`);
+      if (roomPassword === null) {return;}
+      this.join(r.name, { roomPassword });
+    });
     return { row, mode, map, occ, ping };
   }
 
@@ -443,7 +446,7 @@ export class Lobby {
   }
 
   join(name: string, hints: JoinHints = {}): void {
-    const { map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun } = hints;
+    const { map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun, roomPassword } = hints;
     // Already there - a reload would boot us into the same seat anyway.
     // Offline solo has no room, so 'default' is a real join target.
     if (name === this.currentRoom() && this.online()) {return;}
@@ -461,10 +464,11 @@ export class Lobby {
     if (gungame) {settings.set('fps-gungame', 1);}
     if (igun) {settings.set('fps-igun', 1);}
     const q = new URLSearchParams(window.location.search);
-    for (const k of ['room', 'p2p', 'lobby', 'map', 'bots', 'mode', 'unlisted', 'solo', 'nocreatures', 'noballs', 'instagib', 'gungame', 'igun']) {q.delete(k);}
+    for (const k of ['room', 'p2p', 'lobby', 'map', 'bots', 'mode', 'unlisted', 'solo', 'nocreatures', 'noballs', 'instagib', 'gungame', 'igun', 'roompass']) {q.delete(k);}
+    if (roomPassword) {q.set('roompass', roomPassword);}
     const href = `/s/${encodeURIComponent(name)}${q.size > 0 ? `?${q}` : ''}`;
     // Live socket: hop in place - the gameState rebuild does the rest.
-    if (this.deps.switchRoom?.({ room: name, map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun })) {
+    if (this.deps.switchRoom?.({ room: name, map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun, roomPassword })) {
       history.replaceState(null, '', href);
       return;
     }

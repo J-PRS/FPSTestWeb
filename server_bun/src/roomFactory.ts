@@ -392,6 +392,10 @@ export class RoomFactory {
     if (g.instagib !== (room.mods.instagib === true)
         || g.gungame !== (room.mods.gungame === true) || g.igun !== (room.mods.igun === true)) {return false;}
     if (room.playerCount() >= room.maxPlayers) {return false;}
+    // Password rooms are claim-by-name only: automatic quickjoin has no
+    // credential prompt, so dealing one here would either bypass the gate
+    // or strand the joiner on a certain refusal.
+    if (room.spec.passwordEnv !== undefined) {return false;}
     return room.mods.unlisted !== true;
   }
 

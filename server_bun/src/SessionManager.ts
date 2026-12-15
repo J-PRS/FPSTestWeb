@@ -13,6 +13,7 @@ import { windowAllow } from './windowLimit.ts';
 import { roomWord } from './wire.ts';
 import { sanitizeKit } from '../../shared/weapons.ts';
 import { roomModsOf, type RoomMods } from '../../shared/protocol.ts';
+import { roomPasswordAllowed } from './roomAccess.ts';
 
 /** Everything the socket lifecycle needs from GameServer  -  supplied as
  *  closures/maps so ownership stays with the dispatcher. */
@@ -314,6 +315,10 @@ export class SessionManager {
     if (!room && !mayMint) {room = this.d.quickRoom('', '', undefined, mods, true, false);}
     if (!room) {
       ws.close(1013, 'Server full');
+      return null;
+    }
+    if (!roomPasswordAllowed(room, handshake, ws.data.trusted === true)) {
+      ws.close(1008, 'Room password required');
       return null;
     }
 

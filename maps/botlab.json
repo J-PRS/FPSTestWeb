@@ -1,0 +1,37 @@
+{
+  "name": "Botlab",
+  "mode": "headhunt",
+  "modes": ["headhunt"],
+  "hidden": true,
+  "standing": true,
+  "passwordEnv": "FPS_BOTLAB_PASSWORD",
+  "maxPlayers": 8,
+  "spawns": [
+    { "x": -110, "y": 0, "z": 0, "r": 34 },
+    { "x": 110, "y": 0, "z": 0, "r": 34 },
+    { "x": 0, "y": 0, "z": -110, "r": 34 },
+    { "x": 0, "y": 0, "z": 110, "r": 34 },
+    { "x": -78, "y": 0, "z": -78, "r": 34 },
+    { "x": 78, "y": 0, "z": -78, "r": 34 },
+    { "x": -78, "y": 0, "z": 78, "r": 34 },
+    { "x": 78, "y": 0, "z": 78, "r": 34 }
+  ],
+  "structures": [],
+  "terrain": "rimrock.bin",
+  "heightScale": 1.2,
+  "terrainPreset": 5,
+  "fog": {
+    "color": [0.78, 0.66, 0.5],
+    "distance": 160.0,
+    "visible": 820.0
+  },
+  "atmosphere": {
+    "rayleigh": 1.0,
+    "mie": 2.2,
+    "sunIntensity": 1.05
+  },
+  "weather": {
+    "dust": 1.2
+  },
+  "_notes": "Permanent password-protected botbrain validation room botlab-1. Rimrock headhunt rules, no server bots; FPS_ARENA_ROAM rotates the arena center on match end like the public standing room."
+}

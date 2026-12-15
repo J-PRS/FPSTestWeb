@@ -85,7 +85,7 @@ describe('roomFactory terrain cache', () => {
 describe('quickRoom sim-gate filter', () => {
   const gatedRoom = (name: string, noBalls: boolean, noCreatures: boolean): Room =>
     ({ name, mode: 'headhunt', noBalls, noCreatures, unlisted: false, maxPlayers: 32,
-       mods: {},
+       mods: {}, spec: {},
        playerCount: () => 5, players: { getHumanCount: () => 0 } } as unknown as Room);
 
   it('an unasked joiner reuses a gated-off standing room', () => {
@@ -101,5 +101,13 @@ describe('quickRoom sim-gate filter', () => {
     const factory = new RoomFactory(host);
     // Asked for balls OFF, the only room has them ON, mint denied -> null.
     expect(factory.quickRoom('', '', undefined, { noBalls: true }, false, false)).toBeNull();
+  });
+
+  it('quickjoin never deals a password-protected room to an unauthenticated pick', () => {
+    const host = stubHost();
+    const locked = Object.assign(gatedRoom('botlab-1', false, false), { spec: { passwordEnv: 'FPS_BOTLAB_PASSWORD' } });
+    host.rooms.set('botlab-1', locked);
+    const factory = new RoomFactory(host);
+    expect(factory.quickRoom('headhunt', '', undefined, {}, false, false)).toBeNull();
   });
 });

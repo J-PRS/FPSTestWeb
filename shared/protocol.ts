@@ -119,7 +119,10 @@ export type ClientMessage =
        *  the warmup); bots/probes omit it and spawn at seat like always.
        *  Stickiness: the flag lives on the player record so a reclaim
        *  re-holds the body the same way. */
-      spawnHold?: boolean }
+      spawnHold?: boolean;
+      /** Password for a spec-protected room - compared server-side against
+       *  the env secret named by the room spec, never stored in the spec. */
+      roomPassword?: string }
   // input rides every volatile frame as held state - a superseding
   // stream where loss costs nothing (the next frame carries the same
   // state). On unordered lanes the position seq gates staleness.
@@ -256,7 +259,7 @@ export type ClientMessage =
   // session in the target room and answers with a fresh gameState, which
   // the client's existing reconnect path rebuilds from. Same creation
   // hints as join; room absent = 'default'.
-  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number };
+  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; roomPassword?: string };
 
 export interface TickUpdatePlayer {
   playerId: string;
