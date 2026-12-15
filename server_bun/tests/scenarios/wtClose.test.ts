@@ -50,7 +50,8 @@ describe('scenario: WT socket teardown', () => {
         activeWrites -= 1;
       },
     };
-    const tick = new Uint8Array([0x54, 0x1B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const tick = new Uint8Array(1300);
+    tick[0] = 0x54; tick[1] = 0x1B;
     adapter.send(tick);
     adapter.send(tick);
     await new Promise((resolve): void => { setTimeout(resolve, 0); });

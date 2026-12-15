@@ -226,13 +226,17 @@ export class WtSocketAdapter {
 
   send(msg: string | Uint8Array): number {
     if (!this.open) {return 0;}
-    // Volatile seq'd tick frames use stream-2 when it is up; without
-    // stream-2 the small ones fall back to QUIC datagrams. Other binary
-    // (ballSeg etc.) must STAY on stream 1: its relative order against
-    // JSON spawn/roster events is load-bearing (a segment beating its
-    // ballSpawn left stale regimes - the BALL DESYNC churn).
+    // Volatile seq'd tick frames use QUIC datagrams whenever they fit.
+    // They are superseding state: ordered retransmission only makes a
+    // lost tick arrive after it is already stale while head-of-line-
+    // blocking fresher truth. The native stream interop also corrupts
+    // pipelined small writes even when application-level writes are
+    // serialized (prod stream-2 resync bursts), so the ordered lane is
+    // not actually stronger here. Stream-2 remains for rare oversized
+    // ticks; other binary (ballSeg etc.) must STAY on stream 1 because
+    // its order against JSON spawn/roster events is load-bearing.
     const isTick = WtSocketAdapter.isTickFrame(msg);
-    if (isTick && !this.binWriter && msg.byteLength <= WT_MAX_DATAGRAM) {
+    if (isTick && msg.byteLength <= WT_MAX_DATAGRAM) {
       this.session.sendDatagram(msg).catch((): void => { return; });
       return msg.byteLength;
     }
