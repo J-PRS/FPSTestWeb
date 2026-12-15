@@ -55,12 +55,16 @@ hornet.add(barrel);
 // mid-run between jacket and brake. More of them, thin, so they read
 // as machined fluting instead of panel lines.
 const ribMat = darkMat;
-const ribGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.21, 6); // hex prism - machined facet, not a rectangular strip
+// Chunky flutes: 2x stock - the kit reads bold, thin strips read as panel
+// lines. Sunk so the hex tip reaches r0.088: both rings (jacket 0.091,
+// brake 0.096) swallow them whole, no cut end or poke-through anywhere.
+// Ends land mid-span of jacket (-0.14..-0.18) and brake (-0.375..-0.425).
+const ribGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6); // hex prism - machined facet, not a rectangular strip
 ribGeo.rotateX(Math.PI / 2); // axis along z once, shared by every rib
 for (let i = 0; i < 8; i += 1) {
   const a = (i / 8) * Math.PI * 2 - Math.PI / 2; // edge-aligned: mkTube facet edges sit at -90 + k*45 deg
   const rib = new THREE.Mesh(ribGeo, ribMat);
-  rib.position.set(Math.cos(a) * 0.079, barrelY + Math.sin(a) * 0.079, -0.28);
+  rib.position.set(Math.cos(a) * 0.074, barrelY + Math.sin(a) * 0.074, -0.277);
   hornet.add(rib);
 }
 // Machined steel accent, darker than bare aluminum: enough value
@@ -72,7 +76,7 @@ const steelMat = new THREE.MeshLambertMaterial({ color: 0x6E_76_7E, emissive: 0x
 const brake = mkAnnulus(profCircle(0.096, 8), profCircle(0.068, 8), -0.375, -0.425, steelMat);
 brake.position.y = barrelY;
 hornet.add(brake);
-const jacket = mkTube(0.087, 0.087, 0.04, -0.16, steelMat);
+const jacket = mkTube(0.091, 0.091, 0.04, -0.16, steelMat);
 jacket.position.y = barrelY;
 hornet.add(jacket);
 // No collar, no nozzle: the barrel ends flush INSIDE the brake ring,
