@@ -716,12 +716,34 @@ export class Room {
     if (demoDir) {this.demo = new RoomDemo(this);}
     // Player-vs-player contact: every shadow resolves against the live
     // roster (corpses don't block), so a defender's body is real cover.
+    const bodyRows: ({ id: string } & BodyCapsule)[] = [];
+    const bodyRowById = new Map<string, { id: string } & BodyCapsule>();
+    let bodyRowSweep = 0;
     this.moveSim.bodySource = (): ({ id: string; } & BodyCapsule)[] => {
-      const out: ({ id: string } & BodyCapsule)[] = [];
+      // Contact rows are read-only inside MoveSim and valid for one tick.
+      // Reusing their object identity keeps the roster scan from paying
+      // one capsule object per living body per tick into the GC.
+      const out = bodyRows;
+      out.length = 0;
       for (const p of this.players.getAllPlayers().values()) {
         if (p.isDead) {continue;}
         const st = CLASS_STATS[p.armorClass as ArmorClass];
-        out.push({ id: p.id, x: p.position.x, y: p.position.y, z: p.position.z, h: st.eyeHeight, mass: st.mass, r: st.radius, vx: p.velocity.x, vz: p.velocity.z });
+        let row = bodyRowById.get(p.id);
+        if (!row) {
+          row = { id: p.id, x: 0, y: 0, z: 0, h: 0, mass: 0, r: 0, vx: 0, vz: 0 };
+          bodyRowById.set(p.id, row);
+        }
+        row.x = p.position.x; row.y = p.position.y; row.z = p.position.z;
+        row.h = st.eyeHeight; row.mass = st.mass; row.r = st.radius;
+        row.vx = p.velocity.x; row.vz = p.velocity.z;
+        out.push(row);
+      }
+      // Departed seats must not accumulate rows for the room's lifetime;
+      // sweep occasionally rather than paying a second map walk every tick.
+      bodyRowSweep += 1;
+      if (bodyRowSweep >= 100) {
+        bodyRowSweep = 0;
+        for (const id of bodyRowById.keys()) {if (!this.players.getPlayer(id)) {bodyRowById.delete(id);}}
       }
       return out;
     };

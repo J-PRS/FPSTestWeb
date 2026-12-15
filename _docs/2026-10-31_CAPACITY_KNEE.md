@@ -189,6 +189,16 @@ profiles, the `resultSigner` canonicalization subtree moved from 692ms total
 scanMs noise moved 0.25 -> 0.30 across those runs, so this is exact dead-work
 removal plus directional profile evidence, not a total-CPU claim.
 
+The moveSim body roster then stopped allocating one capsule object per living
+player per tick. Rows are stable per seat and refreshed in place, with an
+occasional departed-seat sweep so a long-lived room cannot accumulate rows;
+`server_bun/tests/moveBodyRows.test.ts` pins row reuse, position refresh, and
+corpse filtering. This is exact allocation removal by construction, not a CPU
+claim: the same profload command (`bun _tools/profload.ts --bots 64 --secs 40
+--cpuprof`, profile `server_bun/logs/CPU.20261215.040136.42304.0.001.cpuprofile`)
+still has socket `send` dominating and its small anonymous Room/bodySource rows
+are inside run-to-run combat noise.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)
