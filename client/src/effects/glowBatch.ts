@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import { markProbe } from '../core/fxDiag.js';
+
 // Nugget/beam halo billboards: one InstancedMesh of camera-facing quads
 // serves every live glow - a Sprite per pickup was a draw + a material
 // each (the Sprite×24 census class). Per-instance center/size/alpha/color
@@ -70,6 +72,7 @@ export class GlowBatch {
     this.mesh.frustumCulled = false;
     this.mesh.count = CAP;
     this.mesh.visible = false; // empty batches skip the render machinery - shown on first take
+    markProbe(this.mesh, { kind: 'fxMesh', label: 'glowBatch' });
     scene.add(this.mesh);
     for (let i = CAP - 1; i >= 0; i -= 1) { this.free.push(i); }
   }

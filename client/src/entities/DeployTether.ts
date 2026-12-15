@@ -3,6 +3,7 @@ import { nextTargetId } from './targetIds.js';
 import { tickUnfold, unfoldDone, damageDeploy } from './deployBody.js';
 import type { Terrain } from '../world/terrain.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
+import { markProbe } from '../core/fxDiag.js';
 
 // Tether snare - a black gooey knot on the ground with tendrils lashing
 // out. Reads as a trap, not a turret: low, dark, and always moving. The
@@ -42,6 +43,7 @@ let _pool: Pool | null = null;
 
 function makeInstanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, scene: THREE.Scene): THREE.InstancedMesh {
   const m = new THREE.InstancedMesh(geo, mat, count);
+  markProbe(m, { kind: 'fxMesh', label: 'deployTether:part' });
   m.count = count;
   m.frustumCulled = false;
   m.castShadow = !(mat instanceof THREE.MeshBasicMaterial);

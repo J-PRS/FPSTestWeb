@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { nextTargetId } from './targetIds.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
+import { markProbe } from '../core/fxDiag.js';
 import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.js';
 import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
@@ -76,6 +77,7 @@ let _pool: Pool | null = null;
 
 function makeInstanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, scene: THREE.Scene): THREE.InstancedMesh {
   const m = new THREE.InstancedMesh(geo, mat, count);
+  markProbe(m, { kind: 'fxMesh', label: 'deployMortar:part' });
   m.count = count;
   m.frustumCulled = false;
   m.castShadow = !(mat instanceof THREE.MeshBasicMaterial);
