@@ -12,7 +12,7 @@ import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import type { DeployKind } from '../../../shared/deployables.js';
 
 /** Belt charge a pack item costs - the shared per-kind table the server
- *  bills handleDeploy against (turret 2, mortar 3, ...). */
+ *  bills handleDeploy against. */
 export function packCost(kind: DeployKind): number {
   return DEPLOY_ITEMS[kind].cost;
 }

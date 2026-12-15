@@ -5,6 +5,7 @@ VERSION
 _build.bat
 _run.bat
 _shrinkpack.mjs
+_vmhornet.html
 assets
 bunfig.toml
 copymaps.mjs
