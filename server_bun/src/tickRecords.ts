@@ -189,6 +189,10 @@ export class TickFanout {
    *  tick-to-tick. Increases require 15% past the boundary; decreases
    *  (closer) always apply immediately -- fresh data is never wrong. */
   private readonly tierMem = new Map<string, number[]>();
+  /** Record-empty frames heartbeat at ~4Hz instead of every tick. The
+   *  wireId phase spreads heartbeats across the room instead of aligning
+   *  every quiet seat on the same tick. */
+  private static readonly QUIET_EVERY = Math.max(1, Math.round(CONFIG.tickRate / 4));
   private readonly quiet = new QuietCadence(TickFanout.QUIET_EVERY);
   /** Scratch basis for per-recipient intro fulls -- NEVER the shared
    *  v4Last ring (a second encode against it would double-step the basis
@@ -220,10 +224,6 @@ export class TickFanout {
   /** Seats a joiner's world admits per fanout tick -- 4/tick drains a
    *  30-seat roster in ~350ms (the burst becomes a trickle). */
   private static readonly ADMIT_PER_TICK = 4;
-  /** Record-empty frames heartbeat at ~4Hz instead of every tick. The
-   *  wireId phase spreads heartbeats across the room instead of aligning
-   *  every quiet seat on the same tick. */
-  private static readonly QUIET_EVERY = Math.max(1, Math.round(CONFIG.tickRate / 4));
   /** Hard bound on records per recipient per tick. Without it egress is
    *  ~quadratic in roster: every seat gets everything its interest
    *  tiers admit, so a 500-seat room ships ~roster-sized frames to every

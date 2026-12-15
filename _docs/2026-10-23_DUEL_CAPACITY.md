@@ -273,6 +273,20 @@ gap between 175 and ~570 is the price of that world, not of the players.
   activate when records exist. The active/parked inversion against earlier
   projections is a reminder that CPU on this loaded Windows box has
   run-to-run noise; the frame-count semantics are the hard proof.
+- **Small-room broadphase bypass (2026-12-15):** duel rosters are usually
+  two bodies, so `RoomMoveSim` now uses the exact flat body scan below five
+  bodies and builds the spatial grid only at roster scale. The flat scan is
+  the original contact order, so physics semantics are unchanged; the resting
+  gate now reads the same flat roster when no grid exists. Verification:
+  `cd server_bun && bun test tests/moveBodyRows.test.ts` 2/2 and full server
+  suite 1889 passed/12 skipped/0 failed. Profile evidence from
+  `bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`, summarized by `_tools/_cpuprof_sum.ts`: `RoomMoveSim.tick`
+  self 1912 ms -> 64 ms and total 5525 ms -> 2049 ms, `bodiesNear` 637 ms ->
+  no sampled row, while `tickShadow` total 3241 ms -> 1473 ms. Total cpuPct
+  moved 37.4 -> 40.1 in the same noisy pair, so no whole-server CPU win is
+  claimed; this is exact removal of small-room grid overhead, with socket
+  `send` still dominant.
 - **L6 landed + measured:** per-conn tick-frame arenas. Also a CORRECTNESS
   fix - the shared frameArena's views are retained in the outbox until
   flush, so every queued frame aliased the last-encoded one (wrong

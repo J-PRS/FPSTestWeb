@@ -57,6 +57,9 @@ export class RoomMoveSim {
   private static readonly AUTHORITY_DIVERGENCE_M = 1.5;
   private static readonly CORRECT_MS = 400;
   private static readonly AUTHORITY_CORRECT_MS = 80;
+  /** Below this roster size the exact flat scan is cheaper than building
+   *  the broad-phase grid (duel rooms sit at two bodies). */
+  private static readonly BODY_GRID_MIN = 5;
   authoritative: boolean;
   private wantsAuthority: boolean;
   private judge: MoveJudge;
@@ -587,7 +590,7 @@ this.structEpoch += 1;
         );
         return s.pos.y - groundY > -0.5 && s.pos.y - groundY < sh.sim.eyeHeight + 0.5;
       })()
-      && (!bodiesNear || !bodiesNear(s.pos.x, s.pos.z).some((b): boolean => b.id !== pid && Math.abs(b.x - s.pos.x) < 2.5 && Math.abs(b.z - s.pos.z) < 2.5));
+      && !(bodiesNear ? bodiesNear(s.pos.x, s.pos.z) : (sh.sim.bodies ?? [])).some((b): boolean => b.id !== pid && Math.abs(b.x - s.pos.x) < 2.5 && Math.abs(b.z - s.pos.z) < 2.5);
   }
 
   /** Merge an input edge + the server-modeled jet bit into the shadow's
@@ -774,12 +777,14 @@ sh.gapStreak += 1;
   tick(dt: number): void {
     const bodies = this.bodySource ? this.bodyScratch : null;
     if (bodies) {bodies.length = 0; for (const b of this.bodySource!()) {bodies.push(b);}}
-    // One shared broad-phase per tick: without it every shadow scans the
-    // whole roster in collideBodies - O(shadows × bodies) at scale. 4m
-    // cells dwarf any contact radius, so the 3x3 ring around a pos
-    // always contains every capsule it could touch.
+    // One shared broad-phase per tick at roster scale: without it every
+    // shadow scans the whole roster in collideBodies - O(shadows × bodies).
+    // Small rooms (the duel-capacity shape is exactly two bodies) are
+    // cheaper under the original flat scan than under grid construction;
+    // leaving bodiesNear undefined makes MoveSim use that exact roster
+    // order, so contact semantics do not change.
     let bodiesNear: ((x: number, z: number) => BodyCapsule[]) | undefined = undefined;
-    if (bodies && bodies.length > 0) {
+    if (bodies && bodies.length >= RoomMoveSim.BODY_GRID_MIN) {
       const CELL = 4, BIAS = 512;
       const grid = this.gridCells;
       for (const cell of grid.values()) {cell.length = 0;}
