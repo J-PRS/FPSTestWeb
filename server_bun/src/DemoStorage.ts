@@ -2,7 +2,7 @@
 // Saves uploaded demo clips to the demos/ directory and maintains a JSON index.
 
 import { join, resolve, sep } from 'node:path';
-import { readFile, writeFile, mkdir, unlink, readdir, rename, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, unlink, readdir, rename, stat, open } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { existsSync, type Dirent } from 'node:fs';
@@ -22,6 +22,11 @@ const INDEX_FILE = 'index.json';
 // Evicted clips gzip into archive/ - write-only, nothing ever deletes
 // from it; the operator manages the pile manually.
 const ARCHIVE_DIR = 'archive';
+// The header's two length-prefixed strings are u16-bounded; 132KiB covers
+// their largest legal encoding plus every fixed field with slack. Demo
+// bodies are megabytes, so reconcile/listing must never read a whole file
+// just to reach metadata sitting in the first few hundred bytes.
+const DEMO_HEADER_READ_CAP = 132 * 1024;
 const gzipAsync = promisify(gzip);
 
 function errMsg(e: unknown): string {
@@ -45,10 +50,35 @@ export class DemoStorage {
     });
   }
 
+  private async readDemoHeader(filePath: string): Promise<{ data: ArrayBuffer; fileSize: number }> {
+    const handle = await open(filePath, 'r');
+    try {
+      const st = await handle.stat();
+      const wanted = Math.min(st.size, DEMO_HEADER_READ_CAP);
+      const buf = Buffer.alloc(wanted);
+      let off = 0;
+      while (off < wanted) {
+        const { bytesRead } = await handle.read(buf, off, wanted - off, off);
+        if (bytesRead === 0) {break;}
+        off += bytesRead;
+      }
+      const exact = buf.subarray(0, off);
+      return {
+        data: exact.buffer.slice(exact.byteOffset, exact.byteOffset + exact.byteLength) as ArrayBuffer,
+        fileSize: st.size,
+      };
+    } finally {
+      await handle.close();
+    }
+  }
+
   private async reconcileIndex(): Promise<void> {
     try {
       const files = await readdir(this.demosDir);
-      const demoFiles = files.filter((f): boolean => f.endsWith('.demo'));
+      // stream_* chunks are write-only match recordings by design. They are
+      // complete playable files but are never cool-shot index rows; scanning
+      // thousands of them at boot was the dominant restart cost.
+      const demoFiles = files.filter((f): boolean => f.endsWith('.demo') && !f.startsWith('stream_'));
       let added = 0;
       for (const filename of demoFiles) {
         // Live membership check, not a snapshot: the ctor doesn't await
@@ -56,11 +86,10 @@ export class DemoStorage {
         // index.push - a snapshotted 'known' double-indexes it.
         if (this.index.some((m): boolean => m.filename === filename)) {continue;}
         try {
-          const data = await readFile(join(this.demosDir, filename));
-          const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-          const header = this.parseDemoHeader(ab);
+          const { data, fileSize } = await this.readDemoHeader(join(this.demosDir, filename));
+          const header = this.parseDemoHeader(data);
           if (header.projectileLifetime < CONFIG.minDemoLifetime) {continue;}
-          // The readFile yield is a race window: a saveDemo landing inside
+          // The read yield is a race window: a saveDemo landing inside
           // it already pushed this filename - re-check or the index rows
           // outnumber the files on disk.
           if (this.index.some((m): boolean => m.filename === filename)) {continue;}
@@ -69,7 +98,7 @@ export class DemoStorage {
             projectileLifetime: header.projectileLifetime,
             timestamp: wallNow(),
             description: header.description,
-            fileSize: data.byteLength,
+            fileSize,
           });
 added += 1;
         } catch (error: unknown) {
@@ -308,10 +337,10 @@ added += 1;
         if (!e.name.endsWith('.demo')) { continue; }
         const p = join(d, e.name);
         try {
-          const data = await readFile(p);
-          const h = this.parseDemoHeader(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+          const { data, fileSize } = await this.readDemoHeader(p);
+          const h = this.parseDemoHeader(data);
           const st = await stat(p);
-          out.push({ filename: `shots/${rel}${e.name}`, projectileLifetime: h.projectileLifetime, timestamp: st.mtimeMs, description: h.description, fileSize: data.byteLength });
+          out.push({ filename: `shots/${rel}${e.name}`, projectileLifetime: h.projectileLifetime, timestamp: st.mtimeMs, description: h.description, fileSize });
         } catch { /* malformed clip - skip, don't list */ }
       }
     };

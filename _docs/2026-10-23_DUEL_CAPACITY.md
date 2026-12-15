@@ -287,6 +287,17 @@ gap between 175 and ~570 is the price of that world, not of the players.
   moved 37.4 -> 40.1 in the same noisy pair, so no whole-server CPU win is
   claimed; this is exact removal of small-room grid overhead, with socket
   `send` still dominant.
+- **Demo archive scan removed from profiles/restarts (2026-12-15):**
+  `DemoStorage` boot reconcile now skips write-only `stream_` recordings and
+  reads only the bounded u16 header prefix for orphan clips/shot listings.
+  Census before the fix (`os.listdir`/`du -sh server_bun/demos`): 17,662
+  stream files, 100 clip files, 3.5GB total. The previous reconcile was
+  reading that multi-GB archive because stream chunks were complete `.demo`
+  files but intentionally unindexed. Same profload/cpuprof harness as the
+  broadphase row: `slice` 4418 ms + `readFile` 1089 ms before, no
+  slice/readFile/DemoStorage row in the top 100 after. Directional cpuPct
+  moved 40.1 -> 26.3 in the noisy pair; treat the scan removal as proven
+  and the total-CPU number as unsettled noise.
 - **L6 landed + measured:** per-conn tick-frame arenas. Also a CORRECTNESS
   fix - the shared frameArena's views are retained in the outbox until
   flush, so every queued frame aliased the last-encoded one (wrong
