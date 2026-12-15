@@ -57,13 +57,16 @@ hornet.add(barrel);
 const ribMat = darkMat;
 const ribGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.21, 6); // hex prism - machined facet, not a rectangular strip
 ribGeo.rotateX(Math.PI / 2); // axis along z once, shared by every rib
-for (let i = 0; i < 10; i += 1) {
-  const a = (i / 10) * Math.PI * 2;
+for (let i = 0; i < 8; i += 1) {
+  const a = (i / 8) * Math.PI * 2 - Math.PI / 2; // edge-aligned: mkTube facet edges sit at -90 + k*45 deg
   const rib = new THREE.Mesh(ribGeo, ribMat);
   rib.position.set(Math.cos(a) * 0.079, barrelY + Math.sin(a) * 0.079, -0.28);
   hornet.add(rib);
 }
-const steelMat = new THREE.MeshLambertMaterial({ color: 0x9A_A2_AA, emissive: 0x2A_2E_32 });
+// Machined steel accent, darker than bare aluminum: enough value
+// contrast against the barrel to read as rings, not so bright it lifts
+// the whole weapon (the first pass read as unpainted aluminum).
+const steelMat = new THREE.MeshLambertMaterial({ color: 0x6E_76_7E, emissive: 0x1A_1C_1E });
 // Ringed-barrel tell, same language as the autocannon: bright machined
 // rings on the dark tube - one a hand's width back, one at the jacket.
 const brake = mkAnnulus(profCircle(0.096, 8), profCircle(0.068, 8), -0.375, -0.425, steelMat);
