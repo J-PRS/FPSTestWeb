@@ -550,8 +550,7 @@ export class ConnectionManager {
    *  calls (~ticks), not wall time; a conn that drains resets to zero. */
   private heldPhase = new Map<string, number>();
   private static DROWN_SWEEP_MS = 250;
-  private drownSweep(pid: string, ws: ServerWebSocket<WebSocketData>): void {
-    const now = wallNow();
+  private drownSweep(pid: string, ws: ServerWebSocket<WebSocketData>, now: number): void {
     if (now - (this.drownSweepAt.get(pid) ?? 0) < ConnectionManager.DROWN_SWEEP_MS) {return;}
     this.drownSweepAt.set(pid, now);
     this.drownCheck(pid, ws);
@@ -575,6 +574,7 @@ export class ConnectionManager {
     if (exclude === undefined && ConnectionManager.publishFns.size > 0 && this.topic && this.pubbed.size > 0) {
       for (const pub of ConnectionManager.publishFns) {pub(this.topic, data);}
     }
+    const sweepNow = this.pubbed.size > 0 ? wallNow() : 0; // one broadcast-wide sample; the drown gate has a 250ms cadence
     this.connections.forEach((ws, pid): void => {
       if (pid === exclude) {return;}
       if (exclude === undefined && this.pubbed.has(pid)) {
@@ -582,7 +582,7 @@ export class ConnectionManager {
         // the topic lane queues the same bytes without a per-conn drop
         // signal to catch it early.
         wireTx(pid, data.byteLength, kind);
-        this.drownSweep(pid, ws);
+        this.drownSweep(pid, ws, sweepNow);
         return;
       }
       if (ws.readyState === 1 && this.drownCheck(pid, ws) === 'ok') {this.sendReliable(pid, ws, data, kind);}
@@ -614,10 +614,11 @@ export class ConnectionManager {
     }
     if (ConnectionManager.publishFns.size > 0 && this.topic && excludePlayerId === undefined && this.pubbed.size > 0) {
       for (const pub of ConnectionManager.publishFns) {pub(this.topic, f.data);}
+      const sweepNow = wallNow(); // one broadcast-wide sample; the drown gate has a 250ms cadence
       this.connections.forEach((ws, pid): void => {
         if (this.pubbed.has(pid)) {
           wireTx(pid, f.data.length, f.kind);
-          this.drownSweep(pid, ws);
+          this.drownSweep(pid, ws, sweepNow);
           return;
         }
         if (ws.readyState === 1 && this.drownCheck(pid, ws) === 'ok') {this.sendReliable(pid, ws, f.data, f.kind);}

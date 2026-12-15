@@ -11,7 +11,7 @@ import { WORLD_MODEL, spawnPayload, verbPayload, rosterRow } from '../../shared/
 import type { Room } from './Room.ts';
 import { logger } from './logger.ts';
 import { weaponStats } from './weaponStats.ts';
-import { perkMods } from '../../shared/perks.ts';
+import { perkModsReadonly } from '../../shared/perks.ts';
 import { aoeImpulse } from '../../shared/combat.ts';
 import { hmHeight, hmChord, hmSettleWalkable } from '../../shared/heightfield.ts';
 import { NUG_TUMBLE, type PickupKind } from '../../shared/pickups.ts';
@@ -278,7 +278,7 @@ export class RoomPickups {
       segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
         len2: abx * abx + aby * aby + abz * abz,
         mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
-        half, radMul: perkMods(pl.perk, pl.perk2).pickupRadius });
+        half, radMul: perkModsReadonly(pl.perk, pl.perk2).pickupRadius });
     }
     return segs;
   }

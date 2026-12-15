@@ -101,6 +101,22 @@ profload command measured scanMs 0.47 -> 0.41 and cpuprofile self time for
 directional wall-clock evidence; the exact part is removal of duplicated
 cadence derivation, not a claimed total-CPU reduction.
 
+The next pass batched clock reads and removed repeated perk-row materialization.
+Human sheep metering now samples wall time once per staggered pass instead of
+once per human, broadcast publish paths sample once per broadcast for the
+250ms drown gate, and hot read-only perk consumers share immutable canonical
+loadout rows through `perkModsReadonly` while public `perkMods` keeps its
+fresh-mutable-copy contract. Comparing the same profload command's 59s
+cpuprofiles (`server_bun/logs/CPU.20261215.014306.5448.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.020253.33296.0.001.cpuprofile`), `wallNow` self
+time moved 1031ms -> 408ms; `meterHumans` attribution moved 275ms -> 68ms and
+`drownSweep` attribution disappeared from the sampled callers. `assign` self
+time moved 1513ms -> 0 sampled ms, with `healPerTick` (688ms),
+`buildGrabSegs` (275ms), and `nearestTouching` (138ms) no longer attributed.
+This is strong caller-level directional evidence, not a total-CPU claim:
+scanMs noise moved 0.41 -> 0.44 across those runs while combat mix and socket
+`send` still dominate.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

@@ -1118,18 +1118,19 @@ export class ServerBots {
 
   private meterHumans(dt: number): void {
     const now = simNow();
+    const wall = wallNow(); // lastSeen is wall domain; one sample is enough for a 2s silence gate
     const players = this.room.players.getAllPlayers();
     this.meterPhase = (this.meterPhase + 1) % ServerBots.METER_DIV;
     const phase = this.meterPhase, sdt = dt * ServerBots.METER_DIV;
     let i = 0;
     for (const [id, p] of players) {
       if (p.isBot || p.isDead) {continue;}
+      const bucket = i; i += 1;
+      if ((bucket & (ServerBots.METER_DIV - 1)) !== phase) {continue;}
       // A closed socket freezes the last position but the player is
       // gone - charging sheep to a corpse-of-a-session just spams
       // maxed warns through the grace window.
-      if (wallNow() - p.lastSeen > 2000) {continue;} // lastSeen is wall domain
-      const bucket = i; i += 1;
-      if ((bucket & (ServerBots.METER_DIV - 1)) !== phase) {continue;}
+      if (wall - p.lastSeen > 2000) {continue;}
       const sh = this.room.moveSim.simState(id);
       const ground = Math.max(
         this.room.moveSim.structureTop(p.position.x, p.position.z),

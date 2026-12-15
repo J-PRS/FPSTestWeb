@@ -35,7 +35,7 @@ import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shar
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
-import { perkMods, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
+import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
@@ -219,7 +219,7 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
  *  back as direct bonus. Same formula as the client's spawn - cap drives
  *  BOTH sim ends. */
 function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, perk: string | null | undefined, perk2?: string | null): { capped: boolean; speedRatio: number; vel: Vec3 } {
-  const mods = perkMods(perk, perk2);
+  const mods = perkModsReadonly(perk, perk2);
   const inh = projectileInherit(stats.inherit, mods);
   const cap = mods.projSpeedCap;
   const capped = cap > 0 && stats.speed > cap;
@@ -237,7 +237,7 @@ function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, d
  *  shells. */
 function chamberedFizzle(stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined, perk2?: string | null): boolean {
   return stats.speed > 0 && chamberedEligible(stats.fireInterval, stats.burst)
-    && (perkMods(perk, perk2).singleChamber > 0 || (stats.singleChamber ?? 0) > 0);
+    && (perkModsReadonly(perk, perk2).singleChamber > 0 || (stats.singleChamber ?? 0) > 0);
 }
 
 /** One flight step: stuck shells freeze in place (from = pos, a
@@ -991,7 +991,7 @@ export class RoomProjectiles {
    *  uses for its direct lines, minus the blast. */
   piercePay(proj: LiveProj, playerId?: string, ballId?: number, crawlerId?: number): void {
     const rampAge = proj.p.age;
-    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = flyRampMult(mergeChamber(perkModsReadonly(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
     if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, proj.pull); return;}
     const dmg = (roomDirectDamage(proj.weaponType, this.room.mods?.instagib === true, rampAge, this.room.mods?.igun === true) || proj.stats.aoeDamage) * fly;
     if (ballId !== undefined) {

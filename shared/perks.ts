@@ -83,7 +83,7 @@ export interface PerkMods {
   fullInheritance: number;
 }
 
-export function projectileInherit(inherit: number | undefined, mods: PerkMods, fallback = 0.5): number {
+export function projectileInherit(inherit: number | undefined, mods: Readonly<PerkMods>, fallback = 0.5): number {
   if (inherit === 0) {return 0;}
   return mods.fullInheritance > 0 ? 1 : (inherit ?? fallback);
 }
@@ -150,7 +150,7 @@ export function chamberedEligible(fireIntervalS: number | undefined, burst = 1):
  *  airtime quantized down to 0.1s bands so the dealt number reads the
  *  flight time back (a 1.7x hit on a 1s gun WAS a 0.7s shot). Both ends
  *  compute it off the shell's airtime - no wire field needed. */
-export function flyRampMult(mods: PerkMods, airtimeS: number | undefined, fireIntervalS: number, burst = 1): number {
+export function flyRampMult(mods: Readonly<PerkMods>, airtimeS: number | undefined, fireIntervalS: number, burst = 1): number {
   if (mods.singleChamber <= 0 || airtimeS === undefined || !chamberedEligible(fireIntervalS, burst)) {return 1;}
   const banded = Math.floor(airtimeS / 0.1 + 1e-6) * 0.1; // 0.6/0.1 lands 5.9999 in fp - nudge keeps exact bands
   return 1 + Math.min(1, banded / fireIntervalS) * mods.flyRamp;
@@ -208,17 +208,49 @@ export function mergeMods(a: PerkMods, b: PerkMods): PerkMods {
 // hoard divisor, not a perk effect). No perk row currently sets it, but
 // treat exactly-10 as absent so it neither dilutes nor doubles a merge.
 
+// Canonical rows are immutable and shared. perkMods keeps its historical
+// fresh-copy contract for callers that treat the result as scratch; hot
+// read-only paths use perkModsReadonly instead of allocating the same
+// loadout row every tick/projectile.
+const canonicalMods = new Map<string | null, Map<string | null, PerkMods>>();
+
+// Unknown ids all resolve through the zero row in singleMods; folding
+// them to one key keeps malformed input from growing the canonical map.
+function knownPerkKey(v: string | undefined | null): string | null {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(PERKS, v) ? v : null;
+}
+
+function canonicalPerkMods(id: string | undefined | null, id2?: string | null): PerkMods {
+  const k1 = knownPerkKey(id), k2 = knownPerkKey(id2);
+  let inner = canonicalMods.get(k1);
+  const hit = inner?.get(k2);
+  if (hit) {return hit;}
+  let mods: PerkMods;
+  if (!id2 || id2 === 'none' || id2 === id) {mods = singleMods(id);}
+  else if (!id || id === 'none') {mods = singleMods(id2);}
+  else {mods = mergeMods(singleMods(id), singleMods(id2));}
+  Object.freeze(mods);
+  if (!inner) {inner = new Map(); canonicalMods.set(k1, inner);}
+  inner.set(k2, mods);
+  return mods;
+}
+
+/** Shared immutable mods for read-only consumers. Mutating this object is
+ *  a runtime error by design; use perkMods when a scratch copy is needed. */
+export function perkModsReadonly(id: string | undefined | null, id2?: string | null): Readonly<PerkMods> {
+  return canonicalPerkMods(id, id2);
+}
+
 /** Mods for a one-or-two-perk loadout. Single-arg calls are byte-for-byte
- *  the pre-two-perk behavior; pass the second slot's id to merge. */
+ *  the pre-two-perk behavior; pass the second slot's id to merge. Returns
+ *  a fresh mutable copy so caller-side edits cannot corrupt shared rows. */
 export function perkMods(id: string | undefined | null, id2?: string | null): PerkMods {
-  if (!id2 || id2 === 'none' || id2 === id) {return singleMods(id);}
-  if (!id || id === 'none') {return singleMods(id2);}
-  return mergeMods(singleMods(id), singleMods(id2));
+  return Object.assign({}, canonicalPerkMods(id, id2));
 }
 
 /** Armored is an underdog plate - resist only counts below 20% max HP,
  *  so it saves a nearly-dead carrier instead of soaking every mid-fight hit. */
-export function effectiveResist(mods: PerkMods, health: number, maxHealth: number): number {
+export function effectiveResist(mods: Readonly<PerkMods>, health: number, maxHealth: number): number {
   return health < maxHealth * 0.2 ? mods.damageResist : 0;
 }
 
@@ -244,7 +276,7 @@ export function isPerkId(s: unknown): s is PerkId {
 /** Effective chambered mods: the perk OR-ed with a weapon row that
  *  declares the behavior intrinsically (Bombard). Every fizzle/ramp
  *  consumer reads through this so the two never disagree. */
-export function mergeChamber(mods: PerkMods, stats: { singleChamber?: number; flyRamp?: number } | undefined): PerkMods {
+export function mergeChamber(mods: Readonly<PerkMods>, stats: { singleChamber?: number; flyRamp?: number } | undefined): Readonly<PerkMods> {
   const sc = stats?.singleChamber ?? 0;
   const fr = stats?.flyRamp ?? 0;
   if (sc <= mods.singleChamber && fr <= mods.flyRamp) {return mods;}

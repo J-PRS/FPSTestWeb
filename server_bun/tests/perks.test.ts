@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { PERKS, PERK_ORDER, perkMods, effectiveResist, isPerkId, chamberedEligible, projectileInherit, type PerkId, type PerkMods } from '../../shared/perks.ts';
+import { PERKS, PERK_ORDER, perkMods, perkModsReadonly, effectiveResist, isPerkId, chamberedEligible, projectileInherit, type PerkId, type PerkMods } from '../../shared/perks.ts';
 
 // The perk table is server-enforced economy: the wire validator gates
 // join.perk through isPerkId, applyDamage reads effectiveResist, the
@@ -56,6 +56,17 @@ describe('perks', () => {
     const a = perkMods('armored');
     a.damageResist = 99;
     expect(perkMods('armored').damageResist).toBe(0.4);
+  });
+
+  it('perkModsReadonly shares one frozen row while public copies stay mutable', () => {
+    const canonical = perkModsReadonly('armored', 'airtank');
+    expect(perkModsReadonly('armored', 'airtank')).toBe(canonical);
+    expect(Object.isFrozen(canonical)).toBe(true);
+    const scratch = perkMods('armored', 'airtank');
+    expect(scratch).not.toBe(canonical);
+    expect(scratch).toEqual(canonical);
+    scratch.damageResist = 99;
+    expect(perkModsReadonly('armored', 'airtank').damageResist).toBe(0.4);
   });
 
   it('plated resist only counts below 20% max health - the underdog plate', () => {

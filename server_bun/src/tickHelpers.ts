@@ -3,7 +3,7 @@
 // tickRecords doesn't import TickLoop -- an arsenal-style runtime cycle.
 import { CONFIG } from './config.ts';
 import { STATUS, MEND_HP_PER_SEC } from '../../shared/status.ts';
-import { perkMods, REGEN_DELAY_S } from '../../shared/perks.ts';
+import { perkModsReadonly, REGEN_DELAY_S } from '../../shared/perks.ts';
 import { POWERUP } from '../../shared/pickups.ts';
 import { GRAVITY, MOVEMENT_CONFIG } from '../../shared/movement.ts';
 import { classMass } from '../../shared/botClasses.ts';
@@ -13,12 +13,14 @@ import type { PlayerState } from './types.ts';
 // a field patch, not a fountain. Rate is shared (status.ts).
 const MEND_HP_PER_TICK = MEND_HP_PER_SEC / CONFIG.tickRate;
 
+type HealPlayer = Pick<PlayerState, 'isDead' | 'health' | 'maxHealth' | 'status' | 'regenUntil' | 'perk' | 'perk2' | 'lastDamageAt'>;
+
 /** Server-owned heal channels for one broadcast tick: medkit channel,
  *  regenerator perk, regen powerup -- all cap at the perk max (the caller
  *  applies the clamp). */
-export function healPerTick(p: Pick<PlayerState, 'isDead' | 'health' | 'maxHealth' | 'status' | 'regenUntil' | 'perk' | 'perk2' | 'lastDamageAt'>, now: number): number {
+export function healPerTick(p: HealPlayer, now: number): number {
   if (p.isDead || p.health >= p.maxHealth) {return 0;}
-  const mods = perkMods(p.perk, p.perk2);
+  const mods = perkModsReadonly(p.perk, p.perk2);
   // Regenerator pays per unhurt second PAST the wind-up -- a hit zeroes
   // the ramp, and anything inside REGEN_DELAY_S buys no healing at all.
   let heal = (mods.regen + Math.min(4, mods.regenRamp * Math.max(0, (now - p.lastDamageAt) / 1000 - REGEN_DELAY_S))) / CONFIG.tickRate;
