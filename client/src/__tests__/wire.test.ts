@@ -4,7 +4,7 @@ import {
   encodePosition, decodePosition, encodeInputMove, decodeInputMove,
   encodeTickPlayer, encodeTickPlayerV3, encodeTickPlayerV4, encodeTickFrame, decodeTickFrame,
   isWireFrame, WIRE_POSITION, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WireIdRoster,
-  tickEncodeScratch, v4Last,encodeBallSegment,decodeBallSegment,sparseV4Record
+  tickEncodeScratch, tickFrameScratch, v4Last,encodeBallSegment,decodeBallSegment,sparseV4Record
 } from '../../../shared/wire';
 
 const encPos = (pos: { x: number; y: number; z: number }): Uint8Array<ArrayBufferLike> =>
@@ -123,6 +123,16 @@ describe('inputMove binary round-trip', (): void => {
 });
 
 describe('tick frame round-trip', (): void => {
+  it('scratch arenas reuse the sized view for repeated same-length frames', (): void => {
+    const scratch = tickFrameScratch();
+    const rec = recTick('p1');
+    const first = encodeTickFrame(1, 10, 20, [rec], WIRE_TICK_V5, scratch);
+    const second = encodeTickFrame(2, 11, 21, [rec], WIRE_TICK_V5, scratch);
+    expect(second).toBe(first);
+    expect(decodeTickFrame(second)!.tickSeq).toBe(11);
+    expect(decodeTickFrame(second)!.ackSeq).toBe(2);
+  });
+
   it('decodes all player records with fields intact', (): void => {
     const p1 = encodeTickPlayer({
       playerId: 'player_abc', position: { x: 1, y: 2, z: 3 },

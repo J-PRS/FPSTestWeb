@@ -156,13 +156,15 @@ export class ConnectionManager {
    *  only needs tick-window precision, not a native clock read per send. */
   private collectStamp = 0;
   beginCollect(at: number = wallNow()): void { this.collectStamp = at; this.collecting = true; this.ticksRunning = true; }
-  private push(pid: string, frame: Uint8Array): void {
+  private push(pid: string, frame: Uint8Array, frameStable = false): void {
     // evScratch views are only valid until the ring wraps (128 encodes)
     // -- a queued frame would otherwise flush as a DIFFERENT event
     // (a playerHit arriving as a knock: the missing-damage class).
     // Copy only what needs retention; immediate ws.send consumes the
-    // scratch synchronously and stays alloc-free.
-    const retained = isEvScratch(frame) ? frame.slice() : frame;
+    // scratch synchronously and stays alloc-free. Tick callers mark
+    // frameStable because their per-conn arena already survives exactly
+    // until this collect window flushes.
+    const retained = !frameStable && isEvScratch(frame) ? frame.slice() : frame;
     let q = this.outbox.get(pid);
     if (!q) {q = []; this.outbox.set(pid, q);}
     q.push(retained);
@@ -504,8 +506,11 @@ export class ConnectionManager {
    *  is the intro gate (counted separately, not a loss); 'backlogged' is
    *  a real shed; 'sparse' is the 1-in-SHED_KEEPALIVE keepalive that still
    *  rode through on a backlogged socket (sent, but the socket is
-   *  degraded); a closing socket isn't a dropped frame. */
-  sendBinaryToPlayer(playerId: string, data: Uint8Array): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
+   *  degraded); a closing socket isn't a dropped frame. `frameStable` is
+   *  only for tick frames encoded into the recipient's per-conn arena:
+   *  those bytes cannot be rewritten before the same collect window
+   *  flushes, so the hot path skips the evScratch ring classification. */
+  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
     const buffered = this.bufferedOf(playerId, ws);
@@ -521,7 +526,7 @@ export class ConnectionManager {
         // drains at all. Pinning it at 'held' starves the client of every
         // tick AND never starts the drown clock (the bigSoak alive-but-
         // stalled signature): degrade it to the sparse lane like a backlog.
-        if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data);}
+        if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data, frameStable);}
         return 'held';
       }
       this.heldPhase.delete(playerId);
@@ -529,10 +534,10 @@ export class ConnectionManager {
       const introT0 = this.introAt.get(playerId);
       if (introT0 !== undefined) {this.introAt.delete(playerId); this.onIntroDrained?.(playerId, wallNow() - introT0);}
     }
-    if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data);}
+    if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data, frameStable);}
     this.strained.delete(playerId); // clean sample drains the marker
     wireTxBin(playerId, data.byteLength, data[1]!);
-    if (this.collecting) {this.push(playerId, data); return 'sent';}
+    if (this.collecting) {this.push(playerId, data, frameStable); return 'sent';}
     this.sendWire(playerId, ws, data);
     return 'sent';
   }
@@ -541,14 +546,14 @@ export class ConnectionManager {
    *  through at degrade cadence. Backlogged sockets ALSO feed the drown
    *  clock -- the cap sheds frames but a reader that never drains must
    *  still be closed, or a tick-only client lingers below DROWN_BYTES. */
-  private sparseOrShed(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): 'backlogged' | 'sparse' {
+  private sparseOrShed(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable = false): 'backlogged' | 'sparse' {
     this.strained.add(playerId); // fanout reads this: strained conns get a halved record cap
     this.drownCheck(playerId, ws);
     const n = (this.shedPhase.get(playerId) ?? 0) + 1;
     if (n < SHED_KEEPALIVE) {this.shedPhase.set(playerId, n); return 'backlogged';}
     this.shedPhase.set(playerId, 0);
     wireTxBin(playerId, data.byteLength, data[1]!);
-    if (this.collecting) {this.push(playerId, data);} else {this.sendWire(playerId, ws, data);}
+    if (this.collecting) {this.push(playerId, data, frameStable);} else {this.sendWire(playerId, ws, data);}
     return 'sparse';
   }
 

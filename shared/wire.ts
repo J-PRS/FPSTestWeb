@@ -485,11 +485,12 @@ export function encodeTickPlayerV3(wireId: number, p: WireTickPlayer, into?: Tic
  *  256. Record-empty ticks may be intentionally unsent; the counter delta
  *  across a sequence hole proves how many missing seqs were quiet cadence,
  *  even if the heartbeat that first carried the proof was itself lost. */
-/** Reusable frame target - the fanout builds every recipient's frame
- *  into ONE arena because each transport's send() consumes the bytes
- *  synchronously before the next recipient's encode overwrites them.
- *  Do NOT retain the returned view past the send call. */
-export interface TickFrameScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView }
+/** Reusable frame target - each recipient has ONE arena because every
+ *  transport consumes the bytes synchronously before the next encode for
+ *  that recipient overwrites them. `view`/`viewLen` cache the sized
+ *  subarray when the frame length repeats. Do NOT retain the returned
+ *  view past the send call. */
+export interface TickFrameScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView; view?: Uint8Array; viewLen?: number; viewBuf?: ArrayBuffer }
 export function tickFrameScratch(cap = 2048): TickFrameScratch {
   const buf = new ArrayBuffer(cap);
   return { buf, u8: new Uint8Array(buf), d: new DataView(buf) };
@@ -541,7 +542,15 @@ export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: numbe
   }
   // Scratch encodes hand back a view into the arena (cap-sized u8), not
   // a fresh exact-fit array - senders must consume it before the next call.
-  return into ? u8.subarray(0, total) : u8;
+  // Cache the sized view for the common steady-state case where consecutive
+  // frames have the same byte length; the bytes still change every encode.
+  if (into) {
+    if (into.viewLen === total && into.viewBuf === into.buf) {return into.view!;}
+    const view = u8.subarray(0, total);
+    into.view = view; into.viewLen = total; into.viewBuf = into.buf;
+    return view;
+  }
+  return u8;
 }
 
 /** Reusable decode pool - pass the SAME object every call and slot
