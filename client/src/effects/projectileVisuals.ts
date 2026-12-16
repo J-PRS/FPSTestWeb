@@ -200,8 +200,11 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       // Slim target-shaft proportions: r/L ~ 1:50 like a real war arrow,
       // small bodkin, low flat fins - no butt taper, that was the
       // torpedo read.
+      // Shaft front must overlap the cone base: apex at the origin puts
+      // the bodkin base at z=-0.1, so the shaft runs -0.09..-0.95 - a
+      // bare tangential contact (-0.10) z-fights its end cap open.
       const shaft = new THREE.CylinderGeometry(0.011, 0.01, 0.86, 6);
-      shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -0.55);
+      shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -0.52);
       const tip = new THREE.ConeGeometry(0.016, 0.1, 6);
       tip.rotateX(Math.PI / 2); tip.translate(0, 0, -0.05);
       const parts: THREE.BufferGeometry[] = [shaft, tip];
