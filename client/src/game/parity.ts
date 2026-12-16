@@ -11,7 +11,7 @@ import { glitch, registerDiag } from '../core/fxDiag.js';
 import { shellObsLines } from '../projectiles/shellObs.js';
 import { paintCensus } from './ghostClaim.js';
 import { ChildLogger } from '../core/Logger.js';
-import { WEAPONS, serverSimmed } from '../../../shared/weapons.js';
+import { WEAPONS, WeaponType, serverSimmed } from '../../../shared/weapons.js';
 
 const logger = new ChildLogger('Parity');
 
@@ -437,7 +437,7 @@ export function wtForShot(shotId: string | undefined): number | undefined {
 export const noPaintByWt = new Map<string, number>();
 function noteNoPaintWt(shotId: string | null | undefined): void {
   const wt = shotId ? shotWtMap.get(shotId) : undefined;
-  const key = wt === undefined ? '?' : String(wt);
+  const key = wt === undefined ? '?' : wtTag(wt);
   noPaintByWt.set(key, (noPaintByWt.get(key) ?? 0) + 1);
 }
 
@@ -873,7 +873,7 @@ function wysiwygLines(): string[] {
   const over1 = edges.filter(e => e > 1).length;
   const over2 = edges.filter(e => e > 2).length;
   const worst = wysiwygHits.toSorted((a, b) => b.edge - a.edge).slice(0, 5);
-  return [`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m w${w.wt ?? '?'}`).join(' ')} (edge>0 = visual gap at payment)`];
+  return [`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m ${w.wt === undefined ? 'w?' : wtTag(w.wt)}`).join(' ')} (edge>0 = visual gap at payment)`];
 }
 
 function wiregapLines(): string[] {
@@ -891,9 +891,13 @@ function wiregapLines(): string[] {
   return [`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`];
 }
 
+function wtTag(wt: number, inferred = false): string {
+  return `w${wt}:${WeaponType[wt] ?? 'unknown'}${inferred ? '?' : ''}`;
+}
+
 function victimhitWtKey(v: VictimHitRow): string {
-  if (v.wt !== undefined) {return `w${v.wt}`;}
-  if (v.iwt !== undefined) {return `w${v.iwt}?`;}
+  if (v.wt !== undefined) {return wtTag(v.wt);}
+  if (v.iwt !== undefined) {return wtTag(v.iwt, true);}
   return 'w?';
 }
 
@@ -925,7 +929,10 @@ function victimhitWorstLine(exactRows: VictimHitRow[]): string | undefined {
     if (x > worstX) {worst = row; worstX = x;}
   }
   if (!worst || worstX <= 5) {return undefined;}
-  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${worst.wt ?? worst.iwt ?? '-'} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.vc ?? 'vctx=?'} (victim state at hit edge: dead/speed/wireAge/renderGap)`;
+  let wt = '-';
+  if (worst.wt !== undefined) {wt = wtTag(worst.wt);}
+  else if (worst.iwt !== undefined) {wt = wtTag(worst.iwt, true);}
+  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.vc ?? 'vctx=?'} (victim state at hit edge: dead/speed/wireAge/renderGap)`;
 }
 
 function victimhitLines(): string[] {
