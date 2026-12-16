@@ -160,6 +160,10 @@ export interface PlayerState {
    *  The pair banks together: pendingPerk2 is the slot-2 half. */
   pendingPerk?: string;
   pendingPerk2?: string;
+  /** Mid-match skill pick - ALWAYS banks (unlike stat-free perks): a live
+   *  Q-swap is a free ability mid-fight, so it lands at respawn or a
+   *  station refit, never mid-life. */
+  pendingSkill?: string;
   maxHealth: number; // derived from perk+class at join; heal/spawn caps use this
   // Lag-comp rewind buffer: accepted position reports stamped at server
   // receive time. Hit validation rewinds the target to the shooter's view

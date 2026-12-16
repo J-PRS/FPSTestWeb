@@ -258,7 +258,10 @@ export type ClientMessage =
   | { type: 'classUpdate'; armorClass: string }
   // Same rule for the passive pick - banked at respawn so mods (HP,
   // energy, speed) never flip mid-life under the server's nose.
-  | { type: 'perkUpdate'; perk: string; perk2?: string }
+  // skill rides the same message: the Q pick banks with the pair (a
+  // mid-life skill swap is a free ability, so it lands at respawn or
+  // station refit, never live). Absent skill = legacy client, unchanged.
+  | { type: 'perkUpdate'; perk: string; perk2?: string; skill?: string }
   // Weapon kit re-declare: unlike perk/class the kit shoulders INSTANTLY
   // (the menu edits live slots), so the intent applies on arrival. The
   // count cap is the teeth - any 3 primaries are legal, never a 4th.

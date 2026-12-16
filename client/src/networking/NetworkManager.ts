@@ -1518,9 +1518,9 @@ this.sendDrops += 1;
    *  Both slots ride every update: the pair banks/applies together, so
    *  a slot the client didn't touch must still be declared or the
    *  server would keep a stale half. */
-  sendPerkUpdate(perk: string, perk2?: string): void {
+  sendPerkUpdate(perk: string, perk2?: string, skill?: string): void {
     if (!this.connected) {return;}
-    this.send({ type: 'perkUpdate', perk, perk2 });
+    this.send({ type: 'perkUpdate', perk, perk2, skill });
   }
 
   /** Primary kit (weaponTypes, slot count enforced server-side) - rides

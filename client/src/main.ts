@@ -310,7 +310,7 @@ function wireNetworkLocal(): void {
   player.onNetworkJump = (pos): void => networkManager.sendJump(pos);
   player.onNetworkJetpack = (pos): void => networkManager.sendJetpack(pos);
   player.onNetworkInput = (input, rotation): void => networkManager.sendInputMove(input, rotation);
-  player.onSkillUse = (): void => networkManager.sendSkillUse(player.skill);
+  player.onSkillUse = (): void => networkManager.sendSkillUse(player.appliedSkill);
   networkManager.joinSkill = (): string => player?.skill ?? settings.get('fps-skill');
   networkManager.joinHeld = (): number => weaponDef(player.loadout[player.weaponIndex]).weaponType;
   networkManager.joinKit = (): number[] => player.loadout.map((wid): number => weaponDef(wid).weaponType);

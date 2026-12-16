@@ -18,7 +18,8 @@ import { arenaCenterOf, ringAtCenter, seedArenaMemory } from './arenaRoam.ts';
 
 export interface RestoreSeat {
   id: string; name?: string; team?: TeamId; perk?: string; perk2?: string; armorClass?: string;
-  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string;
+  skill?: string;
+  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string; pendingSkill?: string;
   pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number };
   yaw?: number; pitch?: number; health?: number; isDead?: boolean; token: string;
 }
@@ -61,7 +62,8 @@ export function exportRestoreState(rooms: Map<string, Room>): RestoreState {
       if (!token) {continue;} // pre-seat or bot - nothing to reclaim with
       players.push({
         id, name: p.name, team: p.team, perk: p.perk, perk2: p.perk2, armorClass: p.armorClass,
-        pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2,
+        skill: p.skill,
+        pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2, pendingSkill: p.pendingSkill,
         pos: Object.assign({}, p.position), vel: Object.assign({}, p.velocity),
         yaw: p.rotation.yaw, pitch: p.rotation.pitch,
         health: p.health, isDead: p.isDead, token,
@@ -161,9 +163,11 @@ function restoreSeat(deps: RestoreDeps, room: Room, ps: RestoreSeat): boolean {
   p.name = ps.name;
   // Banked mid-match picks ride the blob - a restart must not eat the
   // classUpdate/perkUpdate the player was owed at next life.
+  if (typeof ps.skill === 'string') {p.skill = ps.skill;}
   p.pendingClass = bankedClass(room.mods, ps.pendingClass);
   p.pendingPerk = ps.pendingPerk;
   p.pendingPerk2 = ps.pendingPerk2;
+  p.pendingSkill = ps.pendingSkill;
   // A mid-fight seat, not a fresh spawn - no protection bubble.
   p.protectedUntil = simMs(0);
   room.sessionTokens.set(ps.id, ps.token);
