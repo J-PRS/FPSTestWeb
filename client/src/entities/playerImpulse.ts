@@ -138,6 +138,9 @@ function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: num
    *  off the same intent edge. */
 function cancelBowBank(p: Player): void {
     if (p.bowDrawWid === null) {return;}
+    const cd = getWeaponStats(weaponDef(p.bowDrawWid).weaponType)?.chargeDraw;
+    p.bowCancelFrom = cd === undefined ? 1 : chargeFrac(cd, performance.now() / 1000 - p.bowDrawAt);
+    p.bowCancelAt = performance.now() / 1000;
     p.bowDrawWid = null;
     p.movement.getState().bowDrawing = false;
   }
@@ -145,7 +148,18 @@ function cancelBowBank(p: Player): void {
   /** Per-frame probe for the vm's draw pose: -1 idle, else the client-clock
    *  charge fraction in [0,1]. Presentation only - payment is server truth. */
 export function bowChargeProbe(p: Player): number {
-    if (p.bowDrawWid === null) {return -1;}
+    if (p.bowDrawWid === null) {
+      // Uncock theater: the string comes forward again - same fraction
+      // the limbs/string/arrow all key off, decaying at 4x the draw
+      // rate (cancel is a deliberate relax, faster than the pull but
+      // never a vanish). Loose never lands here: the arrow FLEW, the
+      // snap-forward is its own truth.
+      if (p.bowCancelAt < 0) {return -1;}
+      const frac = p.bowCancelFrom - (performance.now() / 1000 - p.bowCancelAt) * 4;
+      if (frac <= 0) { p.bowCancelAt = -1; return -1; }
+      return frac;
+    }
+    p.bowCancelAt = -1; // a live bank supersedes any dying reverse
     const cd = getWeaponStats(weaponDef(p.bowDrawWid).weaponType)?.chargeDraw;
     return cd === undefined ? 1 : chargeFrac(cd, performance.now() / 1000 - p.bowDrawAt);
   }

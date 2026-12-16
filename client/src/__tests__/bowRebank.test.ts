@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fireWeapons } from '../entities/playerImpulse.js';
+import { describe, expect, it, vi } from 'vitest';
+import { fireWeapons, bowChargeProbe } from '../entities/playerImpulse.js';
 import { widOf } from '../weapons.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import type { Player } from '../entities/Player.js';
@@ -28,6 +28,8 @@ function bowPlayer(): Player {
     loadedShell: undefined,
     bowDrawWid: null,
     bowDrawAt: 0,
+    bowCancelAt: -1,
+    bowCancelFrom: 0,
     movement: { getState: (): Record<string, unknown> => ({}) },
     pos: { clone: (): unknown => ({}) },
     vel: { clone: (): unknown => ({}) },
@@ -69,5 +71,38 @@ describe('longbow re-bank latch', () => {
     p.input.needsRelease = false;
     fireWeapons(p);
     expect(p.bowDrawWid).not.toBeNull();
+  });
+
+  it('reload-cancel reverses the draw instead of vanishing the arrow', () => {
+    const p = bowPlayer();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      p.input.mouseHeld = true;
+      fireWeapons(p);
+      expect(p.bowDrawWid).not.toBeNull();
+      // hold the draw for a beat so there is real charge to reverse
+      vi.advanceTimersByTime(400);
+      fireWeapons(p);
+      const before = bowChargeProbe(p);
+      expect(before).toBeGreaterThan(0);
+      // R pressed: the cancel stamps the reverse, and the probe must
+      // keep returning a positive-but-decaying fraction (string forward,
+      // arrow still nocked) instead of snapping to -1.
+      p.input.reloadPending = true;
+      fireWeapons(p);
+      expect(p.bowDrawWid).toBeNull();
+      const justAfter = bowChargeProbe(p);
+      expect(justAfter).toBeGreaterThan(0);
+      expect(justAfter).toBeLessThanOrEqual(before + 1e-9);
+      vi.advanceTimersByTime(100);
+      const later = bowChargeProbe(p);
+      expect(later).toBeGreaterThan(0);
+      expect(later).toBeLessThan(justAfter);
+      // the reverse fully relaxes in well under a second
+      vi.advanceTimersByTime(1000);
+      expect(bowChargeProbe(p)).toBe(-1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

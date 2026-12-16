@@ -341,6 +341,10 @@ export class Player {
    *  swap, death. The vm/HUD reads bowDrawFrac() for the pull weight. */
   bowDrawWid: number | null = null;
   bowDrawAt = 0;
+  /** Uncock theater: a canceled bank replays the draw in reverse instead
+   *  of vanishing - stamp+start fraction, the probe decays it. */
+  bowCancelAt = -1;
+  bowCancelFrom = 0;
   onBowDraw: ((wid: number) => void) | null = null;
   /** Magazine reload intent (reloadMult rows) - the wire hook sends it;
    *  cycling=false is a manual-det trigger pull that starts no mag cycle
