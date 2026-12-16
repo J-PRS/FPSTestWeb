@@ -141,7 +141,7 @@ const strD = new THREE.Vector3();
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
     if (p.arrow) {
-      p.arrow.visible = vm.bowCharge >= 0 || vm.lbChargeVis > 0.25; // rides the first frames of the snap - reads as the arrow LEAVING with the string instead of vanishing the instant the finger opens
+      p.arrow.visible = vm.bowCharge >= 0; // vanishes AT the loose instant: the eye expects it gone (it flew), and the snap+jerk cover the cut. Riding the snap frames instead popped a static arrow mid-air in front of the bow - nothing carried it forward, so the disappear read as a glitch (user 2026-12-16)
       p.arrow.position.z = nockZ - 0.01;
       p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
     }
