@@ -597,13 +597,20 @@ export class ViewModel {
     // dip would drag the hammer's swipe off the crosshair with the gun.
     const curWeapon = this.weapons.get(this.activeWeapon);
     if (curWeapon) {
-      const base = curWeapon.userData as { baseY?: number; baseRotX?: number };
-      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; }
-      // The bow is TALL: a gun-depth holster leaves the upper limb in
-      // frame. This is the weapon-local channel precisely so the deep
+      const base = curWeapon.userData as { baseY?: number; baseRotX?: number; baseX?: number };
+      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; base.baseX = curWeapon.position.x; }
+      // The bow is TALL and already rides the right edge: a small push
+      // right plus the deep drop walks it fully offscreen, no big travel
+      // needed. This is the weapon-local channel precisely so the deep
       // dip can scale per weapon without ever touching the hammer arc.
-      curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * (isLb ? 2.4 : 1);
-      curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * (isLb ? 1.9 : 1);
+      if (isLb) {
+        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.45;
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * 2.4;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * 1.9;
+      } else {
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
+      }
     }
 
     this.tickChainBarrels(dt);
