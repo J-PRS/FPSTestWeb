@@ -69,10 +69,11 @@ for (let pid = process.ppid; pid && byPid.has(pid) && !protected_.has(pid);) {
   pid = byPid.get(pid).ppid;
 }
 
-// The live dev stack never dies: whatever owns :5400 (vite client),
-// :5500 (JP's preview), or :8000 (game server) is protected - plus its
-// ancestors and descendants.
-const DEV_PORTS = [5400, 5500, 8000];
+// The live dev stack never dies: whatever owns :5500 (JP's preview) or
+// :8000 (game server) is protected - plus its ancestors and descendants.
+// Port 5400 is deliberately NOT sacred: JP never tests there, and wedged
+// probe servers on 5400/5401 have repeatedly hard-spun multiple cores.
+const DEV_PORTS = [5500, 8000];
 function listenerPids() {
   const pids = new Set();
   try {
@@ -128,7 +129,7 @@ while (grew) {
 // Noncanonical vite probe servers are transient by design. When one survives
 // for hours its owning harness forgot it, and the watcher can hard-spin whole
 // cores on this shared tree (measured: two stale servers cost ~8 cores).
-const viteProbe = (v) => /vite/i.test(v.cmd) && /--port[ =]\d+/.test(v.cmd) && !/--port[ =](5400|5500)\b/.test(v.cmd);
+const viteProbe = (v) => /vite/i.test(v.cmd) && !/--port[ =]5500\b/.test(v.cmd);
 const staleVite = (v) => viteProbe(v) && (v.ageS > 6 * 3600 || (v.ageS > 600 && (v.cpuS ?? 0) / v.ageS > 0.5));
 // `_botlab.ts <seconds>` is self-terminating by contract; surviving five
 // minutes past its own duration is a stuck harness even if the detached
