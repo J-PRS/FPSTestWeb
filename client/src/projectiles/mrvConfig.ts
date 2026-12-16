@@ -66,7 +66,8 @@ export const MRV_BOMBLET_CONFIG: ProjectileConfig = {
   meshRampInDuration: 0.05,
   meshStartScale: 0.25,
   terrainOffset: 0.1,
-  needsServerTracking: false,
+  needsServerTracking: false, // never muzzle-fired - wire replicas render the rain
+  bodyArmTime: WB.bodyArmTime, // contact-pop design: no bounces, brief birth immunity
   maxLifetime: WB.maxLifetime,
   trailMeshType: 'sphere',
   // Falling rain has to READ - a bare 0.15m ball at 30+ m/s is invisible.

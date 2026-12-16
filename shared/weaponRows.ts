@@ -774,6 +774,12 @@ export const WEAPONS: Record<number, WeaponStats> = {
     hitMax: 0.25, // bomblets must LAND - a fat proxy pops the rain mid-air
     hitGrow: 1,
     maxLifetime: 1.1,
+    bodyArmTime: 0.25, // birth immunity - else a carrier dying on a body births
+                       // the whole rain inside that capsule and it insta-pops there
+    ttlJitter: 0.3, // staggered pops - the rain crackles, not one frame of noise
+    terrainBounce: true,  // the mini-MIRV skip: scatter, bounce, THEN pop
+    bounceRestitution: 0.5,
+    bounceFriction: 0.7,
   },
   [WeaponType.Javelin]: {
     aimAxis: 'snap',

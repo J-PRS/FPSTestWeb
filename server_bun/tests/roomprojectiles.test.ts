@@ -177,7 +177,15 @@ describe('RoomProjectiles', () => {
     for (let i = 0; i < 8; i++) {room.projectiles.tick(0.05);} // 0.4s - well past first contact
     expect(projs.size).toBeGreaterThan(0); // still cooking after touching dirt
     for (let i = 0; i < 40 && projs.size > 0; i++) {room.projectiles.tick(0.05);}
-    expect(projs.size).toBe(0); // fuse ends it, eventually
+    // The carrier's fuse ends it mid-bounce - but the airburst now births
+    // real bomblet shells, so the lane isn't empty at carrier death: every
+    // survivor is an MRVBomblet living its own contact-pop life, and they
+    // all resolve within a few more seconds.
+    for (const rec of projs.values()) {
+      expect((rec as { weaponType: number }).weaponType).toBe(WeaponType.MRVBomblet);
+    }
+    for (let i = 0; i < 200 && projs.size > 0; i++) {room.projectiles.tick(0.05);}
+    expect(projs.size).toBe(0); // bomblets contact-pop or ttl out, eventually
   });
 
   it('a terrain bounce emits a keyframe with the post-bounce state', async () => {

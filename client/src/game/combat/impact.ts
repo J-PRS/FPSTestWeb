@@ -559,15 +559,24 @@ export function recordProjectileHit(c: CombatCtx, p: Projectile): void {
 
 
 
-// Cluster pop: scatter bomblets in an upward cone - VISUAL only. Damage
+// Cluster pop: scatter bomblets in an upward cone - OFFLINE-ONLY visual
 
-// comes from the server's WeaponStats.cluster scatter on the carrier's
-
-// validated blast; client-side pops never claim (untracked projectile).
+// rain. Online the server's burst spawns real simmed bomblet shells
+// (bounce + fuse) whose replicas render the rain; these local children
+// would double it. Offline they stay visual-only - bomblet damage never
+// existed offline either (the retired instant scatter was server-side).
 
 export function spawnClusterBomblets(c: CombatCtx, p: Projectile): void {
 
   const {deps} = c;
+
+  // Online the rain is REAL: the server births the bomblets as simmed
+  // shells at the carrier's validated burst and their wire replicas
+  // render here - spawning local fakes would double the rain and paint
+  // bounces the authority never flew. Offline there is no authority, so
+  // the visual-only children below stay the whole show (their damage
+  // never existed offline - the instant scatter was server-only too).
+  if (deps.lazyNetworkManager()?.authorityShells() === true) {return;}
 
   const { count, spread, fuse, sphere } = p.config.cluster!;
 

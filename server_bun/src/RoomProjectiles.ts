@@ -24,9 +24,10 @@ import { projStep, type SimProjectile } from '../../shared/projSim.ts';
 import { ColliderIndex } from '../../shared/solidWorld.ts';
 import { structureColliders, type StructureCollider } from '../../shared/ballSim.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
-import { HM_DIVISOR, HM_HEIGHT_SCALE, hmHeight, type Heightfield } from '../../shared/heightfield.ts';
+import { HM_DIVISOR, HM_HEIGHT_SCALE, type Heightfield } from '../../shared/heightfield.ts';
 import { getWeaponStats, WeaponType, idSeed, jitteredTtl, roomDirectDamage, directHitAoeBonus, RIDE_CATCH_R, canHostRide, BELT_THROW_WEAPONS, isInstagibWeapon, BELT_MAX, beltThrowCost } from '../../shared/weapons.ts';
 import { waterDomeDrag, type WaterDome } from '../../shared/deployItems.ts';
+
 import { GRAVITY } from '../../shared/movement.ts';
 import { dhypot3, segSegDistSq } from '../../shared/dmath.ts';
 import type { Vec3, ServerMessage, PlayerState } from './types.ts';
@@ -36,7 +37,7 @@ import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
 import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
-import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain } from './projManualDet.ts';
+import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain, spawnClusterRain } from './projManualDet.ts';
 import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
@@ -220,8 +221,8 @@ function burstShape(stats: ReturnType<typeof getWeaponStats>): { burst: number; 
  *  vel, not the post-ff gravity-bent one - receivers project the arc
  *  forward through age themselves). ttl scales by the same cut ratio -
  *  capped shells keep range. */
-function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number; variant?: number }): LiveProj {
-  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult, variant } = ext;
+function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number; variant?: number; ttlScale?: number }): LiveProj {
+  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult, variant, ttlScale } = ext;
   return {
     id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
     variant: variant || undefined,
@@ -229,10 +230,21 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
       owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
     pull: shotId ?? id,
     ownerTeam,
-    ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
+    ttl: ((ttlScale !== undefined && stats.maxLifetime ? stats.maxLifetime * ttlScale : jitteredTtl(stats, idSeed(id))) ?? HARD_TTL_S) * speedRatio,
     dmgMult,
     directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
   };
+}
+
+/** spawnOne's velocity resolution: muzzle math for fired shells, the
+ *  given velocity verbatim for mid-air children (cluster bomblets) -
+ *  no muzzle speed, no owner inheritance, no cap. */
+function resolveLaunchVel(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, ext: { perk: string | null | undefined; perk2: string | null | undefined; speedMult: number; velOverride?: Vec3 }): { capped: boolean; speedRatio: number; vel: Vec3 } {
+  const { perk, perk2, speedMult, velOverride } = ext;
+  if (velOverride) {return { capped: false, speedRatio: 1, vel: { x: velOverride.x, y: velOverride.y, z: velOverride.z } };}
+  const launch = launchVelocity(stats, dir, ownerVel, perk, perk2);
+  if (speedMult !== 1) {scaleLaunchDir(launch.vel, ownerVel, projectileInherit(stats.inherit, perkModsReadonly(perk, perk2)), speedMult);}
+  return launch;
 }
 
 /** Launch velocity with the Slugger cap: cap launch speed, excess pays
@@ -402,21 +414,21 @@ export class RoomProjectiles {
     return first;
   }
 
-  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
-    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
+  /** Mid-air child spawn (cluster bomblets): explicit velocity, no muzzle
+   *  math - same record + echo path as a muzzle spawn, so replicas see
+   *  ordinary shells. Public for projManualDet's cluster scatter. */
+  spawnChild(ownerId: string, weaponType: number, origin: Vec3, vel: Vec3, ext: { ttlScale?: number } = {}): string | null {
+    const vl = Math.hypot(vel.x, vel.y, vel.z) || 1;
+    return this.spawnOne(ownerId, weaponType, origin, { x: vel.x / vl, y: vel.y / vl, z: vel.z / vl }, { x: 0, y: 0, z: 0 }, { velOverride: vel, ttlScale: ext.ttlScale });
+  }
+
+  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; velOverride?: Vec3; ttlScale?: number } = {}): string | null {
+    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0, velOverride, ttlScale } = ext;
     const stats = getWeaponStats(weaponType);
-    if (!stats || stats.speed <= 0) {return null;} // hitscan-class - no body
-    const owner = this.room.players.getPlayer(ownerId);
-    if (!owner) {return null;}
-    // Roster gun reveal - a bot's silhouette reads before its first shot
-    // edge lands. Belt throws are tossed, not held: stamping one would
-    // advertise a type with no hand model and leave the remote wearing
-    // the generic prop until the next real gun shot.
-    if (!BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
+    const owner = stats ? this.spawnOwner(ownerId, weaponType, stats, velOverride !== undefined) : null;
+    if (!stats || !owner) {return null;}
     const id = `sp-${((this.nextId += 1) - 1)}`;
-    const launch = launchVelocity(stats, dir, ownerVel, owner.perk, owner.perk2);
-    const { capped, speedRatio, vel } = launch;
-    if (speedMult !== 1) {scaleLaunchDir(vel, ownerVel, projectileInherit(stats.inherit, perkModsReadonly(owner.perk, owner.perk2)), speedMult);}
+    const { capped, speedRatio, vel } = resolveLaunchVel(stats, dir, ownerVel, { perk: owner.perk, perk2: owner.perk2, speedMult, velOverride });
     const g = stats.gravity ? GRAVITY : 0;
     // The lag fast-forward must move the shell, not just stamp its age:
     // aging without advancing left the server shell trailing every
@@ -437,22 +449,19 @@ export class RoomProjectiles {
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
     const rec = mkProjRec(id, stats, {
       ownerId, weaponType, birthPos, vel, terrainAt,
-      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant,
+      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant, ttlScale,
     });
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record
     // lands exactly on lagS - the echo's stamped age stays honest.
-    if (lagS > 0) {
-      rec.birthLagMs = lagS * 1000;
-      if (!this.fastForwardShell(rec, lagS, g)) {
-        // Died inside the window (terrain/player contact) - detonate()
-        // already emitted the gone edge, and that edge ALONE reconciles
-        // the shooter: its predicted shell is keyed by shotId regardless
-        // of any create echo, so it pops at the server's death point.
-        // '' marks the stillbirth apart from a hard refusal (null) - the
-        // shot is resolved, not rejected; damage really applied.
-        return '';
-      }
+    if (lagS > 0 && !this.birthFastForward(rec, lagS, g)) {
+      // Died inside the window (terrain/player contact) - detonate()
+      // already emitted the gone edge, and that edge ALONE reconciles
+      // the shooter: its predicted shell is keyed by shotId regardless
+      // of any create echo, so it pops at the server's death point.
+      // '' marks the stillbirth apart from a hard refusal (null) - the
+      // shot is resolved, not rejected; damage really applied.
+      return '';
     }
     // Echo the POST-fast-forward state, not the launch state: the swept
     // ff resolves terrain bounces inside the window, and a launch-state
@@ -469,6 +478,27 @@ export class RoomProjectiles {
     // shell binds its server identity off this echo (linkOwnProjectile).
     emitSpawnEdge(this.room, { id, ownerId, origin: echoPos, vel: echoVel, weaponType, shotId, pellet, lagS, variant });
     return id;
+  }
+
+  /** Spawn validation + the roster gun reveal in one: null refuses the
+   *  birth (hitscan-class with no override velocity, or a gone owner).
+   *  Belt throws are tossed, not held: stamping one would advertise a
+   *  type with no hand model and leave the remote wearing the generic
+   *  prop until the next real gun shot. */
+  private spawnOwner(ownerId: string, weaponType: number, stats: NonNullable<ReturnType<typeof getWeaponStats>>, hasVelOverride: boolean): PlayerState | null {
+    if (stats.speed <= 0 && !hasVelOverride) {return null;} // hitscan-class - no body
+    const owner = this.room.players.getPlayer(ownerId);
+    if (!owner) {return null;}
+    if (!BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
+    return owner;
+  }
+
+  /** The spawn-time lag window: stamps the shell's own measured uplink
+   *  bias and sweeps it through the window. False = stillbirth (died in
+   *  the window, edges already emitted). */
+  private birthFastForward(rec: LiveProj, lagS: number, g: number): boolean {
+    rec.birthLagMs = lagS * 1000;
+    return this.fastForwardShell(rec, lagS, g);
   }
 
   /** Swept lag fast-forward: sub-stepped projStep + the tick's own
@@ -926,7 +956,7 @@ export class RoomProjectiles {
       ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
       ?? at;
     this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId });
-    this.clusterRain(proj, blastAt);
+    spawnClusterRain(this, proj, blastAt);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;
       this.room.ballSim?.splashDamage(proj.ownerId, blastAt, br, proj.stats.aoeDamage, ballId);
@@ -997,39 +1027,7 @@ export class RoomProjectiles {
     }
   }
 
-  /** Cluster carriers (MRV, ClusterBomb): the claim path scatters bomblet
-   *  blasts around the burst point - sim shells must pay the same way or
-   *  bot-fired cluster weapons ship only the weak carrier pop. */
-  private clusterRain(proj: LiveProj, at: Vec3): void {
-    if (!proj.stats.cluster) {return;}
-    const bomblet = proj.weaponType === WeaponType.MRVLauncher
-      ? WeaponType.MRVBomblet : WeaponType.ClusterBomblet;
-    const bStats = getWeaponStats(bomblet);
-    for (let i = 0; i < proj.stats.cluster.count; i += 1) {
-      const ang = this.room.rng() * Math.PI * 2;
-      const r = this.room.rng() * proj.stats.cluster.radius;
-      const bx = at.x + Math.cos(ang) * r;
-      const bz = at.z + Math.sin(ang) * r;
-      // Bomblets are contact bombs - the blast lands where the rain
-      // lands (ground under the scatter point), not on the carrier's
-      // mid-air burst plane where it out-ranges nothing above it.
-      const bAt = {
-        x: bx,
-        y: Math.max(this.field ? hmHeight(this.field, bx, bz) : at.y,
-          this.room.moveSim?.structureTop(bx, bz) ?? -Infinity),
-        z: bz,
-      };
-      // Credit the carrier - bomblet stats drive the envelope, but
-      // the launcher's weapon row is where the rain's damage belongs.
-      this.room.messages.serverBlast(proj.ownerId, bAt, bomblet, null, { shotId: proj.id, attribWeaponType: proj.weaponType });
-      // serverBlast sweeps players only - the rain must pay creatures
-      // and balls the same way the carrier's own pop does below.
-      if (bStats.aoeRadius > 0) {
-        this.room.ballSim?.splashDamage(proj.ownerId, bAt, bStats.aoeRadius, bStats.aoeDamage);
-        this.room.creatureSim?.splashDamage(proj.ownerId, bAt, bStats.aoeRadius, bStats.aoeDamage);
-      }
-    }
-  }
+
 
   /** Sticky chain: a blast cooks every sibling bomb in its radius - the
    *  client already rips the chain visually; aging siblings to fuse lets
