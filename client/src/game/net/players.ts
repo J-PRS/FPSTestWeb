@@ -26,6 +26,7 @@ import { msSinceRebase } from './resync.js';
 import { setIntel } from '../intel.js';
 import type { NetCtx } from './ctx.js';
 import { wireVitals, noteSelfHit, noteRespawnEdge } from './vitals.js';
+import { fxJobSample } from '../loopPerf.js';
 
 /** Wire strings become a tier only when they name one; malformed input
  *  must never rewrite class state. */
@@ -201,7 +202,9 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   if (deps.world.playbackMode) {return;}
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}
+  const rd0 = performance.now();
   recordWireHitDemo(ctx, shooterId, targetId, damage);
+  fxJobSample('whDemo', performance.now() - rd0);
   if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, { armor, shotId, gd }); return;}
 
   // Remote victims validate the exact-match chain too - same corpse ring,
@@ -210,15 +213,23 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
+  const vs0 = performance.now();
   if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, { hitShotId: shotId, gd, victimId: targetId });}
+  fxJobSample('whScan', performance.now() - vs0);
 
+  const hb0 = performance.now();
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
+  fxJobSample('whBar', performance.now() - hb0);
   deps.world.remotePlayers.get(targetId)?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client
   // prediction didn't (e.g. lag-comp rewound the victim into the shot).
   // The log line lives in here too - bot-vs-bot wire hits are constant
   // and tell us nothing, so only hits we dealt print.
-  if (shooterId === nm().getLocalPlayerId()) {localShooterWireHit(ctx, shooterId, targetId, damage, health, predicted, opts?.shotId);}
+  if (shooterId === nm().getLocalPlayerId()) {
+    const lh0 = performance.now();
+    localShooterWireHit(ctx, shooterId, targetId, damage, health, predicted, opts?.shotId);
+    fxJobSample('whLocal', performance.now() - lh0);
+  }
 }
 
 /** Wire hit where WE are the shooter: wysiwyg gap census + feedback. */
