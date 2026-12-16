@@ -389,6 +389,28 @@ function validateViewmodel(deps: GameLoopDeps, r: THREE.WebGLRenderer): void {
   } catch { /* vm validates lazily */ }
 }
 
+function validateInstancedVariants(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, sunT: THREE.Vector3): void {
+  const probes: THREE.InstancedMesh[] = [];
+  for (const colored of [false, true]) {
+    const geo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xFF_FF_FF });
+    const im = new THREE.InstancedMesh(geo, mat, 1);
+    if (colored) {im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3);}
+    im.position.copy(sunT);
+    im.castShadow = true;
+    scene.add(im);
+    probes.push(im);
+  }
+  cam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
+  cam.lookAt(sunT);
+  renderValidation(r, scene, cam);
+  for (const im of probes) {
+    scene.remove(im);
+    im.geometry.dispose();
+    (im.material as THREE.Material).dispose();
+  }
+}
+
 function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
   // Light pool FIRST: adding its lights recompiles every lit material -
   // must precede validation renders so the final-state keys are what warm.
@@ -428,10 +450,11 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
     validateViewmodel(deps, r);
     // Second pass aimed where the bake rigs park: real light context (the
     // scratch render has no lights - keys diverge), shadow pass covers depth.
+    // Instanced carriers need explicit coverage: projectile/debris probes
+    // sit at the underground fx pile, outside the sun ortho box, so their
+    // instanced depth/color variants otherwise compile on first combat.
     const sunT = deps.sceneSetup.sun.target.position;
-    warmCam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
-    warmCam.lookAt(sunT);
-    renderValidation(r, deps.sceneSetup.scene, warmCam);
+    validateInstancedVariants(r, deps.sceneSetup.scene, warmCam, sunT);
     // The sun-target pass validates the transparent ghost variants. Restore
     // before the force-draw sweep so the SAME existing sweep validates the
     // opaque combat variants too; transparency is a program-key bit, so one

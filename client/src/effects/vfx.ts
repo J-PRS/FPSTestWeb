@@ -616,6 +616,7 @@ class PuffEmitter {
 // Pooled puff systems keep their constructed emitter - like BlastEmitter's
 // liveDir, the velocity-coupled spec fields are re-seeded on checkout.
 const puffOf = new WeakMap<ParticleSystem, PuffEmitter>();
+let stormSkips = 0;
 
 /** One small effect call → one batched burst. Replicates the pooled
  *  particle lifecycle: alpha always faded t·0.6 (the old update loop
@@ -834,7 +835,13 @@ export interface ImplodeSpec {
 function spawnImplodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: boolean): void {
   if (!vfxReady()) {return;}
   const w = spec.stagger ?? 0;
-  const count = Math.max(1, Math.round(spec.count * vfxPressure()));
+  const pressure = vfxPressure();
+  // System-count storm LOD: even a one-particle system pays behaviors,
+  // cohort iteration and scene attach. In a mass-impact wave keep the
+  // additive heart of the effect and admit only a fraction of the
+  // non-additive debris/smoke layers.
+  if (!additive && pressure < 1 && Math.random() > pressure) {stormSkips += 1; return;}
+  const count = Math.max(1, Math.round(spec.count * pressure));
   noteBurstAdmission(count);
   const bursts = blastBursts(count, w);
   const ps = takeSystem(burstKey('implode', spec, additive), (): ParticleSystem => new ParticleSystem({
@@ -945,12 +952,16 @@ function blastColorGen(spec: BlastSpec): Gradient | RandomColorBetweenGradient {
 function spawnBlastBurst(pos: THREE.Vector3, spec: BlastSpec,
     additive: boolean): void {
   if (!vfxReady()) {return;}
-  const colorGen = blastColorGen(spec);
   const {lifeMax} = spec;
   const w = spec.stagger ?? 0;
   // Particle-pressure LOD: counts thin as global live particles climb,
   // so a mass-explosion pileup doesn't turn into 30k CPU-simmed quads.
-  const count = Math.max(1, Math.round(spec.count * vfxPressure()));
+  // System admission matters just as much: at the floor every layer is
+  // still a live behavior graph even when it emits one particle.
+  const pressure = vfxPressure();
+  if (!additive && pressure < 1 && Math.random() > pressure) {stormSkips += 1; return;}
+  const colorGen = blastColorGen(spec);
+  const count = Math.max(1, Math.round(spec.count * pressure));
   noteBurstAdmission(count);
   const bursts = blastBursts(count, w);
   const em = new BlastEmitter(spec.elvBase ?? 0.5, spec.elvSpan ?? Math.PI, Boolean(spec.planar), spec.vy, spec.dir, spec.spread);
@@ -1007,6 +1018,7 @@ export function blastBurst(pos: THREE.Vector3, spec: BlastSpec,
 // and lit/orphan audits in one row.
 registerDiag('vfx', () => ({
   stats: trailStats,
+  stormSkips,
   pools: poolDump(),
   drivers: trailDriverCount(),
   // No 'ribbons' key here - the ribbons section emits the row array and

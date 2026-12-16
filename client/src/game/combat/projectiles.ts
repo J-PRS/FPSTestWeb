@@ -5,7 +5,8 @@
  * update loop itself. combat.ts keeps deps + factory wiring.
  */
 import * as THREE from 'three';
-import type { Projectile } from '../../projectiles/Projectile.js';
+import type { Projectile, SweepObstacle } from '../../projectiles/Projectile.js';
+import type { Targetable } from '../../entities/balls.js';
 import { ballGhostPos } from '../../projectiles/sweep.js';
 import { getProjectileConfig } from '../../projectiles/index.js';
 import { setRibbonCamera, RibbonTrail } from '../../effects/RibbonTrail.js';
@@ -557,6 +558,15 @@ function trySpearHarvest(deps: CombatCtx['deps'], p: Projectile): void {
   }
 }
 
+type ImpactBudget = { ms: number; deferred: number; localPos: THREE.Vector3 | null };
+const _impactBudget: ImpactBudget = { ms: 0, deferred: 0, localPos: null };
+/** Explosion consequences arriving in one join/kill wave are exact truth,
+ *  not work that must all land in one render frame. Spend a small budget
+ *  per frame; close/own shells stay immediate because their blast affects
+ *  the local body the player feels. */
+const IMPACT_BUDGET_MS = 5;
+const IMPACT_CLOSE_M2 = 30 * 30;
+
 export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   const {deps} = c;
   // fxJob subspans, same pattern as the remotes decomposition: the 'proj'
@@ -598,6 +608,25 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   // entry forever - reclaim it so the pool and census reflect reality.
   RibbonTrail.sweepStale();
   fxJobSample('pPre', performance.now() - pre0);
+  _impactBudget.ms = IMPACT_BUDGET_MS;
+  _impactBudget.deferred = 0;
+  _impactBudget.localPos = deps.lazyPlayer()?.pos ?? null;
+  tickProjectileShells(c, rawDt, remotePlayerPositions, obstacles, remotePlayerClasses);
+  // Ribbon rewrite/flush census - the proj-cost decomposition (probe
+  // series pp4-pp8) lives here permanently so a rewrite-cost regression
+  // surfaces in any future dump instead of needing re-instrumentation.
+  fxJobSample('rbRW', RibbonTrail.perfRewriteMs); RibbonTrail.perfRewriteMs = 0;
+  fxJobSample('rbFL', RibbonTrail.perfFlushMs); RibbonTrail.perfFlushMs = 0;
+  fxJobSample('rbFullRewrites', RibbonTrail.perfFull); RibbonTrail.perfFull = 0;
+  fxJobSample('rbScanVerts', RibbonTrail.perfScans); RibbonTrail.perfScans = 0;
+  // Shell census rides the job table as a count, not milliseconds - the
+  // probe reads it to scale per-call costs without a second round trip.
+  fxJobSample('pCount', deps.world.projectiles.length);
+  catchRiders(deps.world.projectiles);
+}
+
+function tickProjectileShells(c: CombatCtx, rawDt: number, remotePlayerPositions: Map<string, THREE.Vector3>, obstacles: SweepObstacle[], remotePlayerClasses: Map<string, string>): void {
+  const {deps} = c;
   let updF = 0; let lifeF = 0;
   for (let i = deps.world.projectiles.length - 1; i >= 0; i -= 1) {
     const p = deps.world.projectiles[i];
@@ -608,7 +637,7 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
     // starvation class). The local BODY stays on the clamped dt - only
     // shells mirror a server-side clock.
     const u0 = performance.now();
-    p.update(rawDt, deps.lazyTerrain(), deps.targets, remotePlayerPositions, obstacles, remotePlayerClasses);
+    p.update(rawDt, deps.lazyTerrain(), deps.targets as Targetable[] | undefined, remotePlayerPositions, obstacles, remotePlayerClasses);
     const uMs = performance.now() - u0;
     updF += uMs;
     fxJobSample('pUpd', uMs);
@@ -621,17 +650,7 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   }
   fxJobSample('pUpdF', updF);
   fxJobSample('pLifeF', lifeF);
-  // Ribbon rewrite/flush census - the proj-cost decomposition (probe
-  // series pp4-pp8) lives here permanently so a rewrite-cost regression
-  // surfaces in any future dump instead of needing re-instrumentation.
-  fxJobSample('rbRW', RibbonTrail.perfRewriteMs); RibbonTrail.perfRewriteMs = 0;
-  fxJobSample('rbFL', RibbonTrail.perfFlushMs); RibbonTrail.perfFlushMs = 0;
-  fxJobSample('rbFullRewrites', RibbonTrail.perfFull); RibbonTrail.perfFull = 0;
-  fxJobSample('rbScanVerts', RibbonTrail.perfScans); RibbonTrail.perfScans = 0;
-  // Shell census rides the job table as a count, not milliseconds - the
-  // probe reads it to scale per-call costs without a second round trip.
-  fxJobSample('pCount', deps.world.projectiles.length);
-  catchRiders(deps.world.projectiles);
+  fxJobSample('pImpactDefer', _impactBudget.deferred);
 }
 
 /** Everything after the physics step for one shell: pierce payments,
@@ -661,16 +680,25 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
 
   collectBoltIntercept(c, p);
 
-  if (p.exploded && !p.explosionProcessed) {noteProjectileImpact(c, p);}
+  tickImpactBudget(c, p);
 
-  if (p.dead) {
+  if (p.dead && (!p.exploded || p.explosionProcessed)) {
     const rp0 = performance.now();
     retireProjectile(deps, p, i);
     fxJobSample('plRetire', performance.now() - rp0);
   }
 }
 
-function noteProjectileImpact(c: CombatCtx, p: Projectile): void {
+function tickImpactBudget(c: CombatCtx, p: Projectile): void {
+  if (!p.exploded || p.explosionProcessed) {return;}
+  const near = _impactBudget.localPos !== null && p.pos.distanceToSquared(_impactBudget.localPos) < IMPACT_CLOSE_M2;
+  const urgent = p.shooterId == null || near;
+  if (!urgent && _impactBudget.ms <= 0) {_impactBudget.deferred += 1; return;}
+  const cost = noteProjectileImpact(c, p);
+  if (!urgent) {_impactBudget.ms -= cost;}
+}
+
+function noteProjectileImpact(c: CombatCtx, p: Projectile): number {
   const {deps} = c;
   p.explosionProcessed = true;
   // Corpse ring for the hit-pair viz/victimhit probe, stamped AT THE
@@ -685,8 +713,10 @@ function noteProjectileImpact(c: CombatCtx, p: Projectile): void {
   }
   const hi0 = performance.now();
   handleProjectileImpact(c, p);
-  fxJobSample(`plImpactWt${p.config.weaponType ?? -1}`, performance.now() - hi0);
   if (p.config.sticks) {chainStickies(c, p);}
+  const cost = performance.now() - hi0;
+  fxJobSample(`plImpactWt${p.config.weaponType ?? -1}`, cost);
+  return cost;
 }
 
 // Belt-sticky combo: an airborne belt sticky inside a same-owner shell's

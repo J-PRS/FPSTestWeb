@@ -97,6 +97,17 @@ describe('vfxPressure burst admission', (): void => {
       vi.useRealTimers();
     }
   });
+
+  it('thins on live-system count even when particles are momentarily empty', (): void => {
+    setVfxQualityScale(1);
+    const fakes = Array.from({ length: 170 }, (): object => ({}));
+    for (const fake of fakes) {live.add(fake as never);}
+    try {
+      expect(vfxPressure()).toBeLessThan(1);
+    } finally {
+      for (const fake of fakes) {live.delete(fake as never);}
+    }
+  });
 });
 
 describe('resyncEmission', (): void => {

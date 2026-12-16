@@ -239,7 +239,15 @@ export function vfxPressure(): number {
   let p = 1;
   if (particles > 2500) {p = 0.25;}
   else if (particles > 800) {p = 1 - ((particles - 800) / 1700) * 0.75;}
-  return p * _qualityScale;
+  // System count is its own CPU surface: a one-particle burst still pays
+  // behavior evaluation, cohort lookup and scene attachment. Particle
+  // pressure alone missed the join-wave state of hundreds of nearly empty
+  // systems, so optional layers must thin on BOTH integrals.
+  const systems = live.size + activeTrailPs.size;
+  let s = 1;
+  if (systems > 500) {s = 0.25;}
+  else if (systems > 160) {s = 1 - ((systems - 160) / 340) * 0.75;}
+  return Math.min(p, s) * _qualityScale;
 }
 
 // No live-system count cap - the old 320 limit culled the OLDEST system
