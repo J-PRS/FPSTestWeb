@@ -19,7 +19,7 @@ interface Edge { type: string; projectileId?: string; ownerId?: string; weaponTy
 interface ShellRec { weaponType: number; bounces?: number; p: { pos: Vec3; vel: Vec3; age: number } }
 
 function flyRain(wt: number, seed = 1337, victimAt: Vec3 = { x: -15, y: 32, z: 0 }): {
-  victim: PlayerState; bombletIds: string[]; deathTicks: number[]; deathPos: Vec3[];
+  shooter: PlayerState; victim: PlayerState; bombletIds: string[]; deathTicks: number[]; deathPos: Vec3[];
   maxBounces: number; travel: number[];
 } {
   const room = mkRoom({
@@ -59,7 +59,7 @@ function flyRain(wt: number, seed = 1337, victimAt: Vec3 = { x: -15, y: 32, z: 0
     return b && d ? Math.hypot(d.x - b.x, d.z - b.z) : 0;
   });
   return {
-    victim: victim!, bombletIds,
+    shooter: shooter!, victim: victim!, bombletIds,
     deathTicks: bombletIds.map((id) => deathTick.get(id) ?? -1),
     deathPos: deaths.map((m) => m.position!).filter(Boolean),
     maxBounces, travel,
@@ -103,4 +103,12 @@ test('the rain still pays damage - victim in the lane is hurt or dead', () => {
 test('MRV airburst births real bomblet shells too', () => {
   const { bombletIds } = flyRain(WeaponType.MRVLauncher, 7331, { x: 500, y: 32, z: 0 });
   expect(bombletIds.length).toBe(6);
+});
+
+test('bomblet births do not re-dress the shooter as holding a bomblet', () => {
+  const room = mkRoom({ mode: 'tdm', bots: 1 }, 'tdm', 99);
+  const shooter = botsOf(room)[0]!;
+  shooter.weapon = WeaponType.Chaingun;
+  room.projectiles.spawnChild(shooter.id, WeaponType.ClusterBomblet, { x: 0, y: 40, z: 0 }, { x: 5, y: 5, z: 0 });
+  expect(shooter.weapon).toBe(WeaponType.Chaingun);
 });

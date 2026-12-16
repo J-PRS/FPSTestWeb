@@ -482,14 +482,14 @@ export class RoomProjectiles {
 
   /** Spawn validation + the roster gun reveal in one: null refuses the
    *  birth (hitscan-class with no override velocity, or a gone owner).
-   *  Belt throws are tossed, not held: stamping one would advertise a
-   *  type with no hand model and leave the remote wearing the generic
-   *  prop until the next real gun shot. */
+   *  Belt throws and mid-air children are not held either: stamping one
+   *  would advertise a type with no hand model (or swap the shooter to a
+   *  bomblet) until the next real gun shot. */
   private spawnOwner(ownerId: string, weaponType: number, stats: NonNullable<ReturnType<typeof getWeaponStats>>, hasVelOverride: boolean): PlayerState | null {
     if (stats.speed <= 0 && !hasVelOverride) {return null;} // hitscan-class - no body
     const owner = this.room.players.getPlayer(ownerId);
     if (!owner) {return null;}
-    if (!BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
+    if (!hasVelOverride && !BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
     return owner;
   }
 
