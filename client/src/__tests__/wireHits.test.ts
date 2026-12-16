@@ -71,10 +71,13 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     const { victimHitProx } = await import('../game/parity.js');
     victimHitProx.length = 0;
     // Bot shell spawns near the player and dies there (the hit case).
+    // The shotId echoes on both edges exactly as the real wire carries
+    // them (worldModel: spawn echo + playerHit echo) - without it the
+    // probe correctly reports -3, the no-attribution-chain sentinel.
     feed(h.nm, {
       type: 'projectileCreated', projectileId: 'sp-55', ownerId: 'BOT-X',
       position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
-      weaponType: 0, age: 0.2,
+      weaponType: 0, age: 0.2, shotId: 'pull-55',
     } as unknown as ServerMessage);
     // Destroy edge first (the hitting case): replica reaped + corpsed.
     feed(h.nm, {
@@ -85,7 +88,7 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     // player), not -1/noshell.
     feed(h.nm, {
       type: 'playerHit', shooterId: 'BOT-X', targetId: 'tester-local',
-      damage: 35, health: 65, armor: 0,
+      damage: 35, health: 65, armor: 0, shotId: 'pull-55',
     } as unknown as ServerMessage);
     const row = victimHitProx[victimHitProx.length - 1];
     expect(row).toBeDefined();
