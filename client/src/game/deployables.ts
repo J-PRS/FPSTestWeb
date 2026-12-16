@@ -44,7 +44,7 @@ import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
 import { GRAVITY, BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
-import { WeaponType, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN } from '../../../shared/weapons.js';
+import { WeaponType, BELT_MAX, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN } from '../../../shared/weapons.js';
 import { aoeDamage } from '../../../shared/combat.js';
 import { weaponDef } from '../weapons.js';
 import { getProjectileConfig } from '../projectiles/index.js';
@@ -83,6 +83,11 @@ const POD_SPEED = 30;      // throw velocity along the crosshair
 const POD_INHERIT = 0.6;   // fraction of player velocity carried into the toss
 const POD_RADIUS = 0.32;
 const POD_TTL = 8;         // airtime budget - a pod that never settles fizzles
+// Grace for the server's deploySpawn echo before an unacked plant is
+// declared a ghost - LAN/WAN acks land in well under a second; 3s is
+// generous slack for a congested tick, short enough that a refused
+// plant doesn't outlive its welcome.
+const GHOST_GRACE_S = 3;
 const NUGGET_LOB = 0.55;   // fraction of pod speed - a nugget lobs, not launches
 // Nugget pod visual - identical to the Nugget pickup it lands as
 // (entities/Nugget.ts): faceted gold icosa + additive halo. What leaves
@@ -156,6 +161,11 @@ export interface Item {
   /** Wire id the server assigned (echoed via deploySpawn). The repair
    *  claim carries only this - the server re-derives the heal itself. */
   serverId?: number;
+  /** Wall-clock second the seating claim went out unanswered. Set by the
+   *  ghost scan the first time it sees an own plant with no serverId;
+   *  plants the server never acked (toofar refuse) die on the grace
+   *  expiry instead of lingering as phantoms. */
+  unackedSince?: number;
   /** Vitals the repair beam reads - the entity itself for real items,
    *  a plain record for remote-visual ones. */
   v: { health: number; armor: number; maxHealth: number };
@@ -286,12 +296,6 @@ export class Deployables {
     const state = `${def.kind} belt=${p.beltCharges} seated=${seated0.length} airborne=${airborne0} cap=${def.max} lock=${p.throwLockT.toFixed(2)}`;
     if (p.armory.instagib) {noteDeploy(`${state} -> BLOCKED instagib`); return;} // instagib rooms have no pack - the server refuses the claim anyway
     if (p.throwLockT > 0) {noteDeploy(`${state} -> BLOCKED throwLock`); return;} // mid-throw - the gun hand is busy
-    // The gate pays on release and counts pods already in the air (see
-    // deployEconomy). Charging on touchdown let a high tosser stack free
-    // pods - every airborne throw still saw a full belt and slipped the
-    // cost and the kind cap alike.
-    const seated = seated0;
-    const airborne = airborne0;
     const cost = packCost(def.kind);
     if (p.beltCharges < cost) {
       // A dry pack press must not fail silently: the cost is the whole
@@ -300,7 +304,7 @@ export class Deployables {
       this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[def.kind].label} needs ${cost} belt`, 'me');
       return;
     }
-    if (!canThrowPack(p.beltCharges, cost, seated.length, airborne, def.max)) {
+    if (!canThrowPack(p.beltCharges, cost)) {
       noteDeploy(`${state} cost=${cost} -> BLOCKED capgate`);
       return;
     }
@@ -963,6 +967,7 @@ export class Deployables {
     this.updateLash(dt);
 
     this.tickPods(dt);
+    this.cullGhostPlants();
     this.reapDeadItems();
     this.remotes.update(dt);
     this.rockets.update(dt);
@@ -1307,6 +1312,31 @@ export class Deployables {
 
   // A server-acked local item also sits in byId - drop it or
   // applyDeployHp/remoteWeld keep resolving a corpse until deployGone.
+  /** Ghost-plant cull: the server refuses out-of-range plants SILENTLY
+   *  (toofar) - no spawn edge ever comes back, and cullOwn only sweeps
+   *  items that carry a serverId, so the visual used to linger forever:
+   *  a perfect-looking station the server doesn't know exists (the
+   *  2026-12-16 'invstation does nothing' report - downhill rimrock
+   *  throws sail well past the 40m plant radius). Server is authority:
+   *  no ack within the grace window means the plant doesn't exist. The
+   *  belt charge is refunded - the server never deducted its copy, so
+   *  the client must un-spend its own. Offline matches have no server
+   *  at all, so the scan only runs connected. */
+  private cullGhostPlants(): void {
+    if (!this.deps.lazyNetworkManager().isConnected()) {return;}
+    const now = performance.now() / 1000;
+    for (const i of this.items) {
+      if (i.dead || i.owner !== undefined || i.serverId !== undefined) {continue;}
+      if (i.unackedSince === undefined) {i.unackedSince = now; continue;}
+      if (now - i.unackedSince < GHOST_GRACE_S) {continue;}
+      const p = this.deps.lazyPlayer();
+      p.beltCharges = Math.min(BELT_MAX, p.beltCharges + packCost(i.kind));
+      this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[i.kind].label} plant refused (out of range)`, 'me');
+      noteDeploy(`${i.kind} ghost-culled after ${(now - i.unackedSince).toFixed(1)}s unacked - belt refunded`);
+      i.dead = true;
+    }
+  }
+
   private reapDeadItems(): void {
     for (let i = this.items.length - 1; i >= 0; i -= 1) {
       const item = this.items[i]!;
