@@ -18,7 +18,14 @@ const BOLT_FLASH = { color: 0xFF_C8_66, scale: 0, life: 0.5, light: 0 };
 
 export const WEAPON_VISUAL: Record<number, WeaponVisual> = {
   [WeaponType.BoltLauncher]:    { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: BOLT_FLASH },
-  [WeaponType.Longbow]:        { muzzleZ: -0.4,  recoil: { recover: 0.8,  jitter: 0.02,  amp: 0.5,  back: 0.6 }, flash: { color: 0xCC_EE_FF, scale: 0.4, life: 0.5, light: 0.5 } },
+  // A bow has NO muzzle rise: the energy leaves with the arrow, nothing
+  // explodes backward, and the shooter's bow arm holds dead still through
+  // follow-through (Hanzo's S2 bug that knocked the bow upward was so
+  // reviled Blizzard reverted it). amp 0 kills the gun-style flip; what
+  // remains is a fast-settling shudder - the limb vibration every source
+  // describes ('the bow sways back and forth once'). The loose is sold
+  // by the string snap in tickLongbow + the twang, not by recoil.
+  [WeaponType.Longbow]:        { muzzleZ: -0.4,  recoil: { recover: 0.2,  jitter: 0.04,  amp: 0,    back: 0.15 }, flash: { color: 0xCC_EE_FF, scale: 0.4, life: 0.5, light: 0.5 } },
 
   [WeaponType.Disc]:            { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: { color: 0x99_DD_FF, scale: 0.7, life: 0.7, light: 1 } },
   [WeaponType.FastDiscLauncher]: { muzzleZ: -0.55, recoil: BOLT_RECOIL, flash: { color: 0xC8_F4_FF, scale: 0.8, life: 0.7, light: 1 } },
