@@ -38,6 +38,9 @@ type WtServerHandle = {
 };
 
 type WtModule = {
+  __TESTING__?: {
+    serverInternals(server: object): { metricsSnapshot(): Record<string, unknown> };
+  };
   createServer(opts: {
     host?: string;
     port: number;
@@ -363,6 +366,7 @@ const swallow = (err: unknown): boolean => String(err).includes('E_SESSION_CLOSE
 export class WtServer {
   private static sessionCloseGuardInstalled = false;
   private server: WtServerHandle | null = null;
+  private mod: WtModule | null = null;
   private metricsTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private game: GameServer) {}
@@ -373,6 +377,7 @@ export class WtServer {
     try {
       const m = await import('@webtransport-bun/webtransport');
       mod = m as unknown as WtModule;
+      this.mod = mod;
       // Version in the startup line: interop bugs live in the native
       // layer, so which build a process loaded is the first forensic.
       const { readFileSync: rfSync } = await import('node:fs');
@@ -446,7 +451,27 @@ export class WtServer {
 
   /** Native aggregate transport truth for /metrics. */
   metricsSnapshot(): Record<string, unknown> | undefined {
-    return this.server?.metricsSnapshot?.() as Record<string, unknown> | undefined;
+    const pub = this.server?.metricsSnapshot?.() as Record<string, unknown> | undefined;
+    if (!pub || !this.server) {return pub;}
+    // quinn's live-connection counters are the only server-side proof of
+    // downlink loss: client seq holes alone cannot separate WiFi/ISP loss
+    // from native datagram queueing. They are behind the addon's unstable
+    // internals boundary because they vanish with closed sessions; expose
+    // them with Live names and never let the diagnostics break the server.
+    try {
+      const internal = this.mod?.__TESTING__?.serverInternals(this.server).metricsSnapshot();
+      if (!internal) {return pub;}
+      return {
+        ...pub,
+        quicSessionsLive: internal.quicSessions,
+        quicUdpDatagramsReceivedLive: internal.quicUdpDatagramsReceived,
+        quicUdpDatagramsSentLive: internal.quicUdpDatagramsSent,
+        quicDatagramFramesReceivedLive: internal.quicDatagramFramesReceived,
+        quicDatagramFramesSentLive: internal.quicDatagramFramesSent,
+        quicPacketsSentLive: internal.quicPacketsSent,
+        quicPacketsLostLive: internal.quicPacketsLost,
+      };
+    } catch { return pub; }
   }
 
   /** Native aggregate truth for datagram loss investigations: client-side
@@ -457,7 +482,7 @@ export class WtServer {
   private startMetricsLog(): void {
     if (this.metricsTimer) {clearInterval(this.metricsTimer);}
     this.metricsTimer = setInterval((): void => {
-      const s = this.server?.metricsSnapshot?.();
+      const s = this.metricsSnapshot();
       if (!s) {return;}
       logger.info('wt native metrics', {
         sessions: s.sessionsActive,
@@ -475,6 +500,12 @@ export class WtServer {
         streamWait: s.streamWriteWaitCount,
         streamTimeout: s.streamWriteTimeoutCount,
         dgEnqueue: s.datagramEnqueueLatency,
+        quicLoss: s.quicPacketsLostLive !== undefined && s.quicPacketsSentLive !== undefined
+          ? `${s.quicPacketsLostLive}/${s.quicPacketsSentLive}`
+          : undefined,
+        quicDg: s.quicDatagramFramesSentLive !== undefined && s.quicUdpDatagramsSentLive !== undefined
+          ? `${s.quicDatagramFramesSentLive}/${s.quicUdpDatagramsSentLive}`
+          : undefined,
       });
     }, 30_000);
     this.metricsTimer.unref?.();
