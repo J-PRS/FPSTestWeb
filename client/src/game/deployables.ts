@@ -59,7 +59,7 @@ import { DEPLOY_ITEMS, type WaterDome } from '../../../shared/deployItems.js';
 import { writeSolidCols } from './deploySolids.js';
 import { tetherInVerticalReach } from '../../../shared/movementForces.js';
 import { structureNormalAt, structureTopAt, structureSegHit } from './structureSpecs.js';
-import { canThrowPack, packCost, recyclesSeated } from './deployEconomy.js';
+import { canThrowPack, packCost } from './deployEconomy.js';
 import type { StructureCollider } from '../../../shared/ballCollide.js';
 export type { DeployKind } from '../../../shared/deployables.js';
 
@@ -318,15 +318,6 @@ export class Deployables {
     const cost = packCost(kind);
     if (pl.beltCharges < cost) {return;}
     pl.beltCharges -= cost;
-    // Cap recycle lives here, not at the keypress gate: the oldest seated
-    // item of the kind is retired only once the pod actually leaves the
-    // hand, so a death/dry abort in the wind-up can't cost you a plant for
-    // free. (The gate already refused an all-airborne full cap - reaching
-    // here at cap means a seated item exists to recycle.)
-    const cap = DEPLOY_DEFS.find((d): boolean => d.kind === kind)?.max ?? 0;
-    const seated = this.items.filter((i): boolean => i.kind === kind && !i.dead);
-    const airborne = this.pods.reduce((n, pod): number => n + ((pod.kind === kind && !pod.landed) ? 1 : 0), 0);
-    if (recyclesSeated(seated.length, airborne, cap)) {seated[0]!.dead = true;}
     const terrain = this.deps.lazyTerrain();
     const pos = p.pos.clone().addScaledVector(dir, 0.8);
     pos.y += 0.4; // release at chest, not feet
@@ -462,6 +453,7 @@ export class Deployables {
       }
       seated.group.scale.setScalar(1); // snap any unfolding tail to done
       seated.unfoldDone();
+      this.recycleSeatedForCap(pod.kind);
       SEATED[pod.kind]!.adopt(this.adopter, seated, undefined);
       pod.item = undefined;
       // ownership moved - fizzle cleanup must not dispose it
@@ -486,6 +478,20 @@ export class Deployables {
     // copy of the same spend, not a second one. The nugget already claimed
     // at release - the server sims its flight; don't double-charge.
     if (pod.kind !== 'nugget') {this.deps.lazyNetworkManager().sendDeploy(pod.kind, pod.pos);}
+  }
+
+  /** Cap recycle at SEATING, not release (user 2026-12-16): the old
+   *  plant lives until its replacement actually exists. Release-time
+   *  recycling deleted the visible station the moment the pod left the
+   *  hand - on a long downhill sail the net read was 'my station
+   *  vanished and nothing happened'. The server cap-recycles at the
+   *  seating claim too, so both ends retire at the same beat. */
+  private recycleSeatedForCap(kind: DeployKind): void {
+    const cap = DEPLOY_DEFS.find((d): boolean => d.kind === kind)?.max ?? 0;
+    if (cap <= 0) {return;}
+    const sameLive = this.items.filter((i): boolean => i.kind === kind && !i.dead);
+    // items push in adoption order - the first live one is the oldest.
+    for (let x = 0; x + cap <= sameLive.length; x += 1) {sameLive[x]!.dead = true;}
   }
 
   /** Bot-authored plant - the brain already chose the landing spot, so
