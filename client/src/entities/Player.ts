@@ -230,8 +230,15 @@ export class Player {
   // Power punch (E): CoD-style lunge toward the crosshair, hit itself is
   // resolved in combat.melee() as a cone + small AOE claim.
   private meleeCooldown = 0;
+  // Input buffer, THE most-cited melee-feel practice (Vermintide ships it
+  // as a setting, Dark Souls remembers depth-1): human spam never lands on
+  // the exact frame the cooldown opens, so unbuffered presses die silently
+  // and the chain stutters. Remember the LATEST press for 0.25s and fire
+  // it the first frame the cooldown allows. Depth 1 on purpose - a queue
+  // commits the player to swings they no longer want.
+  private meleeBufferT = 0;
   tryMelee(): void {
-    if (this.meleeCooldown > 0) {return;}
+    if (this.meleeCooldown > 0) { this.meleeBufferT = 0.25; return; }
     this.meleeCooldown = MELEE_COOLDOWN;
     // No melee while drawn: the lunge throws the bow hand forward, so
     // the draw dies here - one input, one deterministic outcome. The
@@ -805,6 +812,14 @@ export class Player {
     this.armory.secondaryDrawT = Math.max(0, this.armory.secondaryDrawT - dt);
     this.weaponDrawT = Math.max(0, this.weaponDrawT - dt);
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
+    this.meleeBufferT = Math.max(0, this.meleeBufferT - dt);
+    // Flush the buffered press the first frame the cooldown is open.
+    // Dead/spectating mirrors the input layer's own gate - the flush
+    // bypasses the keypress path, so it re-checks here.
+    if (this.meleeBufferT > 0 && this.meleeCooldown <= 0) {
+      this.meleeBufferT = 0;
+      if (!this.isDead && !this.status.spectating) {this.tryMelee();}
+    }
     // Bloom decays only while the trigger's UP (per-shot decay would
     // swallow the +rate add at any firing cadence). The rate rides the
     // weapon that GREW it, not the shouldered def - gating on the
