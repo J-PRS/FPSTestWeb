@@ -640,11 +640,13 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
   // Pierce queue: bodies the skewer paid mid-flight - same handlers
   // the explode path runs, drained while the shell is still live.
   if (p.pierceQueue.length > 0) {
+    const pq0 = performance.now();
     for (const q of p.pierceQueue) {
       if (q.ball) {handleBallHit(c, p, q.ball);}
       else if (q.playerId) {handlePlayerHit(c, p, q.playerId);}
     }
     p.pierceQueue.length = 0;
+    fxJobSample('plPierce', performance.now() - pq0);
   }
 
   // Spear reclaim (plants): walking over your own planted corpse
@@ -658,23 +660,32 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
 
   collectBoltIntercept(c, p);
 
-  if (p.exploded && !p.explosionProcessed) {
-    p.explosionProcessed = true;
-    // Corpse ring for the hit-pair viz/victimhit probe, stamped AT THE
-    // EXPLOSION like the wire path's onExploded - the hit edge scans
-    // within ~400ms of impact, so a retire-time stamp (post trail-drain)
-    // lands in the ring a second after the scan already ran. The wire
-    // path only corpses remote replicas - own shells need the stamp or
-    // the shooter's own hits draw no shell marker at all.
-    if (!p.isRemote && p.shotId) {
-      noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId,
-        { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass, truth: p.pos });
-    }
-    handleProjectileImpact(c, p);
-    if (p.config.sticks) {chainStickies(c, p);}
-  }
+  if (p.exploded && !p.explosionProcessed) {noteProjectileImpact(c, p);}
 
-  if (p.dead) {retireProjectile(deps, p, i);}
+  if (p.dead) {
+    const rp0 = performance.now();
+    retireProjectile(deps, p, i);
+    fxJobSample('plRetire', performance.now() - rp0);
+  }
+}
+
+function noteProjectileImpact(c: CombatCtx, p: Projectile): void {
+  const {deps} = c;
+  p.explosionProcessed = true;
+  // Corpse ring for the hit-pair viz/victimhit probe, stamped AT THE
+  // EXPLOSION like the wire path's onExploded - the hit edge scans
+  // within ~400ms of impact, so a retire-time stamp (post trail-drain)
+  // lands in the ring a second after the scan already ran. The wire
+  // path only corpses remote replicas - own shells need the stamp or
+  // the shooter's own hits draw no shell marker at all.
+  if (!p.isRemote && p.shotId) {
+    noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId,
+      { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass, truth: p.pos });
+  }
+  const hi0 = performance.now();
+  handleProjectileImpact(c, p);
+  fxJobSample(`plImpactWt${p.config.weaponType ?? -1}`, performance.now() - hi0);
+  if (p.config.sticks) {chainStickies(c, p);}
 }
 
 // Belt-sticky combo: an airborne belt sticky inside a same-owner shell's

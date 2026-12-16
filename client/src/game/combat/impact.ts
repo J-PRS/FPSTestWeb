@@ -32,6 +32,7 @@ import { screenShake } from '../../effects/screenShake.js';
 import { dirtGeyser } from '../../effects/vfx.js';
 
 import * as sfx from '../../core/sfx.js';
+import { fxJobSample } from '../loopPerf.js';
 
 import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, } from '../../core/config.js';
 
@@ -1000,11 +1001,17 @@ export function handleProjectileImpact(c: CombatCtx, p: Projectile): void {
 
 
 
+  const fx0 = performance.now();
   presentImpactFx(c, p);
+  fxJobSample('piFx', performance.now() - fx0);
 
   recordProjectileHit(c, p);
 
-  if (p.config.cluster) {spawnClusterBomblets(c, p);}
+  if (p.config.cluster) {
+    const cl0 = performance.now();
+    spawnClusterBomblets(c, p);
+    fxJobSample('piCluster', performance.now() - cl0);
+  }
 
 
 
@@ -1067,12 +1074,18 @@ function sendDestroyLast(c: CombatCtx, p: Projectile): void {
  *  here so its knockback echo dedupes on the stamp instead of landing
  *  raw and late. Without this every enemy blast felt like a grab. */
 function handleRemoteImpact(c: CombatCtx, p: Projectile): void {
+  const sv0 = performance.now();
   spawnVisualOnly(c, p);
+  fxJobSample('piVisual', performance.now() - sv0);
   // Hook replicas: observers see the rope snap; impulses arrive on the wire.
   if (p.config.hook) {hookConnect(c, p);}
   // Bomblets are visual-only anyway - remote viewers still need the
   // rain, or an airburst reads as a midair pop with no payload.
-  if (p.config.cluster) {spawnClusterBomblets(c, p);}
+  if (p.config.cluster) {
+    const cl0 = performance.now();
+    spawnClusterBomblets(c, p);
+    fxJobSample('piCluster', performance.now() - cl0);
+  }
   if (!p.config.noExplosion && p.config.aoeRadius > 0) {
     // The wire's detonation point beats the painted contact when the
     // destroy already landed - a self-popped replica drifts meters off
@@ -1084,6 +1097,7 @@ function handleRemoteImpact(c: CombatCtx, p: Projectile): void {
     if (wireAt) {blastPos = (_kbWirePos ??= new THREE.Vector3()).set(wireAt.x, wireAt.y, wireAt.z);}
     else {blastPos = p.hitPointValid ? p.hitPoint : p.pos;}
     const bloom = p.directHit ? directHitAoeBonus(p.config.weaponType) : 1;
+    const pf0 = performance.now();
     // Remote hook whiffs yank nobody - the generic pull is for real
     // blasts; the rope's reel only exists on a wire grapple.
     if (!p.config.hook) {c.predictLocalShove(blastPos, p.config.aoeRadius * bloom, p.force, p.forceMode, p.shooterId ?? undefined, { pid: p.serverProjectileId ?? undefined, wt: p.config.weaponType, pop: p.popClass });}
@@ -1092,6 +1106,7 @@ function handleRemoteImpact(c: CombatCtx, p: Projectile): void {
     // flew ballistic until the next segment re-anchored them (~0.5s of
     // visible rubberband per remote blast near a swarm).
     c.applyForceToPrey(blastPos, p.config.aoeRadius * bloom, p.force, p.forceMode, wireAt !== undefined);
+    fxJobSample('piForce', performance.now() - pf0);
   }
 }
 
