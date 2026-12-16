@@ -445,11 +445,50 @@ trailStats.reapedActive += 1;
   else {starveFrames.delete(ps);}
 }
 
-// Sim decimation: the whole batcher sims at 30Hz - every other frame is
-// skipped and the sim frames step 2·dt, so trajectories and lifetimes
-// stay exact while a spawn-burst's peak cost halves. Short-lived
-// puff/blast particles absorb the 2·dt step invisibly.
+// Sim decimation: every system still sims at 30Hz (2·dt every other
+// frame), but systems alternate in two cohorts instead of all paying on
+// the same frame. Burst peak halves again with no rate or lifetime change.
 let simParity = false;
+const simCohorts = new WeakMap<IParticleSystem, number>();
+const simSystemScratch: IParticleSystem[] = [];
+let nextSimCohort = 1;
+
+function simCohortOf(ps: IParticleSystem): number {
+  let c = simCohorts.get(ps);
+  if (c === undefined) {
+    c = nextSimCohort & 1;
+    nextSimCohort += 1;
+    simCohorts.set(ps, c);
+  }
+  return c;
+}
+
+function simulateCohort(b: BatchedRenderer, dt: number, cohort: number): void {
+  // Snapshot keys into a reusable scratch first: a system's first update
+  // can re-add itself to the batcher, and live Map iteration would then
+  // visit it a second time in the same frame.
+  for (const ps of b.systemToBatchIndex.keys()) {simSystemScratch.push(ps);}
+  for (const ps of simSystemScratch) {
+    if (simCohortOf(ps) !== cohort) {continue;}
+    const st = (ps as ParticleSystem).emissionState as { previousWorldPos?: THREE.Vector3 };
+    const prev = st.previousWorldPos;
+    if (prev) {
+      const e = (ps as ParticleSystem).emitter.matrixWorld.elements;
+      const jx = e[12]! - prev.x, jy = e[13]! - prev.y, jz = e[14]! - prev.z;
+      recordDep((ps as { name?: string }).name ?? '?', Math.hypot(jx, jy, jz));
+      if (jx * jx + jy * jy + jz * jz > EMIT_JUMP_M * EMIT_JUMP_M) {
+        resyncEmission(ps as ParticleSystem, (ps as ParticleSystem).emitter as unknown as THREE.Object3D);
+        trailStats.teleportJumps += 1;
+      }
+    }
+    (ps as unknown as { update(d: number): void }).update(dt * 2);
+  }
+  simSystemScratch.length = 0;
+  // Buffer composition still runs once per two frames. It is an
+  // all-particles pass, so doing it for both cohorts would hand back
+  // exactly the CPU the staggered simulation just saved.
+  if (cohort === 1) {for (const batch of b.batches) {batch.update();}}
+}
 // Burst construction stagger: a multi-layer explosion builds all its
 // ParticleSystems in one call (~15ms measured worst-case). Cold builds
 // (empty pool bucket) are queued and drain one per frame - a frame or
@@ -754,25 +793,11 @@ export function updateVfx(dt: number, camPos?: THREE.Vector3): void {
   }
   const tBook = performance.now();
   simParity = !simParity;
-  if (simParity && batcher) {
-    // Central teleport guard: emit() turns emitter travel into particle
-    // deposits along the whole jump - a caller that moves its emitter
-    // without resyncEmission streaks a dotted line across the map.
-    // Per-caller teleport() calls cover the known jumps; this is the
-    // invariant that makes every unknown/future path safe too.
-    for (const ps of batcher.systemToBatchIndex.keys()) {
-      const st = (ps as ParticleSystem).emissionState as { previousWorldPos?: THREE.Vector3 };
-      const prev = st.previousWorldPos;
-      if (!prev) {continue;}
-      const e = (ps as ParticleSystem).emitter.matrixWorld.elements;
-      const jx = e[12]! - prev.x, jy = e[13]! - prev.y, jz = e[14]! - prev.z;
-      recordDep((ps as { name?: string }).name ?? '?', Math.hypot(jx, jy, jz));
-      if (jx * jx + jy * jy + jz * jz > EMIT_JUMP_M * EMIT_JUMP_M) {
-        resyncEmission(ps as ParticleSystem, (ps as ParticleSystem).emitter as unknown as THREE.Object3D);
-trailStats.teleportJumps += 1;
-      }
-    }
-    batcher.update(dt * 2);
+  if (batcher) {
+    // Central teleport guard rides simulateCohort: emit() turns emitter
+    // travel into particle deposits along the whole jump, so unknown
+    // teleports are cut before that system's next emission.
+    simulateCohort(batcher, dt, simParity ? 1 : 0);
   }
   const total = performance.now() - t0;
   lastUpdateVfxMs = total;
