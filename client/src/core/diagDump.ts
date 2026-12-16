@@ -281,7 +281,7 @@ function connLine(nm: DiagNm): string {
   const srvPing = nm.serverPingMs == null ? '?' : `${Math.round(nm.serverPingMs)}ms`;
   const asym = nm.srvAsymN > 0 ? ` asym: ${Math.round(nm.srvAsymMs)}ms(n=${nm.srvAsymN})` : '';
   const np = nm.netProbe;
-  const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms drain1s: ${Math.round(np.drainMs1s ?? 0)}ms` : '';
+  const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms drain1s: ${Math.round(np.drainMs1s ?? 0)}/${Math.round(np.drainMs1sMax ?? 0)}ms drainEv: ${np.drainTypes || 'none'}` : '';
   const probe = np ? ` lag: ${Math.round(np.lagMs)}ms coal: ${np.coalesced}${drain}` : '';
   const stalls = stallsLast30s();
   const clk = ` clk=${nm.clockIsSynced ? `1@${Math.round(nm.clockOffsetMs)}` : '0'}`;

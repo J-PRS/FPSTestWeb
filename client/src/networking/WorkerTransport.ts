@@ -48,6 +48,15 @@ function tickFrameSeq(b: Uint8Array): number {
   return new DataView(b.buffer, b.byteOffset).getUint32(6, true);
 }
 
+function drainEventLabel(e: Ev): string {
+  if (e.kind !== 'ev') {return e.kind;}
+  if (e.j !== undefined) {return `j:${(e.j as { type?: string }).type ?? '?'}`;}
+  const { b } = e;
+  if (!b) {return 'ev?';}
+  if (tickFrameBytes(e) !== undefined) {return 'bin:tick';}
+  return `bin:${b[1] ?? b[0] ?? '?'}`;
+}
+
 /** Drop every queued tick frame but the newest - a stall backlog replays
  *  history the server already superseded. Returns the filtered list,
  *  preserving order of everything else.
@@ -124,10 +133,11 @@ export class WorkerTransport implements GameTransport {
   /** Worker owns the ping cadence - NetworkManager must not double-send. */
   readonly ownsPing = true;
   /** Clean wire RTT (worker's clock) + worker→main delivery lag. */
-  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0, drainMs1s: 0 };
+  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0, drainMs1s: 0, drainMs1sMax: 0 };
 
   private worker: Worker;
   private drainLog: { t: number; ms: number }[] = [];
+  private drainTypeMax = new Map<string, number>();
   private open = false;
   private innerTier: string | undefined;
   private pending: Ev[] = [];
@@ -261,10 +271,12 @@ export class WorkerTransport implements GameTransport {
     const deadline = drainStart + 8;
     let i = 0;
     for (; i < evs.length; i += 1) {
-      // Check in small batches: at 64 events even ~0.2ms handlers turn the
-      // nominal 8ms slice into a 12-20ms render-blocking task.
-      if (i > 0 && (i & 7) === 0 && performance.now() > deadline) {break;}
+      if (i > 0 && performance.now() > deadline) {break;}
+      const ev0 = performance.now();
       this.dispatchDrainEvent(evs[i]!);
+      const evMs = performance.now() - ev0;
+      const label = drainEventLabel(evs[i]!);
+      if (evMs > (this.drainTypeMax.get(label) ?? 0)) {this.drainTypeMax.set(label, evMs);}
     }
     // drainMsMax answers "is the worker boundary worth batching": if it
     // stays low under reclaim bursts, per-message posts are already
@@ -277,6 +289,7 @@ export class WorkerTransport implements GameTransport {
     let busy = 0;
     for (const d of this.drainLog) {busy += d.ms;}
     this.netProbe.drainMs1s = busy;
+    if (busy > this.netProbe.drainMs1sMax) {this.netProbe.drainMs1sMax = busy;}
     if (i < evs.length) {
       this.pending.unshift(...evs.slice(i));
       this.drainTimer ??= setTimeout((): void => { this.drainTimer = null; this.drain(); }, 0);
@@ -309,7 +322,13 @@ export class WorkerTransport implements GameTransport {
   get coalescedTicks(): number { return this.coalesced; }
 
   /** rtt/lag read for the dump - null on non-worker transports. */
-  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number; drainMs1s: number } {
-    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax, drainMs1s: this.netProbe.drainMs1s };
+  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number; drainMs1s: number; drainMs1sMax: number; drainTypes: string } {
+    const types = [...this.drainTypeMax.entries()]
+      .filter(([, ms]): boolean => ms >= 1)
+      .toSorted((a, b): number => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, ms]): string => `${k}:${Math.round(ms)}`)
+      .join('/');
+    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax, drainMs1s: this.netProbe.drainMs1s, drainMs1sMax: this.netProbe.drainMs1sMax, drainTypes: types };
   }
 }
