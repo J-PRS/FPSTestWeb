@@ -445,31 +445,41 @@ trailStats.reapedActive += 1;
   else {starveFrames.delete(ps);}
 }
 
-// Sim decimation: every system still sims at 30Hz (2·dt every other
-// frame), but systems alternate in two cohorts instead of all paying on
-// the same frame. Burst peak halves again with no rate or lifetime change.
-let simParity = false;
+// Sim decimation: systems normally keep the 30Hz two-frame cadence, but
+// large combat bursts spread across three or four frames. Slots repeat
+// mod 12, the common multiple of those strides, so each cadence stays
+// evenly balanced without reshuffling live systems.
 const simCohorts = new WeakMap<IParticleSystem, number>();
+const simLastFrame = new WeakMap<IParticleSystem, number>();
 const simSystemScratch: IParticleSystem[] = [];
-let nextSimCohort = 1;
+let nextSimCohort = 0;
+let simFrame = 0;
+
+export function vfxSimStride(systemCount: number): number {
+  if (systemCount >= 420) {return 4;}
+  if (systemCount >= 220) {return 3;}
+  return 2;
+}
 
 function simCohortOf(ps: IParticleSystem): number {
   let c = simCohorts.get(ps);
   if (c === undefined) {
-    c = nextSimCohort & 1;
+    c = nextSimCohort % 12;
     nextSimCohort += 1;
     simCohorts.set(ps, c);
   }
   return c;
 }
 
-function simulateCohort(b: BatchedRenderer, dt: number, cohort: number): void {
+function simulateCohort(b: BatchedRenderer, dt: number): void {
+  const stride = vfxSimStride(b.systemToBatchIndex.size);
+  const phase = simFrame % stride;
   // Snapshot keys into a reusable scratch first: a system's first update
   // can re-add itself to the batcher, and live Map iteration would then
   // visit it a second time in the same frame.
   for (const ps of b.systemToBatchIndex.keys()) {simSystemScratch.push(ps);}
   for (const ps of simSystemScratch) {
-    if (simCohortOf(ps) !== cohort) {continue;}
+    if (simCohortOf(ps) % stride !== phase) {continue;}
     const st = (ps as ParticleSystem).emissionState as { previousWorldPos?: THREE.Vector3 };
     const prev = st.previousWorldPos;
     if (prev) {
@@ -481,13 +491,20 @@ function simulateCohort(b: BatchedRenderer, dt: number, cohort: number): void {
         trailStats.teleportJumps += 1;
       }
     }
-    (ps as unknown as { update(d: number): void }).update(dt * 2);
+    // Cadence changes must integrate the actual number of elapsed frames;
+    // otherwise crossing a load threshold would silently stretch or compress
+    // emission rate and particle lifetime.
+    const last = simLastFrame.get(ps);
+    const frames = last === undefined ? stride : Math.max(1, simFrame - last);
+    (ps as unknown as { update(d: number): void }).update(dt * frames);
+    simLastFrame.set(ps, simFrame);
   }
   simSystemScratch.length = 0;
+  simFrame += 1;
   // Buffer composition still runs once per two frames. It is an
-  // all-particles pass, so doing it for both cohorts would hand back
-  // exactly the CPU the staggered simulation just saved.
-  if (cohort === 1) {for (const batch of b.batches) {batch.update();}}
+  // all-particles pass, so doing it at the finest simulation cadence would
+  // hand back exactly the CPU the staggered simulation just saved.
+  if ((simFrame & 1) === 1) {for (const batch of b.batches) {batch.update();}}
 }
 // Burst construction stagger: a multi-layer explosion builds all its
 // ParticleSystems in one call (~15ms measured worst-case). Cold builds
@@ -792,12 +809,11 @@ export function updateVfx(dt: number, camPos?: THREE.Vector3): void {
     runBookkeeping(camOverride ?? camPos);
   }
   const tBook = performance.now();
-  simParity = !simParity;
   if (batcher) {
     // Central teleport guard rides simulateCohort: emit() turns emitter
     // travel into particle deposits along the whole jump, so unknown
     // teleports are cut before that system's next emission.
-    simulateCohort(batcher, dt, simParity ? 1 : 0);
+    simulateCohort(batcher, dt);
   }
   const total = performance.now() - t0;
   lastUpdateVfxMs = total;
