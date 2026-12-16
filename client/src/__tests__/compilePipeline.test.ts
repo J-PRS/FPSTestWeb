@@ -42,6 +42,19 @@ describe('compilePipeline', (): void => {
     expect(rig.initTexture).toHaveBeenCalledWith(texture);
   });
 
+  it('skips canvas-keyspace compilation while the composer owns the frame', async (): Promise<void> => {
+    const w = window as unknown as { __renderDump?: () => { composerOn: boolean } };
+    w.__renderDump = (): { composerOn: boolean } => ({ composerOn: true });
+    const rig = fakeRenderer();
+    const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+    try {
+      await pipe.compileParallel(new THREE.Group());
+      expect(rig.compile).toHaveBeenCalledTimes(1);
+    } finally {
+      delete w.__renderDump;
+    }
+  });
+
   it('pins compiled materials before the spawn frame can replace them', async (): Promise<void> => {
     const rig = fakeRenderer();
     const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
@@ -87,6 +100,30 @@ describe('compilePipeline', (): void => {
     } finally {
       delete w.__compileKeys;
     }
+  });
+
+  it('warms lazy uniform introspection only after parallel link completion', async (): Promise<void> => {
+    let ready = false;
+    const calls: string[] = [];
+    const prog = {
+      cacheKey: 'prog-warm-introspection',
+      isReady: (): boolean => ready,
+      getUniforms: (): void => { calls.push('uniforms'); },
+      getAttributes: (): void => { calls.push('attributes'); },
+    };
+    const programs: unknown[] = [];
+    const rig = fakeRenderer(programs, true, (): void => {
+      if (!programs.includes(prog)) {programs.push(prog);}
+    });
+    const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+
+    const done = pipe.compileParallel(new THREE.Group());
+    await tick();
+    expect(calls).toEqual([]);
+    ready = true;
+    await done;
+
+    expect(calls).toEqual(['uniforms', 'attributes']);
   });
 
   it('serializes compile creation without serializing KHR link waits', async (): Promise<void> => {

@@ -14,10 +14,12 @@ function compileBothKeyspaces(renderer: THREE.WebGLRenderer, obj: THREE.Object3D
     renderer.compile(obj, camera, targetScene as never);
   } catch { renderer.setRenderTarget(null); return false; }
   renderer.setRenderTarget(null);
-  // The bound-target pass covers linear composer keys; this unbound pass
-  // covers direct-to-canvas srgb+toneMapped keys. Cache hits make the
-  // correct half cheap, and missing either keyspace measured as a live
-  // first-draw compile burst.
+  // The unbound pass covers direct-to-canvas srgb+toneMapped keys. Those
+  // variants are unreachable while the composer owns the frame (the
+  // viewmodel now rides the composer buffer too), so compiling them there
+  // doubles the join shader storm for content that never draws.
+  const dump = (window as unknown as { __renderDump?: () => { composerOn?: boolean } }).__renderDump?.();
+  if (dump?.composerOn === true) {return true;}
   try {
     renderer.compile(obj, camera, targetScene as never);
   } catch { /* the linear pass already ran - half coverage stands */ }
@@ -84,25 +86,35 @@ function noteCompileKeys(fresh: unknown[]): void {
 }
 
 async function waitForProgramLinks(fresh: unknown[]): Promise<void> {
-  type ReadyProg = { isReady?: () => boolean };
+  type ReadyProg = {
+    isReady?: () => boolean;
+    getUniforms?: () => unknown;
+    getAttributes?: () => unknown;
+  };
   const deadline = performance.now() + 5000;
-  // Poll with backoff: every isReady() is a getProgramParameter GL
-  // call, and a 100-program pass at a flat 10ms interval profiled
-  // as the loudest single main-thread cost of the join window
-  // (2.5s self-time over 25s, dominating getParameters+bufferSubData
-  // - the links resolve in driver time, so most polls are pure
-  // waste). Back off 10ms -> 100ms; fast links still complete on
-  // the first checks, slow links stop taxing every frame.
-  let interval = 10;
+  // Poll sparsely: every isReady() is a getProgramParameter GL call,
+  // still the loudest join-window self-time even after the original
+  // 10ms backoff. Spawn reveal is already capped around 150ms, so
+  // tighter polling only burns the frames it is meant to protect.
+  let interval = 50;
+  const pending = new Set(fresh as ReadyProg[]);
   for (;;) {
-    let pending = 0;
-    for (const prog of fresh) {
-      const rp = prog as ReadyProg;
-      try {
-        if (rp.isReady && !rp.isReady()) {pending += 1;}
-      } catch { /* a dying program reads as done - never block on it */ }
+    // Link completion is NOT first-use readiness: three lazily queries
+    // ACTIVE_UNIFORMS on the first real draw, and that query can block for
+    // hundreds of milliseconds while the driver finalizes the program.
+    // Force uniform/attribute introspection here, after completion, in
+    // frame-sized slices so the cost lands in the compile window instead
+    // of the player's first visible frame.
+    const warmBudget = performance.now() + 8;
+    for (const prog of pending) {
+      let ready = true;
+      try { ready = prog.isReady?.() !== false; } catch { /* dying program reads as done */ }
+      if (!ready) {continue;}
+      try { prog.getUniforms?.(); prog.getAttributes?.(); } catch { /* introspection is best-effort */ }
+      pending.delete(prog);
+      if (performance.now() >= warmBudget) {break;}
     }
-    if (pending === 0 || performance.now() > deadline) {return;}
+    if (pending.size === 0 || performance.now() > deadline) {return;}
     await new Promise((r): void => { setTimeout(r, interval); });
     interval = Math.min(100, interval * 2);
   }
