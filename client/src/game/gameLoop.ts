@@ -27,7 +27,7 @@ import { telemetry, recDrift } from '../core/telemetry.js';
 // oxlint-disable-next-line import/no-unassigned-import
 import '../core/visAudit.js'; // side-effect: registers the Alt+Q visAudit section
 // side-effect import also registers the Alt+Q deadAudit section
-import { censusHudLine } from '../core/deadAudit.js';
+import { censusHudLine } from '../core/deadAudit.js'; import { precogTick } from './precog.js';
 import { setLogOverlayVisible } from '../ui/logPanel.js';
 import { setDebugOverlays } from '../ui/hud/indicators.js';
 import { setBootVeil } from '../ui/hud/hudChrome.js';
@@ -748,7 +748,7 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
 
   hud.update(dt, player, networkManager.getPing(), networkManager.getPacketLoss(), networkManager.getJitter(), networkManager.getTransportTier() ?? '');
   hud.setConnDown(networkManager.connectionDown(), networkManager.connectionDownReason());
-  tickProbes(deps, hud, player, terrain, dt);
+  tickProbes(deps, hud, player, terrain, dt); precogTick(deps.sceneSetup.scene, player); // perk marker - same line, file sits exactly at its size pin
   tickSelfShadow(player);
   // Entity-count text is a slow-moving counter - 10Hz is plenty.
   budget.sweep('census', 100, (): void => hud.setEntityCounts(censusEntities(deps, entities)));

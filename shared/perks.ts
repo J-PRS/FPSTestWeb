@@ -11,7 +11,7 @@
  * name, never scattered).
  */
 
-export type PerkId = 'none' | 'featherjets' | 'plated' | 'armored' | 'lifesteal' | 'regenerator' | 'overcharge' | 'sharpshooter' | 'bombardier' | 'juggernaut' | 'scavenger' | 'lightfoot' | 'airtank' | 'reach' | 'featherfall' | 'jumpstart' | 'slugger' | 'recon' | 'chambered' | 'inverter' | 'discJockey';
+export type PerkId = 'none' | 'featherjets' | 'plated' | 'armored' | 'lifesteal' | 'regenerator' | 'overcharge' | 'sharpshooter' | 'bombardier' | 'juggernaut' | 'scavenger' | 'lightfoot' | 'airtank' | 'reach' | 'featherfall' | 'jumpstart' | 'slugger' | 'recon' | 'chambered' | 'inverter' | 'discJockey' | 'precog';
 
 export interface PerkMods {
   /** Jet fuel burn multiplier (1 = normal, 0.7 = 30% thriftier). */
@@ -81,6 +81,10 @@ export interface PerkMods {
   energyPerHit: number;
   /** Disc Jockey: use full shooter velocity for projectile launches. */
   fullInheritance: number;
+  /** Precog: paint the ballistic landing point of a no-input fall.
+   *  Purely informational and self-only - nothing for the server to
+   *  enforce, the client just reads the flag. */
+  precog: number;
 }
 
 export function projectileInherit(inherit: number | undefined, mods: Readonly<PerkMods>, fallback = 0.5): number {
@@ -88,7 +92,7 @@ export function projectileInherit(inherit: number | undefined, mods: Readonly<Pe
   return mods.fullInheritance > 0 ? 1 : (inherit ?? fallback);
 }
 
-const ZERO: PerkMods = { jetDrain: 1, jetRegen: 1, damageResist: 0, maxHealth: 0, meleeHeal: 0, regen: 0, regenRamp: 0, energyRegen: 1, directDamage: 1, aoeRadius: 1, knockbackTaken: 1, healBoost: 1, selfDamage: 1, energyMax: 1, pickupRadius: 1, fallSoak: 0, jumpstart: 0, platingPer: 10, hpPlating: 0, projSpeedCap: 0, intelLinger: 1, singleChamber: 0, flyRamp: 0, energyPerHit: 0, fullInheritance: 0 };
+const ZERO: PerkMods = { jetDrain: 1, jetRegen: 1, damageResist: 0, maxHealth: 0, meleeHeal: 0, regen: 0, regenRamp: 0, energyRegen: 1, directDamage: 1, aoeRadius: 1, knockbackTaken: 1, healBoost: 1, selfDamage: 1, energyMax: 1, pickupRadius: 1, fallSoak: 0, jumpstart: 0, platingPer: 10, hpPlating: 0, projSpeedCap: 0, intelLinger: 1, singleChamber: 0, flyRamp: 0, energyPerHit: 0, fullInheritance: 0, precog: 0 };
 
 /** Regenerator wind-up: the ramp only accrues after this many unhurt
  *  seconds - sustained combat denies the perk entirely instead of
@@ -117,9 +121,10 @@ export const PERKS: Record<PerkId, { name: string; blurb: string; mods: Partial<
   chambered:   { name: 'Chambered',   blurb: 'One projectile in the air, up to x2 damage over time on direct hits.', mods: { singleChamber: 1, flyRamp: 1 } },
   inverter:   { name: 'Inverter',   blurb: '+1 energy every time your damage lands on an enemy', mods: { energyPerHit: 1 } },
   discJockey: { name: 'Disc Jockey', blurb: 'Your projectiles have 100% inheritance.', mods: { fullInheritance: 1 } },
+  precog:     { name: 'Precog',      blurb: 'Shows where you will fall if you let go of all inputs', mods: { precog: 1 } },
 };
 
-export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered', 'inverter', 'discJockey'];
+export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered', 'inverter', 'discJockey', 'precog'];
 
 /** Chambered applies only to deliberate guns - below this interval a
  *  pull neither fades the in-flight shell nor earns the ramp. */
@@ -201,6 +206,7 @@ export function mergeMods(a: PerkMods, b: PerkMods): PerkMods {
     flyRamp: Math.max(a.flyRamp, b.flyRamp),
     energyPerHit: Math.max(a.energyPerHit, b.energyPerHit),
     fullInheritance: Math.max(a.fullInheritance, b.fullInheritance),
+    precog: Math.max(a.precog, b.precog),
   };
 }
 
