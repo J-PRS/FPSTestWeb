@@ -381,16 +381,19 @@ export class SnapshotBuffer {
 
   private noteArrivalGap(gap: number, vel: { x: number; y: number; z: number }): void {
     if (!(gap > 10 && gap < 2000)) {return;}
-    // Fast EMA on cadence change (tier-10 streams arrive at 10x the
-    // baseline - 0.15 takes ~7s to converge, during which renderTime
-    // sits past the buffer and the remote mini-warps).
-    const rate = gap > this.arrivalInterval * 2 ? 0.6 : 0.15;
-    this.arrivalInterval += (gap - this.arrivalInterval) * rate;
     this.arrivalGaps.push(gap);
     if (this.arrivalGaps.length > 32) {this.arrivalGaps.shift();}
     this.gapsSorted.length = 0;
     this.gapsSorted.push(...this.arrivalGaps);
     this.gapsSorted.sort((a, b) => a - b);
+    // Cadence is the TYPICAL spacing, not the loss burst: a 500ms hole
+    // in an otherwise 50ms stream must widen the interpolation cushion
+    // through p90gap below without also teaching starvation/dead-reckon
+    // logic that the sender became a 2Hz stream. Sparse interest-tier
+    // streams still converge because every one of their gaps is large.
+    const cadenceGap = this.gapsSorted[Math.floor((this.gapsSorted.length - 1) * 0.4)]!;
+    const rate = cadenceGap > this.arrivalInterval * 2 ? 0.6 : 0.15;
+    this.arrivalInterval += (cadenceGap - this.arrivalInterval) * rate;
     const p90gap = this.gapsSorted[Math.floor((this.gapsSorted.length - 1) * 0.9)]!;
     // The delay must cover a worst-ish arrival interval, not a noise
     // estimate: the p90 gap IS the coverage need - one late packet in

@@ -57,6 +57,19 @@ describe('SnapshotBuffer', (): void => {
     expect(pos.x).toBeLessThan(60);
   });
 
+  it('loss bursts do not masquerade as a slower send cadence', (): void => {
+    const buf = new SnapshotBuffer();
+    let serverT = 1_000_000;
+    let arrive = serverT;
+    // 20Hz truth plus repeated 500ms loss holes: coverage, not cadence.
+    for (let i = 0; i < 42; i += 1) {
+      serverT += 50;
+      arrive += i % 7 === 6 ? 500 : 50;
+      buf.push(serverT, {x:i,y:0,z:0}, {yaw:0,pitch:0}, {x:20,y:0,z:0}, arrive);
+    }
+    expect(buf.arrivalInterval).toBeLessThan(100);
+  });
+
 });
 
 describe('SnapshotBuffer - extrapolation bounds', (): void => {
