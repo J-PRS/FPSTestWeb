@@ -225,7 +225,7 @@ export class HudStats {
     const ring = this.h.invRing;
     if (!ring) {return;}
     const frac = player.stationChannelFrac;
-    const px = frac <= 0 ? 0 : Math.max(4, Math.round(frac * 90) & ~1); // even px - crisp centering
+    const px = frac <= 0 ? 0 : Math.max(4, Math.round(frac * 140) & ~1); // even px - crisp centering
     if (px === this.lastInvRingPx) {return;}
     this.lastInvRingPx = px;
     if (px === 0) {
