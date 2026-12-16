@@ -790,7 +790,7 @@ export class ViewModel {
   lbParts: {
     armU: THREE.Object3D | null; armD: THREE.Object3D | null;
     strU: THREE.Object3D | null; strD: THREE.Object3D | null;
-    string: THREE.Object3D | null; arrow: THREE.Object3D | null; arrowGlow: THREE.Object3D | null;
+    string: THREE.Object3D | null; arrow: THREE.Object3D | null; arrowGlow: THREE.Object3D | null; arrowGlowHalo: THREE.Object3D | null;
     geom: { armY: number; sweep: number; camDist: number; camR: number; nockY: number; nockX?: number; nockZ0: number; drawMax: number; hookZ?: number } | null;
   } | null = null;
 

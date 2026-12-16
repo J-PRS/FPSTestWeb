@@ -189,18 +189,25 @@ export function mkLongbow(): THREE.Group {
   arrowMesh.rotation.y = Math.PI;
   arrowMesh.position.set(0, 0, -0.97); // shaft axis on the group origin - the nock height lives on the OUTER group, anything inside inner gets crushed by the 0.43 scale
   inner.add(arrowMesh);
-  // Full-draw tell: the bodkin itself heats - a conformal shell exactly
-  // over the arrowhead (same cone, a hair wider so it skins the metal),
-  // hot-iron emissive red-orange. Not an additive blob: the read is
-  // heated METAL, not a lightbulb. Own material instance (the tick
-  // ramps color per frame); apex aligns with the flipped arrow mesh.
-  const heatMat = new THREE.MeshStandardMaterial({
-    color: 0x0A_0E_14, emissive: 0x00_00_00, roughness: 0.4, metalness: 0.9,
+  // Full-draw tell: a stacked additive ember at the bodkin-shoulder
+  // junction, not a heated cone over the whole tip - a wide dim halo
+  // disc with a smaller brighter core inside it; additive overlap makes
+  // the center hottest, and bloom crowns it. Black = invisible under
+  // additive, so the tick drives color straight (no opacity games).
+  // Junction in inner space: flipped apex at -0.97, bodkin 0.1 long.
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0x00_00_00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const heat = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.14, 6), heatMat); // pre-scaled up so the inner shrink leaves the ember readable
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), haloMat);
+  halo.name = 'bowArrowGlowHalo';
+  halo.position.set(0, 0, -0.872);
+  inner.add(halo);
+  const heatMat = new THREE.MeshBasicMaterial({
+    color: 0x00_00_00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const heat = new THREE.Mesh(new THREE.CircleGeometry(0.016, 10), heatMat);
   heat.name = 'bowArrowGlow';
-  heat.rotation.x = -Math.PI / 2; // apex -Z like the flipped bodkin
-  heat.position.set(0, 0, -0.925); // cone center: apex lands at -0.9775, skinning the real tip
+  heat.position.set(0, 0, -0.87); // a hair off the halo - no z-fight, additive union reads as one ember
   inner.add(heat);
   arrowG.position.set(-0.012, 0.05, 0); // the shaft rides the open LEFT third of the notch (cheek inner face x -0.007, shaft clears at -0.012) - a war bow runs the arrow beside the riser meat, not through it // nock height - carries the shaft through the keyhole notch band (y 0.038..0.062); never bake this into the scaled inner group
   arrowG.visible = false;

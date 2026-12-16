@@ -70,8 +70,20 @@ const strD = new THREE.Vector3();
       string: w.getObjectByName('bowString') ?? null,
       arrow: w.getObjectByName('bowArrow') ?? null,
       arrowGlow: w.getObjectByName('bowArrowGlow') ?? null,
+      arrowGlowHalo: w.getObjectByName('bowArrowGlowHalo') ?? null,
       geom: (w.userData.bowGeomV as NonNullable<typeof vm.lbParts>['geom'] | undefined) ?? null,
     } : null;
+  }
+
+  /** Stacked additive ember: small core hottest, wide halo dimmer -
+   *  the overlap blooms the center. Black adds nothing, so the ramp is
+   *  pure color. Ice-blue charge heat, not fire - the bow's whole
+   *  fiction is machined cold precision. */
+  function tickGlowEmber(p: NonNullable<ViewModel['lbParts']>, c: number): void {
+    if (!p.arrowGlow) {return;}
+    const heat = c * c * c;
+    ((p.arrowGlow as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setRGB(heat * 0.45 * c, heat * 0.8 * c, heat * 1.2);
+    if (p.arrowGlowHalo) {((p.arrowGlowHalo as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setRGB(heat * 0.16 * c, heat * 0.3 * c, heat * 0.5);}
   }
 
   export function tickLongbow(vm: ViewModel): void {
@@ -109,11 +121,7 @@ const strD = new THREE.Vector3();
     // Bodkin heat: cubic ramp so the metal only embers near full draw -
     // dim ice at mid, bright blue-white at full commitment. Emissive on
     // the conformal shell, no bloom-pulse scale games.
-    if (p.arrowGlow) {
-      const mat = (p.arrowGlow as THREE.Mesh).material as THREE.MeshStandardMaterial;
-      const heat = c * c * c;
-      mat.emissive.setRGB(heat * 0.35 * c, heat * 0.65 * c, heat); // ice-blue charge heat, not fire - the bow's whole fiction is machined cold precision
-    }
+    tickGlowEmber(p, c);
     // String legs: cam rim -> nock, re-solved per frame in bow space.
     // Arm pivot (0, +-armY, -0.02); cam at local (0, +-camDist, 0) swung
     // by rotation.x - the y/z resolve to pivot + (+-camDist*cos, -camDist*sin).
