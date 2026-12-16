@@ -7,7 +7,7 @@ type Deps = Parameters<typeof scanNearestShell>[0];
 
 function shell(shooterId: string, shotId: string, x: number, wt = 1): unknown {
   const pos = new THREE.Vector3(x, 0, 0);
-  return { shooterId, shotId, dead: false, pos, rendered: pos, config: { weaponType: wt } };
+  return { shooterId, shotId, dead: false, pos, rendered: pos, config: { weaponType: wt }, age: 0.4, renderOffset: new THREE.Vector3(1, 0, 0), popClass: 'wire' };
 }
 
 function depsFor(projectiles: unknown[]): Deps {
@@ -28,15 +28,17 @@ describe('victimhit exact attribution', (): void => {
     );
     expect(scan.src).toBe('exact');
     expect(scan.best).toBeCloseTo(5);
+    expect(scan.shell).toContain('live sa0.40 ro1.0 popwire');
   });
 
   it('an exact corpse wins, but an exact miss is unknown rather than nearest-guess noise', (): void => {
     const shooter = `vh-corpse-${Date.now()}`;
     noteShellCorpse(shooter, 1, { x: 1, y: 0, z: 0 }, 'wrong');
-    noteShellCorpse(shooter, 1, { x: 5, y: 0, z: 0 }, 'exact');
+    noteShellCorpse(shooter, 1, { x: 5, y: 0, z: 0 }, 'exact', null, { shellAge: 0.7, renderOff: 2.5, pop: 'wire' });
     const exact = scanNearestShell(depsFor([]), shooter, new THREE.Vector3(0, 0, 0), 'exact');
     expect(exact.src).toBe('exact');
     expect(exact.best).toBeCloseTo(5);
+    expect(exact.shell).toContain('sa0.70 ro2.5 popwire');
     const missing = scanNearestShell(depsFor([]), shooter, new THREE.Vector3(0, 0, 0), 'missing');
     expect(missing.src).toBe('exact-miss');
     expect(missing.best).toBe(Infinity);

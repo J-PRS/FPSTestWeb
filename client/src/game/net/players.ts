@@ -390,7 +390,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   }
 }
 
-interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
+interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; shell?: string }
 
 /** Weapons the victimhit scan can never attribute: multi-stage carriers
  *  (MRV airburst, RemoteRailgun mid-flight discharge) detonate their
@@ -442,13 +442,13 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc });
+    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc });
+    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
   }, 150);
 }
 
@@ -475,16 +475,27 @@ function corpseForScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vecto
   return { corpse, src };
 }
 
+function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>): string {
+  return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'}`;
+}
+
+function exactScanResult(exactLive: { d: number; wt: number | undefined; shell: string } | undefined,
+  exactSrc: string, corpse: NonNullable<ReturnType<typeof corpseByShotId>> | undefined, shellCount: number): ShellScan {
+  if (exactLive) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount, shell: exactLive.shell };}
+  if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse) };}
+  return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
+}
+
 export function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
   let best = Infinity;
   let bestWt: number | undefined;
   let shellCount = 0;
-  let exactLive: { d: number; wt: number | undefined } | undefined;
+  let exactLive: { d: number; wt: number | undefined; shell: string } | undefined;
   for (const p of deps.world.projectiles) {
     if (p.shooterId !== shooterId || p.dead) {continue;}
     shellCount += 1;
     const d = (p.rendered ?? p.pos).distanceTo(pos);
-    if (hitShotId !== undefined && p.shotId === hitShotId) {exactLive = { d, wt: p.config.weaponType };}
+    if (hitShotId !== undefined && p.shotId === hitShotId) {exactLive = { d, wt: p.config.weaponType, shell: `live sa${p.age.toFixed(2)} ro${p.renderOffset.length().toFixed(1)} pop${p.popClass ?? '-'}` };}
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
   const { corpse, src: exactSrc } = corpseForScan(deps, shooterId, pos, hitShotId);
@@ -492,14 +503,11 @@ export function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: T
   // never nearest-guess evidence. The giant fallback rows were random
   // sibling/spam shells married to the hit merely because the killing
   // shell's corpse had not landed (or had already aged out).
-  if (hitShotId !== undefined) {
-    if (exactLive) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount };}
-    if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount };}
-    return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
-  }
+  if (hitShotId !== undefined) {return exactScanResult(exactLive, exactSrc, corpse, shellCount);}
   let src = exactSrc;
-  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
-  return { best, bestWt, src, shellCount };
+  let shell: string | undefined;
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; shell = corpseCtx(corpse); if (src !== 'exact') {src = 'corpse';}}
+  return { best, bestWt, src, shellCount, shell };
 }
 
 function attributeShellSrc(shooterId: string, localId: string | undefined, pos?: THREE.Vector3): string {

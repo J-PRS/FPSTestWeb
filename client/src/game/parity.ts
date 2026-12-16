@@ -197,10 +197,10 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string }[] = [];
-export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string }): void {
-  const { d, shooter, wt, iwt, bd, gd, src, q, vc } = row;
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, vc });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string; sc?: string }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string; sc?: string }): void {
+  const { d, shooter, wt, iwt, bd, gd, src, q, vc, sc } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, vc, sc });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -226,11 +226,12 @@ function victimhitBlastExcess(v: VictimHitRow): number | undefined {
 // shells measures nothing (the all-noshell victimhit population). The
 // corpse's rendered death position IS the shell's last on-screen spot,
 // which is exactly what the wide-hit probe wants.
-interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null }
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string }
 const shellCorpses: ShellCorpse[] = [];
-export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null): void {
+type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string };
+export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null, meta?: { shellAge?: number; renderOff?: number; pop?: string }): void {
   if (!shooter) {return;}
-  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId });
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId, shellAge: meta?.shellAge, renderOff: meta?.renderOff, pop: meta?.pop });
   // 128, not 48: the ring is global across ALL shooters while the exact-
   // match window is 400ms - under cluster spam (flak 9-pellet bursts,
   // chaingun streams, several bots) 48 slots cycle inside the window and
@@ -243,17 +244,17 @@ export function noteShellCorpse(shooter: string | null | undefined, wt: number |
 /** Nearest fresh corpse of `shooter` to a point - undefined when none
  *  died within the window (a hit edge trailing its destroy by more
  *  than ~400ms is beyond the measurement's meaning anyway). */
-export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
+export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): ShellCorpseMatch | undefined {
   const now = performance.now();
   // Nearest match, not first: fan pulls share ONE shotId across every
   // pellet, so first-in-ring reads a sibling that died anywhere on the
   // map as the exact match (the 362m 'exact' victimhit artifact). The
   // shellFates map learned this first; same fix shape.
-  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
+  let best: ShellCorpseMatch | undefined;
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop };}
   }
   return best;
 }
@@ -270,13 +271,13 @@ export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
   return `ring=${shellCorpses.length} fresh=${fresh} stale=${stale}`;
 }
 
-export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
+export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): ShellCorpseMatch | undefined {
   const now = performance.now();
-  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
+  let best: ShellCorpseMatch | undefined;
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop };}
   }
   return best;
 }
@@ -965,7 +966,7 @@ function victimhitWorstLine(exactRows: VictimHitRow[]): string | undefined {
   let wt = '-';
   if (worst.wt !== undefined) {wt = wtTag(worst.wt);}
   else if (worst.iwt !== undefined) {wt = wtTag(worst.iwt, true);}
-  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.vc ?? 'vctx=?'} (victim state at hit edge: dead/speed/wireAge/renderGap/deathAge/respawnAge)`;
+  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.sc ?? 'sctx=?'} ${worst.vc ?? 'vctx=?'} (shell ctx: corpseAge/shellAge/renderOffset/pop; victim ctx: dead/speed/wireAge/renderGap/viewLag/renderDelay/deathAge/respawnAge)`;
 }
 
 function victimhitLines(): string[] {

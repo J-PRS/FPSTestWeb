@@ -667,7 +667,8 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
     // path only corpses remote replicas - own shells need the stamp or
     // the shooter's own hits draw no shell marker at all.
     if (!p.isRemote && p.shotId) {
-      noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId);
+      noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId,
+        { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass });
     }
     handleProjectileImpact(c, p);
     if (p.config.sticks) {chainStickies(c, p);}
