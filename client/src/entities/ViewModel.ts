@@ -113,6 +113,15 @@ export class ViewModel {
   flashLightI = 5; // peak intensity of the current pop - set per weapon in kickF
   fistGroup: THREE.Group; // public - the punch envelope flies it
   hammerGroup: THREE.Group; // public - the swing envelope flies it
+  // Bow-pose position trail: the group position LERPS toward its target,
+  // so zeroing the bow terms in the target does not un-displace the group
+  // now - it un-displaces it over ~100ms, dragging the hammer (a group
+  // child) mid-swing. The lerp is linear, so the bow share of the filtered
+  // position is the filtered bow share: track it with the same weight and
+  // subtract it from the hammer. Exact, no tuning. (Hornet emptyDip is the
+  // same bug class at a fraction of the size - not worth the channel.)
+  private bowTrailX = 0;
+  private bowTrailY = 0;
   private baseRotX = 0.04;
   private baseRotZ = 0;
   flashMesh: THREE.Mesh;  // public - the switch envelope re-parks it
@@ -559,7 +568,10 @@ export class ViewModel {
     // group transform warps the melee chop angle. Fade them out over
     // the swing: the bow straightens as it holsters, and the chop is
     // the same arc for every weapon in the game.
-    const meleeMask = 1 - swing;
+    // Step, not fade: rotation writes are instant, so a stepped mask un-cants
+    // the frame in one frame instead of unrolling it under the hammer during
+    // the load. The bow is already dropping offscreen - the snap is invisible.
+    const meleeMask = swing > 0 ? 0 : 1;
     const lbLift = isLb ? (1 - this.lbRaise) * meleeMask : 0;
     const lbCant = isLb ? (1 + this.lbRaise * 0.9) * meleeMask : 0;
     const lbDrawM = isLb ? this.lbRaise * meleeMask : 0;
@@ -579,7 +591,12 @@ export class ViewModel {
     this.kickDeltaRotX = this.kickAmount * 0.7 * this.kickAmp + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.kickDeltaRotZ = punch * PUNCH_ROLL + this.kickRoll * this.kickAmount;
     // Snap fast to the kicked pose so the punch is actually visible
-    this.group.position.lerp(target, Math.min(dt * 20, 1));
+    const posK = Math.min(dt * 20, 1);
+    this.group.position.lerp(target, posK);
+    // Same filter, bow terms only - linearity makes this the exact bow
+    // share of the group's filtered position.
+    this.bowTrailX += (lbDrawM * LB_DRAW_X - this.bowTrailX) * posK;
+    this.bowTrailY += (lbLift * LB_CANT_Y + lbDrawM * LB_DRAW_Y - this.bowTrailY) * posK;
     // Muzzle rise is the readable half of a kick - pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
     this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
@@ -592,26 +609,7 @@ export class ViewModel {
     this.poseDeltaRotX = this.group.rotation.x - this.baseRotX;
     this.poseDeltaRotZ = this.group.rotation.z - this.baseRotZ;
 
-    // Melee swing holster - the dip rides the WEAPON's own transform,
-    // not this.group: hammerGroup is a group child, so a group-level
-    // dip would drag the hammer's swipe off the crosshair with the gun.
-    const curWeapon = this.weapons.get(this.activeWeapon);
-    if (curWeapon) {
-      const base = curWeapon.userData as { baseY?: number; baseRotX?: number; baseX?: number };
-      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; base.baseX = curWeapon.position.x; }
-      // The bow is TALL and already rides the right edge: a small push
-      // right plus the deep drop walks it fully offscreen, no big travel
-      // needed. This is the weapon-local channel precisely so the deep
-      // dip can scale per weapon without ever touching the hammer arc.
-      if (isLb) {
-        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.45;
-        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * 2.4;
-        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * 1.9;
-      } else {
-        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
-        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
-      }
-    }
+    this.tickMeleeHolster(swing, isLb);
 
     this.tickChainBarrels(dt);
     this.tickBarrelSlide(dt);
@@ -666,6 +664,38 @@ export class ViewModel {
   /** Chaingun cluster tick - spin decay (~0.7s coast after firing stops)
    *  plus the per-barrel recoil spring: the knocked barrel rides back on
    *  its own short envelope, independent of the whole-gun kick. */
+  /** Melee swing holster - the dip rides the WEAPON's own transform,
+   *  not this.group: hammerGroup is a group child, so a group-level
+   *  dip would drag the hammer's swipe off the crosshair with the gun.
+   *  Also un-drags the hammer by the bow pose's filtered position
+   *  trail - see bowTrailX/Y. */
+  private tickMeleeHolster(swing: number, isLb: boolean): void {
+    const curWeapon = this.weapons.get(this.activeWeapon);
+    if (curWeapon) {
+      const base = curWeapon.userData as { baseY?: number; baseRotX?: number; baseX?: number };
+      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; base.baseX = curWeapon.position.x; }
+      // The bow is TALL and already rides the right edge: a small push
+      // right plus the deep drop walks it fully offscreen, no big travel
+      // needed. This is the weapon-local channel precisely so the deep
+      // dip can scale per weapon without ever touching the hammer arc.
+      if (isLb) {
+        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.45;
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * 2.4;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * 1.9;
+      } else {
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
+      }
+    }
+    // The envelope rewrites the hammer's position every frame the swing
+    // is live (swing > 0 exactly covers that), so subtracting the trail
+    // here can never accumulate on the parked prop.
+    if (swing > 0) {
+      this.hammerGroup.position.x -= this.bowTrailX;
+      this.hammerGroup.position.y -= this.bowTrailY;
+    }
+  }
+
   private tickChainBarrels(dt: number): void {
     if (this.chainBarrels && this.spinVel > 0) {
       this.chainBarrels.rotateOnAxis(this.spinAxis, this.spinVel * dt);
