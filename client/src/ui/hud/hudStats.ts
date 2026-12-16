@@ -290,7 +290,7 @@ export class HudStats {
     const frac = player.bowDrawWid === null ? -1
       : Math.min((performance.now() / 1000 - player.bowDrawAt) / cd.time, 1);
     if (h.bloomRing.style.opacity !== '0') {h.bloomRing.style.opacity = '0';}
-    const px = frac < 0 ? 0 : Math.max(0, Math.round((1 - frac) * 84) & ~1);
+    const px = frac < 0 ? 0 : Math.max(0, Math.round((1 - frac) * 60) & ~1);
     const ring = h.drawRing;
     if (ring && px !== this.lastDrawRingPx) {
       this.lastDrawRingPx = px;
