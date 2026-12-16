@@ -22,6 +22,14 @@ describe('quiet tick protocol semantics', (): void => {
     expect(telemetry.deliveryGap(1300)).toBe(0);
   });
 
+  it('loss windows expire even when no newer gaps arrive', (): void => {
+    const telemetry = new NetTelemetry(50);
+    telemetry.onTickArrival(1000, 0);
+    telemetry.onSeqGap(1000, 38);
+    expect(telemetry.packetLoss(1000)).toBeGreaterThan(0);
+    expect(telemetry.packetLoss(7000)).toBe(0);
+  });
+
   it('wire gaps subtract the cumulative quiet-counter delta instead of nacking intentional silence', (): void => {
     const arrivals: number[] = [];
     const inputAcks: number[] = [];

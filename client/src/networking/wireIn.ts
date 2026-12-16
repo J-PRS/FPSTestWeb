@@ -137,6 +137,7 @@ export class WireIn {
   resetForReconnect(): void {
     this.lastTickSeq = -1;
     this.lastTickQuiet = -1;
+    this.lastTickRxAt = 0;
     this.lastHitSeq = 0;
     this.pendingMissed.clear();
     this.pendingWidEvents.length = 0;
@@ -169,6 +170,9 @@ export class WireIn {
    *  lane → hits/kills/spawns silently gone). */
   lastJsonRxAt = 0;
   lastBinRxAt = 0;
+  /** Tick-frame receive edge specifically - binary combat events ride the
+   *  reliable lane and must not mask starvation of the volatile tick lane. */
+  lastTickRxAt = 0;
   /** Any inbound EXCEPT inputSync - which is the server's starvation
    *  signal, not proof of life: a zombie seat that only gets inputSync
    *  trickles is dead (soak: 75s of inputSync with zero ticks/events -
@@ -440,6 +444,7 @@ this.handlerThrows += 1;
   }
 
   private tickFrame(data: Uint8Array): void {
+    this.lastTickRxAt = Date.now();
     if (this.isStaleTick(data)) {return;}
     // ?dropticks=N - drop every Nth tick frame before decode to exercise
     // the tickNack recovery loop (localhost can't produce real loss).
@@ -645,6 +650,7 @@ dropCensus.total += 1;
     this.lastHitSeq = 0;
     this.lastTickSeq = -1;
     this.lastTickQuiet = -1;
+    this.lastTickRxAt = 0;
     this.pendingMissed.clear();
     this.h.dropClaims(false);
     this.h.clearResyncQuiet(); // truth landed - position claims are judged fresh

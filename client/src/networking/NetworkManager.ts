@@ -547,6 +547,7 @@ export class NetworkManager {
     } else {
       this.wtBadSince = 0;
     }
+    this.maybeNackTickStarvation(now);
     const stall = this.laneStall();
     if (!stall.laneDead && (stall.lastRx === 0 || stall.silent < NetworkManager.STALL_MS)) {
       this.noteHealthyTier();
@@ -611,6 +612,23 @@ export class NetworkManager {
     if (this.ws?.tier !== 'wt' || urlParams.net === 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
     const srvRtt = this.serverPingMs ?? this.telemetry.ping;
     return wtBadCause(this.telemetry.packetLoss(now), srvRtt);
+  }
+
+  /** Time-driven recovery for a loss burst. Seq holes are only visible
+   *  when a later datagram finally arrives, which means a one-second burst
+   *  asks for recovery only after the damage. Once the tick lane has been
+   *  silent beyond the quiet-heartbeat cadence, ask immediately: uplink
+   *  often still works in asymmetric loss, and the server can put full
+   *  recovery frames on the reliable lane while the burst is active. */
+  private tickStarvationNacks = 0;
+  starvationNackCount(): number { return this.tickStarvationNacks; }
+  private maybeNackTickStarvation(now: number): void {
+    const rx = this.wireIn.lastTickRxAt;
+    if (this.wireIn.tickSeq < 0 || rx === 0 || now - rx < 300) {return;}
+    if (now - this.lastNackAt < 250) {return;}
+    this.lastNackAt = now;
+    this.tickStarvationNacks += 1;
+    this.send({ type: 'tickNack' });
   }
 
   /** Rebuild the whole transport through the normal connect path. */
