@@ -82,6 +82,7 @@ import { setTeamGridDown } from './game/structureSpecs.js';
 import { pingServer } from './game/net/lastRoom.js';
 import type { NetCtx } from './game/net/ctx.js';
 import { wirePlayerHooks } from './game/playerHooks.js';
+import { registerStickResolver } from './projectiles/stickRig.js';
 import { weaponDef } from './weapons.js';
 import { createWaveDirector } from './game/waveDirector.js';
 import { createDemoLifecycle } from './game/demoLifecycle.js';
@@ -445,6 +446,11 @@ function wirePlayerStatusHooks(): void {
   // self-only aggro bug the creature sim fixes.
 
   wirePlayerHooks({ player, combat, effects, viewModel, speedLines, world, scene, terrain, sendHeld: (wt): void => networkManager.sendHeldWeapon(wt), sendReload: (wt): void => networkManager.sendReload(wt) });
+  // Bone-true sticky attachment: the projectile pipeline only ever
+  // receives position maps, so the victim-entity resolver registers
+  // once here - projStuck rides the animated mesh surface, never the
+  // collision capsule (see projectiles/stickRig.ts).
+  registerStickResolver((id) => world.remotePlayers.get(id)?.model ?? null);
   // Arm the viewmodel to the persisted kit's active slot - resetLifeState
   // re-arms on every respawn, but the FIRST life would otherwise open on
   // the default bolt model while the HUD reads the recalled loadout.

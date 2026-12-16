@@ -137,3 +137,32 @@ root-caused and fixed (spacebar), the arena covers every large-artifact
 class, and quark puffs are small ephemeral noise even in a fresh wedge.
 Revisit only if field evidence convicts them - the substitute-tick pattern
 (gibs) is the template if so.
+
+## Tranche 3 complete - quarks + weld beams closed (2026-12-14 evening, commit 737eb525)
+
+The deferral below lasted hours, not days: the field dump convicted both
+surfaces the same evening (frozen-halo screenshot; weldBeams vis at
+lastMs=92s with the convicted bootHoldActive mechanism - disconnected +
+inputFrozen gates tickEntities, freezing the whole entity layer through
+any wt flap).
+
+1. Quarks one-shots: the batcher prune is tick-driven (ps.time freezes
+   with the pipeline), so any freeze parked particles mid-air forever -
+   and the halo is NOT small-artifact noise, it is a screen-filling
+   bloom-fed sprite. LiveSet wall-clock-stamps every live one-shot at
+   birth (add stamps, delete unstamps, pool reuse re-stamps); the arena
+   sweep hard-disposes anything past 2x duration + 3s - unreachable in
+   health since emission ends at duration and particle life is capped
+   inside it. Reaped systems are disposed, never pooled. Rides the
+   playback gate. Contract-tested (vfxRuntime.test.ts, 11/11).
+2. Weld beams: the 250ms expiry lived inside update() alone. Now
+   per-beam try/catch (one throwing beam can't kill the cull for all)
+   plus a wall-clock sweep reaping any beam 2s past its last relay
+   regardless of frame-loop health.
+
+Every visual-transient surface in the census is now structurally closed.
+Residuals that are NOT zombie-class: the bootHold freeze itself (the
+world pauses during network flaps - a UX question, not a trash one) and
+the leakWatch static-pool census noise (leakGrowing stays false in the
+field - pooled reserves are orphans by definition, the instrument's
+growth verdict is the real signal).

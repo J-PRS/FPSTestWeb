@@ -250,14 +250,8 @@ perk2.cell.append(ui.perk2Drop.el);
 
 const byLabel = (a: { label: string }, b: { label: string }): number => a.label.localeCompare(b.label);
 
-/** Pack menu rows. Cost/cap are invisible economy facts - exactly the
- *  missing context that made a 4-charge inventory station read as a
- *  broken rethrow instead of a deliberate belt-spend. */
 export function packOptions(): DropOpt[] {
-  return PACK_KINDS.map((kind): DropOpt => {
-    const item = DEPLOY_ITEMS[kind];
-    return { v: kind, label: item.label, desc: `${item.cost} belt · cap ${item.cap}` };
-  }).toSorted(byLabel);
+  return PACK_KINDS.map((kind): DropOpt => ({ v: kind, label: DEPLOY_ITEMS[kind].label })).toSorted(byLabel);
 }
 
 const BELT_OPTS: DropOpt[] = BELT_ITEMS.map((b) => ({ v: b, label: BELT_LABELS[b] })).toSorted(byLabel);
