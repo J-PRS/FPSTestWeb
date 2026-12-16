@@ -95,6 +95,49 @@ describe('movement', () => {
     expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(28);
   });
 
+  // Slope descending toward +x at tan ~19deg - the ski-pump testbed.
+  const SKI_SLOPE = 0.35;
+  const downhill: MoveSurface = {
+    getHeight: (x) => -x * SKI_SLOPE,
+    getNormal: (_x, _z, out) => {
+      const l = Math.hypot(SKI_SLOPE, 1);
+      out.x = SKI_SLOPE / l; out.y = 1 / l; out.z = 0;
+      return out;
+    },
+  };
+  const mkSlope = (over: Partial<MoveState> = {}): MoveSim =>
+    new MoveSim(downhill, {
+      pos: { x: 0, y: 1.8, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+      yaw: Math.PI / 2, pitch: 0, onGround: true, ...over, // yaw pi/2: forward = +x, downhill
+    });
+
+  it('ski + forward downhill never pins at walk speed - the push-off cannot eat the pump', () => {
+    // Regression: the walker converge ran for slow ski+W bodies and its
+    // walk-speed target drained exactly each tick's gravity gain - speed
+    // pinned AT the cap forever (10.8 flat in ski-repro vs 6->50 coasting).
+    const s = mkSlope();
+    s.setInput({ skiHeld: true, forward: 1 });
+    run(s, 6);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(MOVEMENT_CONFIG.maxVelocityGround * 2);
+  });
+
+  it('a fast skier pressing forward does not get dragged toward walk speed', () => {
+    // The same converge grabbed any skier dipping under the cap for one
+    // tick and pulled them down to walking. Push-off is additive-only now:
+    // nothing in the ski path may bleed momentum.
+    const s = mkSlope({ vel: { x: 20, y: 0, z: 0 } });
+    s.setInput({ skiHeld: true, forward: 1 });
+    run(s, 2);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(20);
+  });
+
+  it('ski push-off still gets a stopped skier moving - the bot anti-stall survives', () => {
+    const s = mk(); // flat ground: no pump, legs are the only motor
+    s.setInput({ skiHeld: true, forward: 1 });
+    run(s, 2);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(MOVEMENT_CONFIG.maxVelocityGround * 0.5);
+  });
+
   it('grounded overspeed bleeds toward the cap instead of hard-clamping', () => {
     const s = mk({ vel: { x: 40, y: 0, z: 0 } }); // blast-speed on the ground
     run(s, 0.1);

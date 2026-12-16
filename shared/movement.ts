@@ -665,6 +665,27 @@ export class MoveSim {
     }
   }
 
+  /** Ski push-off is PURE assist: accelerate along the slope-projected
+   *  wish, capped so the velocity component along it never exceeds walk
+   *  speed. It cannot rotate, bleed, or redirect existing momentum -
+   *  the walker converge used here before pinned a W-held skier AT the
+   *  cap (each tick's gravity pump eaten by the next tick's converge,
+   *  plus a leak where the converge's into-slope part fed the normal
+   *  kill) and dragged fast skiers down to walking. Skiing is skiing:
+   *  traction never touches a skier, legs only ever add. */
+  private applySkiPushoff(dir: Vec3Like, n: Vec3Like, maxGround: number, dt: number): void {
+    const s = this.state;
+    const dn = dir.x * n.x + dir.z * n.z;
+    const ux = dir.x - n.x * dn, uy = -n.y * dn, uz = dir.z - n.z * dn;
+    const ul = dhypot3(ux, uy, uz);
+    if (ul <= 1e-6) {return;}
+    const vAlong = (s.vel.x * ux + s.vel.y * uy + s.vel.z * uz) / ul;
+    const room = maxGround - vAlong;
+    if (room <= 0) {return;}
+    const gain = Math.min(MOVEMENT_CONFIG.groundTractionAccel * this.speedScale * dt, room) / ul;
+    s.vel.x += ux * gain; s.vel.y += uy * gain; s.vel.z += uz * gain;
+  }
+
   private applyGround(dt: number, dir: Vec3Like): void {
     const s = this.state;
     const n = this.surface.getNormal(s.pos.x, s.pos.z, _n);
@@ -711,26 +732,34 @@ export class MoveSim {
       // traction suspended IS the service the tank pays for.
       this.sprintEngaged = true;
       this.applySprintMotor(dir, dirLen, dt);
-    } else if ((!this.input.skiHeld || skiPushOff) && this.bandDist <= 0.1) {
-      // Idle feet must hold against gravity's tangential drip: collide
-      // kills only the normal part of this step's GRAVITY*dt, so converge
-      // the velocity gravity is ABOUT to leave behind - otherwise one
-      // step's worth of slide residue escapes traction and integrates
-      // into a constant downhill creep. Input ticks keep the plain
-      // converge - a steering walker owns its slope pump.
-      const gravY = dirLen === 0 ? s.vel.y + GRAVITY * dt : s.vel.y;
-      const vdn = s.vel.x * n.x + gravY * n.y + s.vel.z * n.z;
-      const keep = Math.max(vdn, 0);
-      const tx = s.vel.x - n.x * keep, ty = gravY - n.y * keep, tz = s.vel.z - n.z * keep;
-      // Wish velocity projected onto the face, capped at walk speed.
-      const wx = dir.x * maxGround, wz = dir.z * maxGround;
-      const wdn = wx * n.x + wz * n.z;
-      const dx = wx - n.x * wdn - tx, dy = -n.y * wdn - ty, dz = wz - n.z * wdn - tz;
-      const dLen = dhypot3(dx, dy, dz);
-      const force = MOVEMENT_CONFIG.groundTractionAccel * this.speedScale * dt;
-      const k = dLen > force && dLen > 0 ? force / dLen : 1;
-      s.vel.x += dx * k; s.vel.y += dy * k; s.vel.z += dz * k;
+    } else if (skiPushOff && this.bandDist <= 0.1) {
+      this.applySkiPushoff(dir, n, maxGround, dt);
+    } else if (!this.input.skiHeld && this.bandDist <= 0.1) {
+      this.applyTraction(dir, n, dirLen, maxGround, dt);
     }
+  }
+
+  /** T1 ground traction proper - walkers only. Idle feet must hold
+   *  against gravity's tangential drip: collide kills only the normal
+   *  part of this step's GRAVITY*dt, so converge the velocity gravity is
+   *  ABOUT to leave behind - otherwise one step's worth of slide residue
+   *  escapes traction and integrates into a constant downhill creep.
+   *  Input ticks keep the plain converge - a steering walker owns its
+   *  slope pump. */
+  private applyTraction(dir: Vec3Like, n: Vec3Like, dirLen: number, maxGround: number, dt: number): void {
+    const s = this.state;
+    const gravY = dirLen === 0 ? s.vel.y + GRAVITY * dt : s.vel.y;
+    const vdn = s.vel.x * n.x + gravY * n.y + s.vel.z * n.z;
+    const keep = Math.max(vdn, 0);
+    const tx = s.vel.x - n.x * keep, ty = gravY - n.y * keep, tz = s.vel.z - n.z * keep;
+    // Wish velocity projected onto the face, capped at walk speed.
+    const wx = dir.x * maxGround, wz = dir.z * maxGround;
+    const wdn = wx * n.x + wz * n.z;
+    const dx = wx - n.x * wdn - tx, dy = -n.y * wdn - ty, dz = wz - n.z * wdn - tz;
+    const dLen = dhypot3(dx, dy, dz);
+    const force = MOVEMENT_CONFIG.groundTractionAccel * this.speedScale * dt;
+    const k = dLen > force && dLen > 0 ? force / dLen : 1;
+    s.vel.x += dx * k; s.vel.y += dy * k; s.vel.z += dz * k;
   }
 
   // oxlint-disable-next-line complexity -- the terrain contact state machine (penetration / band / grace) is one decision surface; splitting it re-tunes the branches it interleaves
