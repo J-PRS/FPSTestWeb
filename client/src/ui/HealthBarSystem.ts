@@ -368,7 +368,8 @@ export class HealthBarSystem {
   private createBarEl(): HTMLDivElement {
     const el = document.createElement('div');
     el.className = 'enemy-hpbar';
-    el.innerHTML = '<div class="bg"></div><div class="health"></div><div class="white"></div><div class="armor-sat"></div>';
+    // armor-sat before white: the flash paints over every armor element (see insertBefore below)
+    el.innerHTML = '<div class="bg"></div><div class="health"></div><div class="armor-sat"></div><div class="white"></div>';
     this.container.append(el);
     return el;
   }
@@ -387,7 +388,9 @@ export class HealthBarSystem {
     if (!armorEl) {
       armorEl = document.createElement('div');
       armorEl.className = 'armor player-armor';
-      el.append(armorEl);
+      // Before .white in paint order: the damage flash is hit-confirm
+      // feedback and must not sink under the opaque amber it eroded.
+      el.insertBefore(armorEl, el.querySelector('.white'));
     }
     return {
       playerId,
@@ -491,7 +494,12 @@ export class HealthBarSystem {
    *  redundant encoding, never hue alone. */
   private paintBar(bar: HealthBar): void {
     const armor = bar.currentArmor ?? 0;
-    const scale = bar.maxHealth + armor;
+    // Squish is a player-bar model only: repair bars carry plating on the
+    // cyan under-bar sliver and their currentArmor is a creation-time
+    // snapshot - normalizing by it squished the green into reading as
+    // damage. Ball bars never armor at all.
+    const isPlayerBar = bar.armorEl?.classList.contains('player-armor') === true;
+    const scale = bar.maxHealth + (isPlayerBar ? armor : 0);
     const u = BAR_WIDTH / scale;
     const hpW = Math.max(0, Math.min(BAR_WIDTH, bar.currentHealth * u));
     const usefulArmor = Math.min(armor, bar.currentHealth * 4);
@@ -512,8 +520,7 @@ export class HealthBarSystem {
       // Player-bar hatch only - repair bars render deployable plating as
       // the cyan under-bar sliver, and the 4x-hp saturation rule is a
       // player-soak concept that means nothing for a turret.
-      const playerBar = bar.armorEl?.classList.contains('player-armor') === true;
-      bar.satEl.style.display = playerBar && satArmor > 0.5 ? 'block' : 'none';
+      bar.satEl.style.display = isPlayerBar && satArmor > 0.5 ? 'block' : 'none';
       bar.satEl.style.left = `${hpW + usefulArmor * u}px`;
       bar.satEl.style.width = `${satArmor * u}px`;
     }

@@ -9,7 +9,7 @@ import {
   type DemoFile,type DemoRosterEntry,type DemoHeightmap} from './types.js';
 
 import type { ResultToken } from '../../../shared/resultToken.ts';
-import { crc32, FRAME_SIZE, FRAME_SIZE_V7, PROJECTILE_EVENT_SIZE, TARGET_EVENT_SIZE, REMOTE_FRAME_SIZE, REMOTE_FRAME_SIZE_V7, SECTION_HMAP, SECTION_TOKEN, SECTION_SNAP, SECTION_ATMO } from './demoWriter.js';
+import { crc32, FRAME_SIZE, FRAME_SIZE_V7, PROJECTILE_EVENT_SIZE, TARGET_EVENT_SIZE, REMOTE_FRAME_SIZE, REMOTE_FRAME_SIZE_V8, REMOTE_FRAME_SIZE_V7, SECTION_HMAP, SECTION_TOKEN, SECTION_SNAP, SECTION_ATMO } from './demoWriter.js';
 
 
 // CRC32 lookup table
@@ -244,8 +244,11 @@ function readRoster(r: Reader): DemoRosterEntry[] {
   return roster;
 }
 
-function readRemoteFrames(r: Reader, rosterSize: number, v8: boolean): RemoteFrame[] {
-  const size = v8 ? REMOTE_FRAME_SIZE : REMOTE_FRAME_SIZE_V7;
+function readRemoteFrames(r: Reader, rosterSize: number, formatVersion: number): RemoteFrame[] {
+  const v8 = formatVersion >= 8;
+  let size = REMOTE_FRAME_SIZE_V7;
+  if (formatVersion >= 9) {size = REMOTE_FRAME_SIZE;}
+  else if (v8) {size = REMOTE_FRAME_SIZE_V8;}
   const count = readRecordCount(r, 'remote frame', size, 4_000_000);
   const frames: RemoteFrame[] = Array.from({ length: count });
   for (let i = 0; i < count; i += 1) {
@@ -264,6 +267,7 @@ function readRemoteFrames(r: Reader, rosterSize: number, v8: boolean): RemoteFra
     if (v8) {
       f.team = r.u8(); f.hp = r.u8(); f.held = r.u8();
       f.sheep = r.u8(); f.cls = r.u8(); f.status = r.u8(); f.wid = r.u8();
+      if (formatVersion >= 9) {f.armor = r.u8();}
     }
     frames[i] = f;
   }
@@ -375,7 +379,7 @@ export function deserializeDemo(buffer: ArrayBuffer): DemoFile {
     const projectileEvents = readProjectileEvents(r, header.formatVersion >= 6);
     const targetEvents = readTargetEvents(r);
     const roster = header.formatVersion >= 3 ? readRoster(r) : [];
-    const remoteFrames = header.formatVersion >= 3 ? readRemoteFrames(r, roster.length, header.formatVersion >= 8) : [];
+    const remoteFrames = header.formatVersion >= 3 ? readRemoteFrames(r, roster.length, header.formatVersion) : [];
     const trailer = header.formatVersion >= 5 ? readTrailerSections(r) : {};
     validateHeaderCounts(header, frames, projectileEvents, targetEvents);
     return Object.assign({}, {header,frames,projectileEvents,targetEvents,roster,remoteFrames},

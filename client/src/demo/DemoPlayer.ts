@@ -15,7 +15,7 @@ export interface InterpolatedRemote {
   flags: number;
   // v8 meta - stepped (not lerped) like flags: hp/team/held jump, never blend.
   team?: number; hp?: number; held?: number; sheep?: number;
-  cls?: number; status?: number; wid?: number;
+  cls?: number; status?: number; wid?: number; armor?: number;
 }
 
 export interface PlaybackState {
@@ -323,7 +323,7 @@ export class DemoPlayer {
         pitch: f0.pitch + (f1.pitch - f0.pitch) * t,
         flags: f0.flags,
         team: f0.team, hp: f0.hp, held: f0.held, sheep: f0.sheep,
-        cls: f0.cls, status: f0.status, wid: f0.wid,
+        cls: f0.cls, status: f0.status, wid: f0.wid, armor: f0.armor,
       });
     }
     return out;

@@ -12,7 +12,7 @@ export const TARGETTYPE_KILL = 224;
 
 export const DEMO_MAGIC = 0x44; // 'D'
 
-export const DEMO_FORMAT_VERSION = 8;
+export const DEMO_FORMAT_VERSION = 9;
 
 
 
@@ -474,6 +474,10 @@ export interface RemoteFrame {
   cls?: number;               // uint8 - CLS_CODE (1 light, 2 medium, 3 heavy)
   status?: number;            // uint8 - low STATUS_* bits
   wid?: number;               // uint8 - held weaponType
+
+  // v9: armor pool clamped 0-255 (cap is 100) - playback healthbars
+  // render the squish model off it; absent on v<=8 reads as no armor.
+  armor?: number;             // uint8
 
 }
 

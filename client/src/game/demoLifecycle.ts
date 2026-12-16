@@ -523,7 +523,7 @@ function remotePlaybackHud(d: DemoLifecycleCtx, s: InterpolatedRemote, rp: Remot
   // Roster-keyed mirrors - health bars read playback actors through
   // the same maps the wire roster feeds them live.
   d.world.playbackRemotePlayers.set(rid, rp);
-  d.world.playbackPlayers.set(rid, { position: pos, isDead: dead, health: s.hp, team: teamName });
+  d.world.playbackPlayers.set(rid, { position: pos, isDead: dead, health: s.hp, armor: s.armor, team: teamName });
   hud.updatePlayerIndicator(indId, _pbMark, d.lazyCamera(), {
     friendly: Boolean(teamName) && teamName === d.world.localTeam,
     sheep: s.sheep, bot: isBotId(rid), cls: CLS_NAME[s.cls ?? 0] ?? rp.armorClass,
@@ -694,7 +694,7 @@ function wireDemoHandlers(d: DemoLifecycleCtx, demoManager: DemoManager, onPlayb
       const w = wire.get(id);
       s.team = w?.team; s.health = w?.health; s.held = w?.held;
       s.sheep = w?.sheep; s.armorClass = w?.armorClass;
-      s.status = w?.status; s.weapon = w?.weapon;
+      s.status = w?.status; s.weapon = w?.weapon; s.armor = w?.armor;
       i += 1;
     }
     out.length = i;

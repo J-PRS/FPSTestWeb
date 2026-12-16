@@ -79,6 +79,7 @@ function fillRemoteMeta(f: RemoteFrame, s: RemoteSample): void {
   f.cls = s.armorClass ? (CLS_CODE[s.armorClass] ?? 0) : 0;
   f.status = (s.status ?? 0) & 0xFF;
   f.wid = (s.weapon ?? 0) & 0xFF;
+  f.armor = Math.max(0, Math.min(255, Math.round(s.armor ?? 0)));
 }
 
 // Minimal shape the recorder needs from a live remote player -
@@ -92,7 +93,7 @@ export interface RemoteSample {
   // v8 meta - optional so old sources (bot entries without wire state)
   // still satisfy the shape; absent lanes encode 0.
   team?: string; health?: number; held?: number; sheep?: number;
-  armorClass?: string; status?: number; weapon?: number;
+  armorClass?: string; status?: number; weapon?: number; armor?: number;
 }
 
 export interface DemoContext {

@@ -122,7 +122,8 @@ export const TARGET_EVENT_SIZE = 49;
 // Remote frame size: 4 + 2 + 12 + 12 + 4 + 4 + 1 + 7 = 46 bytes
 // (v8 appends a 7-byte meta tail: team/hp/held/sheep/cls/status/wid).
 // v7 and older read at 39.
-export const REMOTE_FRAME_SIZE = 46;
+export const REMOTE_FRAME_SIZE = 47;
+export const REMOTE_FRAME_SIZE_V8 = 46;
 export const REMOTE_FRAME_SIZE_V7 = 39;
 
 // v5 trailer: tagged optional sections after remoteFrames - each is
@@ -260,6 +261,7 @@ function writeRemoteFrames(view: DataView, pOffset: number, frames: DemoFile['re
     view.setUint8(((offset += 1) - 1), f.cls ?? 0);
     view.setUint8(((offset += 1) - 1), f.status ?? 0);
     view.setUint8(((offset += 1) - 1), f.wid ?? 0);
+    view.setUint8(((offset += 1) - 1), f.armor ?? 0); // v9 tail
   }
   return offset;
 }
