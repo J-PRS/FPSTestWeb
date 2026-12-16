@@ -56,80 +56,67 @@ export class PrecogMarker {
   private gy = 0;
   private gz = 0;
   private gateT = 0;
+  private vis = 0;
+  private fade = 1;
 
   update(scene: THREE.Scene, active: boolean, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, eyeHeight: number): void {
-    if (!active) {
-      if (this.group) {this.group.visible = false;}
-      this.smoothed = false;
-      this.gateT = 0;
-      return;
-    }
-    const hit = computeFallPoint(pos, vel, eyeHeight);
-    if (!hit) {
-      if (this.group) {this.group.visible = false;}
-      this.smoothed = false;
-      this.gateT = 0;
-      return;
-    }
-    // Distance gate: under 20m the answer is obvious (you can see the
-    // ground you are about to hit), so the marker is noise - fade it in
-    // 20->30m instead of popping.
-    const dist = Math.hypot(hit.x - pos.x, hit.y - pos.y, hit.z - pos.z);
-    if (dist < 20) {
-      if (this.group) {this.group.visible = false;}
-      this.smoothed = false;
-      this.gateT = 0;
-      return;
-    }
-    const fade = Math.min(1, (dist - 20) / 10);
     const now = performance.now();
     const dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
     this.lastT = now;
+    const hit = active ? computeFallPoint(pos, vel, eyeHeight) : null;
+    // Distance gate: under 20m the answer is obvious (you can see the
+    // ground you are about to hit), so the marker is noise - fade it in
+    // 20->30m instead of popping.
+    const dist = hit ? Math.hypot(hit.x - pos.x, hit.y - pos.y, hit.z - pos.z) : 0;
     // Confidence gate: the spot must hold within 2m for 200ms before the
     // marker appears, then opacity ramps 0->100% over the next 100ms
     // (full at 300ms). During a true no-input arc the prediction is
     // invariant frame to frame, so it passes trivially; while the player
     // is actively steering the hypothetical answer genuinely is unstable
     // and the marker stays out of the way.
-    if (Math.hypot(hit.x - this.gx, hit.y - this.gy, hit.z - this.gz) > 2) {
-      this.gx = hit.x; this.gy = hit.y; this.gz = hit.z;
-      this.gateT = 0;
+    let target = 0;
+    if (hit && dist >= 20) {
+      this.fade = Math.min(1, (dist - 20) / 10);
+      if (Math.hypot(hit.x - this.gx, hit.y - this.gy, hit.z - this.gz) > 2) {
+        this.gx = hit.x; this.gy = hit.y; this.gz = hit.z;
+        this.gateT = 0;
+      } else {
+        this.gateT += dt;
+      }
+      if (this.gateT >= 0.2) {target = Math.min(1, (this.gateT - 0.2) / 0.1);}
     } else {
-      this.gateT += dt;
+      this.gateT = 0;
     }
-    if (this.gateT < 0.2) {
+    // Symmetric visibility: the rise rides the confidence ramp above,
+    // the fall is a fixed 150ms fade-out so the marker never pops off -
+    // it dissolves parked on its last answer.
+    if (target > this.vis) {
+      this.vis = target;
+    } else {
+      this.vis = Math.max(0, this.vis - dt / 0.15);
+    }
+    if (this.vis <= 0) {
       if (this.group) {this.group.visible = false;}
       this.smoothed = false;
       return;
     }
-    const gateFade = Math.min(1, (this.gateT - 0.2) / 0.1);
-    if (!this.group) {
-      this.mat = new THREE.MeshBasicMaterial({
-        color: _col, transparent: true, opacity: 0.7,
-        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-      });
-      this.group = new THREE.Group();
-      // Flat ring on the impact point - reads as the target.
-      const ringGeo = new THREE.RingGeometry(0.55, 0.85, 28);
-      ringGeo.rotateX(-Math.PI / 2);
-      const ring = new THREE.Mesh(ringGeo, this.mat);
-      ring.position.y = 0.06;
-      // Beam: tall enough to read over the fall distances this perk
-      // exists for; slight taper fakes the waypoint-pillar look.
-      const beamGeo = new THREE.CylinderGeometry(0.09, 0.16, 7, 8, 1, true);
-      beamGeo.translate(0, 3.5, 0);
-      const beam = new THREE.Mesh(beamGeo, this.mat);
-      this.group.add(ring, beam);
-      this.group.renderOrder = 999;
-      ring.renderOrder = 999;
-      beam.renderOrder = 999;
-      scene.add(this.group);
+    const group = this.group ?? this.build(scene);
+    group.visible = true;
+    if (hit && target > 0) {
+      this.track(hit, dt);
+      group.position.set(this.sx, this.sy, this.sz);
     }
-    this.group.visible = true;
-    // Exponential smoothing on the output: per-frame velocity noise in
-    // the prediction (reconciliation + gravity stepping) otherwise shows
-    // up as positional jitter amplified over the whole fall path. tau
-    // ~80ms kills the buzz without readable lag on real trajectory changes.
+    if (this.mat) {
+      // Slow pulse - motion separates the marker from terrain noise.
+      this.mat.opacity = (0.5 + 0.25 * Math.sin(now / 240)) * this.fade * this.vis;
+    }
+  }
+
+  /** Exponential smoothing on the output: per-frame velocity noise in
+   *  the prediction (reconciliation + gravity stepping) otherwise shows
+   *  up as positional jitter amplified over the whole fall path. tau
+   *  ~80ms kills the buzz without readable lag on real trajectory changes. */
+  private track(hit: { x: number; y: number; z: number }, dt: number): void {
     if (this.smoothed) {
       const k = 1 - Math.exp(-dt / 0.08);
       this.sx += (hit.x - this.sx) * k;
@@ -139,17 +126,39 @@ export class PrecogMarker {
       this.sx = hit.x; this.sy = hit.y; this.sz = hit.z;
       this.smoothed = true;
     }
-    this.group.position.set(this.sx, this.sy, this.sz);
-    if (this.mat) {
-      // Slow pulse - motion separates the marker from terrain noise.
-      this.mat.opacity = (0.5 + 0.25 * Math.sin(now / 240)) * fade * gateFade;
-    }
+  }
+
+  private build(scene: THREE.Scene): THREE.Group {
+    this.mat = new THREE.MeshBasicMaterial({
+      color: _col, transparent: true, opacity: 0.7,
+      depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    });
+    const group = new THREE.Group();
+    this.group = group;
+    // Flat ring on the impact point - reads as the target.
+    const ringGeo = new THREE.RingGeometry(0.55, 0.85, 28);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, this.mat);
+    ring.position.y = 0.06;
+    // Beam: tall enough to read over the fall distances this perk
+    // exists for; slight taper fakes the waypoint-pillar look.
+    const beamGeo = new THREE.CylinderGeometry(0.09, 0.16, 7, 8, 1, true);
+    beamGeo.translate(0, 3.5, 0);
+    const beam = new THREE.Mesh(beamGeo, this.mat);
+    group.add(ring, beam);
+    group.renderOrder = 999;
+    ring.renderOrder = 999;
+    beam.renderOrder = 999;
+    scene.add(group);
+    return group;
   }
 
   dispose(): void {
     this.smoothed = false;
     this.lastT = 0;
     this.gateT = 0;
+    this.vis = 0;
+    this.fade = 1;
     if (this.group) {
       this.group.removeFromParent();
       for (const c of this.group.children) {(c as THREE.Mesh).geometry.dispose();}
