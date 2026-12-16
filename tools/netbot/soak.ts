@@ -59,7 +59,16 @@ for (let i = 0; i < BOTS; i++) {
 // tunnel/loopback dropped joins entirely in live testing (sockets open,
 // no gameState ever). The bun test staggers for the same reason.
 for (const b of bots) {
-  await b.nc.connect();
+  for (;;) {
+    try {
+      await b.nc.connect();
+      break;
+    } catch (error) {
+      if (!RECONNECT) {throw error;}
+      console.log(`netbot ${b.nc.id} initial connect failed: ${error instanceof Error ? error.message : String(error)} - retrying`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
   if (STAGGER > 0) {await new Promise((r) => setTimeout(r, STAGGER));}
 }
 console.log('all bots joined');
