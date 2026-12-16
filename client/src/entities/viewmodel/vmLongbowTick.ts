@@ -144,7 +144,15 @@ const strD = new THREE.Vector3();
    *  the bow is still swinging up into frame, so nothing reads as a pop. */
   function tickArrow(vm: ViewModel, p: NonNullable<ViewModel['lbParts']>, g: NonNullable<ViewModel['lbParts']>['geom'], nockZ: number): void {
     if (!p.arrow) {return;}
-    p.arrow.visible = vm.bowCharge >= 0 || (vm.lbUncockVis >= 0 && vm.lbRaise > 0.2); // theater phase 2 IS this cutoff: the bow just ducked out of frame, the pop happens where nobody looks
+    // The probe stays POSITIVE through a cancel's reverse, so bowCharge
+    // alone kept the arrow visible into the undraw - it rode the string
+    // forward back INTO the viewport and only popped at probe expiry
+    // (user 2026-12-16). Live draw requires NOT uncocking; the theater
+    // clause then holds the arrow through phase 1 (lowered out of frame,
+    // string still drawn) and cuts it exactly at the threshold - BEFORE
+    // any forward string motion exists to carry it back into view.
+    p.arrow.visible = (vm.bowCharge >= 0 && !vm.bowUncocking)
+      || (vm.lbUncockVis >= 0 && vm.lbRaise > 0.2);
     p.arrow.position.z = nockZ - 0.01;
     p.arrow.position.x = (g as { nockX?: number } | undefined)?.nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
   }
