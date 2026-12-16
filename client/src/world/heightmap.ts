@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Heightfield } from '../../../shared/heightfield.js';
+import { hmHeight, type Heightfield } from '../../../shared/heightfield.js';
 
 import {
   TERRAIN_HEIGHT_SCALE, TERRAIN_WORLD_SCALE, TERRAIN_HEIGHTMAP_DIVISOR, TERRAIN_STRUCTURE_LIPS
@@ -145,71 +145,13 @@ export async function loadHeightfieldBin(url: string): Promise<void> {
   invalidateField();
 }
 
-function hmSample(x: number, z: number): number {
-  const idx = (z * hmSize + x) * 4;
-  return hmData![idx] / TERRAIN_HEIGHTMAP_DIVISOR; // R channel 0..1
-}
-
-// Raw bilinear read - the FIELD, not the collider. Ground truth is the
-// 5m L0 chord in sampleHeight (see shared/heightfield.ts hmHeight -
-// physics on both ends now collides with the drawn clipmap surface).
-function sampleHeightmap(wx: number, wz: number): number {
-  // GPU texture2D + LinearFilter evaluates at texel CENTERS - texel i sits at
-  // (i + 0.5)/N in UV space. Sample identically on CPU (u shifted by -0.5) or
-  // physics height is offset half a texel from the rendered mesh, which puts
-  // the player/projectiles inside hills on steep slopes.
-  const u = (((wx / hmWorldScale) % 1) + 1) % 1 * hmSize - 0.5;
-  const v = (((wz / hmWorldScale) % 1) + 1) % 1 * hmSize - 0.5;
-  const x0 = ((Math.floor(u) % hmSize) + hmSize) % hmSize;
-  const z0 = ((Math.floor(v) % hmSize) + hmSize) % hmSize;
-  const x1 = (x0 + 1) % hmSize;
-  const z1 = (z0 + 1) % hmSize;
-  const fx = u - Math.floor(u);
-  const fz = v - Math.floor(v);
-  const h =
-    hmSample(x0, z0) * (1 - fx) * (1 - fz) +
-    hmSample(x1, z0) * fx * (1 - fz) +
-    hmSample(x0, z1) * (1 - fx) * fz +
-    hmSample(x1, z1) * fx * fz;
-  return h * HSCALE * hmScale;
-}
-
-// Lattice-corner memo: the 5m chord corners are EXACT discrete samples -
-// h(x0,z0) at a lattice point is a pure function of that point, so caching
-// it is not the quantization mistake warned about below (which would key
-// on the query cell and return a neighbor's height). Entities resample the
-// same handful of corners every frame - players, remotes, bots and shells
-// share cells - and sampleHeightmap was 1.9% of all main-thread samples in
-// the brawl CPU profile (_tools/e2e/_cpuprof.ts). Invalidate on any field
-// swap via invalidateField().
-const _cornerCache = new Map<number, number>();
-function latticeHeight(x: number, z: number): number {
-  const k = x * 131_072 + z;
-  let v = _cornerCache.get(k);
-  if (v === undefined) {
-    v = sampleHeightmap(x, z);
-    _cornerCache.set(k, v);
-  }
-  return v;
-}
-
-// No quantization memo on the QUERY position here - a cell-keyed cache
-// returns a neighbor's height (up to ~slope×cell error), and this feeds
-// prediction ground clamps: a wrong clamp reads as sim divergence →
-// corrections. Corner reads are exact, the interpolation stays per-query.
 export function sampleHeight(wx: number, wz: number): number {
-  if (!hmData) {return 0;}
-  // The L0 clipmap chord (two flat triangles per 5m cell, world-anchored
-  // lattice) - mirrors shared/heightfield.ts hmChord so prediction lands
-  // on the same surface the server sims AND the GPU draws.
-  const s = 5;
-  const x0 = Math.floor(wx / s) * s, z0 = Math.floor(wz / s) * s;
-  const h00 = latticeHeight(x0, z0), h10 = latticeHeight(x0 + s, z0);
-  const h01 = latticeHeight(x0, z0 + s), h11 = latticeHeight(x0 + s, z0 + s);
-  const tx = (wx - x0) / s, tz = (wz - z0) / s;
-  return tx + tz <= 1
-    ? h00 + (h10 - h00) * tx + (h01 - h00) * tz
-    : h11 + (h10 - h11) * (1 - tz) + (h01 - h11) * (1 - tx);
+  const f = getHeightfield();
+  // The shared reader is not just cleanup: the deleted client mirror
+  // divided each byte before interpolating while shared/heightfield
+  // interpolates bytes and divides once. That last-bit difference was
+  // enough for chaotic pickup tumbles to settle centimeters apart.
+  return f ? hmHeight(f, wx, wz) : 0;
 }
 
 // Visual-only cached read: debris shards / ambient particles ask for the
@@ -522,7 +464,7 @@ export function poolMinVerticalFlat(inp: PoolBuf, out: PoolBuf, outChan: number,
 }
 
 /** Min-pooled field read for clipmap level `lod` (1..3). Same texel-center
- *  bilinear as sampleHeightmap so the CPU mirror equals the GPU vertex. */
+ *  bilinear the GPU vertex filter uses, so the CPU mirror equals the mesh. */
 export function sampleHeightLod(lod: number, wx: number, wz: number): number {
   const d = hmVisual ?? hmData;
   if (!d || !hmSize) {return 0;}
@@ -648,7 +590,6 @@ export function getHeightfield(): Heightfield | null {
  *  stale size/scale leaks into physics sampling. */
 function invalidateField(): void {
   _fieldObj = null;
-  _cornerCache.clear();
   _hvc.clear(); // visual cache keyed on world cells - stale heights otherwise survive a map swap
 }
 

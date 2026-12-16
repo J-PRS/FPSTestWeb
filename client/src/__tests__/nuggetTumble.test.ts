@@ -26,7 +26,7 @@ describe('tumble floor contract - client sampleHeight === shared hmChord', (): v
           if (d > worst) {worst = d; _wx = x; _wz = z;}
         }
       }
-      expect(worst).toBeLessThan(1e-9); // at ${wx},${wz} - float noise only, surfaces identical
+      expect(worst).toBe(0); // at ${wx},${wz} - same shared reader, bit-identical
     } finally {
       restore();
     }
