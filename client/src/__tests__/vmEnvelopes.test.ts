@@ -15,13 +15,22 @@ const mkHost = (built: number[]): EnvHost => {
     g.visible = false; // every viewmodel ships hidden - the envelope shows one
     weapons.set(wt, g);
   }
+  // The harness must mirror production parenting: hammerGroup rides
+  // vm.group, which sits right of the crosshair at 0.8 scale - the
+  // camera-space mirror math reads that offset, and a bare detached
+  // group here hid the off-center backswing bug from the pin below.
+  const vmGroup = new THREE.Group();
+  vmGroup.scale.setScalar(0.8);
+  vmGroup.position.set(0.25, -0.28, -0.45);
+  const hammerGroup = new THREE.Group();
+  vmGroup.add(hammerGroup);
   return {
     weapons,
     activeWeapon: 0,
     flashMesh: new THREE.Group(),
     flashMesh2: new THREE.Group(),
     fistGroup: new THREE.Group(),
-    hammerGroup: new THREE.Group(),
+    hammerGroup,
     shieldShells: [],
     shellColor: 0,
     setShield: (): void => { return; },
@@ -151,7 +160,11 @@ describe('VmEnvelopes.swing chaining', (): void => {
     mir.swing(false); // immediate re-press chains -> mirrored
     mir.tick(0.03); // same elapsed - the poses must be exact mirrors
     const pa = hostA.hammerGroup.position, pb = hostB.hammerGroup.position;
-    expect(pb.x).toBeCloseTo(-pa.x, 5);
+    // Camera-space mirror: local x' = -x - 2*px/ps with the harness
+    // parent's 0.25/0.8 - NOT a bare negation (that pins the off-center
+    // bug: mirrored around the group's right-offset origin, the whole
+    // backswing compresses onto the right half of the screen).
+    expect(pb.x).toBeCloseTo(-pa.x - 2 * 0.25 / 0.8, 5);
     expect(pb.y).toBeCloseTo(pa.y, 5);
     const qa = hostA.hammerGroup.quaternion, qb = hostB.hammerGroup.quaternion;
     expect(qb.x).toBeCloseTo(qa.x, 5);
