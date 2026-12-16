@@ -31,7 +31,8 @@ const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
 const REPORT_EVERY = arg('--report-every', 0, num);
 const RECONNECT = arg('--reconnect', 1, num) !== 0;
-const TRANSPORT = arg('--transport', 'ws', String) === 'wt' ? 'wt' as const : 'ws' as const;
+const TRANSPORT_RAW = arg('--transport', 'ws', String);
+const TRANSPORT = TRANSPORT_RAW === 'wt' || TRANSPORT_RAW === 'wt-nobin' ? TRANSPORT_RAW : 'ws' as const;
 
 console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${TRANSPORT}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
@@ -79,7 +80,10 @@ const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
     const t = nc.tel;
     const rejects = [...t.rejects.values()].reduce((a, n) => a + n, 0);
     const ms = (v: number | undefined): string => v === undefined ? '-' : String(Math.round(v));
-    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
+    const st = nc.wtStats();
+    const dg = st?.datagrams as { droppedIncoming?: number } | undefined;
+    const wt = st ? ` dgDrop=${dg?.droppedIncoming ?? '-'} pl=${typeof st.packetsLost === 'number' ? st.packetsLost : '-'} srtt=${ms(st.smoothedRtt as number | undefined)}` : '';
+    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} tg=${t.tickGaps}/${t.tickGapMax}+${t.tickReorders}${wt} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
   });
   console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);
 }, REPORT_EVERY * 1000) : null;
@@ -100,7 +104,7 @@ for (const { nc } of bots) {
   console.log(`${nc.id}: shots=${t.shots} claims=${t.claims} dealt=${t.hitsDealt} taken=${t.hitsTaken} ` +
     `intent=${t.fireIntents} blocked=[${blocked}] ` +
     `k/d=${t.kills}/${t.deaths} rejects=[${rejects}] corr=${t.corrections} dedup=${t.dedupDrops} ` +
-    `hops=${t.hops} gs=${t.gameStates} rtt=${nc.pingMs}ms${nc.closed ? ` CLOSED[${nc.closeInfo}]` : ''}`);
+    `hops=${t.hops} gs=${t.gameStates} tickGaps=${t.tickGaps}/${t.tickGapMax} tickReorders=${t.tickReorders} rtt=${nc.pingMs}ms${nc.closed ? ` CLOSED[${nc.closeInfo}]` : ''}`);
   // 'shooter dead' is a legal verdict, not wire loss - the fire intent
   // races the death edge under jitter (same exclusion as bigSoak/harshWan).
   const totalRejects = [...t.rejects.entries()]

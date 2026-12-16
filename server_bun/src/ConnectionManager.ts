@@ -510,14 +510,21 @@ export class ConnectionManager {
    *  only for tick frames encoded into the recipient's per-conn arena:
    *  those bytes cannot be rewritten before the same collect window
    *  flushes, so the hot path skips the evScratch ring classification. */
+  private sendVolatileDirect(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): boolean {
+    if (ConnectionManager.udpSend?.(playerId, data) === true) {return true;}
+    return (ws as unknown as { sendVolatile?(frame: Uint8Array): boolean }).sendVolatile?.(data) === true;
+  }
+
   sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
     const buffered = this.bufferedOf(playerId, ws);
-    // UDP-bound session: volatile tick frames ride the datagram lane
-    // outright -- before the outbox/collect path so they never queue
-    // behind the reliable batch.
-    if (ConnectionManager.udpSend?.(playerId, data) === true) {return 'sent';}
+    // UDP/WT volatile session: superseding tick frames ride the lossy
+    // lane outright -- before the outbox/collect path so they never queue
+    // behind reliable in-tick events. Routing after the batch is too late:
+    // the outer WIRE_BATCH hides the tick type and reintroduces exactly
+    // the head-of-line stall the volatile lane exists to avoid.
+    if (this.sendVolatileDirect(playerId, ws, data)) {return 'sent';}
     if (!this.tickDrained.has(playerId)) {
       if (buffered > INTRO_DRAIN_FLOOR) {
         const h = (this.heldPhase.get(playerId) ?? 0) + 1;

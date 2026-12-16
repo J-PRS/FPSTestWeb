@@ -14,6 +14,7 @@ type Session = {
   close(info?: { closeCode?: number; reason?: string }): void;
   datagrams: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
   createBidirectionalStream(): Promise<Duplex>;
+  getStats?(): Promise<Record<string, unknown>>;
 };
 type ConnectOpts = { serverCertificateHashes?: { algorithm: 'sha-256'; value: Uint8Array }[]; limits?: { receiveWindow?: number; streamReceiveWindow?: number; sendWindow?: number; maxQueuedBytesPerSession?: number; maxQueuedBytesPerStream?: number; backpressureTimeoutMs?: number; idleTimeoutMs?: number }; log?: (event: { level: string; msg: string; data?: Record<string, unknown> }) => void };
 type ConnectFn = (url: string, opts?: ConnectOpts) => Promise<unknown>;
@@ -33,10 +34,26 @@ export class WtBotSocket {
   private dgWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private reliableChain: Promise<void> = Promise.resolve();
   private binChain: Promise<void> = Promise.resolve();
+  private statsSnap: Record<string, unknown> | null = null;
+  private statsTimer: ReturnType<typeof setInterval> | null = null;
 
   private constructor(private session: Session) {}
 
-  static async dial(wsUrl: string): Promise<WtBotSocket> {
+  wtStats(): Record<string, unknown> | null {
+    return this.statsSnap;
+  }
+
+  private startStats(): void {
+    if (!this.session.getStats) {return;}
+    const sample = async (): Promise<void> => {
+      try { this.statsSnap = await this.session.getStats!(); } catch { this.statsSnap = null; }
+    };
+    void sample();
+    this.statsTimer = setInterval((): void => { void sample(); }, 5000);
+    this.statsTimer.unref?.();
+  }
+
+  static async dial(wsUrl: string, opts?: { binLane?: boolean }): Promise<WtBotSocket> {
     const httpBase = wsUrl.replace(/^wss?:/, `http${wsUrl.startsWith('wss') ? 's' : ''}:`).replace(/\/ws$/, '');
     const info = await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json() as { enabled?: boolean; port?: number; sha256?: string };
     if (!info.enabled || !info.port || !info.sha256) {throw new Error('wt disabled');}
@@ -60,13 +77,17 @@ export class WtBotSocket {
     await session.ready;
     const sock = new WtBotSocket(session);
     // Stream order is protocol: first reliable JSON, second raw binary.
+    // Omitting the second stream is the control experiment for the
+    // server's datagram-tick fallback: with no binWriter server-side,
+    // small ticks ride QUIC datagrams exactly as browsers did pre-binLane.
     const reliable = await session.createBidirectionalStream();
-    const bin = await session.createBidirectionalStream();
+    const bin = opts?.binLane === false ? null : await session.createBidirectionalStream();
     sock.writer = reliable.writable.getWriter();
-    sock.binWriter = bin.writable.getWriter();
+    if (bin) {sock.binWriter = bin.writable.getWriter();}
     try { sock.dgWriter = session.datagrams.writable.getWriter(); } catch { sock.dgWriter = null; }
+    sock.startStats();
     void sock.pumpText(reliable);
-    void sock.pumpBin(bin);
+    if (bin) {void sock.pumpBin(bin);}
     void sock.pumpDatagrams();
     session.closed.then((info): void => sock.closed(info.closeCode ?? 1006, info.reason ?? 'wt closed')).catch((error: unknown): void => {
       const detail = error instanceof Error ? `${error.name} ${error.message}` : String(error);
@@ -127,6 +148,7 @@ export class WtBotSocket {
           this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
         });
         carry = drained.rest;
+        if (drained.dropped > 0) {console.log(`[wt-bin-resync] dropped=${drained.dropped}`);}
       }
     } catch { /* bin lane loss degrades; reliable lane owns session death */ }
   }
@@ -194,6 +216,7 @@ export class WtBotSocket {
   close(): void {
     if (this.readyState === 3) {return;}
     this.readyState = 3;
+    if (this.statsTimer) {clearInterval(this.statsTimer); this.statsTimer = null;}
     try { this.session.close({ closeCode: 0, reason: 'client close' }); } catch { /* already gone */ }
     (this.onclose as ((ev: { code: number; reason: string }) => void) | null)?.({ code: 1000, reason: 'client close' });
   }
