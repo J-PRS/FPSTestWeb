@@ -25,7 +25,25 @@ const strD = new THREE.Vector3();
     const uncocking = vm.bowUncocking;
     if (isLb && vm.bowCharge >= 0 && !uncocking) {vm.lbHold = 0.24;} else {vm.lbHold = Math.max(0, vm.lbHold - dt);}
     vm.lbRaise += ((isLb && !uncocking && (vm.bowCharge >= 0 || vm.lbHold > 0) ? 1 : 0) - vm.lbRaise) * Math.min(dt * 9, 1);
-    if (vm.bowCharge >= 0) {vm.lbChargeVis = vm.bowCharge;} else {vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 11);}
+    // Loose-edge detection: the probe jumps from a HIGH positive straight
+    // to -1 in one frame only on a real loose - a cancel reverse steps
+    // down through the decay first, so it never qualifies. The amplitude
+    // IS the charge it was loosed at: a tap gets a shiver, a full draw
+    // gets the buzz.
+    if (vm.bowCharge < 0 && vm.lbPrevProbe > 0.12) {
+      vm.lbSnapT = 0.001;
+      vm.lbSnapAmp = vm.lbPrevProbe;
+    }
+    vm.lbPrevProbe = vm.bowCharge;
+    if (vm.lbSnapT > 0) {
+      vm.lbSnapT += dt;
+      if (vm.lbSnapT > 0.4) {vm.lbSnapT = 0;}
+    }
+    // Snap speed: 22/s collapses a full draw in ~45ms (2-3 frames) - a
+    // real string is gone in 15-20ms and the old 11/s read as a glide.
+    // Constant rate = constant string travel speed, physically honest:
+    // partial draws snap proportionally faster.
+    if (vm.bowCharge >= 0) {vm.lbChargeVis = vm.bowCharge;} else {vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 22);}
   }
 
   /** Progressive-bend deform + curl-aware tip for one limb. The blade
@@ -114,11 +132,16 @@ const strD = new THREE.Vector3();
     const a = g.sweep;
     if (p.armU) {p.armU.rotation.x = -a;}
     if (p.armD) {p.armD.rotation.x = a;}
-    const flex = c * 0.55; // tip curl at full draw - distributed reads smaller than hinge, so more than the old rigid 0.3
+    // Limb vibration: after the loose the limbs oscillate with a decaying
+    // ~9Hz buzz - the 'sways back and forth once' every archery reference
+    // describes. The string legs ride the same tips through the solver,
+    // so the string visibly shivers too. Scaled by the loosed charge.
+    let flex = c * 0.55; // tip curl at full draw - distributed reads smaller than hinge, so more than the old rigid 0.3
+    if (vm.lbSnapT > 0) {flex += Math.sin(vm.lbSnapT * 55) * Math.exp(-vm.lbSnapT * 13) * 0.06 * vm.lbSnapAmp;}
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
     if (p.arrow) {
-      p.arrow.visible = vm.bowCharge >= 0;
+      p.arrow.visible = vm.bowCharge >= 0 || vm.lbChargeVis > 0.25; // rides the first frames of the snap - reads as the arrow LEAVING with the string instead of vanishing the instant the finger opens
       p.arrow.position.z = nockZ - 0.01;
       p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
     }

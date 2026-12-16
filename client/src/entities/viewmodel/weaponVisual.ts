@@ -25,7 +25,7 @@ export const WEAPON_VISUAL: Record<number, WeaponVisual> = {
   // remains is a fast-settling shudder - the limb vibration every source
   // describes ('the bow sways back and forth once'). The loose is sold
   // by the string snap in tickLongbow + the twang, not by recoil.
-  [WeaponType.Longbow]:        { muzzleZ: -0.4,  recoil: { recover: 0.2,  jitter: 0.04,  amp: 0,    back: 0.15 }, flash: { color: 0xCC_EE_FF, scale: 0.4, life: 0.5, light: 0.5 } },
+  [WeaponType.Longbow]:        { muzzleZ: -0.4,  recoil: { recover: 0.2,  jitter: 0.04,  amp: -0.18, back: -0.3 }, flash: { color: 0xCC_EE_FF, scale: 0.4, life: 0.5, light: 0.5 } }, // negative amp+back = the dead-release rock: nose dips, bow hops TOWARD the target - the physically true follow-through, the anti-gun
 
   [WeaponType.Disc]:            { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: { color: 0x99_DD_FF, scale: 0.7, life: 0.7, light: 1 } },
   [WeaponType.FastDiscLauncher]: { muzzleZ: -0.55, recoil: BOLT_RECOIL, flash: { color: 0xC8_F4_FF, scale: 0.8, life: 0.7, light: 1 } },

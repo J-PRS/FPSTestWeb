@@ -494,7 +494,10 @@ export class ViewModel {
    *  bow WHILE the string reverses, the mirror of raise-and-draw. */
   bowUncocking = false;
   lbRaise = 0;
-  lbChargeVis = 0; // visual copy of the draw: on loose the real charge dies in one frame, but a 1-frame string jump is invisible - the snap needs ~90ms of fast travel to read as a SNAP
+  lbChargeVis = 0; // visual copy of the draw: on loose the real charge dies in one frame, but a 1-frame string jump is invisible - the snap needs a few frames of fast travel to read as a SNAP
+  lbPrevProbe = -1;  // last frame's bowCharge - loose-edge detection in vmLongbowTick
+  lbSnapT = 0;       // seconds since the loose edge, 0 = not snapping - drives the limb buzz
+  lbSnapAmp = 0;     // charge the loose happened at - scales the buzz
   lbHold = 0; // post-loose pose hold: the bow stays up through the string snap, THEN lowers - lowering concurrent with the snap read as the whole shot deflating
 
   startReload(durS: number): void {
