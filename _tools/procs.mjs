@@ -68,9 +68,10 @@ for (let pid = process.ppid; pid && byPid.has(pid) && !protected_.has(pid);) {
   pid = byPid.get(pid).ppid;
 }
 
-// The live dev stack never dies: whatever owns :5400 (vite client) and
-// :8000 (game server) is protected - plus its ancestors and descendants.
-const DEV_PORTS = [5400, 8000];
+// The live dev stack never dies: whatever owns :5400 (vite client),
+// :5500 (JP's preview), or :8000 (game server) is protected - plus its
+// ancestors and descendants.
+const DEV_PORTS = [5400, 5500, 8000];
 function listenerPids() {
   const pids = new Set();
   try {
@@ -123,7 +124,11 @@ while (grew) {
 // the next sweep reaps them.
 // Detached always-on netbot harnesses are intentional infrastructure, not
 // accidental zombie debris; they carry --persistent as their ownership mark.
-const victims = [...tree.values()].filter((v) => !byPid.has(v.ppid) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
+// Noncanonical vite probe servers are transient by design. When one survives
+// for hours its owning harness forgot it, and the watcher can hard-spin whole
+// cores on this shared tree (measured: two stale servers cost ~8 cores).
+const staleVite = (v) => v.ageS > 6 * 3600 && /vite/i.test(v.cmd) && /--port[ =]\d+/.test(v.cmd) && !/--port[ =](5400|5500)\b/.test(v.cmd);
+const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);
