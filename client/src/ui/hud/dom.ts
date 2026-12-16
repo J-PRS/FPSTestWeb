@@ -16,6 +16,7 @@ export interface HudDom {
   ping: HTMLSpanElement;
   loss: HTMLSpanElement;
   jitter: HTMLSpanElement;
+  nettier: HTMLSpanElement;
   fps: HTMLSpanElement;
   crosshair: HTMLDivElement;
   invRing: HTMLDivElement;
@@ -59,7 +60,7 @@ const HUD_HTML = `
       </div>
       <div id="hud-reg-tr">
         <div id="hud-tr">
-          <span id="state-lbl">GROUND</span> &nbsp; Ping: <span id="ping">0</span>ms &nbsp; Loss: <span id="loss">0</span>% &nbsp; Jitter: <span id="jitter">0</span>ms
+          <span id="state-lbl">GROUND</span> &nbsp; <span id="nettier"></span> &nbsp; Ping: <span id="ping">0</span>ms &nbsp; Loss: <span id="loss">0</span>% &nbsp; Jitter: <span id="jitter">0</span>ms
         </div>
         <div id="hud-fps"><span id="fps">0</span></div>
         <div id="hud-timer">00:00</div>
@@ -135,6 +136,7 @@ export function createHudDom(): HudDom {
     const ping = el.querySelector('#ping')! as HTMLSpanElement;
     const loss = el.querySelector('#loss')! as HTMLSpanElement;
     const jitter = el.querySelector('#jitter')! as HTMLSpanElement;
+    const nettier = el.querySelector('#nettier')! as HTMLSpanElement;
     const fps = el.querySelector('#fps')! as HTMLSpanElement;
     const crosshair = el.querySelector('#crosshair')! as HTMLDivElement;
     const invRing = el.querySelector('#inv-ring')! as HTMLDivElement;
@@ -191,7 +193,7 @@ export function createHudDom(): HudDom {
   ammo.textContent = '0';
   ammo.style.color = '#ffd54a'; // gold, matching the pickup
 
-  return { el, health, energy, ammo, beltFill, speed, speedH, speedV, kills, state, ping, loss, jitter,
+  return { el, health, energy, ammo, beltFill, speed, speedH, speedV, kills, state, ping, loss, jitter, nettier,
     fps, crosshair, invRing, drawRing, bloomRing, sheepReadout, energyReadout, groundReadout, hitMarker, dmgVignette, dmgEdge, dmgDir, dmgDirArc, ghostBar,
     playerList, ballCountEl, timerEl, weaponBar, weaponSlots, healthBar, energyBar, wammoReadout, wammoRegenFill,
     armor, armorBar, buffsRow,

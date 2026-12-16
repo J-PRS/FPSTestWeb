@@ -746,7 +746,7 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
   // gated so release can't stomp another owner's hide() (spectate/death).
   gateHudHold(deps, st, hud, f);
 
-  hud.update(dt, player, networkManager.getPing(), networkManager.getPacketLoss(), networkManager.getJitter());
+  hud.update(dt, player, networkManager.getPing(), networkManager.getPacketLoss(), networkManager.getJitter(), networkManager.getTransportTier() ?? '');
   hud.setConnDown(networkManager.connectionDown(), networkManager.connectionDownReason());
   tickProbes(deps, hud, player, terrain, dt);
   tickSelfShadow(player);

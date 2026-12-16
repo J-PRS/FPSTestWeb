@@ -22,6 +22,7 @@ export interface StatsHost {
   ping: HTMLSpanElement;
   loss: HTMLSpanElement;
   jitter: HTMLSpanElement;
+  nettier: HTMLSpanElement;
   fps: HTMLSpanElement;
   hitMarker: HTMLDivElement;
   ghostBar: HTMLDivElement;
@@ -104,7 +105,7 @@ export class HudStats {
 
   constructor(private h: StatsHost) {}
 
-  tick(dt: number, player: Player, ping = 0, packetLoss = 0, jitter = 0): void {
+  tick(dt: number, player: Player, ping = 0, packetLoss = 0, jitter = 0, transport = ''): void {
     const {h} = this;
     this.tickVitals(dt, player);
     this.tickBuffs(player);
@@ -122,6 +123,7 @@ export class HudStats {
     this.setText(h.ping, 'ping', String(Math.round(ping)));
     this.setText(h.loss, 'loss', String(Math.round(packetLoss)));
     this.setText(h.jitter, 'jitter', String(Math.round(jitter)));
+    this.setText(h.nettier, 'nettier', transport.toUpperCase());
 
     this.tickWeaponSlots(player);
 

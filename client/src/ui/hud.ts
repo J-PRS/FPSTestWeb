@@ -32,6 +32,7 @@ export class HUD {
   ping: HTMLSpanElement  // public - HudStats family paints it;
   loss: HTMLSpanElement  // public - HudStats family paints it;
   jitter: HTMLSpanElement  // public - HudStats family paints it;
+  nettier: HTMLSpanElement  // public - HudStats family paints it;
   fps: HTMLSpanElement  // public - HudStats family paints it;
   crosshair: HTMLDivElement;
   invRing: HTMLDivElement        // public - station channel ring, painted per-frame by HudStats;
@@ -79,6 +80,7 @@ export class HUD {
     this.ping = d.ping;
     this.loss = d.loss;
     this.jitter = d.jitter;
+    this.nettier = d.nettier;
     this.fps = d.fps;
     this.crosshair = d.crosshair;
     this.invRing = d.invRing;
@@ -483,8 +485,8 @@ export class HUD {
    *  render frames; the loop ticks faster than renders under fps-cap. */
   markFrame(elapsed: number): void { this.stats.rendered(elapsed); }
 
-  update(dt: number, player: Player, ping = 0, packetLoss = 0, jitter = 0): void {
-    this.stats.tick(dt, player, ping, packetLoss, jitter);
+  update(dt: number, player: Player, ping = 0, packetLoss = 0, jitter = 0, transport = ''): void {
+    this.stats.tick(dt, player, ping, packetLoss, jitter, transport);
 
     // Scoreboard: rebuild rows at 4Hz while open (live ping/frags)
     this.sb.tick(dt);
