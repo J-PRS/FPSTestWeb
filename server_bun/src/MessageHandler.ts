@@ -130,13 +130,9 @@ export interface RoomInfo {
   /** Match-clock deadline (epoch ms) for gameState joins - Room.matchEndsAt.
    *  0 means "not armed yet" (no humans have joined). */
   matchEndsAt?: () => number;
-  /** tickNack sink - a client that lost a tick burst asks for a
-   *  full-record window so its masked-field baselines reseed in ~1s
-   *  instead of waiting out the 750ms stagger. Room-cooldowned. */
-  nackFulls?: () => void;
-  /** Per-recipient nack answer for spectators: returns true when the
-   *  id is a spectator (their gap is scoped to their own intro window),
-   *  false/absent for players (room-wide nackFulls applies). */
+  /** Per-recipient tickNack answer: opens/refreshes that seat's full-record
+   *  intro window so its masked-field baselines reseed without amplifying
+   *  every other recipient's egress. */
   nackFor?: (playerId: string) => boolean;
   /** Seat is a spectator: no player record, still eats broadcasts. */
   isSpectator?: (playerId: string) => boolean;

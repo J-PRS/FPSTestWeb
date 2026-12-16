@@ -59,9 +59,7 @@ describe('scenario: K-nearest record cap', () => {
     };
 
     const players = room.players.getAllPlayers();
-    // Wobble keeps everyone out of the suppression window; intro must be
-    // past so the cadence tail isn't exempt-forced.
-    room.introSeq = room.tickSeq - 25;
+    // Wobble keeps everyone out of the suppression window.
     // Fresh seats are pending admission - the paced admit gate skips their
     // records until it drains (~4/tick). On any tick where the cap binds,
     // capture what r0 saw: everything culled must be a far id.

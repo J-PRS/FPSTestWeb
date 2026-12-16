@@ -89,8 +89,7 @@ describe('stop tier', () => {
 
     const [fanout, metrics] = mkFanout();
     const w = watchConn(room, observer);
-    // tickSeq must clear the introSeq window (first ~20 ticks full-force
-    // every record - the test's stop/quiet assertions start after it).
+    // Settle past any per-seat intro cadence before the stop/quiet assertions.
     for (let t = 0; t < 40; t += 1) {drain(room, fanout);}
     w.decode();
 

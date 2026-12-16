@@ -40,7 +40,9 @@ console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}
 // token permanently (anti-impersonation), so reusing netbot_N across runs
 // gets 'Player ID claimed' rejections. A browser survives this because
 // localStorage keeps the token; a soak gets a fresh tag.
-const RUN_TAG = Date.now().toString(36);
+// Process-unique even when several one-bot harness processes start in the
+// same millisecond; player ids are global across the server.
+const RUN_TAG = `${process.pid.toString(36)}${Date.now().toString(36)}`;
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
@@ -81,8 +83,8 @@ const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
     const rejects = [...t.rejects.values()].reduce((a, n) => a + n, 0);
     const ms = (v: number | undefined): string => v === undefined ? '-' : String(Math.round(v));
     const st = nc.wtStats();
-    const dg = st?.datagrams as { droppedIncoming?: number } | undefined;
-    const wt = st ? ` dgDrop=${dg?.droppedIncoming ?? '-'} pl=${typeof st.packetsLost === 'number' ? st.packetsLost : '-'}/${typeof st.packetsSent === 'number' ? st.packetsSent : '-'} srtt=${ms(st.smoothedRtt as number | undefined)}` : '';
+    const dg = st?.datagrams as { droppedIncoming?: number; lostOutgoing?: number; expiredIncoming?: number; expiredOutgoing?: number } | undefined;
+    const wt = st ? ` dg=${dg?.droppedIncoming ?? '-'}/${dg?.lostOutgoing ?? '-'}/${dg?.expiredIncoming ?? '-'}/${dg?.expiredOutgoing ?? '-'} pl=${typeof st.packetsLost === 'number' ? st.packetsLost : '-'}/${typeof st.packetsSent === 'number' ? st.packetsSent : '-'} srtt=${ms(st.smoothedRtt as number | undefined)}` : '';
     return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} tg=${t.tickGaps}/${t.tickGapMax}+${t.tickReorders}${wt} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
   });
   console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);

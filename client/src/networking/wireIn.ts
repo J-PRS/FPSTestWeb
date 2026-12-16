@@ -545,7 +545,7 @@ this.handlerThrows += 1;
     // measures round-trip itself instead of trusting our reported ping.
     ping: (data): void => this.h.pingReceived(data.timestamp, typeof data.clk === 'number' ? data.clk : undefined, this.curRxAt, (data as { _we?: number })._we === 1),
     pong: (data): void => this.h.pongReceived(data.timestamp),
-    srvPing: (data): void => { this.h.noteSrvPing?.(typeof data.rtt === 'number' ? data.rtt : null); },
+    srvPing: (data): void => { this.h.noteSrvPing?.(typeof data.rtt === 'number' ? data.rtt : null, typeof data.timestamp === 'number' ? data.timestamp : undefined); },
     chat: (data): void | undefined => this.h.onChat?.(data.playerId, data.text, data.team === true, typeof data.vgs === 'string' ? data.vgs : undefined, data.muted === true),
     flagUpdate: (data): void | undefined => this.h.onFlagUpdate?.(data.flags),
     nodeUpdate: (data): void | undefined => this.h.onNodeUpdate?.(data.nodes),

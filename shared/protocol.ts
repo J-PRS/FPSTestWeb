@@ -180,10 +180,10 @@ export type ClientMessage =
   // pool cell at arrival minus measured uplink transit, so a forged or
   // lost intent only costs the sender - validation is the shot gate.
   | { type: 'reload'; weaponType: number; fireAt?: number }
-  // tickNack: client lost a tick-frame burst - asks the room to run a
+  // tickNack: client lost a tick-frame burst - asks for its own
   // full-record window so masked-field baselines reseed in ~1s instead
   // of waiting out the staggered-full cadence. Payload-free: gap size is
-  // diagnostic only and a forged nack just wastes a full window.
+  // diagnostic only and a forged nack just wastes that seat's full window.
   | { type: 'tickNack' }
   | { type: 'jump'; position: Vec3 }
   | { type: 'jetpack'; position: Vec3 }
@@ -455,9 +455,9 @@ export type ServerMessage =
   | { type: 'ping'; timestamp: number; clk?: number }
   | { type: 'pong'; timestamp: number }
   // Server-measured RTT echoed to the probed player - the scoreboard's
-  // client/server ping pair; the client number counts its own event-loop
-  // stall, this one doesn't.
-  | { type: 'srvPing'; rtt: number }
+  // client/server ping pair; timestamp pairs the measurement with the
+  // original probe so clock geometry never borrows a stale RTT.
+  | { type: 'srvPing'; rtt: number; timestamp?: number }
   | { type: 'chat'; playerId: string; text: string; team?: boolean; vgs?: string; muted?: boolean }
   // --- Match scoreboard (team-mode rooms) --------------------------------
   | { type: 'flagUpdate'; flags: { team: TeamId; pos: Vec3; home?: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[] }

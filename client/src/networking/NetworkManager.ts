@@ -3,7 +3,7 @@ import { encodePosition, encodeInputMove, encodeWireJson, encodePosClaim, encode
 import type { ClientMessage, ServerMessage, GameStatePlayer, IntelContact, LocalPlayerState, SnapshotPlayer, TransportKind } from '../../../shared/protocol.js';
 import type { PickupKind } from '../../../shared/pickups.js';
 import type { DeployKind } from '../../../shared/deployables.js';
-import { TieredTransport, benchTier, rewardTier } from './tiers.js';
+import { TieredTransport, benchTier, rewardTier, wtBadCause } from './tiers.js';
 import { WorkerTransport } from './WorkerTransport.js';
 import type { GameTransport, TransportFactory } from './transport.js';
 import { NetTelemetry } from './netTelemetry.js';
@@ -327,7 +327,11 @@ export class NetworkManager {
    *  outer respawn so an inner lane's own reconnect always wins. */
   private deadSince: number | null = null;
   private jsonLaneReconnects = 0;
+  /** First watchdog tick that saw sustained WT-quality evidence. */
+  private wtBadSince = 0;
   private static readonly STALL_MS = 4000;
+  private static readonly WT_BAD_WARMUP_MS = 12_000;
+  private static readonly WT_BAD_FOR_MS = 4000;
   /** JSON events (ping/stateHash/hits/spawns) land several times a second
    *  in any live room - 10s of silence while ticks flow is a dead lane,
    *  never a quiet match. */
@@ -363,6 +367,7 @@ export class NetworkManager {
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
     this.lastRxAt = Date.now();
+    this.wtBadSince = 0;
     this.stallTimer ??= setInterval((): void => this.checkStall(), 1000);
     const dial = (): Promise<void> => new Promise((resolve, reject): void => {
       try {
@@ -524,6 +529,20 @@ export class NetworkManager {
       this.hiddenKeepalive();
       return;
     }
+    const now = Date.now();
+    const wtWhy = this.wtQualityCause(now);
+    if (wtWhy) {
+      if (this.wtBadSince === 0) {this.wtBadSince = now;}
+      if (now - this.wtBadSince >= NetworkManager.WT_BAD_FOR_MS) {
+        logger.warn(`wt lane degraded: ${wtWhy} for ${Math.round((now - this.wtBadSince) / 1000)}s - benching tier and reprobing`);
+        benchTier('wt', 120_000);
+        this.wtBadSince = 0;
+        this.rebuildLane();
+        return;
+      }
+    } else {
+      this.wtBadSince = 0;
+    }
     const stall = this.laneStall();
     if (!stall.laneDead && (stall.lastRx === 0 || stall.silent < NetworkManager.STALL_MS)) {
       this.noteHealthyTier();
@@ -572,6 +591,27 @@ export class NetworkManager {
       this.lastPingSendTime = now;
       this.send({ type: 'ping', timestamp: now });
     }
+  }
+
+  /** WT quality verdict for this second's watchdog tick. Delivery-gap and
+   *  client-ping are deliberately excluded: both can be main-thread artifacts,
+   *  while seq loss and server-echo RTT are wire truths. */
+  private wtQualityCause(now: number): string | null {
+    if (this.ws?.tier !== 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
+    const srvRtt = this.serverPingMs ?? this.telemetry.ping;
+    return wtBadCause(this.telemetry.packetLoss(now), srvRtt);
+  }
+
+  /** Rebuild the whole transport through the normal connect path. */
+  private rebuildLane(): void {
+    const url = this.lastUrl!;
+    this.ws?.disconnect();
+    this.ws = null;
+    this.connected = false;
+    // A zombie/degraded lane may never fire close, so onDisconnect's veil
+    // arm can't be relied on here.
+    if (this.onlineExpected) {this.onSessionDrop?.();}
+    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
   }
 
   /** Silence + lane-dead measurement. Worker transports stamp liveness
@@ -627,14 +667,7 @@ export class NetworkManager {
         return;
       }
     }
-    const url = this.lastUrl!;
-    this.ws?.disconnect();
-    this.ws = null;
-    this.connected = false;
-    // A zombie lane dies silently - the inner transport's close event may
-    // never fire, so onDisconnect's veil arm can't be relied on here.
-    if (this.onlineExpected) {this.onSessionDrop?.();}
-    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+    this.rebuildLane();
   }
 
   /** Online session whose socket is down right now (reconnect loop
@@ -955,6 +988,9 @@ this.sendDrops += 1;
    *  fireAt claims ride on this: the server measures (arrival - fireAt)
    *  as the claim's true uplink transit instead of an EMA guess. */
   private readonly serverClock = new ServerClock();
+  /** Server ping stamp -> worker receipt time, held until its measured
+   *  echo RTT returns on srvPing. Bounded; probes arrive on a slow cadence. */
+  private readonly pingRxAt = new Map<number, number>();
 
   /** Server-side RTT probe - echo verbatim; the timestamp is the
    *  server's clock, not ours. Clock estimation and persistence-gated
@@ -967,8 +1003,12 @@ this.sendDrops += 1;
     // digits under load) straight into the clock.
     // Prefer the server's wire-only echo RTT: the client ping number includes
     // renderer/event-loop queueing, which is not network asymmetry and must
-    // not become a fireAt clock correction.
-    this.serverClock.pingReceived(timestamp, this.serverPingMs ?? this.telemetry.ping, rxAt ?? Date.now(), clkBias);
+    // not become a fireAt clock correction. This is only bootstrap geometry;
+    // the srvPing reply pairs this exact stamp with its own measured RTT.
+    const rx = rxAt ?? Date.now();
+    this.pingRxAt.set(timestamp, rx);
+    if (this.pingRxAt.size > 8) {this.pingRxAt.delete(this.pingRxAt.keys().next().value as number);}
+    this.serverClock.pingReceived(timestamp, this.serverPingMs ?? this.telemetry.ping, rx, clkBias);
   }
 
   /** Estimated server wall-clock right now - undefined until the first
@@ -1659,8 +1699,15 @@ this.sendDrops += 1;
    *  the Alt+Q dump so the 7ms/61ms reading answers "is it systematic". */
   srvAsymMs = 0;
   srvAsymN = 0;
-  noteSrvPing(rtt: number | null): void {
+  noteSrvPing(rtt: number | null, timestamp?: number): void {
     this.serverPingMs = rtt;
+    if (rtt !== null && timestamp !== undefined) {
+      const rx = this.pingRxAt.get(timestamp);
+      if (rx !== undefined) {
+        this.pingRxAt.delete(timestamp);
+        this.serverClock.pingReceived(timestamp, rtt, rx, undefined, true);
+      }
+    }
     if (rtt === null || rtt <= 0 || this.telemetry.ping <= 0) {return;}
     const asym = (rtt - this.telemetry.ping) / 2;
     this.srvAsymMs = this.srvAsymMs === 0 ? asym : this.srvAsymMs * 0.9 + asym * 0.1;

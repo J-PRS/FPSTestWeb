@@ -102,11 +102,13 @@ The first cert expires **2026-11-06**. Renew before then:
   redirects 443 to the local listener. Verified 2026-10-24 with 9443 closed.
 - Caddy must not use UDP 443 (HTTP/3 off, see `readme.md`).
 - Kernel-level per-source DDoS limits live in `/etc/kribes-ddos.nft`
-  (reflection-port drops + 500pps/src on UDP 443/9444/9898,
+  (reflection-port drops + 500pps/src burst 100 packets on UDP 443/9444/9898,
   30 new-conns/s on TCP 443/8443-8445), loaded by `kribes-ddos.service`.
   The UDP ceiling was raised 2026-12-16 because one WT client measures about
   40pps toward the server and several players/bots behind one NAT can exceed
-  300pps without being an attack. To reload, build a transactional file with
+  300pps without being an attack. The burst bucket is 100 because nft's tiny
+  default burst dropped ordinary synchronized QUIC ACK microbursts even when
+  the average rate was far below the cap. To reload, build a transactional file with
   `destroy table inet kribes` followed by `include "/etc/kribes-ddos.nft"` and
   apply it with `sudo nft -f`; loading the .nft directly duplicates rules in
   the already-live table.

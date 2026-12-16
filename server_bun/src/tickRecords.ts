@@ -477,11 +477,9 @@ this.metrics.recordsSuppressed += 1;
     // (masked-out groups emit the retained slot value). A skipped full
     // would leave that drift unbounded, so forced fulls must bypass
     // tier skipping like hit-window forced sends.
-    // introSeq window (tickNack reseed): EVERY client's basis may be
-    // corrupt -- records go room-wide full for ~1s. Per-joiner fulls
-    // ride rec.full below instead, so a fresh seat doesn't poison the
-    // shared delta stream.
-    const fullRecord = freshWireId || room.tickSeq - room.introSeq < 20
+    // Per-seat join/nack fulls ride rec.full below instead of poisoning
+    // the shared delta stream for the whole room.
+    const fullRecord = freshWireId
       || (room.tickSeq + wireId) % TickFanout.FULL_RECORD_EVERY === 0;
     rec.force = gate.forceSend || fullRecord;
     rec.hidden = gate.hidden;

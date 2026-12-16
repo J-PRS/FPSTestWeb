@@ -5,12 +5,24 @@
  *  clock in the wrong direction, the next claims measure the overshoot as
  *  real bias, and the loop oscillates hundreds of ms (prod netbot reports
  *  swung clk from +200 to -886 while smp stayed at +200). */
+type ClockSample = { at: number; rtt: number; offset: number; exact: boolean };
+
+function bestClockSample(ring: ClockSample[]): ClockSample {
+  const exacts = ring.filter((s): boolean => s.exact);
+  const candidates = exacts.length > 0 ? exacts : ring;
+  let best = candidates[candidates.length - 1]!;
+  for (const s of candidates) {
+    if (s.rtt < best.rtt) {best = s;}
+  }
+  return best;
+}
+
 export class ServerClock {
   private offset = 0;
   private synced = false;
   private biasSign = 0;
   private biasStreakN = 0;
-  private readonly rttRing: { at: number; rtt: number }[] = [];
+  private readonly sampleRing: ClockSample[] = [];
   /** Last raw geometry sample and server feedback, pre-filter. */
   sampleMs: number | undefined;
   biasMs: number | undefined;
@@ -19,15 +31,26 @@ export class ServerClock {
   get offsetMs(): number { return this.offset; }
   get biasStreak(): number { return this.biasStreakN; }
 
-  pingReceived(timestamp: number, rttMs: number, rxAt: number, clkBias?: number): void {
-    const floor = this.noteRtt(rttMs, rxAt);
+  pingReceived(timestamp: number, rttMs: number, rxAt: number, clkBias?: number, exact = false): void {
     const sample = timestamp + rttMs / 2 - rxAt;
     this.sampleMs = sample;
-    if (!this.synced || Math.abs(sample - this.offset) > 200) {
-      this.offset = sample;
+    // Queue noise is one-sided and bursty, while clock truth changes slowly.
+    // Filter like NTP: keep recent probes and steer from the least-delayed
+    // one instead of letting a single backed-up reliable batch reseat the
+    // clock hundreds of ms in the wrong direction. Echo-paired samples win
+    // outright: pairing each stamp with its own measured RTT removes the
+    // previous-probe mismatch that approximate bootstrap samples carry.
+    this.sampleRing.push({ at: rxAt, rtt: rttMs, offset: sample, exact });
+    const cutoff = rxAt - 60_000;
+    while (this.sampleRing.length > 0 && this.sampleRing[0]!.at < cutoff) {this.sampleRing.shift();}
+    if (this.sampleRing.length > 20) {this.sampleRing.shift();}
+    const best = bestClockSample(this.sampleRing);
+    const geometry = best.offset;
+    if (!this.synced || Math.abs(geometry - this.offset) > 200) {
+      this.offset = geometry;
       this.synced = true;
     } else {
-      this.offset += (sample - this.offset) * 0.2;
+      this.offset += (geometry - this.offset) * 0.2;
     }
 
     if (clkBias !== undefined && Number.isFinite(clkBias)) {
@@ -50,17 +73,8 @@ export class ServerClock {
     // most half the clean RTT, even on a perfectly asymmetric link. Feedback
     // may trim inside that interval, but anything beyond it is necessarily
     // queue/measurement noise or control overshoot, not wire asymmetry.
-    const bound = floor / 2;
-    this.offset = Math.min(sample + bound, Math.max(sample - bound, this.offset));
-  }
-
-  private noteRtt(rttMs: number, at: number): number {
-    if (Number.isFinite(rttMs) && rttMs > 0) {this.rttRing.push({ at, rtt: rttMs });}
-    const cutoff = at - 60_000;
-    while (this.rttRing.length > 0 && this.rttRing[0]!.at < cutoff) {this.rttRing.shift();}
-    let min = Infinity;
-    for (const e of this.rttRing) {if (e.rtt < min) {min = e.rtt;}}
-    return min === Infinity ? Math.max(0, rttMs) : min;
+    const bound = best.rtt / 2;
+    this.offset = Math.min(geometry + bound, Math.max(geometry - bound, this.offset));
   }
 
   serverNow(localNow: number): number | undefined {
@@ -74,5 +88,6 @@ export class ServerClock {
     this.synced = false;
     this.biasSign = 0;
     this.biasStreakN = 0;
+    this.sampleRing.length = 0;
   }
 }

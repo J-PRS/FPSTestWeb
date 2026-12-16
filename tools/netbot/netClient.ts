@@ -107,6 +107,7 @@ export class NetClient {
   private lastHitSeq = 0;
   private lastTickSeq = -1;
   private lastTickQuiet = -1;
+  private lastTickNackAt = 0;
   private readonly pendingTickMissed = new Set<number>();
   private lastConfirmedTickLoss = -1;
   private tickLossStreak = 0;
@@ -159,6 +160,7 @@ export class NetClient {
   private joinTimer: ReturnType<typeof setInterval> | null = null;
   pingMs = 0;
   private readonly serverClock = new ServerClock();
+  private readonly pingRxAt = new Map<number, number>();
   /** Server-measured ping/pong RTT - the reference uplinkBias subtracts,
    *  distinct from the client-measured pingMs event-loop number. */
   srvPingMs: number | undefined;
@@ -360,11 +362,22 @@ export class NetClient {
       // intentional sparse cadence masquerades as WT packet loss.
       const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
       let quietLeft = Math.min(quietDelta, rawGap);
+      let missing = 0;
       for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
         if (quietLeft > 0) {quietLeft -= 1; continue;}
         this.pendingTickMissed.add(s);
+        missing += 1;
       }
       if (this.pendingTickMissed.size > 256) {this.pendingTickMissed.clear();}
+      // Browser parity: a real client asks for a full-record window after
+      // a non-quiet burst instead of waiting for staggered fulls. Keep the
+      // raw loss accounting above; the nack exercises recovery rather than
+      // hiding the hole.
+      const now = Date.now();
+      if (missing > 0 && now - this.lastTickNackAt >= 250) {
+        this.lastTickNackAt = now;
+        this.send({ type: 'tickNack' });
+      }
     }
     this.confirmTickLosses(tick.tickSeq);
     this.lastTickSeq = tick.tickSeq;
@@ -383,6 +396,10 @@ export class NetClient {
     for (const s of due) {
       this.pendingTickMissed.delete(s);
       this.tel.tickGaps += 1;
+      // Exact seqs are the cross-client causality test: holes shared by
+      // independent netbots convict server/near-server loss; disjoint holes
+      // convict the last mile or per-connection transport.
+      console.log(`[tick-loss ${new Date().toISOString()}] ${this.id} seq=${s}`);
       this.tickLossStreak = this.lastConfirmedTickLoss === s - 1 ? this.tickLossStreak + 1 : 1;
       this.lastConfirmedTickLoss = s;
       this.tel.tickGapMax = Math.max(this.tel.tickGapMax, this.tickLossStreak);
@@ -577,15 +594,27 @@ export class NetClient {
       }
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
-      case 'srvPing': { this.srvPingMs = m.rtt; break;
+      case 'srvPing': {
+        this.srvPingMs = m.rtt;
+        if (m.timestamp !== undefined) {
+          const rx = this.pingRxAt.get(m.timestamp);
+          if (rx !== undefined) {
+            this.pingRxAt.delete(m.timestamp);
+            this.serverClock.pingReceived(m.timestamp, m.rtt, rx, undefined, true);
+          }
+        }
+        break;
       }
       // Server-issued RTT probe - echo verbatim like the browser's
       // pingReceived; the timestamp is the server's clock, not ours.
-      // stamp + rtt/2 also seeds the clock offset fireAt rides on - 
+      // stamp + rtt/2 also seeds the clock offset fireAt rides on -
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });
-        this.serverClock.pingReceived(m.timestamp, this.srvPingMs ?? this.pingMs, Date.now(), m.clk);
+        const rx = Date.now();
+        this.pingRxAt.set(m.timestamp, rx);
+        if (this.pingRxAt.size > 8) {this.pingRxAt.delete(this.pingRxAt.keys().next().value as number);}
+        this.serverClock.pingReceived(m.timestamp, this.srvPingMs ?? this.pingMs, rx, m.clk);
         break;
       }
     }

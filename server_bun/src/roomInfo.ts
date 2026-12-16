@@ -3,7 +3,7 @@
  * Four groups: base identity/spec, ping/nack/reconnect plumbing, the
  * binary-wire + claim-verb surface, and the proximity/authority reads.
  * Extracted from Room.ts 2026-11-22 - members it reads that were
- * private (lastNackAt, lastPingStamp, beamSweep, deployGate,
+ * private (lastPingStamp, beamSweep, deployGate,
  * applyClassScale) are package-visible on Room for this module.
  */
 import type { Room } from './Room.ts';
@@ -81,35 +81,20 @@ function infoBase(room: Room, roomName: string): Partial<RoomInfo> {
  *  RoomInfo since Partial spreads cannot prove required fields). */
 function infoPing(room: Room): Partial<RoomInfo> {
   return {
-    // tickNack: reuse the introSeq full-window  -  every record goes full
-    // for ~1s, which reseeds every client's baselines whether they
-    // nacked or not (records are shared; scoping per-socket isn't
-    // possible without per-socket encodes). 500ms room cooldown so a
-    // nack-storm can't hold the room on fulls permanently.
+    // tickNack: scope recovery to the requesting seat's intro window. The
+    // fanout already carries a full side-copy for intro recipients, so one
+    // lossy client no longer forces every other client onto large full
+    // frames - room-wide amplification makes a congested link worse.
     drainedForTicks: (pid): boolean => room.connections.drainedForTicks(pid),
-    // A spectator's gap is scoped to their own intro window  -  spec
-    // count is unbounded, so room-wide fulls per spec nack would be an
-    // amplifier. Player nacks still take nackFulls (their basis
-    // corruption is ambiguous, so everyone reseeds).
+    // Re-arm cap: a nack storm must not restamp every packet; an open
+    // window still paying out already covers the loss. Once it expires a
+    // fresh nack opens exactly one new per-seat full cadence window.
     nackFor: (pid): boolean => {
-      if (!room.spectators.has(pid)) {return false;}
-      // Re-arm cap: a spec nack storm would otherwise hold introPending
-      // true forever  -  every record double-encodes rec.full at 20Hz
-      // permanently. An open window still paying out covers the nack.
       if (room.tickSeq - (room.introPlayers.get(pid) ?? -100) < 20) {return true;}
       room.markIntro(pid);
       return true;
     },
     isSpectator: (pid): boolean => room.spectators.has(pid),
-    nackFulls: (): void => {
-      const now = wallNow();
-      if (now - room.lastNackAt < 500) {return;}
-      // A window still paying out covers every client  -  re-stamping
-      // would let a nack every 500ms hold the room on fulls forever.
-      if (room.tickSeq - room.introSeq < 20) {return;}
-      room.lastNackAt = now;
-      room.introSeq = room.tickSeq;
-    },
     readySpawn: (pid): void => room.releaseReady(pid),
     admitQueue: (pid, ids): void => { room.admitPending.set(pid, ids); },
     floodPause: (pid, ms): void => room.connections.floodPause(pid, ms),
@@ -143,7 +128,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
       // Echo the server-measured RTT back  -  the client's own ping/pong
       // number includes its event-loop stall, so the pair reads as
       // "client/server" and splits a busy renderer from a slow wire.
-      room.sendToPlayer(pid, { type: 'srvPing', rtt });
+      room.sendToPlayer(pid, { type: 'srvPing', rtt, timestamp: stamp });
     },
     uplinkNote: (pid, fireAt, arrivedAt): void => {
       // (arrival - declared instant) is this claim's uplink transit  -

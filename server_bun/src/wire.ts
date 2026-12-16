@@ -124,8 +124,8 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   // tickNack: the client detected a tickSeq gap on the lossy lane -
-  // answer with a full-record window (Room.nackFulls, room-cooldowned).
-  // Limit is per-player flood control; the real cap is the room one.
+  // answer with that seat's own full-record window. Limit is per-player
+  // flood control; the intro window itself caps re-arming.
   tickNack: {
     limit: { maxCount: 4, windowMs: 1000 },
     validate: (obj) => obj.type === 'tickNack'
@@ -134,15 +134,14 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id): void | undefined => {
       // A nack from a still-gated client is noise, not loss: its gaps
       // come from the intro hold by design, its decode basis reseeds on
-      // the intro fulls, and stamping introSeq here would grow the very
-      // join burst the gate is waiting on.
+      // the intro fulls, and restamping that window here would grow the
+      // very join burst the gate is waiting on.
       if (h.roomInfo.drainedForTicks?.(id) === false) {return;}
-      // A spectator's gap is theirs alone - scope the reseed to their own
-      // intro window instead of forcing room-wide fulls (spec count is
-      // unbounded relative to players, so a nacking spec fleet would be a
-      // full-record amplifier).
-      if (h.roomInfo.nackFor?.(id) === true) {return;}
-      return h.roomInfo.nackFulls?.();
+      // Every gap is per-receiver basis damage, so every reseed is scoped
+      // to that receiver. Room-wide fulls amplified congestion exactly when
+      // the link had already proven itself lossy.
+      h.roomInfo.nackFor?.(id);
+      return undefined;
     },
   },
 

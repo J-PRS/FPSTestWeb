@@ -29,7 +29,7 @@ const HELD_GRACE_TICKS = 60;
  *  delivered stale or shed at the cap, and the seq gaps pollute loss
  *  telemetry with a pattern that isn't loss. Until the outbox first
  *  drains below this floor, tick frames are held (counted separately,
- *  not as drops); the introSeq full window reseeds the basis either
+ *  not as drops); the seat's intro full window reseeds the basis either
  *  way, so nothing the client could have decoded is lost. */
 const INTRO_DRAIN_FLOOR = 32 * 1024;
 
