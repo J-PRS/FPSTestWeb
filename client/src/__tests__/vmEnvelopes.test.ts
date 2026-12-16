@@ -153,9 +153,10 @@ describe('VmEnvelopes.swing chaining', (): void => {
     const pa = hostA.hammerGroup.position, pb = hostB.hammerGroup.position;
     expect(pb.x).toBeCloseTo(-pa.x, 5);
     expect(pb.y).toBeCloseTo(pa.y, 5);
-    const ra = hostA.hammerGroup.rotation, rb = hostB.hammerGroup.rotation;
-    expect(rb.x).toBeCloseTo(ra.x, 5);
-    expect(rb.y).toBeCloseTo(-ra.y, 5);
-    expect(rb.z).toBeCloseTo(-ra.z, 5);
+    const qa = hostA.hammerGroup.quaternion, qb = hostB.hammerGroup.quaternion;
+    expect(qb.x).toBeCloseTo(qa.x, 5);
+    expect(qb.y).toBeCloseTo(-qa.y, 5);
+    expect(qb.z).toBeCloseTo(-qa.z, 5);
+    expect(qb.w).toBeCloseTo(qa.w, 5);
   });
 });

@@ -305,15 +305,16 @@ export class VmEnvelopes {
   // lag the handle and then snap into the contact.
   private updateSwingDip(dt: number): number {
     const v = this.poseSwingDip(dt);
-    // Mirror across the screen-vertical plane for the backswing: x flips,
-    // yaw/roll flip, pitch survives. Component negation is the cheap
-    // approximation every melee game ships - exact at these angles for
-    // anything the eye can measure in 130ms.
+    // Mirror across the screen-vertical plane for the backswing. The pose
+    // mirror of a rigid body is quaternion conjugation q'=(qx,-qy,-qz,qw)
+    // - negating EULER components is not M*R*M under XYZ composition and
+    // at the cock pose's -0.8 rad yaw it threw the head across the frame
+    // instead of mirroring it (the off-center backswing report).
     if (this.swingMirrored && this.swingT >= 0) {
       const hg = this.h.hammerGroup;
       hg.position.x *= -1;
-      hg.rotation.y *= -1;
-      hg.rotation.z *= -1;
+      const q = hg.quaternion;
+      q.set(q.x, -q.y, -q.z, q.w);
     }
     return v;
   }

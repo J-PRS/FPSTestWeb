@@ -156,6 +156,11 @@ export class PlayerInput {
   jumpHeld = false;
 
   beltHeld = false;
+  // Held-state melee: browser key-repeat is a quirk chain (rate varies,
+  // drops in some focus/pointer-lock states) - hold-to-whack cannot ride
+  // it. Darktide-style auto-chain: while held, the player re-swings the
+  // first frame each cooldown opens. Cleared on keyup like every hold.
+  meleeHeld = false;
 
   // One-shot reload press edge - fireWeapons consumes + clears it.
   reloadPending = false;
@@ -225,6 +230,8 @@ export class PlayerInput {
     this.jumpHeld = false;
 
     this.beltHeld = false;
+
+    this.meleeHeld = false;
 
     this.reloadPending = false;
 
@@ -304,7 +311,7 @@ export class PlayerInput {
 
     if (matchCode('reload', e.code) && !e.repeat) {this.reloadPending = true;}
 
-    if (matchCode('melee', e.code)) {h.melee();}
+    if (matchCode('melee', e.code)) {this.meleeHeld = true; h.melee();}
 
     if (matchCode('camera', e.code)) {h.toggleCamera();}
 
@@ -410,6 +417,8 @@ export class PlayerInput {
       if (matchCode('skill', e.code)) {h.skillRelease();}
 
       if (matchCode('belt', e.code)) {this.beltHeld = false;}
+
+      if (matchCode('melee', e.code)) {this.meleeHeld = false;}
 
       if (matchCode('sidearm', e.code)) {h.secondaryUp();}
 

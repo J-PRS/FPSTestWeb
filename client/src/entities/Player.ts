@@ -813,10 +813,11 @@ export class Player {
     this.weaponDrawT = Math.max(0, this.weaponDrawT - dt);
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
     this.meleeBufferT = Math.max(0, this.meleeBufferT - dt);
-    // Flush the buffered press the first frame the cooldown is open.
+    // Flush the buffered press the first frame the cooldown is open -
+    // or auto-chain while the key is HELD (the repeat-independent path).
     // Dead/spectating mirrors the input layer's own gate - the flush
     // bypasses the keypress path, so it re-checks here.
-    if (this.meleeBufferT > 0 && this.meleeCooldown <= 0) {
+    if ((this.meleeBufferT > 0 || this.input.meleeHeld) && this.meleeCooldown <= 0) {
       this.meleeBufferT = 0;
       if (!this.isDead && !this.status.spectating) {this.tryMelee();}
     }
