@@ -547,6 +547,9 @@ export class Projectile {
       this.vel.y += GRAVITY * seconds;
     }
     this.age += seconds;
+    // The jump lands on an exact epoch, not on the old fixed-cell phase -
+    // carrying a stale remainder would run every later cell that far early.
+    this.cellAcc = 0;
     // The jump reads as a discontinuity to the trail driver - it cuts
     // every layer on its next tick, no caller declaration needed.
     this.rendered.copy(this.pos).add(this.renderOffset);
@@ -769,7 +772,7 @@ export class Projectile {
    *  server stamped) - the replica projects only the delta to its own
    *  age, never the full age, or the fast-forward window double-counts
    *  (and with it every bounce the swept ff resolved inside it). */
-  reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number): void {
+  reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number, cause: 'echo' | 'keyframe' = 'keyframe'): void {
     const delta = Math.max(0, targetAge - stateAge);
     Projectile._reanchorOld.copy(this.rendered);
     const simX = this.pos.x; const simY = this.pos.y; const simZ = this.pos.z;
@@ -786,10 +789,14 @@ export class Projectile {
     // Clock sync: the splice trusts the authority's spawn state verbatim -
     // the age rides with it or the two timelines diverge ~transit every bind.
     this.age = targetAge;
+    // pos is now exact at targetAge. Keeping the previous sub-cell
+    // remainder would make the next fixed cell fire that far too early,
+    // a systematic 0-50ms forward lead after every echo/keyframe reseat.
+    this.cellAcc = 0;
     this.jerkProbe.noteAuthorityReseat(this.age);
     this.computeRendered();
     this.renderOffset.add(Projectile._reanchorOld).sub(this.rendered);
-    noteRenderOffset('reseat', this.renderOffset.length());
+    noteRenderOffset(cause, this.renderOffset.length());
     this.computeRendered();
     // pos just re-anchored on the wire truth - the offset splices the
     // MESH, but ribbons sample sim pos. Small corrections (the 400ms

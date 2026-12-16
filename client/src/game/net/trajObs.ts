@@ -43,6 +43,10 @@ export interface KfEvent {
   stale?: boolean;
 }
 export const kfEvents: KfEvent[] = [];
+/** Largest correction measurements, newest-first-ish but ordered by dev.
+ *  The recent ring evicts the one catastrophic row under high keyframe
+ *  volume exactly when that row is the evidence needed. */
+export const kfWorst: KfEvent[] = [];
 
 /** Low-water keyframe transit estimate and stale-drop census. Lag far
  *  above the connection's normal transit means a newer periodic keyframe

@@ -3,14 +3,14 @@
  *  classes surface in the Alt+Q dump from ANY game (harness or human),
  *  instead of needing dedicated probe runs to detect them. */
 
-import { kfDevStats, birthLeadBias, echoTransit, earlyAlongSigned, earlyAlongWt, earlyAlongDt, kfEvents, kfLag } from '../game/net/trajObs.js';
+import { kfDevStats, birthLeadBias, echoTransit, earlyAlongSigned, earlyAlongWt, earlyAlongDt, kfEvents, kfLag, kfWorst } from '../game/net/trajObs.js';
 import { registerDiag } from '../core/fxDiag.js';
 
 /** Render-offset provenance. The peak alone cannot distinguish a death
  *  contact snap, an authority reseat, and a deliberate muzzle splice. */
 export const renderOffsetObs = {
-  counts: { birth: 0, reseat: 0, death: 0 },
-  peaks: { birth: 0, reseat: 0, death: 0 },
+  counts: { birth: 0, echo: 0, keyframe: 0, death: 0 },
+  peaks: { birth: 0, echo: 0, keyframe: 0, death: 0 },
 };
 
 export type RenderOffsetCause = keyof typeof renderOffsetObs.counts;
@@ -247,7 +247,7 @@ registerDiag('shells', () => ({
   birthLeadMs: Math.round(birthLeadBias.seconds * 1000),
   echoTransitMs: Math.round(echoTransit.seconds * 1000), echoN: echoTransit.n,
   kfLagMs: Math.round(kfLag.baseSec * 1000), kfStaleDrops: kfLag.staleDrops,
-  kfEvents: kfEvents.slice(-20),
+  kfEvents: kfEvents.slice(-20), kfWorst: kfWorst.slice(0, 5),
   airByWt: [...airJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([w, n]) => `w${w}:${n}`).join(' '),
   jerkAges: jerkEvents.filter((e) => !e.own).slice(-60).map((e) => Math.round(e.age * 10) / 10),
 }));

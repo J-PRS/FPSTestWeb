@@ -5,7 +5,7 @@ import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
-import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag } from './trajObs.js';
+import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag, kfWorst } from './trajObs.js';
 import { noteRenderOffset } from '../../projectiles/shellObs.js';
 
 export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag };
@@ -187,7 +187,7 @@ function noteKfEvent(a: KeyframeReseatArgs, rawDt: number, dev: number, delta: P
   // rows, then favor anomalies so a few thousand clean keyframes can't
   // evict the one 100m correction the dump exists to explain.
   if (kfEvents.length >= 20 && dev < 0.5 && Math.abs(rawDt) < 0.15 && lagMs < 150) {return;}
-  kfEvents.push({
+  const row = {
     id: a.id ?? '', wt: a.wt ?? -1,
     age: Math.round(a.age * 1000) / 1000,
     elapsed: Math.round(a.elapsed * 1000) / 1000,
@@ -199,8 +199,14 @@ function noteKfEvent(a: KeyframeReseatArgs, rawDt: number, dev: number, delta: P
     dz: Math.round(delta.z * 100) / 100,
     clk: a.clk,
     stale: stale || undefined,
-  });
+  };
+  kfEvents.push(row);
   if (kfEvents.length > 80) {kfEvents.shift();}
+  if (!stale && dev > 1) {
+    kfWorst.push(row);
+    kfWorst.sort((x, y): number => y.dev - x.dev);
+    if (kfWorst.length > 8) {kfWorst.length = 8;}
+  }
 }
 
 function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py: number, pz: number): void {

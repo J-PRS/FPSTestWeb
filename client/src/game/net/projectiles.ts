@@ -350,7 +350,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z, preAge = lp.age;
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
-    exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
+    exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000), 'echo');
   noteEchoBindProbes(deps, nm, lp, a, { vx: preVx, vy: preVy, vz: preVz, age: preAge });
 }
 

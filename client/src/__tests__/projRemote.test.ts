@@ -154,6 +154,17 @@ describe('ballistic echo projection', (): void => {
     p.dispose();
   });
 
+  it('reanchor and advance reset the fixed-cell remainder at their exact epoch', (): void => {
+    const p = shellAt([0, 50, 0], [60, 20, 0]);
+    (p as unknown as { cellAcc: number }).cellAcc = 0.037;
+    p.reanchorTo({ x: 30, y: 55, z: 0 }, { x: 60, y: 10, z: 0 }, 0.5, 0.8);
+    expect((p as unknown as { cellAcc: number }).cellAcc).toBe(0);
+    (p as unknown as { cellAcc: number }).cellAcc = 0.031;
+    p.advanceBy(0.1);
+    expect((p as unknown as { cellAcc: number }).cellAcc).toBe(0);
+    p.dispose();
+  });
+
   it('advanceBy displaces ballistically and ages vy', (): void => {
     const p = shellAt([0, 50, 0], [60, 20, 0]);
     const vy0 = p.vel.y;
