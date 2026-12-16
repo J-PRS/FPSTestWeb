@@ -56,7 +56,7 @@ const EMPTY_DIP_ROT = -0.3;
 const LB_CANT_Y = -0.1; // undrawn bow rides low, out of the ski sightline
 const LB_DRAW_Y = 0.12;  // drawn bow rises so the nock/arrow line sits in frame - watching the arrow come back IS the draw feedback
 const LB_DRAW_X = -0.09; // and slides toward center, same reason
-const LB_CANT_ROLL = -0.16; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean
+const LB_CANT_ROLL = -0.27; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean. ~15.5deg idle, ~29deg at full draw (the 1+raise*0.9 commitment deepening)
 
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil

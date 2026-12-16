@@ -115,17 +115,31 @@ consistency holds.
 
 First weapon where pose is a state machine, not one pose plus recoil:
 
-- IDLE: low-right, canted 30-45 deg, nearly out of frame - upper limb
-  tip visible as presence cue. At 40 m/s ski speed, screen real estate
-  is sacred; a vertical bow center-frame is unacceptable.
-- RAISING (first 100-150ms of draw input): bow swings up into frame,
-  canting toward vertical as the string starts back. Not charge yet -
-  commitment theater.
-- DRAWING/HELD: centered, string back, limbs flexed, arrow nocked with
-  a glow ramping with charge. Occupies sightline = the real movement-
-  adjacent cost.
+- IDLE: low-right, canted ~15.5 deg (LB_CANT_ROLL -0.27), mostly out
+  of the sightline. At 40 m/s ski speed, screen real estate is sacred;
+  a vertical bow center-frame is unacceptable.
+- RAISING (first ~150ms of draw input): bow swings up into frame as
+  the string starts back. Not charge yet - commitment theater.
+- DRAWING/HELD: centered, string back, limbs flexed, arrow nocked.
+  Occupies sightline = the real movement-adjacent cost.
 - RELEASE: string snap forward, bow drops back toward idle cant,
   recovery masked by the settle.
+
+AS-BUILT cant note (2026-12-16, supersedes the original 30-45deg
+idle/verticalizing-draw sketch): the implemented philosophy is
+traditional instinctive-archery form - the cant is a HOLD style kept
+consistent through the draw, deepening slightly at full commitment
+(1 + raise*0.9 multiplier): ~15.5deg idle, ~29deg at full draw. A web
+research sweep of real-world cant angles backs the number: traditional
+shooters cluster at 10-25deg (typical ~20), aggressive hunting cants
+run 30-45deg situationally, and the cant's whole purpose matches this
+weapon's design cost - it clears the upper limb from the sight picture
+and aligns the arrow under the shooting eye (World Archery coach
+manual: ancient longbow designs needed up to 20deg just for
+consistency). 29deg full-draw is the upper normal band: limb fully
+clear of the sightline without reading as a trick shot. The accuracy
+cost of extreme cant is a physical-archery effect (archer's paradox
+alignment) and does not exist in-game.
 
 Feedback is diegetic throughout: string travel, limb flex, arrow glow.
 No arms required because no part of the draw is hand-mediated. Audio:
