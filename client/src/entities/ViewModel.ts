@@ -555,7 +555,7 @@ export class ViewModel {
     this.kickAmount = stepKickSpring(this.kickAmount, this, dt);
     this.kickX *= Math.exp(-dt * this.kickDecay * 1.4); // jitter settles faster than the shove
     const kickZ = this.kickAmount * 0.55 * this.kickBack;
-    const kickY = this.kickAmount * 0.12;
+    const kickY = this.kickAmount * 0.12 * (this.kickAmp < 0 ? -1 : 1); // amp sign carries the vertical direction too - a negative-amp weapon (longbow's dead-release) jerks DOWN bodily, not nose-down-drift-up
     const { dip, switchDip, punch, thrust, swing, reload } = this.env.tick(dt);
     // The reload dip rides the switch pose constants - lower down, back
     // when ready is the same read as a holster/draw cycle.
