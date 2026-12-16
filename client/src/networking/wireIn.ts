@@ -96,11 +96,18 @@ export class WireIn {
   private demoted = false;
 
   /** Binary hits/kills that arrived before their wireIds minted - a
-   *  journaled replay or a gameState race can deliver the damage edge
-   *  ahead of the roster delta, and a hit dropped here is a MISSING
-   *  DAMAGE INSTANCE. Park them until the next 'wireIds' mint resolves
-   *  the ids; orphans past the staleness window drop with a warn. */
+   *  journaled replay or a cross-stream gameState race can deliver the
+   *  damage edge ahead of the roster seed, and a hit dropped here is a
+   *  MISSING DAMAGE INSTANCE. Park them until the next 'wireIds' mint or
+   *  same-epoch gameState resolves the ids; orphans past the staleness
+   *  window drop with a warn. */
   private readonly pendingWidEvents: { at: number; hit?: { shooterWid: number; targetWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number }; kill?: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }; proj?: ReturnType<typeof decodeProjSpawn> }[] = [];
+  /** False before this connection's first gameState. WT carries events
+   *  and gameState on independent ordered lanes, so post-seed events can
+   *  legitimately win the race to the client; expiring them before the
+   *  seed lands manufactures orphan storms on join. */
+  private wireRosterSeeded = false;
+  private wireEpochKey: string | undefined;
 
   /** Ring of recent health-affecting events - read by the desync dump so a
    *  hash mismatch says WHICH event diverged, not just that one did. */
@@ -132,6 +139,9 @@ export class WireIn {
     this.lastTickQuiet = -1;
     this.lastHitSeq = 0;
     this.pendingMissed.clear();
+    this.pendingWidEvents.length = 0;
+    this.wireRosterSeeded = false;
+    this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
     this.demoted = false;
   }
@@ -656,9 +666,14 @@ dropCensus.total += 1;
     // current set. v3 ids are per-room: the snapshot replaces, not merges.
     this.wireIds.clear();
     // Same epoch rule for queued binary hits - their wids belong to the
-    // room that sent them; resolving against a new room's map would
-    // misattribute the damage.
-    this.pendingWidEvents.length = 0;
+    // room that sent them; resolving against a reminted room's map would
+    // misattribute the damage. A same-epoch reseed instead drains them
+    // after the roster lands: on WT the event and gameState lanes are
+    // independently ordered, so a post-seed hit can legitimately win the
+    // client-side race and look pre-seed here.
+    const epochKey = `${String(data.room)}|${String(data.bootId)}|${String(data.roomEpoch)}`;
+    if (this.wireRosterSeeded && this.wireEpochKey !== epochKey) {this.pendingWidEvents.length = 0;}
+    this.wireEpochKey = epochKey;
     // v4 masked deltas inherit per-wireId state - a new room epoch must
     // not let a reassigned id keep the old player's last-decoded fields.
     this.tickPool.byId?.clear();
@@ -669,6 +684,7 @@ dropCensus.total += 1;
     // Routine reseeding belongs in Alt+Q; only a missing wid seed is a
     // wire-contract break worth console/client-log severity.
     if (data.wireIds === undefined) {logger.warn(widLine);} else {logger.info(widLine);}
+    this.wireRosterSeeded = true;
     this.drainPendingWidEvents();
     this.h.remoteReset(data.players);
     return true;
@@ -924,6 +940,14 @@ dedupCensus.hitSeqDrops += 1;
     this.h.onPlayerKill?.(data.shooterId, data.targetId, { weapon: data.weapon, air: data.air, steal: data.steal, at: data.at });
   }
 
+  private widEventMissing(p: (typeof this.pendingWidEvents)[number]): number[] {
+    let wids: number[] = [];
+    if (p.hit) {wids = [p.hit.shooterWid, p.hit.targetWid];}
+    else if (p.kill) {wids = [p.kill.shooterWid, p.kill.targetWid];}
+    else if (p.proj) {wids = [p.proj.ownerWireId];}
+    return wids.filter((wid): boolean => wid !== 0 && !this.wireIds.has(wid));
+  }
+
   /** Retry wid-unresolved binary hits/kills - resolves once the roster
    *  learns the ids (wireIds delta, gameState seed) or drops with a warn
    *  past the staleness window. A queued hit that replays carries its
@@ -934,14 +958,24 @@ dedupCensus.hitSeqDrops += 1;
     for (let i = this.pendingWidEvents.length - 1; i >= 0; i -= 1) {
       const p = this.pendingWidEvents[i]!;
       // Mints ride the same reliable broadcast - an unminted-wid event
-      // resolves within a packet or two. 1500ms is far above the lane-
-      // reorder window and far BELOW the wireId reissue quiet window, so
-      // a stale frame can't resolve against a recycled id's new owner.
-      if (now - p.at > 1500) {
+      // resolves within a packet or two once seeded. Before the first
+      // gameState, though, the event may already be post-seed server-side
+      // and merely have won the cross-stream race: keep it for the join
+      // window instead of manufacturing an orphan. Both windows sit far
+      // below the 60s wireId reissue quiet window.
+      const ttl = this.wireRosterSeeded ? 1500 : 10_000;
+      if (now - p.at > ttl) {
         this.pendingWidEvents.splice(i, 1);
         let kind = 'projSpawn';
         if (p.hit) {kind = 'hit';} else if (p.kill) {kind = 'kill';}
-        logger.warn(`binary ${kind} orphaned - wid never minted for ${JSON.stringify(p.hit ?? p.kill ?? p.proj)}`);
+        logger.warn('binary wid event orphaned', {
+          kind,
+          missing: this.widEventMissing(p),
+          ageMs: Math.round(now - p.at),
+          seeded: this.wireRosterSeeded,
+          roster: this.wireIds.size,
+          event: p.hit ?? p.kill ?? p.proj,
+        });
         continue;
       }
       const run = this.widReplay(p);

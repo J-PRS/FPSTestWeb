@@ -1,0 +1,57 @@
+/* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
+import { describe, expect, it } from 'vitest';
+import { WireIn } from '../networking/wireIn.js';
+import { encodeKill } from '../../../shared/wire.js';
+import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
+
+function makeWire(): { wire: WireIn; kills: any[][] } {
+  const kills: any[][] = [];
+  const host = {
+    noteRx(): void { return; },
+    resetJsonLaneCounter(): void { return; },
+    acceptSessionToken(): void { return; },
+    dropClaims(): void { return; },
+    clearResyncQuiet(): void { return; },
+    remoteReset(): void { return; },
+    replayFireIntents(): void { return; },
+    sendHeldWeapon(): void { return; },
+    joinHeld(): undefined { return undefined; },
+    reseat(): void { return; },
+    onGameState(): void { return; },
+    getLocalPlayerId(): string { return 'local'; },
+    confirmClaimHit(): void { return; },
+    patchRemotePlayer(): void { return; },
+    onPlayerKill: (...args: any[]): void => { kills.push(args); },
+  };
+  return { wire: new WireIn(host as never), kills };
+}
+
+function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
+  return {
+    type: 'gameState', players: [], room: 'headhunt-1', bootId: 10, roomEpoch,
+    protocolVersion: PROTOCOL_VERSION, wireIds,
+    localPlayerState: { position: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 }, health: 100, armor: 0, isDead: false },
+  } as unknown as ServerMessage;
+}
+
+describe('wire-id event/gameState race', (): void => {
+  it('holds a pre-seed kill until the first same-epoch gameState mints its ids', (): void => {
+    const { wire, kills } = makeWire();
+    wire.binary(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1 }));
+    expect(kills).toHaveLength(0);
+    wire.message(gameState());
+    expect(kills).toHaveLength(1);
+    expect(kills[0][0]).toBe('shooter');
+    expect(kills[0][1]).toBe('target');
+  });
+
+  it('drops unresolved events across a room-epoch remint instead of resolving old wids', (): void => {
+    const { wire, kills } = makeWire();
+    wire.message(gameState(1));
+    wire.binary(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1 }));
+    expect(kills).toHaveLength(1); // control: the same event resolves while the epoch is live
+    wire.binary(encodeKill({ shooterWid: 8, targetWid: 9, weapon: 1 }));
+    wire.message(gameState(2, { 7: 'shooter', 8: 'new-owner', 9: 'target' }));
+    expect(kills).toHaveLength(1);
+  });
+});
