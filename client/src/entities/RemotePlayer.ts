@@ -84,6 +84,9 @@ export class RemotePlayer {
   /** Last raw wire position - diagnostics only (render code reads the
    *  blended `position`). */
   get wirePosition(): THREE.Vector3 { return this.interp.wirePosition; }
+  /** Server-timeline stamp of `wirePosition`, for harness measurements
+   *  that need to separate intentional transport lag from replication error. */
+  get wireServerMs(): number { return this.interp.wireServerMs; }
   // Alias for the Forceable interface (Player/Ball use `pos`, we use `position`)
   get pos(): THREE.Vector3 { return this.position; }
   get isDead(): boolean { return this._isDead; }
@@ -127,6 +130,14 @@ export class RemotePlayer {
   get interpUnderruns(): number { return this.interp.underruns; }
   get interpExtCapMs(): number { return this.interp.extCapMs; }
   get interpAtCap(): boolean { return this.interp.atCap; }
+  /** Raw render-clock overrun past newest usable wire truth; diagnostic
+   *  split for post-gap coasting vs normal interpolation. */
+  get interpRenderOvershootMs(): number { return this.interp.renderOvershootMs; }
+  /** Wall age of the newest usable snapshot, not merely any stale row. */
+  get interpNewestSnapshotAgeMs(): number { return this.interp.newestSnapshotAgeMs; }
+  /** Measured cadence of this remote's wire stream - the starvation
+   *  horizon has to be read against this, not the nominal tick rate. */
+  get interpArrivalIntervalMs(): number { return this.interp.arrivalInterval; }
   get interpSimVel(): THREE.Vector3 { return this.interp.simVelocity; }
   get interpConverging(): boolean { return this.interp.converging; }
   /** The remote's own wire ping - server rewind depth needs the

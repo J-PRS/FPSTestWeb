@@ -87,18 +87,25 @@ export class ShellJerkProbe {
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
   private lastBounceAge = -99;
-  sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number; sx?: number; sy?: number; sz?: number }): void {
-    const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
-    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, f.clearance ?? 99, wt, age - this.lastBounceAge < 0.25);}
-    const clearance = f.clearance ?? 99;
-    const bouncesTaken = f.bouncesTaken ?? 0;
+  private postBounceState(age: number, bouncesTaken: number): boolean {
     if (bouncesTaken !== (this as {lb?: number}).lb) {(this as {lb?: number}).lb = bouncesTaken; if (bouncesTaken > 0) {this.lastBounceAge = age;}}
-    const postBounce = age - this.lastBounceAge < 0.25;
-    this.countOffsets(offLen, own);
-    if (dt <= 0.001) {return;}
+    return age - this.lastBounceAge < 0.25;
+  }
+
+  private noteFrame(dt: number, own: boolean): void {
     if (dt > 0.1) {shellObs.dtBig += 1;} else if (dt > 0.03) {shellObs.dtMid += 1;} else {shellObs.dtSmall += 1;}
     shellObs.frames += 1;
     if (own) {shellObs.framesOwn += 1;}
+  }
+
+  sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number; sx?: number; sy?: number; sz?: number }): void {
+    const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
+    const clearance = f.clearance ?? 99;
+    const postBounce = this.postBounceState(age, f.bouncesTaken ?? 0);
+    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, clearance, wt, postBounce);}
+    this.countOffsets(offLen, own);
+    if (dt <= 0.001) {return;}
+    this.noteFrame(dt, own);
     const dx = (rx - this.px) / dt, dy = (ry - this.py) / dt, dz = (rz - this.pz) / dt;
     this.px = rx; this.py = ry; this.pz = rz;
     if (!this.primed) {this.primed = true; this.vx = dx; this.vy = dy; this.vz = dz; return;}
@@ -174,7 +181,7 @@ export function shellObsLines(): string[] {
   // Two lines: the observer capture truncates long warn lines and the interp
   // census (the wall-riding measure) was silently dying past the cut.
   return [
-    `  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine}`,
+    `  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) sim=${shellObs.jerksSim}(air${shellObs.jerksSimAir}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine}`,
     `  shellobs2: interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`,
   ];
 }

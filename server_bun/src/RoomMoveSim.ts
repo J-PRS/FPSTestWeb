@@ -329,6 +329,13 @@ this.structEpoch += 1;
     if (sh) {sh.sim.state.team = team;}
   }
 
+  /** Bow-draw ground-speed tax - the shadow walks the same 0.7x cap the
+   *  client predicts, so drawing never reads as a speed hack. */
+  setBowDrawing(playerId: string, drawing: boolean): void {
+    const sh = this.shadows.get(playerId);
+    if (sh) {sh.sim.state.bowDrawing = drawing;}
+  }
+
   /** Arm the post-re-seat report grace - see the resyncAt comment on the
    *  shadow: pre-gameState frames still in flight are muted ~1 RTT. */
   markReseated(playerId: string): void {
@@ -927,18 +934,17 @@ sh.gapStreak += 1;
     if (sh.pongRing.length > 240) {sh.pongRing.shift();}
   }
 
-  /** Min-filtered pong reference (10s window): the client echo turnaround
-   *  rides its render event loop, so a busy renderer inflates every pong
-   *  sample by half its frame stall - and the raw EMA then drags uplinkBias
-   *  negative by that much, inflating EVERY lag window by the artifact
-   *  (localhost forensics: bias -51.6 on a zero-offset clock turned a 67ms
-   *  raw window into 118ms - 2-7m of bloom-ahead along-arc). NTP practice:
-   *  the minimum occurs when the client loop is unstalled, so min-vs-min
-   *  comparison isolates the true clock offset. The EMA stays for the
-   *  transit consumers that need typical values; only the bias reference
-   *  reads the floor. */
+  /** Min-filtered pong reference (60s window): the client echo turnaround
+   *  rides its network worker/event loop, so a busy client inflates pong
+   *  samples with queue wait that is not wire transit. NTP practice: the
+   *  minimum occurs when the loop is unstalled, so min-vs-min comparison
+   *  isolates the clock-relevant floor. The window is long because pings
+   *  round-robin sparse per player; 10s often held only one or two stalled
+   *  samples, which made uplinkBias persistently negative and pumped the
+   *  client clock feedback loop. The EMA stays for transit consumers that
+   *  need typical values; only the bias reference reads the floor. */
   private pongFloor(sh: Shadow): number {
-    const cutoff = wallNow() - 10_000;
+    const cutoff = wallNow() - 60_000;
     let min = Infinity;
     for (const e of sh.pongRing) {if (e.at >= cutoff && e.tr < min) {min = e.tr;}}
     return min === Infinity ? 0 : min;
@@ -978,7 +984,17 @@ sh.gapStreak += 1;
       // Negative uplink still counts here: bias = uplink - pong reference
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
-      const bias = uplinkMs - ref;
+      const rawBias = uplinkMs - ref;
+      // Physical plausibility cap: the client clock estimator is already
+      // bounded inside half the clean RTT, so a larger residual cannot be
+      // actionable wire asymmetry - it is reference-floor noise, reconnect
+      // backlog, or prior control overshoot. The asymmetric downward snap
+      // otherwise treats one impossible negative sample as truth and holds
+      // it for seconds (prod rows: raw uplink 30-50ms with bias -100..-366
+      // on a ~50ms RTT while client clocks stayed pinned near +200).
+      const biasCap = Math.max(30, ref * 1.5);
+      const bias = Math.max(-biasCap, Math.min(biasCap, rawBias));
+      if (bias !== rawBias) {hb('uplink.biasClip');}
       // Asymmetric filter: downward snaps, upward leaks at 0.1. Queueing
       // and resend delay can only INFLATE a sample's uplink, never shrink
       // it - so a new low is always truth and snaps in, while upward moves

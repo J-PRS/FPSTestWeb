@@ -45,6 +45,10 @@ export interface WebSocketData {
   /** Join carried the ops admin key - the mint/ops override that survives
    *  the session for mid-match surfaces like switchRoom. */
   trusted?: boolean;
+  /** Transport fact owned by the socket adapter, not a client claim. The
+   *  join handshake's transport field is only a fallback for tests/old
+   *  adapters; caps like wt binLane must key off this truth. */
+  socketTransport?: TransportKind;
 }
 
 export interface PlayerState {

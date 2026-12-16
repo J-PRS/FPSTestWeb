@@ -148,19 +148,12 @@ export class Room {
   readonly reclaimShields = new Map<string, number>();
   readonly lastSentPositions = new Map<string, { x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; pitch: number; hp: number; dead: boolean; ski: number; jet: number; status: number; sheep: number; t: number }>();
   tickSeq = 0;
-  /** Room-wide full-record window  -  stamped by tickNack reseeds (every
-   *  client's basis may be corrupt, so EVERYONE gets fulls for ~1s).
-   *  Per-joiner fulls ride `introPlayers` instead: a fresh seat no longer
-   *  poisons the delta stream for the whole room. */
-  introSeq = -1_000_000;
   /** Per-recipient intro window: pid → seat tickSeq. tickRecords sends
    *  these recipients a per-socket FULL copy of each record (~1s window)
-   *  while everyone else stays on deltas  -  the joiner's decode baseline
-   *  lands without doubling the room's egress. Swept by age in
-   *  buildRecords. */
+   *  while everyone else stays on deltas  -  join and tickNack recovery
+   *  reseed that receiver without doubling the room's egress. Swept by
+   *  age in buildRecords. */
   readonly introPlayers = new Map<string, number>();
-  /** Wall-clock of the last accepted tickNack  -  room-wide cooldown above. */
-  lastNackAt = 0;
 
   /** Stamp a fresh/reclaimed/spectator seat's per-recipient intro window.
    *  Also clears lastSentPositions so every live player emits at least

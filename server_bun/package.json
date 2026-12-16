@@ -1,6 +1,6 @@
 {
   "name": "fps-server-bun",
-  "version": "0.1.640",
+  "version": "0.1.694",
   "type": "module",
   "scripts": {
     "dev": "bun dev-watch.ts",
@@ -17,7 +17,7 @@
     "@types/bun": "latest"
   },
   "dependencies": {
-    "@webtransport-bun/webtransport": "1.0.0-nightly.20261207.gb83e50e",
+    "@webtransport-bun/webtransport": "1.0.0-nightly.20261215.g64dd118",
     "node-datachannel": "^0.33.4",
     "smol-toml": "^1.9.1"
   }

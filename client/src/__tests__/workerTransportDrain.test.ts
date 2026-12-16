@@ -61,6 +61,12 @@ afterEach((): void => {
 const flushDrain = () => vi.advanceTimersByTime(1);
 
 describe('WorkerTransport drain', (): void => {
+  it('forwards the main-thread WT bench deadline into the fresh worker', (): void => {
+    const config = makeConfig();
+    const _t = new WorkerTransport(config, 123_456);
+    expect(FakeWorker.last.posted[0]).toMatchObject({ kind: 'init', benchWtUntil: 123_456 });
+  });
+
   it('dispatches an "up" event - onConnect fires (the queue-aliasing regression)', async (): Promise<void> => {
     const config = makeConfig();
     const t = new WorkerTransport(config);

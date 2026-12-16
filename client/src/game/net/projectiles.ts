@@ -10,8 +10,8 @@ import { WeaponType, BELT_MAX, jitter01, coneDir } from '../../../../shared/weap
 import { idSeed } from '../../../../shared/weaponTable.js';
 import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { GRAVITY } from '../../core/config.js';
-import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
+import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, noteShotWt, parityProbes, projWireAt } from '../parity.js';
+import { birthLeadBias, echoTransit, exactEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wirePaint.js';
 import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
@@ -257,40 +257,19 @@ let remoteProjectilesFloodWarned = 0;
  *  over a flat flyer's fuse (the traj-outlier class). The echo's
  *  pos/vel IS the server's spawn state; project it forward by the
  *  server shell's age (~replica age minus claim transit). */
-/** Exact server age on the echo beats the ping estimate - the wire
- *  now carries it; + (serverNow - srvT) measures the echo's own
- *  queue delay so a stalled create can't reset the clock backward
- *  (the traj-epoch starvation class). Fall back to the transit
- *  estimate on old peers.
- *  The bound shell is OUR prediction: lp.age is the exact time since
- *  the trigger pull in real time, and the server's fast-forwarded
- *  shell is the same logical age by construction (birth window rewind
- *  = ff window). The clock-synced (serverNow - srvT) estimator injected
- *  the uplink clock bias straight into the reanchor as a visual jump
- *  (sa-a +20-60ms epoch error = meters of along-arc splice at speed) -
- *  the painted age needs no clock agreement at all while it agrees.
- *  But when the server's measured uplink overshoots on one claim
- *  (clock-bias residual), the server shell is genuinely OLDER than
- *  the prediction: the position snap absorbs the gap while lp.age
- *  never resyncs, and the skew persists to destroy (traj-epoch, sa
- *  1.1 vs age 0.3). Beyond estimator noise the wire is law - adopt
- *  the authority's clock so fuse timing and the destroy-time probe
- *  agree with the server, error and all. Inside the noise band the
- *  smooth prediction clock stays the driver. */
+/** Exact server age on the echo beats the ping estimate. The elapsed
+ *  term is per-message truth, not noise to smooth: every millisecond
+ *  this create spent queued is a millisecond the authority shell kept
+ *  flying. Smoothing across other shells let one startup/backlog echo
+ *  poison later clean shells (prod WT probe: ce=14ms while the smoothed
+ *  transit still read ~1.4s, producing 300-600m reseats). Fall back to
+ *  the prediction age only when the stamps are absent. */
 function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined): number {
   const serverNow = nm().serverNowMs?.();
-  // Keyframe-measured truth beats the essay's assumption: the wire clock
-  // IS biased (birthLeadBias converges to -11..-18ms at prod latency,
-  // measured independently of the clock by the keyframe along-track
-  // error), so the echo age corrects by the same bias the remote-spawn
-  // path already uses - same (serverNow - srvT) noise chain, same fix.
-  // Smoothed transit, not per-message: raw one-way jitter lands in the
-  // adopted age as birth position noise (the fast-shell paint-hole
-  // machine). Bias correction stays OUT of the echo path - the A/B showed
-  // it inflated splices. Systematic residual is the birthLeadBias
-  // feedback's job on the spawn path.
+  // Clock error still lands here, but it is bounded by the shared clock
+  // controller; cross-shell smoothing costs far more than that residual.
   const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, smoothEchoTransit((serverNow - srvT) / 1000))
+    ? srvAge + Math.max(0, exactEchoTransit((serverNow - srvT) / 1000))
     : undefined;
   // The 0.3 noise band this once had was the along-track divergence
   // factory: the systematic lag-window over-aging error (sa-a = 30-80ms
@@ -311,7 +290,19 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
  *  (flown-to vs birth) and read as noise. birthErr near zero with a big
  *  splice means the server birth is right but the FF epoch or velocity
  *  diverged; birthErr large names the rewind/plausibility window itself. */
-function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, sa: number, spliceLen: number, pre?: { vx: number; vy: number; vz: number; age: number }): void {
+interface BindSpliceReport {
+  position: { x: number; y: number; z: number };
+  velocity: { x: number; y: number; z: number };
+  sa: number;
+  spliceLen: number;
+  pre?: { vx: number; vy: number; vz: number; age: number };
+  ce?: number;
+  et?: number;
+  co?: number;
+}
+
+function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, report: BindSpliceReport): void {
+  const { position, velocity, sa, spliceLen, pre, ce, et, co } = report;
   const ebx = position.x - velocity.x * sa;
   const eby = position.y - velocity.y * sa + (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0); // back-projecting from the END velocity: y0 = y(sa) - vy(sa).sa + .5g.sa^2
   const ebz = position.z - velocity.z * sa;
@@ -330,7 +321,13 @@ function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, position: { x: n
     const perp = Math.sqrt(Math.max(0, dv * dv - along * along));
     velInfo = ` dv=${dv.toFixed(1)}m/s(along=${along.toFixed(1)},perp=${perp.toFixed(1)}) spd=${vl.toFixed(0)}`;
   }
-  deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m${velInfo} echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
+  const clockInfo = ` ce=${ce === undefined ? '-' : Math.round(ce)}ms et=${et === undefined ? '-' : Math.round(et)}ms co=${co === undefined ? '-' : Math.round(co)}`;
+  const line = `bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m${velInfo} echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}${clockInfo}`;
+  // 15-40m rows are census evidence, not console incidents - the parity
+  // bind-splice aggregate keeps them. 40m+ is the visible shell-teleport
+  // class worth WARN shipping.
+  if (spliceLen >= 40) {deps.logger.warn(line);}
+  else {deps.logger.info(line);}
 }
 function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
   const { position, velocity, srvAge, srvT } = a;
@@ -359,7 +356,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
  *  inflation) vs window error (sa itself) - the over/under-aging
  *  contradiction can't resolve without the split. ms units, signed alS:
  *  positive = the reseat jumped the shell FORWARD along its arc. */
-function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined, preAge: number, alS: number): { sa?: number; ce?: number; la: number; bw: number; alS: number } {
+function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined, preAge: number, alS: number): { sa?: number; ce?: number; la: number; bw: number; alS: number; et?: number; co?: number } {
   const nowMs = nm().serverNowMs?.();
   return {
     sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000),
@@ -367,6 +364,11 @@ function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undef
     la: Math.round(preAge * 1000),
     bw: Math.round((lp as unknown as { bindWallDelta?: number }).bindWallDelta ?? -1),
     alS: Number(alS.toFixed(1)),
+    // et is the exact echo-elapsed value actually added to srvAge;
+    // co is the client clock offset. ce alone cannot distinguish a true
+    // stalled echo from clock/sync error, which is the birth-splice fork.
+    et: echoTransit.seconds >= 0 ? Math.round(echoTransit.seconds * 1000) : undefined,
+    co: nm().clockIsSynced ? Math.round(nm().clockOffsetMs) : undefined,
   };
 }
 
@@ -377,7 +379,15 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
   // it names a broken birth derivation. Logged with both endpoints so the
   // match log can correlate it against respawn/death edges.
   const spliceLen = lp.renderOffset.length();
-  if (spliceLen > 15) {reportBindSpliceOutlier(deps, lp, position, velocity, srvAge ?? 0, spliceLen, pre);}
+  if (spliceLen > 15) {
+    const nowMs = nm().serverNowMs?.();
+    reportBindSpliceOutlier(deps, lp, {
+      position, velocity, sa: srvAge ?? 0, spliceLen, pre,
+      ce: srvT !== undefined && nowMs !== undefined ? nowMs - srvT : undefined,
+      et: echoTransit.seconds >= 0 ? echoTransit.seconds * 1000 : undefined,
+      co: nm().clockIsSynced ? nm().clockOffsetMs : undefined,
+    });
+  }
   const spLen = lp.renderOffset.length();
   const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
   const alS = spLen > 0 ? (lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen : 0;
@@ -576,7 +586,7 @@ function arrivalLead(nm: NetCtx['nm'], p: Projectile, srvAge: number | undefined
   // Old peers/unsynced clock fall back to srvAge + half-RTT estimate.
   const serverNow = nm().serverNowMs?.();
   const exactAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, smoothEchoTransit((serverNow - srvT) / 1000))
+    ? srvAge + Math.max(0, exactEchoTransit((serverNow - srvT) / 1000))
     : undefined;
   const ttl = p.fuseTtl?.() ?? 0;
   if (exactAge !== undefined && ttl > 0 && exactAge >= ttl) {
@@ -774,6 +784,10 @@ export function wireProjectiles(ctx: NetCtx): void {
     // zombies (the 2026-12-11 post-restore sky). Own echoes pass: they
     // bind the hit pipeline and barely exist (inputs were starved too).
     if (ownerId !== nm().getLocalPlayerId() && !volatileVisualsSeated()) {return;}
+    // Hit edges do not carry weaponType. Remember the spawn echo's nonce
+    // mapping for victimhit attribution even when this exact shell's
+    // corpse is gone before the hit edge arrives.
+    if (shotId !== undefined) {noteShotWt(shotId, weaponType);}
     handleProjectileCreated(deps, nm, remoteProjectiles, { projectileId, ownerId, position, velocity, weaponType, shotId, pellet, srvAge, srvT, variant, bloomSeq });
   };
 

@@ -172,6 +172,9 @@ export interface FanoutMetrics {
    *  fanout phase is frame assembly, not interest math). */
   scanNs: number;
   frameNs: number;
+  /** Recovery full frames deliberately carried by the ordered reliable
+   *  lane because the volatile datagram lane is the one being healed. */
+  recoveryReliable?: number;
 }
 
 export class TickFanout {
@@ -477,11 +480,9 @@ this.metrics.recordsSuppressed += 1;
     // (masked-out groups emit the retained slot value). A skipped full
     // would leave that drift unbounded, so forced fulls must bypass
     // tier skipping like hit-window forced sends.
-    // introSeq window (tickNack reseed): EVERY client's basis may be
-    // corrupt -- records go room-wide full for ~1s. Per-joiner fulls
-    // ride rec.full below instead, so a fresh seat doesn't poison the
-    // shared delta stream.
-    const fullRecord = freshWireId || room.tickSeq - room.introSeq < 20
+    // Per-seat join/nack fulls ride rec.full below instead of poisoning
+    // the shared delta stream for the whole room.
+    const fullRecord = freshWireId
       || (room.tickSeq + wireId) % TickFanout.FULL_RECORD_EVERY === 0;
     rec.force = gate.forceSend || fullRecord;
     rec.hidden = gate.hidden;
@@ -1109,6 +1110,14 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     return score;
   }
 
+  /** Recovery fulls get a bounded ordered-lane backup and one rollup count. */
+  private recoveryBackup(room: Room, recipientId: string, seq: number, intro: boolean): boolean {
+    const introAt = room.introPlayers.get(recipientId);
+    const backup = intro && introAt !== undefined && seq - introAt < 3;
+    if (backup) {this.metrics.recoveryReliable = (this.metrics.recoveryReliable ?? 0) + 1;}
+    return backup;
+  }
+
   /** Scored cap + frame encode + send for one recipient. Empty frames
    *  heartbeat at ~4Hz; the cumulative quiet counter on every frame proves
    *  which missing tickSeqs were intentional silence rather than loss. */
@@ -1153,7 +1162,14 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // starves, DR episodes run long, tickSeq gaps surface as loss.
     // Not sim code, so Math.random is fine; soaks set it on the spawn.
     if (DROP_PCT > 0 && Math.random() * 100 < DROP_PCT) {return;}
-    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true);
+    // Join/nack recovery fulls are the frames that must survive the loss
+    // they were sent to heal. Give the first few per-seat recovery frames
+    // the ordered reliable lane instead of the volatile datagram lane;
+    // later superseding traffic returns to datagrams, so the cost is a
+    // bounded three-frame backup per 20-tick intro window, not a second
+    // stream of every tick.
+    const reliableBackup = this.recoveryBackup(c.room, c.recipientId, c.seq, c.intro);
+    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true, reliableBackup);
     // Count only frames that actually left. 'held' is the intro gate
     // (reported separately, never sent), 'backlogged' is a shed, and a
     // 'gone' recipient must not pad the egress metric.
@@ -1194,7 +1210,8 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
       const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
-      const st = room.connections.sendBinaryToPlayer(id, frame, true);
+      const reliableBackup = this.recoveryBackup(room, id, seq, intro);
+      const st = room.connections.sendBinaryToPlayer(id, frame, true, reliableBackup);
       if (st === 'sent' || st === 'sparse') {
         this.quiet.sent(room, id);
         this.metrics.bytesSent += frame.byteLength;

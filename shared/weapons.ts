@@ -36,6 +36,16 @@ export const DIRECT_HIT_AOE_BONUS = 1.5;
 export function sfxTypeOf(weaponType: number): number {
   return WEAPONS[weaponType]?.sfxKey ?? weaponType;
 }
+/** Charge-draw fraction with the tap detent: draws under 100ms all pay
+ *  EXACTLY min charge - a tap is a deterministic input, not a 30-vs-90ms
+ *  timing lottery. The ramp then runs the remaining window, so full draw
+ *  still lands at cd.time. Server payment and client prediction BOTH read
+ *  this or they diverge. */
+export function chargeFrac(cd: { time: number }, elapsedS: number): number {
+  const TAP_S = 0.1;
+  return Math.max(0, Math.min(1, (elapsedS - TAP_S) / (cd.time - TAP_S)));
+}
+
 export function vmTypeOf(weaponType: number): number {
   return WEAPONS[weaponType]?.vmKey ?? weaponType;
 }

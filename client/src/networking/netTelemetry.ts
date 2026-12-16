@@ -71,6 +71,7 @@ export class NetTelemetry {
   }
 
   private windowLoss(now: number, window: { t: number; missed: number }[]): number {
+    while (window.length > 0 && now - window[0]!.t > TICK_WINDOW_MS) {window.shift();}
     if (this.lastTickAt === 0 || window.length === 0) {return 0;}
     const missed = window.reduce((s, w): number => s + w.missed, 0);
     // Denominator is ticks since the FIRST tick ever (capped at the

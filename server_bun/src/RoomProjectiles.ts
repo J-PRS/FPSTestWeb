@@ -57,6 +57,12 @@ export interface LiveProj {
   /** Slugger perk: direct-hit bonus stamped at spawn when the launch
    *  speed was capped down (min(1.5, orig/cap)). 1 = no trade. */
   directBonus: number;
+  /** Spawn-time damage scale independent of the slugger trade:
+   *  chambered loads (javelin 1.5x) and charge draws (Longbow
+   *  0.227-1.0). Player payments read this - directBonus can't carry
+   *  it or the slugger term would double-count against shellDamage's
+   *  own re-derived slug multiplier. */
+  dmgMult: number;
   /** This shell's fuse - maxLifetime jittered per id so burst weapons
    *  (flak) pop raggedly. Client replicas derive the same value from the
    *  projectileId, so both ends' pops line up. */
@@ -224,6 +230,7 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
     pull: shotId ?? id,
     ownerTeam,
     ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
+    dmgMult,
     directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
   };
 }
@@ -244,6 +251,17 @@ function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, d
     z: dir.z * effSpeed + ownerVel.z * inh,
   };
   return { capped, speedRatio, vel };
+}
+
+/** Charge-draw scaling (Longbow): only the dir*effSpeed component of the
+ *  launch velocity scales - inherited body velocity is the shooter's own
+ *  speed, unaffected by draw. Applied after the cap/speedRatio math so
+ *  slugger logic stays charge-agnostic; damage scales separately through
+ *  dmgMult, so speedRatio never double-counts either side. */
+function scaleLaunchDir(vel: Vec3, ownerVel: Vec3, inh: number, speedMult: number): void {
+  vel.x = (vel.x - ownerVel.x * inh) * speedMult + ownerVel.x * inh;
+  vel.y = (vel.y - ownerVel.y * inh) * speedMult + ownerVel.y * inh;
+  vel.z = (vel.z - ownerVel.z * inh) * speedMult + ownerVel.z * inh;
 }
 
 /** Single-chamber perk gate: does this pull fade the owner's previous
@@ -345,8 +363,8 @@ export class RoomProjectiles {
    *  Burst weapons (flak/shotgun) fire the whole pellet fan - a pull
    *  registers `burst` shells fanned by golden-angle cone offsets, same
    *  coverage the client spawnFan produces. */
-  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
-    const { shotId, lagS = 0, dmgMult = 1, variant = 0 } = ext;
+  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
+    const { shotId, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
     if (!spawnGate(this.room, ownerId, weaponType)) {return null;}
     const stats = getWeaponStats(weaponType);
     const { burst, spread } = burstShape(stats);
@@ -354,7 +372,7 @@ export class RoomProjectiles {
     // here (not spawnOne) so a pellet fan doesn't fizzle its own siblings;
     // CombatHandler also calls fizzleOwner for beam/melee/hitscan pulls.
     if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk, this.room.players.getPlayer(ownerId)?.perk2)) {this.fizzleOwner(ownerId);}
-    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, variant });}
+    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, speedMult, variant });}
     // One pull = one nonce for every pellet - unclaimed (bot) fans get a
     // minted pull id so the ledger can dedupe connects per trigger pull.
     const pullId = shotId ?? `pf-${(this.nextId += 1)}`;
@@ -384,8 +402,8 @@ export class RoomProjectiles {
     return first;
   }
 
-  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
-    const { shotId, pellet, lagS = 0, dmgMult = 1, variant = 0 } = ext;
+  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
+    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
     const stats = getWeaponStats(weaponType);
     if (!stats || stats.speed <= 0) {return null;} // hitscan-class - no body
     const owner = this.room.players.getPlayer(ownerId);
@@ -398,6 +416,7 @@ export class RoomProjectiles {
     const id = `sp-${((this.nextId += 1) - 1)}`;
     const launch = launchVelocity(stats, dir, ownerVel, owner.perk, owner.perk2);
     const { capped, speedRatio, vel } = launch;
+    if (speedMult !== 1) {scaleLaunchDir(vel, ownerVel, projectileInherit(stats.inherit, perkModsReadonly(owner.perk, owner.perk2)), speedMult);}
     const g = stats.gravity ? GRAVITY : 0;
     // The lag fast-forward must move the shell, not just stamp its age:
     // aging without advancing left the server shell trailing every
@@ -558,6 +577,11 @@ export class RoomProjectiles {
       if (s.ttl <= 0) { this.planted.delete(id); continue; }
       const owner = this.room.players.getPlayer(s.ownerId);
       if (!owner) {continue;}
+      // Decor plants (longbow arrows) are never reclaimed - they carry no
+      // belt cost, so a scoop would print free charges. They exist only
+      // so the `planted` gone flag tells replicas the contact happened
+      // (the embed coin-flip fix); the ttl above is their whole life.
+      if (!BELT_THROW_WEAPONS.has(s.weaponType)) {continue;}
       // Bounding-sphere early-out first - the shaft midpoint rejects
       // everything beyond arm's reach + half-length before the seg-seg
       // solve runs (broad phase before narrow, per Ericson).
@@ -767,8 +791,20 @@ export class RoomProjectiles {
   }
 
   /** Glue a contact-frozen bomb at `at` - on a player it rides them
-   *  (`off` in body space), anywhere else it sits until the fuse. */
-  attach(proj: LiveProj, at: Vec3, playerId?: string): void {
+   *  (`off` in body space), anywhere else it sits until the fuse.
+   *  `epochPos` is the victim's position AT THE CONTACT EPOCH when the
+   *  sweep rewound them (paint-epoch retro lanes test a victim seconds-
+   *  of-skiing behind live truth): without it `off` embeds the rewind
+   *  delta and the charge rides meters behind the body it stuck to. */
+  attach(proj: LiveProj, at: Vec3, playerId?: string, epochPos?: Vec3): void {
+    // Live-play census: victim-vs-world stick registration per weapon.
+    // The hornet merge can only group victim sticks - if attachV stays
+    // zero in live play while the harness proves the path, the divergence
+    // is upstream in the contact sweep, not the merge.
+    if (proj.weaponType === 49) {
+      const key = playerId ? 'wt49.attachV' : 'wt49.attachW';
+      this.room.health?.set(key, (this.room.health?.get(key) ?? 0) + 1);
+    }
     // The fuse clock starts at ATTACH, not birth - a lobbed bomb midair
     // is inert by design (same contract the client replica reads), so
     // expiry measures age past this stamp, not raw age. Without it the
@@ -776,7 +812,8 @@ export class RoomProjectiles {
     // wt18 epoch-divergence class: replicas outliving server shells.
     if (playerId) {
       const t = this.room.players.getPlayer(playerId);
-      proj.stuck = { playerId, atAge: proj.p.age, off: t ? { x: at.x - t.position.x, y: at.y - t.position.y, z: at.z - t.position.z } : { x: 0, y: 0, z: 0 } };
+      const ep = epochPos ?? t?.position;
+      proj.stuck = { playerId, atAge: proj.p.age, off: ep ? { x: at.x - ep.x, y: at.y - ep.y, z: at.z - ep.z } : { x: 0, y: 0, z: 0 } };
     } else {
       proj.stuck = { atAge: proj.p.age, off: { x: 0, y: 0, z: 0 } };
     }
@@ -824,7 +861,8 @@ export class RoomProjectiles {
     }
   }
 
-  detonate(proj: LiveProj, at: Vec3, directHitId?: string | null, ballId?: number, bodyDirect?: boolean, crawlerId?: number, gd?: number): void {
+  detonate(proj: LiveProj, at: Vec3, hit: { directHitId?: string | null; ballId?: number; bodyDirect?: boolean; crawlerId?: number; gd?: number } = {}): void {
+    const { directHitId = null, ballId, bodyDirect, crawlerId } = hit;
     // Riders pop where the host died - collect before deleting, their
     // own detonate() mutates the same map.
     this.riderPop(proj, at);
@@ -833,12 +871,7 @@ export class RoomProjectiles {
     // but a no-splash shell dying on terrain leaves no ledger entry at
     // all - keep it adjudicable for the report that's still in transit.
     // A death that already direct-hit someone is resolved, not a corpse.
-    if (proj.stats.aoeRadius === 0 && directHitId == null) {
-      const diedAt = wallNow();
-      proj.diedAt = diedAt;
-      this.graveyard.push({ proj, diedAt });
-      if (this.graveyard.length > 64) {this.graveyard.shift();}
-    }
+    if (proj.stats.aoeRadius === 0 && directHitId == null) {this.graveyardCorpse(proj);}
     // `at` rides the edge: a replica's replay drifts past the real
     // contact by ~a transit of flight; exploding AT the wire point keeps
     // every predicted blast centered where the authority put it.
@@ -857,16 +890,7 @@ export class RoomProjectiles {
     // botAttack; creature hits multiply here off the owner's perk.
     const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
-    if (directHitId) {
-      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull, gd);
-      // Direct-lane payment decomposition: body hits earn the ramp
-      // (rampAge defined), wake contacts pay the flat line. Paired with
-      // shot.aoePay this splits every victim payment into its lane -
-      // the flat-140 mystery measured instead of theorized.
-      const hh = this.room.health;
-      const ownerBot = this.room.players.getPlayer(proj.ownerId)?.isBot === true;
-      if (hh && !ownerBot) {hh.set(bodyDirect ? 'shot.payBody' : 'shot.payWake', (hh.get(bodyDirect ? 'shot.payBody' : 'shot.payWake') ?? 0) + 1);}
-    }
+    if (directHitId) {this.payDirectHit(proj, directHitId, hit, rampAge);}
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
     this.room.pushNoise(at); // a blast is louder than the muzzle that launched it
     // Rope dart: contact IS the payload - a body connect yanks the victim,
@@ -875,6 +899,15 @@ export class RoomProjectiles {
       this.hookPayload(proj, at, directHitId, ballId !== undefined || crawlerId !== undefined);
       return;
     }
+    this.resolveBlast(proj, at, hit);
+  }
+
+  /** The blast-half of a shell death: center resolution (merge absorb,
+   *  victim-live re-centering, plain contact point), the serverBlast
+   *  adjudication, and the swarm splashes + sticky chain that ride the
+   *  same center. */
+  private resolveBlast(proj: LiveProj, at: Vec3, hit: { directHitId?: string | null; ballId?: number; bodyDirect?: boolean; crawlerId?: number }): void {
+    const { directHitId = null, ballId, bodyDirect, crawlerId } = hit;
     // Direct-body hits bloom the blast radius 1.5× (Bolt/Disc contract,
     // shared/weapons.ts) - replicas predict the grown envelope for
     // splash/shove/knock, so the server must pay it or every entity in
@@ -882,8 +915,17 @@ export class RoomProjectiles {
     const radiusScale = bodyDirect ? directHitAoeBonus(proj.weaponType) : 1;
     const merge = victimMergeAbsorb(this, proj);
     const dmgScale = merge?.dmgScale;
-    const blastAt = merge?.at ?? at;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale });
+    // A victim-riding charge blasts AT the victim, not its own position:
+    // the stuck offset is a contact-epoch approximation (rewind/ghost
+    // witnesses disagree with live truth by victim-speed x rewind-depth),
+    // and a shaped charge glued to a body physically goes off on that
+    // body. The merge path already centers victim-live for the same
+    // reason - solo pops were the trailing-fringe-damage class.
+    const stuckVictim = proj.stuck?.playerId === undefined ? undefined : this.room.players.getPlayer(proj.stuck.playerId);
+    const blastAt = merge?.at
+      ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
+      ?? at;
+    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId });
     this.clusterRain(proj, blastAt);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;
@@ -899,6 +941,27 @@ export class RoomProjectiles {
     for (const r of [...this.projs.values()].filter((s): boolean => s.rides === proj.id)) {
       this.detonate(r, at);
     }
+  }
+
+  /** Direct-only corpse: a no-splash shell dying on terrain leaves no
+   *  ledger entry at all - keep it adjudicable for the report that's
+   *  still in transit. */
+  private graveyardCorpse(proj: LiveProj): void {
+    const diedAt = wallNow();
+    proj.diedAt = diedAt;
+    this.graveyard.push({ proj, diedAt });
+    if (this.graveyard.length > 64) {this.graveyard.shift();}
+  }
+
+  /** Direct-hit victim payment + the lane decomposition ledger: body
+   *  hits earn the ramp (rampAge defined), wake contacts pay the flat
+   *  line. Paired with shot.aoePay this splits every victim payment
+   *  into its lane - the flat-140 mystery measured instead of theorized. */
+  private payDirectHit(proj: LiveProj, directHitId: string, hit: { bodyDirect?: boolean; gd?: number }, rampAge: number | undefined): void {
+    this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, { shotId: proj.pull, gd: hit.gd, dmgScale: proj.dmgMult });
+    const hh = this.room.health;
+    const ownerBot = this.room.players.getPlayer(proj.ownerId)?.isBot === true;
+    if (hh && !ownerBot) {hh.set(hit.bodyDirect ? 'shot.payBody' : 'shot.payWake', (hh.get(hit.bodyDirect ? 'shot.payBody' : 'shot.payWake') ?? 0) + 1);}
   }
 
   /** A shell that lands on a creature deals its direct line, then the
@@ -980,7 +1043,7 @@ export class RoomProjectiles {
   piercePay(proj: LiveProj, playerId?: string, ballId?: number, crawlerId?: number): void {
     const rampAge = proj.p.age;
     const fly = flyRampMult(mergeChamber(perkModsReadonly(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
-    if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, proj.pull); return;}
+    if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, { shotId: proj.pull }); return;}
     const dmg = (roomDirectDamage(proj.weaponType, this.room.mods?.instagib === true, rampAge, this.room.mods?.igun === true) || proj.stats.aoeDamage) * fly;
     if (ballId !== undefined) {
       const killed = this.room.ballSim?.handleHit(proj.ownerId, ballId, dmg).killed ?? false;

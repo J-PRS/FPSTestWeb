@@ -9,7 +9,7 @@ import { appendFileSync } from 'node:fs';
 
 const LOG = `${process.env.TEMP ?? '/tmp'}/remoteprobe.log`;
 const REGIME_S = Number(process.argv[2] ?? 30);
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1';
 
 function logline(s: string): void {
   try { appendFileSync(LOG, s + '\n'); } catch { /* best-effort */ }

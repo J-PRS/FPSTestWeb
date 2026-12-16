@@ -669,7 +669,7 @@ export class MoveSim {
     const s = this.state;
     const n = this.surface.getNormal(s.pos.x, s.pos.z, _n);
     const dirLen = dhypot2(dir.x, dir.z);
-    const maxGround = MOVEMENT_CONFIG.maxVelocityGround * this.speedScale;
+    const maxGround = MOVEMENT_CONFIG.maxVelocityGround * this.speedScale * (s.bowDrawing === true ? 0.7 : 1);
     // Ski is a friction toggle: no overspeed bleed, but legs still
     // work - below the class walk cap a held direction gets the SAME
     // bounded converge-to-wish force a walker does, so a stopped skier

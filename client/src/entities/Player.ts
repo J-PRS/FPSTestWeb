@@ -38,6 +38,10 @@ export interface FireEvent {
   origin: THREE.Vector3;
   dir: THREE.Vector3;
   playerVel: THREE.Vector3;
+  /** chargeDraw looses only: the client-measured charge as a launch-speed
+   *  scale, so the predicted shell flies the same arc the server's
+   *  server-measured shell does. Absent = full speed, every other weapon. */
+  speedMult?: number;
 }
 
 export type SkillId = 'bounce' | 'blink' | 'dash' | 'slam' | 'warp' | 'cloak' | 'shield' | 'medkit' | 'sprint';
@@ -217,6 +221,10 @@ export class Player {
   tryMelee(): void {
     if (this.meleeCooldown > 0) {return;}
     this.meleeCooldown = MELEE_COOLDOWN;
+    // No melee while drawn: the lunge throws the bow hand forward, so
+    // the draw dies here - one input, one deterministic outcome. The
+    // server clears its own stamp off the same melee intent.
+    if (this.bowDrawWid !== null) {this.bowDrawWid = null; this.movement.getState().bowDrawing = false;}
     const dir = this.getAimDir();
     this.syncMovement();
     this.model?.weaponPunch();
@@ -327,6 +335,13 @@ export class Player {
   /** Trigger handler - receives the weapon's def so combat dispatches by
    *  kind (projectile / pellet fan / beam) instead of a per-weapon table. */
   onWeaponFire: ((def: WeaponDef, e: FireEvent) => void) | null = null;
+  /** Charge-draw state (Longbow): wid of the banked draw + the local
+   *  stamp it started at (performance.now()/1000) - cosmetic only, the
+   *  server measures its own. null = no draw banked. Cleared on loose,
+   *  swap, death. The vm/HUD reads bowDrawFrac() for the pull weight. */
+  bowDrawWid: number | null = null;
+  bowDrawAt = 0;
+  onBowDraw: ((wid: number) => void) | null = null;
   /** Magazine reload intent (reloadMult rows) - the wire hook sends it;
    *  cycling=false is a manual-det trigger pull that starts no mag cycle
    *  locally, so the viewmodel must not fake the reload dip. */

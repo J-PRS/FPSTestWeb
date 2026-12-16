@@ -146,16 +146,11 @@ export function noteOwnBirthReseat(alongTrackSec: number): void {
   ownBirthLead.n += 1;
 }
 
-export function smoothEchoTransit(rawSec: number): number {
-  if (echoTransit.seconds < 0) {echoTransit.seconds = rawSec;}
-  else {
-    const dev = rawSec - echoTransit.seconds;
-    // Cold-start convergence: alpha 0.5 for the first samples so a noisy
-    // first echo doesn't anchor the EMA for the next ~15 shells (the
-    // early-match reseat cluster), relaxing to 0.15 once converged.
-    const alpha = echoTransit.n < 8 ? 0.5 : 0.15;
-    echoTransit.seconds += Math.max(-0.06, Math.min(0.06, dev)) * alpha;
-  }
+export function exactEchoTransit(rawSec: number): number {
+  // The stamps describe THIS message's elapsed lifetime. Queue delay is
+  // real shell age, so there is nothing legitimate to smooth away; a
+  // cross-shell EMA only lets one stale echo poison later clean shells.
+  echoTransit.seconds = Math.max(0, rawSec);
   echoTransit.n += 1;
   return echoTransit.seconds;
 }

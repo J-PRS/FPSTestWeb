@@ -181,8 +181,14 @@ for (const side of [-1, 1]) {
   const latch = { x: 0, y: 0.03, z: 0.16 };
   const dx = latch.x - camX, dy = Number(latch.y), dz = latch.z - camZ;
   const len = Math.hypot(dx, dy, dz);
+  // Anchor NEAR THE CAM RIM: the string unwraps off the wheel edge, so
+  // the leg spans rim->latch. The old rimT fraction inverted this -
+  // end landed up at the latch, the leg centered there, and half its
+  // length overshot past center crossing the other leg into an X. Only
+  // the bake showed it: first person re-solves legs per frame.
   const rimT = 1 - CAM_R / len;
-  const end = { x: camX + dx * rimT, y: dy * rimT, z: camZ + dz * rimT };
+  const anchT = CAM_R / len;
+  const end = { x: camX + dx * anchT, y: dy * anchT, z: camZ + dz * anchT };
   leg.position.set((end.x + latch.x) / 2, (end.y + latch.y) / 2, (end.z + latch.z) / 2);
   leg.scale.y = len * rimT;
   leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0),

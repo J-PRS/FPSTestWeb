@@ -168,4 +168,9 @@ export interface MoveState {
    *  shields) pass allies while blocking enemies. Absent = unaffiliated,
    *  shields treat the body as hostile. */
   team?: string;
+  /** Bow draw banked (Longbow): ground speed caps at 70% while the
+   *  string is back - the Hanzo commitment tax. Airborne skiing is
+   *  untouched: the draw costs footing, not the ski line. Both ends
+   *  stamp it off the same bank/loose timeline the charge itself rides. */
+  bowDrawing?: boolean;
 }

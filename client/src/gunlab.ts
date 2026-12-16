@@ -775,7 +775,7 @@ async function copyBuilderSrc(): Promise<void> {
 function shotSheet(): void {
   (window as unknown as { __sheetPNG?: string }).__sheetPNG = undefined;
   const wasInspect = state.inspect;
-  const cell = 256; // 512² sheet total - vision tokens scale with pixels
+  const cell = 512; // 1024² sheet total - vision tokens scale with pixels, but subpixel iteration on thin geometry (bowstrings, fins) is impossible at 256
   const comp = document.createElement('canvas');
   comp.width = cell * 2; comp.height = cell * 2;
   const g2 = comp.getContext('2d')!;

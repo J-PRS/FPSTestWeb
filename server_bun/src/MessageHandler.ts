@@ -130,13 +130,9 @@ export interface RoomInfo {
   /** Match-clock deadline (epoch ms) for gameState joins - Room.matchEndsAt.
    *  0 means "not armed yet" (no humans have joined). */
   matchEndsAt?: () => number;
-  /** tickNack sink - a client that lost a tick burst asks for a
-   *  full-record window so its masked-field baselines reseed in ~1s
-   *  instead of waiting out the 750ms stagger. Room-cooldowned. */
-  nackFulls?: () => void;
-  /** Per-recipient nack answer for spectators: returns true when the
-   *  id is a spectator (their gap is scoped to their own intro window),
-   *  false/absent for players (room-wide nackFulls applies). */
+  /** Per-recipient tickNack answer: opens/refreshes that seat's full-record
+   *  intro window so its masked-field baselines reseed without amplifying
+   *  every other recipient's egress. */
   nackFor?: (playerId: string) => boolean;
   /** Seat is a spectator: no player record, still eats broadcasts. */
   isSpectator?: (playerId: string) => boolean;
@@ -219,6 +215,8 @@ export interface RoomInfo {
   earlyRelayed?: (playerId: string, shotId?: string) => boolean;
   energyOf?: (playerId: string) => number | null;
   groundedOf?: (playerId: string) => boolean;
+  /** Bow-draw ground-speed tax - CombatHandler stamps the shadow sim. */
+  setBowDrawing?: (playerId: string, drawing: boolean) => void;
   /** Wire-invisible cloak: position-bearing emits must not leak to
    *  non-teammates while this holds (records, relays, snapshots). */
   cloakHidden?: (playerId: string) => boolean;
@@ -467,7 +465,7 @@ export class MessageHandler {
 
   /** Server-simulated projectile blast (bot rockets etc.) - combat's
    *  trusted AOE path; the sim placed the pop, no cheat check needed. */
-  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number }): void {
+  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number; staticBlast?: boolean; stuckVictim?: string }): void {
     this.combat.serverBlast(ownerId, pos, weaponType, excludeTargetId, opts);
   }
 
@@ -478,8 +476,8 @@ export class MessageHandler {
 
   /** Server-simulated direct hit - the room's projectile sim resolved the
    *  contact; combat applies damage through the same funnel as botFire. */
-  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
-    this.combat.botAttack(shooterId, targetId, weaponType, airtime, shotId, gd);
+  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, opts: { shotId?: string; gd?: number; dmgScale?: number } = {}): void {
+    this.combat.botAttack(shooterId, targetId, weaponType, airtime, opts);
   }
 
   /** Warn keys are ${id}:${msg.type} - every teardown path must sweep

@@ -224,9 +224,23 @@ function launchKinematics(deps: CombatDeps, config: ProjectileConfig, e: FireArg
   // maxLifetime scales by the same cut ratio so the capped shell keeps
   // its original flight RANGE (slower = longer alive, not shorter reach).
   const capped = cap > 0 && config.speed > cap;
-  const cfg2 = capped || inherit !== (config.inherit ?? 0.5)
-    ? Object.assign({}, config, capped ? { speed: cap, maxLifetime: (config.maxLifetime ?? 12) * (config.speed / cap) } : {}, { inherit })
+  // chargeDraw looses: the banked draw scales muzzle speed - the
+  // prediction must fly the same arc the server-measured shell does or
+  // every partial draw is a mid-flight echo jink. Both cuts compose as
+  // one speed here, and lifetime stretches by the same ratio so the
+  // slowed shell keeps its original flight RANGE, not its lifetime.
+  const speed = (capped ? cap : config.speed) * (e.speedMult ?? 1);
+  const cfg2 = speed !== config.speed || inherit !== (config.inherit ?? 0.5)
+    ? Object.assign({}, config, { speed, maxLifetime: (config.maxLifetime ?? 12) * (config.speed / speed), inherit })
     : config;
+  // chargeDraw trail follows the draw: speedMult IS the linear charge
+  // proxy (minSpeed + range*frac)/speed, so a tap leaves a faint wisp
+  // and a full draw streaks at the config's full presence. Only touches
+  // the per-shot clone - the shared config table stays pristine.
+  if (e.speedMult !== undefined && cfg2.ribbonWidth !== undefined) {
+    cfg2.ribbonWidth *= e.speedMult;
+    if (cfg2.ribbonLife !== undefined) {cfg2.ribbonLife *= 0.5 + 0.5 * e.speedMult;}
+  }
   const bonus = cap > 0 && config.speed > cap ? Math.min(1.5, config.speed / cap) : 1;
   return { spawnDir, cfg2, bonus };
 }

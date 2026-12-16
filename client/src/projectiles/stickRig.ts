@@ -108,19 +108,42 @@ export function bindToVictim(playerId: string, contact: THREE.Vector3, flightDir
   });
   if (bones.length === 0) {return null;}
 
-  // Surface walk: cast back along the flight line onto the skinned
-  // mesh - the true animated surface, not the capsule.
+  // Surface walk onto the true animated mesh. Primary ray: victim core
+  // outward THROUGH the contact - the contact sits on the capsule around
+  // the body, so the surface point lies on the pivot-to-contact line no
+  // matter how oblique the shot was; a flight-line ray can skim past a
+  // limb entirely. The flight line stays as the fallback for contacts
+  // nearly dead-center (a zero-length pivot ray has no direction).
+  // Both rays tolerate the render-vs-truth divergence: the visible mesh
+  // is client-interpolated and can sit a meter or more off the wire
+  // truth the contact was measured in, so both run long.
   _surf.copy(contact);
   let triHit: { mesh: THREE.SkinnedMesh; face: { a: number; b: number; c: number } } | null = null;
-  if (flightDir.lengthSq() > 0.001 && skinned.length > 0) {
-    _dir.copy(flightDir).normalize();
-    _origin.copy(contact).addScaledVector(_dir, -2);
-    _ray.set(_origin, _dir);
-    _ray.far = 4;
-    const hits = _ray.intersectObjects(skinned, false);
-    if (hits.length > 0 && hits[0]!.face) {
-      _surf.copy(hits[0]!.point);
-      triHit = { mesh: hits[0]!.object as THREE.SkinnedMesh, face: hits[0]!.face };
+  if (skinned.length > 0) {
+    _bonePos.setFromMatrixPosition(bones[0]!.matrixWorld); // root-ish core
+    _dir.copy(contact).sub(_bonePos);
+    const coreLen = _dir.length();
+    if (coreLen > 0.05) {
+      _dir.normalize();
+      _origin.copy(_bonePos).addScaledVector(_dir, Math.max(0, coreLen - 3));
+      _ray.set(_origin, _dir);
+      _ray.far = 6;
+      const hits = _ray.intersectObjects(skinned, false);
+      if (hits.length > 0 && hits[0]!.face) {
+        _surf.copy(hits[0]!.point);
+        triHit = { mesh: hits[0]!.object as THREE.SkinnedMesh, face: hits[0]!.face };
+      }
+    }
+    if (!triHit && flightDir.lengthSq() > 0.001) {
+      _dir.copy(flightDir).normalize();
+      _origin.copy(contact).addScaledVector(_dir, -3);
+      _ray.set(_origin, _dir);
+      _ray.far = 6;
+      const hits = _ray.intersectObjects(skinned, false);
+      if (hits.length > 0 && hits[0]!.face) {
+        _surf.copy(hits[0]!.point);
+        triHit = { mesh: hits[0]!.object as THREE.SkinnedMesh, face: hits[0]!.face };
+      }
     }
   }
 

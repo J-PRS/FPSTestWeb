@@ -3,7 +3,7 @@ import { encodePosition, encodeInputMove, encodeWireJson, encodePosClaim, encode
 import type { ClientMessage, ServerMessage, GameStatePlayer, IntelContact, LocalPlayerState, SnapshotPlayer, TransportKind } from '../../../shared/protocol.js';
 import type { PickupKind } from '../../../shared/pickups.js';
 import type { DeployKind } from '../../../shared/deployables.js';
-import { TieredTransport, benchTier, rewardTier } from './tiers.js';
+import { TieredTransport, benchTier, rewardTier, wtBadCause } from './tiers.js';
 import { WorkerTransport } from './WorkerTransport.js';
 import type { GameTransport, TransportFactory } from './transport.js';
 import { NetTelemetry } from './netTelemetry.js';
@@ -20,6 +20,7 @@ import { recWireOut } from '../core/telemetry.js';
 import type { SpawnPoint,StructureSpec,InteriorSpec,WeatherSpec,AtmosphereSpec,WaterSpec } from '../../../shared/mapSpec.js';
 import type { ResultToken } from '../../../shared/resultToken.js';
 import { UdpLane } from './udpLane.js';
+import { ServerClock } from '../../../shared/serverClock.js';
 import { patchRemotePlayer as patchRosterPlayer, resetRemoteRoster, upsertRemotePlayer as upsertRosterPlayer, type RemotePlayerState } from './remoteRoster.js';
 export type { RemotePlayerState };
 
@@ -279,7 +280,7 @@ export class NetworkManager {
           hiddenAtMs = performance.now();
           return;
         }
-        this.clockSynced = false;
+        this.serverClock.invalidate();
         // Wake-from-freeze beyond a blip: rAF stopped, snapshot queues
         // went stale, victim interpolation/ghost state drifted minutes
         // behind truth (the missing-IFF/voided-hits class). Surgical
@@ -326,7 +327,15 @@ export class NetworkManager {
    *  outer respawn so an inner lane's own reconnect always wins. */
   private deadSince: number | null = null;
   private jsonLaneReconnects = 0;
+  /** First watchdog tick that saw sustained WT-quality evidence. */
+  private wtBadSince = 0;
+  /** Main-thread bench memory. Browser transport state lives inside a
+   *  per-connect worker, so worker-local module benches evaporate exactly
+   *  when the reconnect that needs them spawns a fresh worker. */
+  private wtBenchUntil = 0;
   private static readonly STALL_MS = 4000;
+  private static readonly WT_BAD_WARMUP_MS = 12_000;
+  private static readonly WT_BAD_FOR_MS = 4000;
   /** JSON events (ping/stateHash/hits/spawns) land several times a second
    *  in any live room - 10s of silence while ticks flow is a dead lane,
    *  never a quiet match. */
@@ -362,13 +371,14 @@ export class NetworkManager {
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
     this.lastRxAt = Date.now();
+    this.wtBadSince = 0;
     this.stallTimer ??= setInterval((): void => this.checkStall(), 1000);
     const dial = (): Promise<void> => new Promise((resolve, reject): void => {
       try {
         // Default: the whole transport stack runs on the net worker -
         // Blink starves ws dispatch under input/render load, so the wire
         // lives on its own event loop. Tests/node have no Worker.
-        const factory = makeTransport ?? ((cfg): TieredTransport | WorkerTransport => typeof Worker === 'undefined' ? new TieredTransport(cfg) : new WorkerTransport(cfg));
+        const factory = makeTransport ?? ((cfg): TieredTransport | WorkerTransport => typeof Worker === 'undefined' ? new TieredTransport(cfg) : new WorkerTransport(cfg, this.wtBenchUntil));
         this.ws = factory({
           url,
           resolveUrl,
@@ -523,6 +533,25 @@ export class NetworkManager {
       this.hiddenKeepalive();
       return;
     }
+    const now = Date.now();
+    const wtWhy = this.wtQualityCause(now);
+    if (wtWhy) {
+      if (this.wtBadSince === 0) {this.wtBadSince = now;}
+      // Catastrophic loss is not worth four seconds of dead reckoning:
+      // 10-25% can be a transient WiFi burst, but >=25% means the lane is
+      // already unusable and WS should take over on the next watchdog tick.
+      const badForMs = this.telemetry.packetLoss(now) >= 25 ? 1500 : NetworkManager.WT_BAD_FOR_MS;
+      if (now - this.wtBadSince >= badForMs) {
+        logger.warn(`wt lane degraded: ${wtWhy} for ${Math.round((now - this.wtBadSince) / 1000)}s - benching tier and reprobing`);
+        this.benchWt(120_000);
+        this.wtBadSince = 0;
+        this.rebuildLane();
+        return;
+      }
+    } else {
+      this.wtBadSince = 0;
+    }
+    this.maybeNackTickStarvation(now);
     const stall = this.laneStall();
     if (!stall.laneDead && (stall.lastRx === 0 || stall.silent < NetworkManager.STALL_MS)) {
       this.noteHealthyTier();
@@ -573,6 +602,50 @@ export class NetworkManager {
     }
   }
 
+  /** Bench WT in both realms: benchTier covers direct/test transports,
+   *  wtBenchUntil is forwarded into every future net worker. */
+  private benchWt(ms: number): void {
+    this.wtBenchUntil = benchTier('wt', ms);
+  }
+
+  /** WT quality verdict for this second's watchdog tick. Delivery-gap and
+   *  client-ping are deliberately excluded: both can be main-thread artifacts,
+   *  while seq loss and server-echo RTT are wire truths. */
+  private wtQualityCause(now: number): string | null {
+    if (this.ws?.tier !== 'wt' || urlParams.net === 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
+    const srvRtt = this.serverPingMs ?? this.telemetry.ping;
+    return wtBadCause(this.telemetry.packetLoss(now), srvRtt);
+  }
+
+  /** Time-driven recovery for a loss burst. Seq holes are only visible
+   *  when a later datagram finally arrives, which means a one-second burst
+   *  asks for recovery only after the damage. Once the tick lane has been
+   *  silent beyond the quiet-heartbeat cadence, ask immediately: uplink
+   *  often still works in asymmetric loss, and the server can put full
+   *  recovery frames on the reliable lane while the burst is active. */
+  private tickStarvationNacks = 0;
+  starvationNackCount(): number { return this.tickStarvationNacks; }
+  private maybeNackTickStarvation(now: number): void {
+    const rx = this.wireIn.lastTickRxAt;
+    if (this.wireIn.tickSeq < 0 || rx === 0 || now - rx < 300) {return;}
+    if (now - this.lastNackAt < 250) {return;}
+    this.lastNackAt = now;
+    this.tickStarvationNacks += 1;
+    this.send({ type: 'tickNack' });
+  }
+
+  /** Rebuild the whole transport through the normal connect path. */
+  private rebuildLane(): void {
+    const url = this.lastUrl!;
+    this.ws?.disconnect();
+    this.ws = null;
+    this.connected = false;
+    // A zombie/degraded lane may never fire close, so onDisconnect's veil
+    // arm can't be relied on here.
+    if (this.onlineExpected) {this.onSessionDrop?.();}
+    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+  }
+
   /** Silence + lane-dead measurement. Worker transports stamp liveness
    *  at the receive edge - a main-loop stall delays DRAIN, not arrival,
    *  and must not read as socket silence.
@@ -618,7 +691,7 @@ export class NetworkManager {
       ? `inbound lane dead ${Math.round(stall.liveSilent)}ms - only inputSync trickles, reprobing`
       : `no server traffic in ${Math.round(stall.silent)}ms - socket silent, reprobing`, { tier: this.ws?.tier });
     if (stall.laneDead) {
-      if (this.ws?.tier === 'wt') {benchTier(this.ws.tier);}
+      if (this.ws?.tier === 'wt') {this.benchWt(120_000);}
       this.jsonLaneReconnects += 1;
       if (this.jsonLaneReconnects >= 3) {
         logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
@@ -626,14 +699,7 @@ export class NetworkManager {
         return;
       }
     }
-    const url = this.lastUrl!;
-    this.ws?.disconnect();
-    this.ws = null;
-    this.connected = false;
-    // A zombie lane dies silently - the inner transport's close event may
-    // never fire, so onDisconnect's veil arm can't be relied on here.
-    if (this.onlineExpected) {this.onSessionDrop?.();}
-    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+    this.rebuildLane();
   }
 
   /** Online session whose socket is down right now (reconnect loop
@@ -953,57 +1019,41 @@ this.sendDrops += 1;
    *  server's wall clock, so stamp + rtt/2 approximates server-now.
    *  fireAt claims ride on this: the server measures (arrival - fireAt)
    *  as the claim's true uplink transit instead of an EMA guess. */
-  private clockOffset = 0;
-  private clockSynced = false;
+  private readonly serverClock = new ServerClock();
+  /** Server ping stamp -> worker receipt time, held until its measured
+   *  echo RTT returns on srvPing. Bounded; probes arrive on a slow cadence. */
+  private readonly pingRxAt = new Map<number, number>();
 
   /** Server-side RTT probe - echo verbatim; the timestamp is the
-   *  server's clock, not ours. `clk` is the server's own measure of our
-   *  offset error (from fireAt uplink transit, + = we run behind): the
-   *  stamp+rtt/2 estimator can't see asymmetric links, so the feedback
-   *  closes the loop the geometry can't. Gains below. */
+   *  server's clock, not ours. Clock estimation and persistence-gated
+   *  clk feedback live in shared ServerClock so bot pilots exercise the
+   *  exact control loop players do. */
   pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean): void {
     if (workerEchoed !== true) {this.send({ type: 'pong', timestamp });}
     // rxAt is the worker's receipt stamp: measuring against dispatch
     // time would fold the main-thread queue wait (which hit triple
-    // digits under load) straight into the clock - the fireAt noise
-    // the prod collapse forensics caught oscillating ±200ms.
-    const sample = timestamp + this.telemetry.ping / 2 - (rxAt ?? Date.now());
-    // Big jumps re-seat outright (clock step / reconnect); small ones
-    // EMA so jitter doesn't wander the offset around.
-    if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
-      this.clockOffset = sample;
-      this.clockSynced = true;
-    } else {
-      this.clockOffset += (sample - this.clockOffset) * 0.2;
-    }
-    if (clkBias !== undefined && Number.isFinite(clkBias)) {
-      // Dead-band: the server's bias measurement is queue-noise-limited
-      // both ways (uplink inflates positive; reorder/lucky-pong artifacts
-      // dip negative), so small readings are noise, not signal - chasing
-      // them pumps the offset hundreds of ms off truth in either
-      // direction (probes: +71..+219 positive runaway on the EMA
-      // estimator, -177 negative drift on the min-filter, both on a
-      // zero-offset localhost link where the raw samples read 0-2ms).
-      // Large persistent readings are the one thing the sample estimator
-      // genuinely cannot see - asymmetric links - and those keep the
-      // full proportional correction.
-      if (Math.abs(clkBias) >= 30) {
-        this.clockOffset += clkBias * 0.6;
-      }
-    }
+    // digits under load) straight into the clock.
+    // Prefer the server's wire-only echo RTT: the client ping number includes
+    // renderer/event-loop queueing, which is not network asymmetry and must
+    // not become a fireAt clock correction. This is only bootstrap geometry;
+    // the srvPing reply pairs this exact stamp with its own measured RTT.
+    const rx = rxAt ?? Date.now();
+    this.pingRxAt.set(timestamp, rx);
+    if (this.pingRxAt.size > 8) {this.pingRxAt.delete(this.pingRxAt.keys().next().value as number);}
+    this.serverClock.pingReceived(timestamp, this.serverPingMs ?? this.telemetry.ping, rx, clkBias);
   }
 
   /** Estimated server wall-clock right now - undefined until the first
    *  probe lands (claims simply omit fireAt before that). */
   serverNowMs(): number | undefined {
-    return this.clockSynced ? Date.now() + this.clockOffset : undefined;
+    return this.serverClock.serverNow(Date.now());
   }
 
   /** Clock-sync observability: shotFired claims omit fireAt while this
    *  is false, starving the server's uplink-bias instrument - the
    *  collapsed-lag-window/strict-refuse chain. Exposed for diag dumps. */
-  get clockIsSynced(): boolean { return this.clockSynced; }
-  get clockOffsetMs(): number { return this.clockOffset; }
+  get clockIsSynced(): boolean { return this.serverClock.isSynced; }
+  get clockOffsetMs(): number { return this.serverClock.offsetMs; }
 
   resendInputs(lastSeq: number): void {
     this.inputs.resend(lastSeq, (m): void => this.sendInputMsg(m), this.isConnected());
@@ -1354,6 +1404,15 @@ this.sendDrops += 1;
     if (this.claimIntents.length > NetworkManager.FIRE_JOURNAL_CAP) {this.claimIntents.shift();}
   }
 
+  /** Fire-DOWN on a chargeDraw weapon (Longbow): the draw starts. No
+   *  claim journal - a lost draw degrades the loose to the min-charge
+   *  tap shot, which is the honest floor anyway, so there is nothing
+   *  to replay. The server measures duration on its own clock. */
+  sendBowDraw(a: { weaponType?: number }): void {
+    if (!this.connected) {return;}
+    this.send(Object.assign({}, {type: 'bowDraw' as const}, a, {fireAt: this.serverNowMs()}));
+  }
+
   /** Recent predicted intents eligible for post-reclaim replay
    *  (shotFired/deploy/slam - the claims the client already acted on
    *  locally). Bounded - a dead lane never earns an unbounded intent
@@ -1681,8 +1740,15 @@ this.sendDrops += 1;
    *  the Alt+Q dump so the 7ms/61ms reading answers "is it systematic". */
   srvAsymMs = 0;
   srvAsymN = 0;
-  noteSrvPing(rtt: number | null): void {
+  noteSrvPing(rtt: number | null, timestamp?: number): void {
     this.serverPingMs = rtt;
+    if (rtt !== null && timestamp !== undefined) {
+      const rx = this.pingRxAt.get(timestamp);
+      if (rx !== undefined) {
+        this.pingRxAt.delete(timestamp);
+        this.serverClock.pingReceived(timestamp, rtt, rx, undefined, true);
+      }
+    }
     if (rtt === null || rtt <= 0 || this.telemetry.ping <= 0) {return;}
     const asym = (rtt - this.telemetry.ping) / 2;
     this.srvAsymMs = this.srvAsymMs === 0 ? asym : this.srvAsymMs * 0.9 + asym * 0.1;

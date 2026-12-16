@@ -226,7 +226,14 @@ export class MapCatalog {
       return readdirSync(MAPS_DIR)
         .filter((f): boolean => f.endsWith('.json'))
         .map((f): string => f.replace(/\.json$/, ''))
-        .filter((n): boolean => this.loadMapSpec(n)?.standing === true)
+        .filter((n): boolean => {
+          const spec = this.loadMapSpec(n);
+          if (spec?.standing !== true) {return false;}
+          // Password standing rooms are operator-gated: without the env
+          // secret there is no valid credential at all, so seeding the
+          // room would only add a permanently locked lobby row.
+          return spec.passwordEnv === undefined || Boolean(process.env[spec.passwordEnv]);
+        })
         .map((n): string => `${n}-1`);
     } catch { return []; }
   }

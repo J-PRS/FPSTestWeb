@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Player } from '../entities/Player.js';
 import { weaponDef } from '../weapons.js';
-import { magReloadS } from '../../../shared/weapons.js';
+import { getWeaponStats, magReloadS } from '../../../shared/weapons.js';
 import type { createCombat } from './combat.js';
 import type { EffectsManager } from '../effects/effects.js';
 import type { ViewModel } from '../entities/ViewModel.js';
@@ -32,11 +32,13 @@ export interface PlayerHookCtx {
    *  gun instead of the stock prop. */
   sendHeld: (wt: number) => void;
   sendReload: (wt: number) => void;
+  sendBowDraw: (wt: number) => void;
 }
 
 export function wirePlayerHooks(c: PlayerHookCtx): void {
   const { player, combat, effects, viewModel, speedLines, world, scene, terrain } = c;
   player.onWeaponFire = combat.onWeaponFire;
+  player.onBowDraw = (wid): void => { c.sendBowDraw(weaponDef(wid).weaponType); };
   player.onBelt = combat.onBelt;
   // Magazine reload: this hook is the wire intent + the lower/raise dip
   // timed so the gun comes back exactly when the mag is ready. cycling=false
@@ -44,6 +46,9 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   player.onReload = (wt, cycling = true): void => {
     c.sendReload(wt);
     if (cycling) {viewModel?.startReload(magReloadS(wt));}
+    // Manual-det rows: the press is the trigger pull - own live charges
+    // pop NOW (LAN zero-ping pillar), the server's blast confirms.
+    if (getWeaponStats(wt)?.manualDet === true) {combat.detonateManual(wt);}
   };
   player.onWarpThrow = (pos): void => { effects.spawnImpact(pos, player.vel); sfx.warpThrow(); };
   player.onWarpTick = (pos): void => effects.spawnWarpTrail(pos); // spark trail ON the beacon

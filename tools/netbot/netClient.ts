@@ -10,9 +10,11 @@ import { hmParseBin, type Heightfield } from '../../shared/heightfield.ts';
 import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { SolidWorld } from '../../shared/solidWorld.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
+import { ServerClock } from '../../shared/serverClock.ts';
 
 import { fileURLToPath } from 'node:url';
 import { LatencyLink } from './latency.ts';
+import { WtBotSocket } from './wtSocket.ts';
 /** The slice of the WebSocket surface NetClient actually uses - a real
  *  WebSocket satisfies it unchanged. */
 export interface BotSocket {
@@ -44,6 +46,17 @@ export interface NetTelemetry {
   gameStates: number;
   /** Accepted tick frames - stream-liveness signal per client. */
   ticks: number;
+  /** Tick seqs missing past the reorder window - permanent loss. */
+  tickGaps: number;
+  /** Longest confirmed permanent-loss streak. */
+  tickGapMax: number;
+  /** Hole seqs that did arrive inside the reorder window. */
+  tickReorders: number;
+  /** Accepted-tick arrival gap buckets: <=70, <=110, <=210, <=500,
+   *  <=1500, >1500 ms. The shape separates ordinary reorder/one-frame
+   *  holes from long starvation bursts. */
+  tickArriveGaps: number[];
+  tickArriveGapMax: number;
   hops: number;
   dedupDrops: number;
   /** Brain fire intents and which gate each died on - the difference
@@ -75,7 +88,7 @@ export class NetClient {
   tel: NetTelemetry = {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
-    gameStates: 0, ticks: 0, hops: 0, dedupDrops: 0,
+    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
     fireIntents: 0, fireBlocked: new Map(), projCreated: [],
   };
 
@@ -102,6 +115,11 @@ export class NetClient {
    *  on every gameState so a room hop can't drop the new seq space. */
   private lastHitSeq = 0;
   private lastTickSeq = -1;
+  private lastTickQuiet = -1;
+  private lastTickNackAt = 0;
+  private readonly pendingTickMissed = new Set<number>();
+  private lastConfirmedTickLoss = -1;
+  private tickLossStreak = 0;
   /** True between switchRoom and the new room's gameState - gameplay
    *  sends during the gap carry the OLD room's position, which the new
    *  room's server rightly rejects as an implausible spawn. */
@@ -150,23 +168,57 @@ export class NetClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimer: ReturnType<typeof setInterval> | null = null;
   pingMs = 0;
-  private clockOffset = 0;
-  private clockSynced = false;
+  private readonly serverClock = new ServerClock();
+  private readonly pingRxAt = new Map<number, number>();
+  /** Server-measured ping/pong RTT - the reference uplinkBias subtracts,
+   *  distinct from the client-measured pingMs event-loop number. */
+  srvPingMs: number | undefined;
   /** Estimated server wall-clock now - the value fireAt claims carry. */
   serverNowMs(): number | undefined {
-    return this.clockSynced ? Date.now() + this.clockOffset : undefined;
+    return this.serverClock.serverNow(Date.now());
   }
+  /** Clock-sync observability for harness reports - same meaning as the
+   *  browser dump's clk field. Undefined until the first server probe. */
+  get clockOffsetMs(): number | undefined {
+    return this.serverClock.isSynced ? this.serverClock.offsetMs : undefined;
+  }
+  get clockSampleMs(): number | undefined { return this.serverClock.sampleMs; }
+  get clockBiasMs(): number | undefined { return this.serverClock.biasMs; }
+  get clockBiasStreak(): number { return this.serverClock.biasStreak; }
   closed = false;
   closeInfo = '';
+  private lastTickAt = 0;
+  private lastAcceptedTickAt = 0;
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws'; bots?: number; armorClass?: string; adminKey?: string } = {}) {
+  /** Browser-parity stall detector: a seated session that stops seeing
+   *  tick frames for seconds is dead even if the native WT close edge
+   *  never reaches JavaScript. */
+  tickStarved(now: number, afterMs: number): boolean {
+    return this.joined && this.lastTickAt > 0 && now - this.lastTickAt > afterMs;
+  }
+
+  /** Browser-parity burst recovery: ask while the lane is silent instead
+   *  of waiting for a later datagram to prove the hole after the burst. */
+  pollTickStarvation(now = Date.now()): void {
+    if (!this.tickStarved(now, 300) || now - this.lastTickNackAt < 250) {return;}
+    this.lastTickNackAt = now;
+    this.send({ type: 'tickNack' });
+  }
+
+  wtStats(): Record<string, unknown> | null {
+    return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
+  }
+
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
     const transport = this.joinOpts.transport ?? 'ws';
-    const ws: AnySocket = new WebSocket(this.url);
+    const ws: AnySocket = transport.startsWith('wt')
+      ? await WtBotSocket.dial(this.url, { binLane: transport !== 'wt-nobin' }) as unknown as AnySocket
+      : new WebSocket(this.url) as AnySocket;
     if (ws instanceof WebSocket) {ws.binaryType = 'arraybuffer';}
     this.ws = ws;
     this.joined = false;
@@ -181,7 +233,8 @@ export class NetClient {
         // Join retries until the first gameState lands - a swallowed or
         // throttled join would otherwise leave the bot a silent ghost,
         // the same failure a real client's retry button papers over.
-        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey });
+        const wireTransport = transport.startsWith('wt') ? 'wt' : transport;
+        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport: wireTransport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name });
         ws.send(joinMsg);
         let tries = 0;
         this.joinTimer = setInterval(() => {
@@ -332,12 +385,71 @@ export class NetClient {
     }
     // Stale-check BEFORE decode - v4 decode mutates the byId baseline,
     // so a reordered frame must never reach the decoder (see wireIn).
-    if (u8.byteLength >= 15 && new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) <= this.lastTickSeq) {return;}
+    const frameSeq = u8.byteLength >= 15 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) : -1;
+    this.lastTickAt = Date.now();
+    if (frameSeq >= 0 && frameSeq <= this.lastTickSeq) {
+      if (this.pendingTickMissed.delete(frameSeq)) {this.tel.tickReorders += 1;}
+      return;
+    }
     const tick = decodeTickFrame(u8, this.tickPool as never);
     if (!tick) {return;}
+    if (this.lastTickSeq >= 0 && tick.tickSeq > this.lastTickSeq + 1) {
+      const rawGap = tick.tickSeq - this.lastTickSeq - 1;
+      // V5 quiet is cumulative empty-tick truth, not loss. Browser wireIn
+      // subtracts it before seq accounting; netbots must do the same or
+      // intentional sparse cadence masquerades as WT packet loss.
+      const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
+      let quietLeft = Math.min(quietDelta, rawGap);
+      let missing = 0;
+      for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
+        if (quietLeft > 0) {quietLeft -= 1; continue;}
+        this.pendingTickMissed.add(s);
+        missing += 1;
+      }
+      if (this.pendingTickMissed.size > 256) {this.pendingTickMissed.clear();}
+      // Browser parity: a real client asks for a full-record window after
+      // a non-quiet burst instead of waiting for staggered fulls. Keep the
+      // raw loss accounting above; the nack exercises recovery rather than
+      // hiding the hole.
+      const now = Date.now();
+      if (missing > 0 && now - this.lastTickNackAt >= 250) {
+        this.lastTickNackAt = now;
+        this.send({ type: 'tickNack' });
+      }
+    }
+    const acceptAt = Date.now();
+    if (this.lastAcceptedTickAt > 0) {
+      const arriveGap = acceptAt - this.lastAcceptedTickAt;
+      this.tel.tickArriveGapMax = Math.max(this.tel.tickArriveGapMax, arriveGap);
+      const bucket = arriveGap <= 70 ? 0 : arriveGap <= 110 ? 1 : arriveGap <= 210 ? 2 : arriveGap <= 500 ? 3 : arriveGap <= 1500 ? 4 : 5;
+      this.tel.tickArriveGaps[bucket] = (this.tel.tickArriveGaps[bucket] ?? 0) + 1;
+    }
+    this.lastAcceptedTickAt = acceptAt;
+    this.confirmTickLosses(tick.tickSeq);
     this.lastTickSeq = tick.tickSeq;
+    this.lastTickQuiet = tick.quiet;
     this.tel.ticks++;
     this.applyTick(tick.updates, tick.count);
+  }
+
+  /** Datagram reordering means a hole is only a loss after newer truth
+   *  has had several ticks to arrive. Confirming late avoids counting
+   *  ordinary QUIC reorder bursts as permanent packet loss. */
+  private confirmTickLosses(newestSeq: number): void {
+    const due: number[] = [];
+    for (const s of this.pendingTickMissed) {if (s <= newestSeq - 8) {due.push(s);}}
+    due.sort((a, b): number => a - b);
+    for (const s of due) {
+      this.pendingTickMissed.delete(s);
+      this.tel.tickGaps += 1;
+      // Exact seqs are the cross-client causality test: holes shared by
+      // independent netbots convict server/near-server loss; disjoint holes
+      // convict the last mile or per-connection transport.
+      console.log(`[tick-loss ${new Date().toISOString()}] ${this.id} seq=${s}`);
+      this.tickLossStreak = this.lastConfirmedTickLoss === s - 1 ? this.tickLossStreak + 1 : 1;
+      this.lastConfirmedTickLoss = s;
+      this.tel.tickGapMax = Math.max(this.tel.tickGapMax, this.tickLossStreak);
+    }
   }
 
   private applyTick(updates: TickUpdatePlayer[], count = updates.length): void {
@@ -368,6 +480,7 @@ export class NetClient {
       case 'gameState': {
         this.tel.gameStates++;
         this.joined = true;
+        this.lastTickAt = Date.now();
         this.wireIds.clear();
         this.tickPool.byId.clear(); // v4 masked state must not cross room epochs
         if (m.wireIds) {for (const [id, pid] of Object.entries(m.wireIds)) {this.wireIds.set(Number(id), pid);}}
@@ -376,6 +489,10 @@ export class NetClient {
         // harness exists to catch lived in forgetting this.
         this.lastHitSeq = 0;
         this.lastTickSeq = -1;
+        this.lastTickQuiet = -1;
+        this.pendingTickMissed.clear();
+        this.lastConfirmedTickLoss = -1;
+        this.tickLossStreak = 0;
         this.roster.clear();
         for (const p of m.players) {
           if (p.id === this.id) {continue;}
@@ -525,19 +642,27 @@ export class NetClient {
       }
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
+      case 'srvPing': {
+        this.srvPingMs = m.rtt;
+        if (m.timestamp !== undefined) {
+          const rx = this.pingRxAt.get(m.timestamp);
+          if (rx !== undefined) {
+            this.pingRxAt.delete(m.timestamp);
+            this.serverClock.pingReceived(m.timestamp, m.rtt, rx, undefined, true);
+          }
+        }
+        break;
+      }
       // Server-issued RTT probe - echo verbatim like the browser's
       // pingReceived; the timestamp is the server's clock, not ours.
-      // stamp + rtt/2 also seeds the clock offset fireAt rides on - 
+      // stamp + rtt/2 also seeds the clock offset fireAt rides on -
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });
-        const sample = m.timestamp + this.pingMs / 2 - Date.now();
-        if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
-          this.clockOffset = sample;
-          this.clockSynced = true;
-        } else {
-          this.clockOffset += (sample - this.clockOffset) * 0.2;
-        }
+        const rx = Date.now();
+        this.pingRxAt.set(m.timestamp, rx);
+        if (this.pingRxAt.size > 8) {this.pingRxAt.delete(this.pingRxAt.keys().next().value as number);}
+        this.serverClock.pingReceived(m.timestamp, this.srvPingMs ?? this.pingMs, rx, m.clk);
         break;
       }
     }

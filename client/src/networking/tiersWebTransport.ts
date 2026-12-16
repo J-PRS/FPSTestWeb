@@ -2,6 +2,8 @@ import type { ConnectionConfig } from './WebSocketConnection.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { GameTransport } from './transport.js';
 import { netLogger } from './netLog.js';
+import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT } from '../../../shared/wireCore.js';
+import { drainU16WireFrames } from '../../../shared/u16WireFrames.js';
 
 const logger = netLogger('NetWt');
 
@@ -202,18 +204,19 @@ export class WebTransportGameTransport implements GameTransport {
       this.binWriter = stream.writable.getWriter();
       logger.info('wt bin lane open');
       const rr = stream.readable.getReader();
-      let carry = new Uint8Array(0);
+      let carry: Uint8Array = new Uint8Array(0);
+      let lastResyncLog = 0;
       for (;;) {
         const { done, value } = await rr.read();
         if (done) {break;}
         const merged = new Uint8Array(carry.length + value.length);
         merged.set(carry); merged.set(value);
         carry = merged;
-        while (carry.length >= 2) {
-          const n = carry[0]! | (carry[1]! << 8);
-          if (carry.length < 2 + n) {break;}
-          this.config.onBinaryMessage?.(carry.subarray(2, 2 + n));
-          carry = carry.subarray(2 + n);
+        const drained = drainU16WireFrames(carry, (frame): void => this.config.onBinaryMessage?.(frame));
+        carry = drained.rest;
+        if (drained.dropped > 0 && performance.now() - lastResyncLog > 1000) {
+          lastResyncLog = performance.now();
+          logger.warn(`wt bin lane resynced after ${drained.dropped} corrupt bytes`);
         }
       }
     } catch { /* lane reset */ }
@@ -259,6 +262,42 @@ export class WebTransportGameTransport implements GameTransport {
     logger.warn('wt datagram lane ended - degrading to reliable-only');
   }
 
+  /** Binary lane routing. Returns false when the frame must fall back to
+   *  the reliable JSON/base64 lane. Volatile movement prefers datagrams:
+   *  each newer frame supersedes a lost one, so ordered retransmission is
+   *  pure HoL latency. Discrete shots skip both lossy datagrams and the
+   *  movement stream; they belong on the low-rate reliable lane. */
+  private sendBinary(data: Uint8Array): boolean {
+    const wireType = data.length > 1 && data[0] === MAGIC ? data[1] : -1;
+    if (wireType === WIRE_SHOT) {return false;}
+    const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_INPUTMOVE || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
+    if (volatileMove && this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
+      this.dgWriter.write(data).catch((): void => { return; });
+      return true;
+    }
+    if (this.binWriter && data.byteLength <= 0xFF_FF) {
+      // One concatenated write - a shared u16 scratch can be
+      // overwritten before the earlier write() flushes (see WtServer).
+      const frame = new Uint8Array(2 + data.byteLength);
+      frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
+      frame.set(data, 2);
+      // Dead writer → drop it and reopen so uplink frames reroute to
+      // the datagram/base64 fallback instead of vanishing into the
+      // stream (same silent-starvation class as the server side).
+      this.binWriter.write(frame).catch((): void => {
+        this.binWriter = null;
+        this.binStream = null;
+        if (this.open && this.wantBinLane) {this.retryBinLane(300);}
+      });
+      return true;
+    }
+    if (!volatileMove && this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
+      this.dgWriter.write(data).catch((): void => { return; });
+      return true;
+    }
+    return false;
+  }
+
   send(data: string | Uint8Array): boolean {
     // The tier transport flushes its parked join via send() right after
     // t.connect() - before wt.ready resolves. Returning false DROPS it:
@@ -270,34 +309,7 @@ export class WebTransportGameTransport implements GameTransport {
       if (typeof data === 'string' && this.preOpen.length < 100) {this.preOpen.push(data);}
       return true;
     }
-    // Seq'd binary frames (position reports): prefer stream-2 when it's
-    // up - reliable AND HoL-isolated from the JSON lane, and the
-    // datagram lane measured ~33% loss on loopback (QUIC drops dgrams
-    // that exceed the congestion window; they are cc'd but never
-    // retransmitted). Datagrams remain the pre-binLane fallback - 
-    // superseding state, so a drop costs one frame's staleness.
-    if (data instanceof Uint8Array) {
-      if (this.binWriter && data.byteLength <= 0xFF_FF) {
-        // One concatenated write - a shared u16 scratch can be
-        // overwritten before the earlier write() flushes (see WtServer).
-        const frame = new Uint8Array(2 + data.byteLength);
-        frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
-        frame.set(data, 2);
-        // Dead writer → drop it and reopen so uplink frames reroute to
-        // the datagram/base64 fallback instead of vanishing into the
-        // stream (same silent-starvation class as the server side).
-        this.binWriter.write(frame).catch((): void => {
-          this.binWriter = null;
-          this.binStream = null;
-          if (this.open && this.wantBinLane) {this.retryBinLane(300);}
-        });
-        return true;
-      }
-      if (this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
-        this.dgWriter.write(data).catch((): void => { return; });
-        return true;
-      }
-    }
+    if (data instanceof Uint8Array && this.sendBinary(data)) {return true;}
     // Binary must be enveloped too - decoding arbitrary bytes as UTF-8
     // mangled them before this ever worked.
     const payload = typeof data === 'string' ? data

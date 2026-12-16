@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { weaponDef } from '../weapons.js';
+import { chargeFrac } from '../../../shared/weapons.ts';
 import { DISC_RATE } from '../core/config.js';
 import { THROW_TOTAL } from './ViewModel.js';
 import { CLASS_STATS } from '../../../shared/botClasses.js';
@@ -66,6 +67,89 @@ export function beltPressPaid(charges: number, cost: number, item: string, loade
     return charges >= cost || (item === 'javelin' && loadedShell !== undefined);
   }
 
+  /** Charge-draw inversion (Longbow): the press BANKS the draw, the
+   *  RELEASE looses - wantFireWeapon's tap/hold logic never applies.
+   *  The loose is the ordinary fire path, so cadence/ammo/anim all
+   *  ride the same gates every other weapon pays. A swap or death
+   *  mid-draw drops the bank silently - the server cleared its own
+   *  on the same edges, so neither end invents a charge. */
+function standardFireTick(p: Player, wid: number, def: ReturnType<typeof weaponDef>): void {
+    // The ordinary trigger path - every non-charge weapon: tap/hold
+    // intent through wantFireWeapon, paced by fireTimer. Extracted from
+    // fireWeapons when the charge-draw inversion fork landed.
+    const wantFire = wantFireWeapon(p, wid, def.auto);
+    if (!p.input.mouseHeld) {p.input.needsRelease = false;}
+    if (wantFire && p.fireTimer <= 0) {
+      p.fireTimer = def.rate;
+      p.shootAnimTimer = 0.3;
+      p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+    }
+  }
+
+function chargeGatesOpen(p: Player, wt: number, nowS: number): boolean {
+    return p.throwLockT <= 0 && p.weaponDrawT <= 0
+      && reloadOf(p.ammoPool, wt, nowS) === undefined
+      && (ammoOf(p.ammoPool, wt, nowS) ?? 1) >= 1;
+  }
+
+function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef>): void {
+    if (p.bowDrawWid !== null && p.bowDrawWid !== wid) {cancelBowBank(p);} // swapped mid-draw
+    if (p.input.reloadPending) {cancelBowBank(p);} // reload cancels the draw - deliberate input, deterministic outcome; the server clears its stamp off the same intent
+    const nowS = performance.now() / 1000;
+    if (p.input.mouseHeld) {
+      // needsRelease latches at the bank: the hold that banked (or got
+      // canceled) can never re-bank on its own - the next draw needs a
+      // full release and a fresh press, which is the input layer's own
+      // reset of the latch. A deliberate press held through the cadence
+      // window still banks the moment it opens: that press IS the pull.
+      if (p.bowDrawWid === null && !p.input.needsRelease && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) { // cadence gates the bank: sub-cadence spam banks no faster than honest rhythm
+        p.bowDrawWid = wid;
+        p.bowDrawAt = nowS;
+        p.input.needsRelease = true;
+        p.movement.getState().bowDrawing = true; // 0.7x ground cap while the string is back - prediction walks the same tax the server shadow does
+        p.onBowDraw?.(wid);
+      }
+      return;
+    }
+    looseChargeDraw(p, def, nowS);
+  }
+
+  /** The loose: drop the bank, gate the shot, scale the predicted
+   *  shell's speed by the client-measured charge so it flies the
+   *  server's server-measured arc. Damage never rides this - payment
+   *  is server truth. */
+function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: number): void {
+    if (p.bowDrawWid === null) {return;}
+    p.bowDrawWid = null;
+    p.movement.getState().bowDrawing = false;
+    if (!chargeGatesOpen(p, def.weaponType, nowS)) {return;}
+    p.fireTimer = def.rate;
+    p.shootAnimTimer = 0.3;
+    const cd = getWeaponStats(def.weaponType)?.chargeDraw;
+    const st = getWeaponStats(def.weaponType);
+    const frac = cd === undefined ? 1 : chargeFrac(cd, nowS - p.bowDrawAt);
+    const speedMult = cd === undefined || st === undefined ? 1
+      : (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed;
+    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult });
+  }
+
+  /** Bank cancel paths shared by swap/reload/melee - one deterministic
+   *  outcome per deliberate input, and the server clears its own stamp
+   *  off the same intent edge. */
+function cancelBowBank(p: Player): void {
+    if (p.bowDrawWid === null) {return;}
+    p.bowDrawWid = null;
+    p.movement.getState().bowDrawing = false;
+  }
+
+  /** Per-frame probe for the vm's draw pose: -1 idle, else the client-clock
+   *  charge fraction in [0,1]. Presentation only - payment is server truth. */
+export function bowChargeProbe(p: Player): number {
+    if (p.bowDrawWid === null) {return -1;}
+    const cd = getWeaponStats(weaponDef(p.bowDrawWid).weaponType)?.chargeDraw;
+    return cd === undefined ? 1 : chargeFrac(cd, performance.now() / 1000 - p.bowDrawAt);
+  }
+
   // Weapon triggers: selected weapon (LMB) plus C/F belt throws.
 export function fireWeapons(p: Player): void {
     // Dead men don't fire - there was no gate here (belt releases already
@@ -75,12 +159,11 @@ export function fireWeapons(p: Player): void {
     let wid = p.armory.secondaryWid ?? p.loadout[p.weaponIndex];
     wid = unshoulderOnPull(p, wid);
     const def = weaponDef(wid);
-    const wantFire = wantFireWeapon(p, wid, def.auto);
-    if (!p.input.mouseHeld) {p.input.needsRelease = false;}
-    if (wantFire && p.fireTimer <= 0) {
-      p.fireTimer = def.rate;
-      p.shootAnimTimer = 0.3;
-      p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+    if (getWeaponStats(def.weaponType)?.chargeDraw === undefined) {
+      if (p.bowDrawWid !== null) {p.bowDrawWid = null; p.movement.getState().bowDrawing = false;} // non-charge weapon up - no bank survives
+      standardFireTick(p, wid, def);
+    } else {
+      chargeDrawTick(p, wid, def);
     }
     if (p.weaponDrawT <= 0) {p.input.firePending = false;}
 

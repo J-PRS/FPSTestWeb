@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
+import { endMeshFade, releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
 import type { ProjectileConfig } from './types.js';
 import { bindToVictim, resolveBinding, type BoneBinding } from './stickRig.js';
 import type { Targetable } from '../entities/balls.js';
@@ -46,6 +46,7 @@ export interface StuckHost {
   glowMesh: THREE.Mesh | null;
   updateMesh(): void;
   explode(): void;
+  terrainHeightAt(x: number, z: number): number | null;
   popClass?: string;
   fuseTtl(): number | undefined;
   /** Seconds since arming (-1 while unarmed - sticks arm on contact). */
@@ -75,6 +76,11 @@ export class ProjStuck {
   private binding: BoneBinding | null = null;
   private readonly migrateErr = new THREE.Vector3();
   private migrateT = 1; // 1 = migration done
+  private rebindT = 0; // countdown to the next bind retry while unbound
+  // Stick-time flight direction, kept for rebind rays - hitPoint itself
+  // is overwritten with the ride position every frame, so it can't
+  // reconstruct the line the shell arrived on.
+  private readonly stickDir = new THREE.Vector3();
   /** Age at first contact - arming moment. Stays set if the bomb later
    *  unglues (victim died): once armed it stays armed. */
   armAge: number | undefined;
@@ -92,6 +98,7 @@ export class ProjStuck {
           remotePlayers?: Map<string, THREE.Vector3>): void {
     const {h} = this;
     const flightDir = h.vel.clone(); // zeroed below - the skinned ray walks back along this line
+    this.stickDir.copy(flightDir);
     h.stuck = true;
     h.pos.copy(p);
     h.prevPos.copy(p);
@@ -135,6 +142,27 @@ export class ProjStuck {
     else if (this.stuckPlayerId) {anchor = this.stuckMap?.get(this.stuckPlayerId) ?? null;}
     if (this.stuckTo || this.stuckPlayerId) {
       if (anchor) {
+        // A failed bind never retried was the floater factory: the
+        // raycast at stick time runs in truth coordinates while the
+        // visible mesh is interpolated (a meter or more apart on a
+        // skiing victim), so the ray missed and the shell rode the
+        // capsule offset in truth space - permanently off the visible
+        // body. Rebind until it lands: the victim mesh converges toward
+        // truth within a few frames, and the current shell position is
+        // passed as the contact so the migration residual starts near
+        // zero instead of snapping. Throttled - a raycast per stuck
+        // shell per frame is needless heat.
+        if (!this.binding && this.stuckPlayerId) {
+          this.rebindT -= h.lastDt ?? 0.016;
+          if (this.rebindT <= 0) {
+            this.rebindT = 0.1;
+            this.binding = bindToVictim(this.stuckPlayerId, h.pos, this.stickDir);
+            if (this.binding) {
+              this.migrateErr.copy(this.binding.err);
+              this.migrateT = 0;
+            }
+          }
+        }
         if (this.binding) {
           // Bone ride: the charge tracks the animated mesh surface, not
           // the collision capsule - plus the decaying migration error
@@ -186,11 +214,25 @@ export class ProjStuck {
       h.pos.addScaledVector(_velDir, EMBED_DEPTH);
       h.mesh.quaternion.setFromUnitVectors(_FORWARD, _velDir);
     }
+    // Grazing hits slide the tip forward off downhill dirt and the whole
+    // corpse ends up hovering. Drop it back onto the surface - small
+    // drops only, or arrows stuck in low walls would snap to the ground
+    // (structure hits share the hitPoint channel with terrain).
+    const groundY = h.terrainHeightAt(h.pos.x, h.pos.z);
+    if (groundY !== null) {
+      const drop = h.pos.y - groundY;
+      if (drop > 0 && drop < 0.6) {h.pos.y = groundY;}
+    }
     h.prevPos.copy(h.pos);
     // vel kept: the impact effect reads it this same frame to orient
     // the flash + kick sparks back along the shot line.
     h.mesh.position.copy(h.pos);
     h.mesh.scale.setScalar(1);
+    // A shell embedding inside its spawn fade-in would keep the cloned
+    // near-zero-opacity material forever - embedded shells never run the
+    // updateMesh fade progression. End the fade so the pool renders the
+    // corpse opaque, then sync (the sync skips fading shells by design).
+    endMeshFade(h.mesh);
     syncProjectileInstance(h.mesh);
     if (h.glowMesh) { releaseProjectileInstance(h.glowMesh); h.glowMesh = null; }
     return true;

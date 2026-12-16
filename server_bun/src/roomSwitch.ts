@@ -15,6 +15,7 @@ import { logger } from './logger.ts';
 import { CONFIG } from './config.ts';
 import { wallNow , wallMs} from './wallClock.ts';
 import { roomWord as word } from './wire.ts';
+import { roomPasswordAllowed } from './roomAccess.ts';
 
 export interface SwitchHost {
   roomOfPlayer(playerId: string): Room | undefined;
@@ -83,7 +84,7 @@ export class RoomSwitcher {
     // Mint gate mirrors the join path: untrusted traffic may hop into an
     // existing room, never conjure one (roomFor mints missing names).
     const mayMint = CONFIG.clientRooms || ws.data.trusted === true;
-    const target = this.switchTarget(playerId, mayMint, raw as { room?: string; map?: string; mode?: string; bots?: number } & RoomMods);
+    const target = this.switchTarget(playerId, mayMint, raw as { room?: string; map?: string; mode?: string; bots?: number } & RoomMods, ws.data.trusted === true);
     if (!target) {return;}
     const { from, to, prev } = target;
 
@@ -123,13 +124,20 @@ export class RoomSwitcher {
       typeof msg.bots === 'number' && Number.isFinite(msg.bots) ? Math.max(0, Math.min(24, Math.floor(msg.bots))) : undefined,
       roomModsOf(msg));
     if (!to || this.roomFull(to)) {return;}
+    if (!roomPasswordAllowed(to, raw as Record<string, unknown>, ws.data.trusted === true)) {return;}
     this.seatOnReady(to, ws, playerId, { perk: 'none', armorClass: 'medium' });
     logger.info('Pre-seat hop retargeted', { playerId, to: to.name });
   }
 
+  private targetDenial(to: Room, name: string, msg: { room?: string; map?: string; mode?: string; bots?: number } & RoomMods, trusted: boolean): string | null {
+    if (this.roomFull(to)) {return `${name} is full`;}
+    if (!roomPasswordAllowed(to, msg as Record<string, unknown>, trusted)) {return `${to.name} is password protected`;}
+    return null;
+  }
+
   /** Everything that can deny a hop before teardown - null means the
    *  request dies here (with the client notified when it's worth it). */
-  private switchTarget(playerId: string, mayMint: boolean, msg: { room?: string; map?: string; mode?: string; bots?: number } & RoomMods): { from: Room; to: Room; prev?: PlayerState } | null {
+  private switchTarget(playerId: string, mayMint: boolean, msg: { room?: string; map?: string; mode?: string; bots?: number } & RoomMods, trusted: boolean): { from: Room; to: Room; prev?: PlayerState } | null {
     const name = word(msg.room) ?? 'default';
     const from = this.host.roomOfPlayer(playerId);
     if (!from) {return null;}
@@ -157,8 +165,9 @@ export class RoomSwitcher {
       from.connections.sendToPlayer(playerId, { type: 'matchNotice', text: 'Server full - try again shortly' });
       return null;
     }
-    if (this.roomFull(to)) {
-      from.connections.sendToPlayer(playerId, { type: 'matchNotice', text: `${name} is full` });
+    const denial = this.targetDenial(to, name, msg, trusted);
+    if (denial) {
+      from.connections.sendToPlayer(playerId, { type: 'matchNotice', text: denial });
       return null;
     }
 

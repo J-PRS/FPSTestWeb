@@ -31,7 +31,7 @@ const GRANDFATHERED: Record<string, number> = {
   'server_bun/src/serverSenses.ts': 1045,
   // Crossed via the C4 remote-replay block - the netcode half legitimately
   // aggregates interp/DR/replay paths. Pinned; still alarms at +15%.
-  'client/src/entities/remoteInterp.ts': 913,
+  'client/src/entities/remoteInterp.ts': 1058, // re-pinned 913 -> 1058 2026-12-16: wireDriven epoch/keyframe census growth - burn-down candidate, the census rows differ in kind from interp/DR
   // Crossed via the 2026-11-09 fog-stack work (directional tint + animated
   // mist + preset ramps). Pinned at current size; still alarms at +15%.
   'client/src/world/terrain.ts': 945,
@@ -65,7 +65,7 @@ const GRANDFATHERED: Record<string, number> = {
   'server_bun/src/botRouting.ts': 1011,
   // Breached unpinned (pre-existing): pinned at current size so the
   // next 15% still alarms.
-  'client/src/core/stateDebug.ts': 1541,
+  'client/src/core/stateDebug.ts': 1789, // re-pinned 1541 -> 1789 2026-12-16: debug/forensic overlay growth - burn-down candidate, the census/dump panels are cohesive extraction blocks
   'client/src/game/deployables.ts': 1142,
   'client/src/game/lobbyPanel.ts': 1227,
   'client/src/game/net/mapAssets.ts': 1763,
@@ -144,8 +144,15 @@ const GRANDFATHERED: Record<string, number> = {
   'server_bun/src/MessageHandler.ts': 906,
   // Breached via the 2026-11-28 lint extraction batch (spawn/edgeSpawn
   // helpers hoisted verbatim - the authority projectile sim legitimately
-  // aggregates shell lifecycle). Pinned at current size; +15% alarms.
-  'server_bun/src/RoomProjectiles.ts': 940,
+  // aggregates shell lifecycle). Re-pinned 2026-12-15 at 1125 after the
+  // longbow charge threading (speedMult/dmgMult spawn plumbing) merged
+  // with the hornet stick/attach/victim-chain batch - same aggregation
+  // pattern; +15% alarms.
+  'server_bun/src/RoomProjectiles.ts': 1125,
+  // Crossed via the hornet victim-stick retro-lane batch - contact
+  // adjudication legitimately aggregates sweep/paint/stick lanes.
+  // Pinned at current size; +15% alarms.
+  'server_bun/src/projContact.ts': 917,
   // Same 2026-11-28 extraction batch: pickFire decomposed into
   // fireGates/computeAimErr/resetCadence/selfSplashHold/solveAimY/
   // muzzleProbe - signature+doc overhead on the hunt brain's fire
@@ -154,13 +161,23 @@ const GRANDFATHERED: Record<string, number> = {
   // Breached via the hitvis stamp/confirm instrumentation batch (the
   // parity ledger legitimately aggregates prediction/echo bookkeeping).
   // Pinned at current size; +15% alarms.
-  'client/src/game/parity.ts': 909,
+  'client/src/game/parity.ts': 1059, // re-pinned 909 -> 1059 2026-12-16: victimhit census/hitvis forensic instrumentation growth - burn-down candidate, the victimhit probe cluster is cohesive but foreign-active
   // Breached via the same hit-reg batch - remote-player wire decode +
   // echo repaint aggregation. Pinned; +15% alarms.
     // Breached via the wake-purge mass-dispose + echo re-anchor splice work
   // (VFX ownership contract grew). Legitimate aggregation; pinned; +15% alarms.
   'client/src/effects/RibbonTrail.ts': 968,
 'client/src/game/net/players.ts': 938, // vitals extraction shrank 986 -> 938; convergeVitalsLiveness lives in net/vitals.ts now
+  // Crossed via the 2026-12 echo-age reanchor + bind-splice clock
+  // diagnostics batch (e63352244, 996cde761) - the shell-replica seam
+  // legitimately aggregates echo/replay bookkeeping; one extraction
+  // pass already done (d75de7e93 projRoster). Pinned at current size;
+  // +15% alarms.
+  'client/src/game/net/projectiles.ts': 904,
+  // Crossed via the wire-true turret aiming + destruction debris crumble
+  // batch (19de6c311, 4d2cfab0f) - deployable replicas aggregate the
+  // body/aim/decay lanes. Pinned at current size; +15% alarms.
+  'client/src/game/remoteDeployables.ts': 920,
 };
 
 function* walk(dir: string): Generator<string> {

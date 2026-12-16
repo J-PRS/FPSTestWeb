@@ -10,7 +10,7 @@ import { WIRE } from '../src/wire.ts';
 // without this list; the runtime asserts then pin what each entry owes.
 
 const ALL_CLIENT_TYPES = [
-  'aoeShot', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
+  'aoeShot', 'bowDraw', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
   'deploy', 'environmentDamage', 'heal', 'held', 'inputMove', 'jetpack', 'join', 'jump', 'loadItem',
   'kitUpdate', 'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'projRosterReq', 'ready', 'reload', 'repair', 'respawn',
   'resync', 'shotFired', 'skillUse', 'slam', 'snapshotRequest', 'switchRoom',

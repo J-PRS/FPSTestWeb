@@ -33,6 +33,7 @@ export function setTreeFrozen(root: THREE.Object3D, frozen: boolean): void {
  *  break the envelope targets. Everything else static is fair game. */
 const KEEP_NAMES = new Set([
   'bowBolt', 'bowDrum', 'bowString', 'armL', 'armR', 'strLegL', 'strLegR',
+  'armU', 'armD', 'strLegU', 'strLegD', 'bowArrow', // longbow draw-cycle parts - same contract as the crossbow set
   'discAmmo', 'muzzle', 'flash', 'chainBarrels', 'loadedSpear',
 ]);
 

@@ -122,6 +122,9 @@ export const urlParams = {
    *  Interactive joins carry hints via readJoinSpec instead. */
   get map(): string | null { return live().get('map'); },
   get bots(): number | undefined { const b = live().get('bots'); return b ? Number(b) : undefined; },
+  /** ?roompass= - password for a spec-locked room. Rides the join and
+   *  switchRoom claims; never persisted outside the shareable URL. */
+  get roompass(): string | null { return live().get('roompass'); },
   /** ?unlisted - creation-time flag forwarded on join/switchRoom: the
    *  room stays off /rooms and out of quick-join picks. */
   get unlisted(): boolean { return live().has('unlisted') || settings.get('fps-unlisted') === 1; },

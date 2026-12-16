@@ -17,6 +17,7 @@ import type { ServerWebSocket } from 'bun';
 const gameServer = new GameServer();
 const demoStorage = new DemoStorage(join(import.meta.dir, '..', 'demos'));
 const wtServer = new WtServer(gameServer);
+gameServer.wtMetricsProvider = (): Record<string, unknown> | undefined => wtServer.metricsSnapshot();
 
 // Native-shell volatile lane: raw UDP carrying seq'd binary frames
 // (claims up, ticks down) for clients that expose the loopback shim.
@@ -50,6 +51,7 @@ function effClientIp(srv: { requestIP?(req: Request): { address?: string } | nul
 }
 function wsUpgrade(srv: { upgrade(req: Request, opts: { data: WebSocketData }): boolean; requestIP?(req: Request): { address?: string } | null }, req: Request, data: WebSocketData): Response | undefined {
   data.clientIp = effClientIp(srv, req);
+  data.socketTransport = 'ws';
   if (srv.upgrade(req, { data })) {return undefined;}
   return new Response('Upgrade failed', { status: 400 });
 }

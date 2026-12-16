@@ -6,6 +6,16 @@ import { urlParams } from '../core/params.js';
 import { applyCachedAO } from './weaponBakeCache.js';
 import { bakeVertexAO, bakeWearOnly, enhanceWeaponMaterial } from '../effects/vertexAO.js';
 import { Logger } from '../core/Logger.js';
+import { bodyMat, darkMat, brassMat } from './viewmodel/weaponKit.js';
+
+// Blender-authored material names -> the house Lambert palette. A bake
+// whose meshes carry these names keeps the procedural color language
+// instead of flattening into the single baked gunmetal.
+const HOUSE_MATS: Record<string, THREE.Material> = {
+  steel: bodyMat,
+  darkoxide: darkMat,
+  brass: brassMat,
+};
 
 // Baked-weapon swap - the GLB+AO adoption pipeline for the viewmodel.
 // When tools/vmdump has shipped w{id}_baked.glb/w{id}_ao.png, the baked
@@ -40,7 +50,7 @@ const WEAR_BOOST = new Map<number, number>([[WeaponType.Chaingun, 0.7]]);
 // and under ?export (the dump pipeline must serialize procedural geo).
 // w0's slab bake is parked (w0_baked.glb.old) - the procedural crossbow
 // is the shipping look; re-add the id here if a new bake ships.
-const ALWAYS_BAKE = new Set<number>([]);
+const ALWAYS_BAKE = new Set<number>([]); // longbow bake parked pending visual quality - procedural is the shipping look; re-add WeaponType.Longbow when the Blender model earns it
 
 const yieldFrame = (): Promise<void> => new Promise<void>((r): NodeJS.Timeout => setTimeout(r, 0));
 
@@ -166,6 +176,40 @@ export class VmBaked {
    *  meshes with the bake, seat the chaingun spin pivot, ghost it if a
    *  cloak is active. Throws on missing bakes - the caller treats 404 as
    *  "procedural stays", silently. */
+  /** Strip the procedural meshes a bake replaces + evict hollow
+   *  scaffolding shells. vmKeep subtrees (the longbow's string/arrow -
+   *  re-solved per frame) survive even an ALWAYS_BAKE strip. Hollow
+   *  eviction: groups whose meshes were stripped must die when the bake
+   *  carries same-named nodes - getObjectByName binds depth-first and
+   *  an empty shell would shadow the baked pivot forever. */
+  private stripProceduralsForBake(wt: number, g: THREE.Group, scene: THREE.Group): number {
+    const swap = new Set<THREE.Object3D>();
+    // ALWAYS_BAKE bakes carry their own bore/glow geometry - the usual
+    // "keep Basic parts procedural" rule would leave the old mkBore disc
+    // floating at its authored spot.
+    const dropAll = ALWAYS_BAKE.has(wt);
+    const kept = new Set<THREE.Object3D>();
+    g.traverse((o): void => {
+      if (o.userData.vmKeep) {o.traverse((d): void => { kept.add(d); });}
+    });
+    g.traverse((o): void => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !kept.has(o) && (dropAll || (m.material as THREE.Material).type !== 'MeshBasicMaterial')) {swap.add(o);}
+    });
+    for (const o of swap) { o.parent?.remove(o); }
+    const glbNames = new Set<string>();
+    scene.traverse((n): void => { if (n.name) {glbNames.add(n.name);} });
+    const shells: THREE.Object3D[] = [];
+    g.traverse((o): void => {
+      if ((o as THREE.Mesh).isMesh || !glbNames.has(o.name) || kept.has(o)) {return;}
+      let hasMesh = false;
+      o.traverse((d): void => { if ((d as THREE.Mesh).isMesh) {hasMesh = true;} });
+      if (!hasMesh) {shells.push(o);}
+    });
+    for (const o of shells) {o.parent?.remove(o);}
+    return swap.size;
+  }
+
   private async swapBaked(wt: number, g: THREE.Group, loader: GLTFLoader, texLoader: THREE.TextureLoader): Promise<void> {
     // AO map is optional - a GLB whose bake predates its current mesh
     // wears the wrong unwrap, and a missing file shouldn't kill the swap.
@@ -182,23 +226,31 @@ export class VmBaked {
     const spin = wt === WeaponType.Chaingun
       ? await this.adoptChainSpin(gltf.scene, wt, texLoader) : null;
     if (wt === WeaponType.Chaingun && !spin) {return;}
-    const swap = new Set<THREE.Object3D>();
-    // ALWAYS_BAKE bakes carry their own bore/glow geometry - the usual
-    // "keep Basic parts procedural" rule would leave the old mkBore disc
-    // floating at its authored spot.
-    const dropAll = ALWAYS_BAKE.has(wt);
-    g.traverse((o): void => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && (dropAll || (m.material as THREE.Material).type !== 'MeshBasicMaterial')) {swap.add(o);}
-    });
-    for (const o of swap) { o.parent?.remove(o); }
+    const stripped = this.stripProceduralsForBake(wt, g, gltf.scene);
     gltf.scene.traverse((o: THREE.Object3D): void => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) {return;}
       const inBarrels = spin && (o === spin.node || spin.node.children.includes(o) || o.parent === spin.node);
-      m.material = inBarrels && spin.barrelMat ? spin.barrelMat : bakedMat;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const house = mats.length === 1 ? HOUSE_MATS[mats[0].name] : undefined;
+      m.material = inBarrels && spin.barrelMat ? spin.barrelMat : house ?? bakedMat;
     });
     g.add(gltf.scene);
+    // Geometry-contract handoff: a bake whose root carries bg_* extras
+    // (the longbow's Blender build) replaces the procedural solver
+    // constants - the baked cup means rest rotation is zero and the
+    // string math must follow the real nub positions, not the
+    // procedural straight-limb guess.
+    const bowRoot = gltf.scene.getObjectByName('bowroot');
+    if (bowRoot && g.userData.bowGeomV) {
+      const u = bowRoot.userData as Record<string, number>;
+      if (typeof u.bg_camDist === 'number') {
+        g.userData.bowGeomV = {
+          armY: u.bg_armY, sweep: u.bg_sweep, camDist: u.bg_camDist, camR: u.bg_camR,
+          nockY: u.bg_nockY, nockZ0: u.bg_nockZ0, drawMax: u.bg_drawMax, hookZ: u.bg_hookZ ?? 0,
+        };
+      }
+    }
     // The blend bakes a real edge-wear mask on this same unwrap - prefer
     // it over the runtime atlas. Missing file = atlas fallback, silent.
     const edgeTex = await this.loadEdgeTex(wt, texLoader);
@@ -222,7 +274,7 @@ export class VmBaked {
     // A bake landing mid-cloak must join the ghost set - otherwise the
     // weapon pops back opaque while you're invisible.
     if (this.h.ghostMats.length > 0) {this.ghostBake(gltf.scene);}
-    Logger.debug(`[vm] w${wt} baked swap: removed ${swap.size} procedural meshes`);
+    Logger.debug(`[vm] w${wt} baked swap: removed ${stripped} procedural meshes`);
   }
 
   /** Baked-surface material: AO map when the bake has one (kept linear -

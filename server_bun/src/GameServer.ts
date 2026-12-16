@@ -63,6 +63,10 @@ export class GameServer {
   rooms = new Map<string, Room>();
   private field: Heightfield | null = null; // shared across rooms
   private bunServer: Server<WebSocketData> | null = null;
+  /** Native WT aggregate provider - wired by server.ts after constructing
+   *  the transport so /metrics can expose queue/loss truth without the
+   *  GameServer owning the transport object. */
+  wtMetricsProvider: (() => Record<string, unknown> | undefined) | null = null;
   readonly tickLoop: TickLoop;
   readonly sessions: SessionManager;
   /** Session lifecycle state machine - every connect/seat/grace/reap
@@ -638,7 +642,7 @@ export class GameServer {
    *  (ops callers only) adds the per-player id→name roster. */
   listRooms(withNames = false): {
     name: string; mode?: string; map?: string; players: number; humans: number;
-    active: number; names?: { id: string; name: string | undefined }[]; maxPlayers: number;
+    active: number; names?: { id: string; name: string | undefined }[]; maxPlayers: number; locked?: boolean;
     spectators?: number; scores?: TeamScores;
     ffaLeader?: [string, number]; winAt?: number; timeLeftMs?: number;
   }[] {
@@ -659,6 +663,7 @@ export class GameServer {
         ? [...r.players.getAllPlayers().values()].map(p => ({ id: p.id, name: p.name }))
         : undefined,
       maxPlayers: r.maxPlayers,
+      locked: r.spec.passwordEnv !== undefined || undefined,
       spectators: r.spectators.size > 0 ? r.spectators.size : undefined,
       // Live match state so the lobby row shows more than occupancy.
       scores: r.modeSpec?.teams ? (Object.assign({}, r.scores)) : undefined,

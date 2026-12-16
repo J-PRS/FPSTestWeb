@@ -10,7 +10,7 @@ const PROGRESS_LOG = `${process.env.TEMP ?? '/tmp'}/perfprogress.log`;
 try { appendFileSync(PROGRESS_LOG, `\n=== run ${new Date().toISOString()} ===\n`); } catch { /* best-effort */ }
 
 const REGIME_S = Number(process.argv[2] ?? 40);
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1';
 const client = await launchClient(URL);
 
 type Row = { regime: string; t: number; phases: Record<string, number>; remotes: unknown };

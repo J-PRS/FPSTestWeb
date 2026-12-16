@@ -60,10 +60,7 @@ describe('scenario: interest tier hysteresis', () => {
       expect(aSeesB).toBe(true);
     }
     // A real departure (200m > 172.5m) steps out - odd ticks then skip B.
-    // Past the intro window first: tickSeq-introSeq<20 forces every
-    // record full (bypassing tier skips) so a joiner heals masked
-    // deltas fast - that grace is doing its job, not flapping.
-    room.introSeq = room.tickSeq - 25;
+    // No seat is in an intro window here, so tier cadence is the thing measured.
     tickOnce(200);
     let skipped = 0;
     for (let i = 0; i < 12; i += 1) { tickOnce(200); if (!aSeesB) {skipped += 1;} }
@@ -82,12 +79,11 @@ describe('scenario: interest tier hysteresis', () => {
     seat(room, b.id);
     pin(room, a.id, { x: 0, y: 31, z: 0 });
     pin(room, b.id, { x: 700, y: 31, z: 0 }); // tier 8 for the room
-    // The joiner - seated via introPlayers, not the room-wide introSeq.
+    // The joiner - seated via introPlayers.
     const c = room.players.addPlayer('JOINER', 'alpha', 'none', 'medium');
     seat(room, c.id);
     pin(room, c.id, { x: 0, y: 31, z: 0 });
     room.markIntro(c.id);
-    room.introSeq = room.tickSeq - 25; // prove the room window is closed
 
     const roster = new Map<number, string>();
     const pool: TickDecodePool = { slots: [] as WireTickPlayer[], byId: new Map(), resolveId: (w) => roster.get(w) };

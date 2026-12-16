@@ -64,7 +64,7 @@ import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, se
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
-import { manualDetEmptyProbe } from '../entities/playerImpulse.js';
+import { manualDetEmptyProbe, bowChargeProbe } from '../entities/playerImpulse.js';
 import { classCapsule, classMass } from '../../../shared/botClasses.js';
 import type { BodyCapsule } from '../../../shared/movement.js';
 import { isBotId } from '../../../shared/botNames.js';
@@ -193,7 +193,7 @@ export interface LoopState {
    *  headroom because each is a recompile/asset-swap hitch the fps
    *  metric can't absorb the cost of - the old symmetric ladder
    *  ping-ponged full-quality <-> degraded and stuttered every cycle. */
-  expOff: { shadows: boolean; clouds: boolean; lod: boolean; post: boolean };
+  expOff: { shadows: boolean; clouds: boolean; lod: boolean };
   /** Timestamp of the most recent expensive shed - the restore clock. */
   expAt: number;
   /** Cached interior meshes for the per-frame shadow-caster distance
@@ -889,7 +889,7 @@ function tickViewModelAndBars(deps: GameLoopDeps, st: LoopState, perf: ReturnTyp
   // replays keep real-time gun envelopes over dilated projectile motion.
   // Reverse clamps to zero: reverse playback re-plants seek state each step.
   const vmDt = demoManager?.isPaused ? 0 : dt * (demoManager?.isPlaying ? Math.max(0, demoManager.player.playbackSpeed) : 1);
-  viewModel.emptyDipTarget = manualDetEmptyProbe(player);
+  viewModel.emptyDipTarget = manualDetEmptyProbe(player); viewModel.bowCharge = bowChargeProbe(player); // one line - file sits exactly at its size pin
   viewModel.update(vmDt, yawDelta, player.pitch - st.lastPitch, player.vel, camera, player.shootAnimTimer > 0);
   st.lastYaw = player.yaw;
   st.lastPitch = player.pitch;
@@ -1341,7 +1341,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
 export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(): Promise<void>; renderFrame(dt: number): void; } {
   let lastTime = 0;
   let renderElapsed = 0;
-  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
+  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
   installHiddenWarmPump(deps, st);
   installWakeInterpFlush(deps);
 

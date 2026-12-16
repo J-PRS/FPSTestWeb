@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tickLongbow, tickLongbowPose } from './viewmodel/vmLongbowTick.ts';
 import { WeaponType, vmTypeOf } from '../../../shared/weapons.js';
 import { buildWeaponMeshes, buildHandAndFlash, SPIN_WEAPONS } from './viewmodel/weaponsGeo.js';
 import { darkMat } from './viewmodel/weaponKit.js';
@@ -49,8 +50,13 @@ const SWITCH_DIP_ROT = -0.35; // muzzle tips down as it holsters
 // enough to read INACTIVE while staying inside the viewport, muzzle
 // tipping down. The full holster dip would sink it past the frustum
 // floor (rest y already sits near the bottom edge at this depth).
-const EMPTY_DIP_Y = -0.09;
-const EMPTY_DIP_ROT = -0.45;
+const EMPTY_DIP_Y = -0.03;
+const EMPTY_DIP_Z = 0.05; // pulls toward the camera - bigger in frame, not sunk
+const EMPTY_DIP_ROT = -0.3;
+const LB_CANT_Y = -0.1; // undrawn bow rides low, out of the ski sightline
+const LB_DRAW_Y = 0.12;  // drawn bow rises so the nock/arrow line sits in frame - watching the arrow come back IS the draw feedback
+const LB_DRAW_X = -0.09; // and slides toward center, same reason
+const LB_CANT_ROLL = -0.16; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean
 
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil
@@ -465,6 +471,14 @@ export class ViewModel {
    *  loop from the ammo pool; lerped in update(). 1 = fully empty. */
   emptyDipTarget = 0;
   private emptyDip = 0;
+  /** Longbow draw state - set per-frame by the game loop from the
+   *  player's banked draw: -1 idle (bow rides canted/low), 0..1 the
+   *  charge fraction while held. Presentation only - the server owns
+   *  what the charge actually pays. */
+  bowCharge = -1;
+  lbRaise = 0;
+  lbChargeVis = 0; // visual copy of the draw: on loose the real charge dies in one frame, but a 1-frame string jump is invisible - the snap needs ~90ms of fast travel to read as a SNAP
+  lbHold = 0; // post-loose pose hold: the bow stays up through the string snap, THEN lowers - lowering concurrent with the snap read as the whole shot deflating
 
   startReload(durS: number): void {
     this.env.startReload(durS);
@@ -530,13 +544,32 @@ export class ViewModel {
     // viewport, which is the whole "your charges are armed, the trigger
     // is the reload key" tell. External target, lerped here.
     this.emptyDip += (this.emptyDipTarget - this.emptyDip) * Math.min(dt * 8, 1);
+    // Longbow carry pose: undrawn the bow rides low and canted out of
+    // the sightline (Hanzo's carry - at ski speed the frame real estate
+    // is the cost). Starting a draw swings it up into frame over
+    // ~150ms, so the draw state is peripheral-vision readable.
+    const isLb = vmTypeOf(this.activeWeapon) === WeaponType.Longbow;
+    tickLongbowPose(this, dt, isLb);
+    // Cant is a HOLD style, not a carry pose: traditional/instinctive
+    // archers keep the same cant through the draw (consistency IS the
+    // form), it even deepens a touch at full commitment. Only the
+    // vertical lift fades - that one was the carry pose.
+    // Hammer poses are authored in group-rest space - but hammerGroup
+    // rides this.group, so every bow carry/draw contribution on the
+    // group transform warps the melee chop angle. Fade them out over
+    // the swing: the bow straightens as it holsters, and the chop is
+    // the same arc for every weapon in the game.
+    const meleeMask = 1 - swing;
+    const lbLift = isLb ? (1 - this.lbRaise) * meleeMask : 0;
+    const lbCant = isLb ? (1 + this.lbRaise * 0.9) * meleeMask : 0;
+    const lbDrawM = isLb ? this.lbRaise * meleeMask : 0;
     const lowDip = Math.max(switchDip, reload);
     const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(
-      this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X,
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
-      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
+      this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X + lbDrawM * LB_DRAW_X,
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y + lbLift * LB_CANT_Y + lbDrawM * LB_DRAW_Y,
+      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + this.emptyDip * EMPTY_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     );
     // Kick contribution isolated for inspect consumers: the recoil is
     // written into vm.group's transform, but gunlab's inspect anchor
@@ -551,7 +584,7 @@ export class ViewModel {
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
     this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
-      + this.kickRoll * this.kickAmount;
+      + this.kickRoll * this.kickAmount + lbCant * LB_CANT_ROLL;
     // Post-write truth: lerped position and instant rotations resolve to
     // the group's actual transform - that delta IS the pose.
     this.poseDeltaPos.copy(this.group.position);
@@ -564,16 +597,27 @@ export class ViewModel {
     // dip would drag the hammer's swipe off the crosshair with the gun.
     const curWeapon = this.weapons.get(this.activeWeapon);
     if (curWeapon) {
-      const base = curWeapon.userData as { baseY?: number; baseRotX?: number };
-      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; }
-      curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
-      curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
+      const base = curWeapon.userData as { baseY?: number; baseRotX?: number; baseX?: number };
+      if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; base.baseX = curWeapon.position.x; }
+      // The bow is TALL and already rides the right edge: a small push
+      // right plus the deep drop walks it fully offscreen, no big travel
+      // needed. This is the weapon-local channel precisely so the deep
+      // dip can scale per weapon without ever touching the hammer arc.
+      if (isLb) {
+        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.45;
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * 2.4;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * 1.9;
+      } else {
+        curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
+        curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
+      }
     }
 
     this.tickChainBarrels(dt);
     this.tickBarrelSlide(dt);
     this.tickDiscAmmo(dt);
     this.tickBow(dt);
+    tickLongbow(this);
 
     // Flash decay - sqrt curve: bright spike, fast falloff. The two quads
     // grow/shrink in opposite directions (Effekseer's recipe - mirrored
@@ -736,6 +780,20 @@ export class ViewModel {
       }
     }
   }
+
+  /** Longbow draw cycle. Unlike the crossbow's fire-triggered snap this
+   *  is continuous state: the string vertex tracks bowCharge (server-
+   *  measured draw, client-clock presentation), the limbs flex forward
+   *  as tension builds, and the nocked arrow rides the vertex. Release
+   *  needs no snap envelope - a loosed string jumping straight back to
+   *  the rest line in one frame IS what a released bow looks like. */
+  lbParts: {
+    armU: THREE.Object3D | null; armD: THREE.Object3D | null;
+    strU: THREE.Object3D | null; strD: THREE.Object3D | null;
+    string: THREE.Object3D | null; arrow: THREE.Object3D | null; arrowGlow: THREE.Object3D | null;
+    geom: { armY: number; sweep: number; camDist: number; camR: number; nockY: number; nockX?: number; nockZ0: number; drawMax: number; hookZ?: number } | null;
+  } | null = null;
+
 
   /** Bolt re-chamber: slides forward out of the drum feed on an eased
    *  curve, then bowT keeps counting so the limb/string re-cock finishes

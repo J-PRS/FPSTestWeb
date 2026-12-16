@@ -119,6 +119,9 @@ export class RemoteInterp {
    *  Diagnostics that mean "the server sank this body" must read this,
    *  not the blended host position. */
   get wirePosition(): THREE.Vector3 { return this.lastServerPosition; }
+  /** Server-timeline stamp of that raw wire position (tickSeq×50 when
+   *  the frame carried it; arrival wall time only for legacy callers). */
+  get wireServerMs(): number { return this.lastServerUpdateMs; }
   /** The render delay this remote's buffer settled on - reported via
    *  clientStats so lag-comp validates at the ghost the shooter saw,
    *  not a fixed 200ms constant that understates jittered links. */
@@ -166,6 +169,13 @@ export class RemoteInterp {
   get underruns(): number { return this.net.underruns; }
   get extCapMs(): number { return this.net.extCapMsTotal; }
   get atCap(): boolean { return this.net.atExtCap; }
+  /** Raw render-clock overrun past the newest usable snapshot - unlike
+   *  atCap this also distinguishes a one-interval coast from a multi-
+   *  second post-gap fiction tail. */
+  get renderOvershootMs(): number { return this.net.renderOvershootMs; }
+  /** Age of the newest usable buffered snapshot; stale unordered rows
+   *  can refresh entity liveness without making this young. */
+  get newestSnapshotAgeMs(): number { return this.net.newestArrivalAgeMs; }
 
   /** One server position update arrived - push the snapshot, refresh
    *  velocity estimates, and (when the DR window allows) blend back.

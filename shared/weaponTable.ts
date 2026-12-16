@@ -53,6 +53,7 @@ export enum WeaponType {
   Stone = 47,            // belt throw: a literal rock - non-explosive, gravity arc, 80 on a direct body, crumbles to shards on any contact like the Bombard
   Autocannon = 48,       // heavy rotary cannon: the chaingun's bigger brother - 4 fat barrels, slow thumping slugs, tight bloom ceiling
   Hornet = 49,           // light-only infiltrator launcher: fast small sticky charges, victim-grouped chain blast - the mag is the gank
+  Longbow = 50,          // medium precision bow: hold-to-draw charge scales arrow speed AND damage - kinetic kill, no blast, arrows embed and ride
 }
 
 export interface WeaponStats {
@@ -217,6 +218,16 @@ export interface WeaponStats {
    *  safety cleanup window and expires as a silent fizzle, never a
    *  blast. Requires stick. */
   manualDet?: boolean;
+  /** Hold-to-draw charge weapon (Longbow): the trigger is inverted -
+   *  fire-down starts the draw, fire-up looses. `time` is the full-draw
+   *  seconds; charge fraction scales muzzle speed from minSpeed to
+   *  `speed` and direct damage from minDamage to `directDamage` (both
+   *  linear in charge). The SERVER measures the draw on its own clock
+   *  between the bowDraw intent and the loose intent - clamped to
+   *  [0, time], so a loose with no draw pays the min-charge tap shot.
+   *  Gravity is constant across charges: the arc differential comes
+   *  from speed alone, which is what makes the draw readable. */
+  chargeDraw?: { time: number; minSpeed: number; minDamage: number };
   /** Rideable payload (belt sticky): while airborne, a same-owner
    *  projectile passing inside RIDE_CATCH_R swallows it - it stops
    *  simming, centers on the host, and detonates where the host dies.

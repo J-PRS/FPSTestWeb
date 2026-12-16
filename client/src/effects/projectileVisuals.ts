@@ -121,6 +121,13 @@ export function javelinGeometry(): THREE.BufferGeometry {
   return getMeshGeo('javelin', 0.15);
 }
 
+/** The longbow arrow's merged geometry (cached) - ONE silhouette shared
+ *  by the flight mesh, the terrain embeds, and the viewmodel's nocked
+ *  arrow, so the three can never read as different objects again. */
+export function arrowGeometry(): THREE.BufferGeometry {
+  return getMeshGeo('arrow', 0.15);
+}
+
 /** Standalone body mesh for a config (lab previews, throwaway use) -
  *  same geometry+material resolution the live pool uses. */
 export function shellMesh(config: ProjectileConfig): THREE.Mesh {
@@ -146,7 +153,9 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       // normals read as fractured granite at 0.3m; a smooth sphere reads
       // as a featureless blob. Facet-to-facet value noise in the vertex
       // colors is the rock's speckle - no texture fetch needed.
-      const base = new THREE.IcosahedronGeometry(bodyRadius, 1).toNonIndexed();
+      // IcosahedronGeometry is already non-indexed; calling toNonIndexed
+      // here only makes THREE emit a console warning on every first rock.
+      const base = new THREE.IcosahedronGeometry(bodyRadius, 1);
       const posA = base.getAttribute('position');
       const hash = (x: number, y: number, z: number): number => {
         const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43_758.547;
@@ -184,6 +193,26 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       base.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       base.computeVertexNormals(); // non-indexed => per-face flat normals
       geo = base;
+    } else if (meshType === 'arrow') {
+      // War arrow, ~1m, tip apex AT the origin (body trailing -Z) - same
+      // emission convention as the javelin. Slim bodkin point, not a
+      // lance blade: the shaft carries the read, fletching at the butt.
+      // Slim target-shaft proportions: r/L ~ 1:50 like a real war arrow,
+      // small bodkin, low flat fins - no butt taper, that was the
+      // torpedo read.
+      const shaft = new THREE.CylinderGeometry(0.011, 0.01, 0.86, 6);
+      shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -0.55);
+      const tip = new THREE.ConeGeometry(0.016, 0.1, 6);
+      tip.rotateX(Math.PI / 2); tip.translate(0, 0, -0.05);
+      const parts: THREE.BufferGeometry[] = [shaft, tip];
+      for (let i = 0; i < 3; i += 1) {
+        const fin = new THREE.BoxGeometry(0.003, 0.034, 0.11);
+        fin.translate(0, 0.018, -0.88);
+        fin.rotateZ(i * Math.PI * 2 / 3);
+        parts.push(fin);
+      }
+      geo = mergeGeometries(parts)!;
+      for (const part of parts) {part.dispose();}
     } else if (meshType === 'javelin') {
       // Thrown spear, ~2.8m, tip apex AT the origin (body trailing -Z) -
       // pos is the head, so trail/ribbon emission lines up with the
@@ -275,7 +304,7 @@ function beginMeshFade(scene: THREE.Scene, mesh: THREE.Mesh, mat: THREE.Material
 /** End a shell's opacity-fade window: drop the standalone transparent
  *  mesh, hand rendering back to the instanced pool. Idempotent - the
  *  release path calls it for shells dying mid-fade. */
-function endMeshFade(m: THREE.Mesh): void {
+export function endMeshFade(m: THREE.Mesh): void {
   const fade = (m as SlotTag).__fade;
   if (!fade) {return;}
   m.removeFromParent();
@@ -396,7 +425,9 @@ function buildProjectileRibbons(scene: THREE.Scene, config: ProjectileConfig): R
   const life = config.ribbonLife ?? 0.3;
   // 3 lanes: wide outer band + thin bright core pair offset above/below -
   // reads as a glowing energy streak with depth instead of a flat line
-  const coreColor = new THREE.Color(color).lerp(new THREE.Color(0xFF_FF_FF), 0.6).getHex();
+  const coreColor = config.ribbonCoreColor === undefined
+    ? new THREE.Color(color).lerp(new THREE.Color(0xFF_FF_FF), 0.6).getHex() // pale tint, not pure white - pure white blooms to a washout, a hue survives the bleed as color
+    : new THREE.Color(config.ribbonCoreColor).lerp(new THREE.Color(0xFF_FF_FF), 0.35).getHex();
   // billboard=true: the strip re-sides to face the camera each frame -
   // the fixed-horizontal variant was edge-on to every level shot and
   // rendered as a zero-pixel line (ball ribbons already do this).
@@ -406,6 +437,13 @@ function buildProjectileRibbons(scene: THREE.Scene, config: ProjectileConfig): R
   let ribbons: RibbonTrail[];
   if (config.ribbonLanes === 1) {
     ribbons = [RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, noLod, tag })];
+  } else if (config.ribbonLanes === 2) {
+    // wide body + bright core at 40% - the streak has depth instead of
+    // reading as one flat band
+    ribbons = [
+      RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.4, life: life * 0.85, billboard: true, keepWidth, noLod, tag }),
+    ];
   } else {
     ribbons = [
       RibbonTrail.acquire(scene, { color, width, life, billboard: true, noLod, tag }),

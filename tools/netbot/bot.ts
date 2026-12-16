@@ -209,7 +209,11 @@ export class NetBot {
       groundY: (x, z) => nc.surface ? nc.surface.getHeight(x, z) : nc.self.pos.y,
       now: Date.now(),
       healthFrac: nc.self.health / 100,
-      energy: 100,
+      energy: this.energy,
+      moveSkill: this.brain.skill.movement,
+      thrift: this.brain.skill.thrift,
+      airLove: this.brain.skill.airLove,
+      speedScale: CLASS_STATS[this.cls].speedScale,
       weaponSpeed: (dist) => WEAPONS[this.legalWeapon(dist)]?.speed ?? 60,
       weaponGravity: (dist) => WEAPONS[this.legalWeapon(dist)]?.gravity ?? false,
       aimSkill: (dist, targetSpeed) => aimSkillFor(this.brain.skill, this.legalWeapon(dist), targetSpeed),
@@ -446,6 +450,7 @@ export class NetBot {
 
   private sendPos(): void {
     const {nc} = this;
+    nc.pollTickStarvation();
     if (nc.self.isDead) { this.wasDead = true; return; }
     const sim = this.ensureSim();
     if (sim) {

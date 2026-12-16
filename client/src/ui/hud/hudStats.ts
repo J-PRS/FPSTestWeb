@@ -97,6 +97,7 @@ export class HudStats {
     'BL', 'DSC', 'CG', 'MTR', 'GL', 'FLK', 'PLM', 'RG', 'LG', 'SG', 'CAN', 'ML',
     'PST', 'REV', 'STK', 'PG', 'SPR', 'RPR', 'MRV', 'BMB',
     'LAN', 'BLA', 'HLB', 'GON', 'BSK', 'FD', 'HOW', 'AC', 'HRN',
+    'BOW',
   ];
 
   constructor(private h: StatsHost) {}
@@ -220,6 +221,10 @@ export class HudStats {
   private tickBloom(player: Player, wid: number | undefined): void {
     const {h} = this;
     if (!h.bloomRing) {return;}
+    // Charge-draw (Longbow): the same four ticks INVERTED - they start
+    // wide and converge on the dot as the draw pulls, Hanzo's power read
+    // without copying his circle. Full draw = ticks kissing the dot.
+    if (wid !== undefined && this.tickBloomCharge(player, wid)) {return;}
     const bloomDef = wid === undefined ? undefined : weaponDef(wid).bloom;
     // Deadband: hidden for the first ~5% of the cone (the tight taps) -
     // sqrt then ramps the rest of the way to full at bloom.max.
@@ -240,6 +245,33 @@ export class HudStats {
       h.bloomRing.style.left = `${Math.round(bw / 2)}px`;
       h.bloomRing.style.top = `${Math.round(bh / 2)}px`;
     }
+  }
+
+  /** Charge-draw bloom inversion: the four ticks start wide and
+   *  converge on the dot as the draw pulls, Hanzo's power read without
+   *  copying his circle. Returns true when the weapon is a charge-draw
+   *  and the ring state was fully handled here. */
+  private tickBloomCharge(player: Player, wid: number): boolean {
+    const {h} = this;
+    const cd = getWeaponStats(weaponDef(wid).weaponType).chargeDraw;
+    if (cd === undefined || !h.bloomRing) {return false;}
+    const frac = player.bowDrawWid === null ? -1
+      : Math.min((performance.now() / 1000 - player.bowDrawAt) / cd.time, 1);
+    const px = frac < 0 ? 0 : Math.round((4 + (1 - frac) * 26) * 2) / 2;
+    const alpha = frac < 0 ? 0 : 0.9;
+    if (px !== this.lastBloomPx || alpha !== this.lastBloomAlpha) {
+      this.lastBloomPx = px;
+      this.lastBloomAlpha = alpha;
+      h.bloomRing.style.setProperty('--gap', `${px}px`);
+      h.bloomRing.style.opacity = String(alpha);
+    }
+    const bw = window.innerWidth, bh = window.innerHeight;
+    if (bw !== this.lastBloomW || bh !== this.lastBloomH) {
+      this.lastBloomW = bw; this.lastBloomH = bh;
+      h.bloomRing.style.left = `${Math.round(bw / 2)}px`;
+      h.bloomRing.style.top = `${Math.round(bh / 2)}px`;
+    }
+    return true;
   }
 
   hit(): void {

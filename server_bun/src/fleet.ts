@@ -52,6 +52,7 @@ interface LobbyRow {
   players?: number;
   humans?: number;
   maxPlayers?: number;
+  locked?: boolean;
   names?: { id: string; name?: string }[];
 }
 
@@ -71,7 +72,7 @@ function leastFullRoom(): LobbyRow | undefined {
   for (const [id, rows] of lobbyRows) {
     if (!dir.workers.get(id)?.up) {continue;}
     for (const r of rows) {
-      if ((r.players ?? 0) >= (r.maxPlayers ?? CONFIG.maxPlayers)) {continue;}
+      if (r.locked === true || (r.players ?? 0) >= (r.maxPlayers ?? CONFIG.maxPlayers)) {continue;}
       if (!best || (r.players ?? 0) < (best.players ?? 0)) {best = r;}
     }
   }
@@ -86,7 +87,7 @@ function busiestRoom(): LobbyRow | undefined {
   for (const [id, rows] of lobbyRows) {
     if (!dir.workers.get(id)?.up) {continue;}
     for (const r of rows) {
-      if ((r.players ?? 0) >= (r.maxPlayers ?? CONFIG.maxPlayers)) {continue;}
+      if (r.locked === true || (r.players ?? 0) >= (r.maxPlayers ?? CONFIG.maxPlayers)) {continue;}
       if (!best || (r.players ?? 0) > (best.players ?? 0)) {best = r;}
     }
   }
@@ -194,6 +195,7 @@ async function reportRoute(req: Request, srv: unknown, now: WallMs): Promise<Res
 
 /** Seat-open row matching mode/map filters. */
 function rowEligible(r: LobbyRow, mode: string, map: string): boolean {
+  if (r.locked === true) {return false;}
   if (map && r.map !== map) {return false;}
   if (mode && r.mode !== mode) {return false;}
   return (r.players ?? 0) < (r.maxPlayers ?? CONFIG.maxPlayers);

@@ -119,7 +119,10 @@ export type ClientMessage =
        *  the warmup); bots/probes omit it and spawn at seat like always.
        *  Stickiness: the flag lives on the player record so a reclaim
        *  re-holds the body the same way. */
-      spawnHold?: boolean }
+      spawnHold?: boolean;
+      /** Password for a spec-protected room - compared server-side against
+       *  the env secret named by the room spec, never stored in the spec. */
+      roomPassword?: string }
   // input rides every volatile frame as held state - a superseding
   // stream where loss costs nothing (the next frame carries the same
   // state). On unordered lanes the position seq gates staleness.
@@ -163,6 +166,12 @@ export type ClientMessage =
   // spawns an authoritative shell, echoes shotId on projectileCreated,
   // and declares all outcomes - pos/shotId only help binding, never truth.
   | { type: 'shotFired'; weaponType?: number; dir?: Vec3; pos?: Vec3; vel?: Vec3; shotId?: string; fireAt?: number }
+  // bowDraw: fire-DOWN on a chargeDraw weapon (Longbow) - the draw starts.
+  // The loose is the ordinary shotFired that follows on fire-up; the
+  // server measures the draw on its own clock between the two arrivals,
+  // so a forged instant-full-charge claim is impossible by construction
+  // (the duration never rides the wire). JSON-only: one per pull.
+  | { type: 'bowDraw'; weaponType?: number; fireAt?: number }
   /** Chamber toggle: load the belt item (`weaponType` = its projectile
    *  type) into the held weapon declared by its row's `loadable.into`,
    *  or unload+refund when already chambered. Rare, rides JSON. */
@@ -171,10 +180,10 @@ export type ClientMessage =
   // pool cell at arrival minus measured uplink transit, so a forged or
   // lost intent only costs the sender - validation is the shot gate.
   | { type: 'reload'; weaponType: number; fireAt?: number }
-  // tickNack: client lost a tick-frame burst - asks the room to run a
+  // tickNack: client lost a tick-frame burst - asks for its own
   // full-record window so masked-field baselines reseed in ~1s instead
   // of waiting out the staggered-full cadence. Payload-free: gap size is
-  // diagnostic only and a forged nack just wastes a full window.
+  // diagnostic only and a forged nack just wastes that seat's full window.
   | { type: 'tickNack' }
   | { type: 'jump'; position: Vec3 }
   | { type: 'jetpack'; position: Vec3 }
@@ -262,7 +271,7 @@ export type ClientMessage =
   // session in the target room and answers with a fresh gameState, which
   // the client's existing reconnect path rebuilds from. Same creation
   // hints as join; room absent = 'default'.
-  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number };
+  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; roomPassword?: string };
 
 export interface TickUpdatePlayer {
   playerId: string;
@@ -452,9 +461,9 @@ export type ServerMessage =
   | { type: 'ping'; timestamp: number; clk?: number }
   | { type: 'pong'; timestamp: number }
   // Server-measured RTT echoed to the probed player - the scoreboard's
-  // client/server ping pair; the client number counts its own event-loop
-  // stall, this one doesn't.
-  | { type: 'srvPing'; rtt: number }
+  // client/server ping pair; timestamp pairs the measurement with the
+  // original probe so clock geometry never borrows a stale RTT.
+  | { type: 'srvPing'; rtt: number; timestamp?: number }
   | { type: 'chat'; playerId: string; text: string; team?: boolean; vgs?: string; muted?: boolean }
   // --- Match scoreboard (team-mode rooms) --------------------------------
   | { type: 'flagUpdate'; flags: { team: TeamId; pos: Vec3; home?: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[] }

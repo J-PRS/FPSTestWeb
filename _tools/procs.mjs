@@ -37,7 +37,7 @@ function listProcs() {
   }
   const ps = [
     "$procs = Get-CimInstance Win32_Process |",
-    "  Select-Object ProcessId,ParentProcessId,CreationDate,CommandLine",
+    "  Select-Object ProcessId,ParentProcessId,CreationDate,CommandLine,KernelModeTime,UserModeTime",
     "$procs | ConvertTo-Json -Compress",
   ].join('\n');
   const tmp = join(tmpdir(), `procs_${process.pid}.ps1`);
@@ -55,7 +55,8 @@ function listProcs() {
     .map((p) => {
       const m = String(p.CreationDate).match(/\/Date\((\d+)\)\//);
       const cd = m ? new Date(+m[1]) : new Date(p.CreationDate);
-      return { pid: p.ProcessId, ppid: p.ParentProcessId, ageS: (now - cd.getTime()) / 1000, cmd: String(p.CommandLine) };
+      const cpuS = ((Number(p.KernelModeTime) || 0) + (Number(p.UserModeTime) || 0)) / 1e7;
+      return { pid: p.ProcessId, ppid: p.ParentProcessId, ageS: (now - cd.getTime()) / 1000, cpuS, cmd: String(p.CommandLine) };
     });
 }
 
@@ -68,9 +69,11 @@ for (let pid = process.ppid; pid && byPid.has(pid) && !protected_.has(pid);) {
   pid = byPid.get(pid).ppid;
 }
 
-// The live dev stack never dies: whatever owns :5400 (vite client) and
+// The live dev stack never dies: whatever owns :5500 (JP's preview) or
 // :8000 (game server) is protected - plus its ancestors and descendants.
-const DEV_PORTS = [5400, 8000];
+// Port 5400 is deliberately NOT sacred: JP never tests there, and wedged
+// probe servers on 5400/5401 have repeatedly hard-spun multiple cores.
+const DEV_PORTS = [5500, 8000];
 function listenerPids() {
   const pids = new Set();
   try {
@@ -121,7 +124,21 @@ while (grew) {
 // even when the ppid chain-walk above hits one of win32/msys's gaps.
 // Survivors whose zombie parent we kill this round are orphaned by it -
 // the next sweep reaps them.
-const victims = [...tree.values()].filter((v) => !byPid.has(v.ppid)).sort((a, b) => a.pid - b.pid);
+// Detached always-on netbot harnesses are intentional infrastructure, not
+// accidental zombie debris; they carry --persistent as their ownership mark.
+// Noncanonical vite probe servers are transient by design. When one survives
+// for hours its owning harness forgot it, and the watcher can hard-spin whole
+// cores on this shared tree (measured: two stale servers cost ~8 cores).
+const viteProbe = (v) => /vite/i.test(v.cmd) && !/--port[ =]5500\b/.test(v.cmd);
+const staleVite = (v) => viteProbe(v) && (v.ageS > 6 * 3600 || (v.ageS > 600 && (v.cpuS ?? 0) / v.ageS > 0.5));
+// `_botlab.ts <seconds>` is self-terminating by contract; surviving five
+// minutes past its own duration is a stuck harness even if the detached
+// cmd wrapper that launched it is technically still alive.
+const overtimeBotlab = (v) => {
+  const m = v.cmd.match(/_botlab\.ts\s+(\d+)/);
+  return m !== null && v.ageS > Number(m[1]) + 300;
+};
+const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v) || overtimeBotlab(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);

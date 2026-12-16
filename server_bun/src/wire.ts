@@ -124,8 +124,8 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   // tickNack: the client detected a tickSeq gap on the lossy lane -
-  // answer with a full-record window (Room.nackFulls, room-cooldowned).
-  // Limit is per-player flood control; the real cap is the room one.
+  // answer with that seat's own full-record window. Limit is per-player
+  // flood control; the intro window itself caps re-arming.
   tickNack: {
     limit: { maxCount: 4, windowMs: 1000 },
     validate: (obj) => obj.type === 'tickNack'
@@ -134,15 +134,14 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id): void | undefined => {
       // A nack from a still-gated client is noise, not loss: its gaps
       // come from the intro hold by design, its decode basis reseeds on
-      // the intro fulls, and stamping introSeq here would grow the very
-      // join burst the gate is waiting on.
+      // the intro fulls, and restamping that window here would grow the
+      // very join burst the gate is waiting on.
       if (h.roomInfo.drainedForTicks?.(id) === false) {return;}
-      // A spectator's gap is theirs alone - scope the reseed to their own
-      // intro window instead of forcing room-wide fulls (spec count is
-      // unbounded relative to players, so a nacking spec fleet would be a
-      // full-record amplifier).
-      if (h.roomInfo.nackFor?.(id) === true) {return;}
-      return h.roomInfo.nackFulls?.();
+      // Every gap is per-receiver basis damage, so every reseed is scoped
+      // to that receiver. Room-wide fulls amplified congestion exactly when
+      // the link had already proven itself lossy.
+      h.roomInfo.nackFor?.(id);
+      return undefined;
     },
   },
 
@@ -247,6 +246,25 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       };
     },
     handle: (h, id, m): void => h.combat.handleShotFired(id, m),
+  },
+
+  bowDraw: {
+    // One per trigger-press of a charge weapon - same cadence ceiling as
+    // the loose it precedes, so the shotFired gate's numbers carry over.
+    limit: { maxCount: 40, windowMs: 1000 },
+    validate: (obj) => {
+      const wt = optWeaponType(obj.weaponType);
+      if (!wt.ok) {return { success: false, error: 'weaponType: unknown weapon' };}
+      return {
+        success: true,
+        data: {
+          type: 'bowDraw',
+          weaponType: wt.v,
+          fireAt: isFiniteNumber(obj.fireAt) ? obj.fireAt : undefined,
+        },
+      };
+    },
+    handle: (h, id, m): void => h.combat.handleBowDraw(id, m),
   },
 
   kitUpdate: {
@@ -649,6 +667,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const p = h.playerManager.getPlayer(id);
       if (!p || p.weapon === m.weapon) {return;}
       p.weapon = m.weapon;
+      h.combat.clearDraw(id); // a draw never survives the swap - no banked full-charge taps
       h.broadcast({ type: 'weaponUpdate', playerId: id, weapon: m.weapon });
     },
   },
@@ -661,7 +680,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const bots = isFiniteNumber(obj.bots)
         ? Math.max(0, Math.min(24, Math.floor(obj.bots as number)))
         : undefined;
-      return { success: true, data: { type: 'switchRoom', room: word(obj.room), map: word(obj.map), mode: word(obj.mode), bots, unlisted: obj.unlisted === true ? true : undefined, noCreatures: obj.noCreatures === true ? true : undefined, noBalls: obj.noBalls === true ? true : undefined, instagib: obj.instagib === true ? true : undefined, gungame: obj.gungame === true ? true : undefined, igun: obj.igun === true ? true : undefined, perkSlots: typeof obj.perkSlots === 'number' ? obj.perkSlots : undefined } };
+      return { success: true, data: { type: 'switchRoom', room: word(obj.room), map: word(obj.map), mode: word(obj.mode), bots, unlisted: obj.unlisted === true ? true : undefined, noCreatures: obj.noCreatures === true ? true : undefined, noBalls: obj.noBalls === true ? true : undefined, instagib: obj.instagib === true ? true : undefined, gungame: obj.gungame === true ? true : undefined, igun: obj.igun === true ? true : undefined, perkSlots: typeof obj.perkSlots === 'number' ? obj.perkSlots : undefined, roomPassword: typeof obj.roomPassword === 'string' ? obj.roomPassword.slice(0, 256) : undefined } };
     },
   },
 

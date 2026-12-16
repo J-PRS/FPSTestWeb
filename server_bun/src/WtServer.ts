@@ -4,6 +4,7 @@ import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
 import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../shared/wire.ts';
+import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
 // dropped wholesale (measured: 1400B datagrams → 0% delivered on
@@ -30,7 +31,16 @@ type WtSession = {
   createBidirectionalStream(): Promise<WtDuplex>;
   metricsSnapshot?(): { datagramsIn: number; datagramsOut: number; streamsActive: number; queuedBytes: number };
 };
+type WtServerHandle = {
+  address: { host: string; port: number };
+  close(): Promise<void>;
+  metricsSnapshot?(): Record<string, unknown>;
+};
+
 type WtModule = {
+  __TESTING__?: {
+    serverInternals(server: object): { metricsSnapshot(): Record<string, unknown> };
+  };
   createServer(opts: {
     host?: string;
     port: number;
@@ -42,7 +52,7 @@ type WtModule = {
     };
     onSession(session: WtSession): void;
     log?(event: { level: 'debug' | 'info' | 'warn' | 'error'; msg: string; sessionId?: string; peerIp?: string; peerPort?: number; data?: Record<string, unknown> }): void;
-  }): { address: { host: string; port: number }; close(): Promise<void> };
+  }): WtServerHandle;
 };
 
 /**
@@ -55,7 +65,7 @@ type WtModule = {
  * send/close/readyState/data.
  */
 export class WtSocketAdapter {
-  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow() };
+  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow(), socketTransport: 'wt' };
   // The session knows its peer - a literal string put EVERY WT client in
   // one per-IP join-throttle bucket (the same bug the RTC adapter had).
   readonly remoteAddress: string;
@@ -67,6 +77,13 @@ export class WtSocketAdapter {
    *  oversized tick frame can't stall an event behind it. Set when the
    *  client's second bidi stream arrives (caps.binLane handshake). */
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private reliableChain: Promise<void> = Promise.resolve();
+  private binChain: Promise<void> = Promise.resolve();
+  private chainedWriteBytes = 0;
+  private dgIn = 0;
+  private dgOut = 0;
+  private dgSendErr = 0;
+  private lastDgErrLog = 0;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -86,7 +103,7 @@ export class WtSocketAdapter {
       // 'rotation' = the client's deliberate pre-death cycle - everything
       // else close-reasoned is worth a warn; rotations whisper.
       if (info?.reason === 'rotation') { this.sawRotationClose = true; }
-      const log = info?.reason === 'rotation' ? logger.info : logger.warn;
+      const log = info?.reason === 'rotation' ? logger.info.bind(logger) : logger.warn.bind(logger);
       log('wt session.closed resolved', { code: info?.closeCode, reason: info?.reason });
       this.die(`session.closed code=${info?.closeCode ?? '?'} ${info?.reason ?? ''}`);
     }).catch((error): void => this.die(`session.closed err: ${error instanceof Error ? error.message : error}`));
@@ -105,7 +122,7 @@ export class WtSocketAdapter {
     // uniform age across victims; app-level kills land anywhere.
     // Rotation closes are the client cycling ahead of the interop death -
     // expected background noise at info, everything else is pathology.
-    const death = { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics };
+    const death = { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics, appDgIn: this.dgIn, appDgOut: this.dgOut, appDgErr: this.dgSendErr };
     // The pump usually detects the death before the session.closed promise
     // resolves with its reason - deferring the log a beat lets a 'rotation'
     // close land first so deliberate cycles don't read as pathology (and
@@ -135,18 +152,19 @@ export class WtSocketAdapter {
   private async pumpBin(stream: WtDuplex): Promise<void> {
     this.binWriter = stream.writable.getWriter();
     const rr = stream.readable.getReader();
-    let carry = new Uint8Array(0);
+    let carry: Uint8Array = new Uint8Array(0);
+    let lastResyncLog = 0;
     for (;;) {
       const { done, value } = await rr.read();
       if (done) {break;}
       const merged = new Uint8Array(carry.length + value.length);
       merged.set(carry); merged.set(value);
       carry = merged;
-      while (carry.length >= 2) {
-        const n = carry[0]! | (carry[1]! << 8);
-        if (carry.length < 2 + n) {break;}
-        this.game.onMessage(this.asSocket(), carry.subarray(2, 2 + n));
-        carry = carry.subarray(2 + n);
+      const drained = drainU16WireFrames(carry, (frame): void => this.game.onMessage(this.asSocket(), frame));
+      carry = drained.rest;
+      if (drained.dropped > 0 && wallNow() - lastResyncLog > 1000) {
+        lastResyncLog = wallNow();
+        logger.warn('wt bin uplink resynced', { dropped: drained.dropped, playerId: this.data.playerId || undefined });
       }
     }
     // Bin lane ending while JSON lives degrades to base64 - don't die.
@@ -196,6 +214,7 @@ export class WtSocketAdapter {
 
   private async pumpDatagrams(): Promise<void> {
     for await (const dg of this.session.incomingDatagrams()) {
+      this.dgIn += 1;
       // Feed the same binary path /ws frames take.
       this.game.onMessage(this.asSocket(), new Uint8Array(dg));
     }
@@ -208,7 +227,7 @@ export class WtSocketAdapter {
   getBufferedAmount(): number {
     // Both lanes' queues count toward the drown check - a client
     // backlogging on the bin lane alone would otherwise escape it.
-    return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0));
+    return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0)) + this.chainedWriteBytes;
   }
 
   /** TICK frame sniff - the volatile seq'd state lane is the one class
@@ -219,21 +238,40 @@ export class WtSocketAdapter {
       (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4 || msg[1] === WIRE_TICK_V5);
   }
 
+  /** ConnectionManager volatile fast path: a small tick must bypass the
+   *  reliable collect/outbox entirely, not just change lanes after it has
+   *  already been batched behind events. Returns false for frames that
+   *  still need the ordinary ordered path. */
+  sendVolatile(msg: string | Uint8Array): boolean {
+    return this.open && this.sendTickDatagram(msg);
+  }
+
+  private sendTickDatagram(msg: string | Uint8Array): boolean {
+    if (!WtSocketAdapter.isTickFrame(msg) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+    this.dgOut += 1;
+    this.session.sendDatagram(msg).catch((): void => {
+      this.dgSendErr += 1;
+      const now = wallNow();
+      if (now - this.lastDgErrLog > 5000) {
+        this.lastDgErrLog = now;
+        logger.warn('wt datagram send rejected', { pid: this.data.playerId || undefined, n: this.dgSendErr });
+      }
+    });
+    return true;
+  }
+
   send(msg: string | Uint8Array): number {
     if (!this.open) {return 0;}
-    // Volatile seq'd tick frames → stream-2 when it's up: reliable AND
-    // HoL-isolated from the JSON lane. The datagram lane measured ~33%
-    // seq loss on loopback (QUIC drops dgrams exceeding the congestion
-    // window - cc'd but never retransmitted), too lossy for the primary
-    // state lane; datagrams remain only as the pre-binLane fallback.
-    // Other binary (ballSeg etc.) must STAY on stream 1: its relative
-    // order against JSON spawn/roster events is load-bearing (a segment
-    // beating its ballSpawn left stale regimes - the BALL DESYNC churn).
-    const isTick = WtSocketAdapter.isTickFrame(msg);
-    if (isTick && !this.binWriter && msg.byteLength <= WT_MAX_DATAGRAM) {
-      this.session.sendDatagram(msg).catch((): void => { return; });
-      return msg.byteLength;
-    }
+    // Volatile seq'd tick frames use QUIC datagrams whenever they fit.
+    // They are superseding state: ordered retransmission only makes a
+    // lost tick arrive after it is already stale while head-of-line-
+    // blocking fresher truth. The native stream interop also corrupts
+    // pipelined small writes even when application-level writes are
+    // serialized (prod stream-2 resync bursts), so the ordered lane is
+    // not actually stronger here. Stream-2 remains for rare oversized
+    // ticks; other binary (ballSeg etc.) must STAY on stream 1 because
+    // its order against JSON spawn/roster events is load-bearing.
+    if (typeof msg !== 'string' && this.sendTickDatagram(msg)) {return msg.byteLength;}
     // Stream-2 (caps.binLane opt-in): oversized TICK frames only - raw
     // u16-framed, no base64 tax, and HoL-isolated so a 1300B tick can't
     // stall an event behind it. Tick frames were already unordered vs
@@ -250,7 +288,18 @@ export class WtSocketAdapter {
       // A rejecting write = dead stream - drop the writer so the next
       // frame reroutes to the datagram/JSON fallback instead of silently
       // eating every tick (the 26s inbound-starvation the dual diff caught).
-      this.binWriter.write(frame).catch((): void => { this.binWriter = null; });
+      // Serialize explicitly: the native facade corrupts concatenated
+      // u16 frames when write() calls pipeline before the prior native
+      // write completes. Web Streams should queue them itself; in this
+      // interop it observably does not, so the promise chain is the real
+      // write queue. chainedWriteBytes keeps that queue visible to the
+      // socket drown/backlog gates while it is outside desiredSize.
+      const writer = this.binWriter;
+      this.chainedWriteBytes += frame.byteLength;
+      this.binChain = this.binChain.then(async (): Promise<void> => {
+        try { await writer.write(frame); }
+        finally { this.chainedWriteBytes -= frame.byteLength; }
+      }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
       return msg.byteLength;
     }
     if (!this.writer) {return 0;}
@@ -260,12 +309,31 @@ export class WtSocketAdapter {
     // Binary rides as base64 in a JSON envelope; the client unwraps it.
     const line = typeof msg === 'string' ? msg
       : `{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`;
+    return this.writeReliableLine(line);
+  }
+
+  /** Correctness-critical binary on the ordered JSON stream. Stream-2 is
+   *  the volatile tick fast lane, but its native small-write framing has
+   *  already proven corruptible; recovery fulls are rare enough to pay
+   *  base64 for a lane that cannot silently tear. */
+  sendReliableBinary(msg: Uint8Array): boolean {
+    if (!this.writer) {return false;}
+    return this.writeReliableLine(`{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`) > 0;
+  }
+
+  private writeReliableLine(line: string): number {
+    if (!this.writer) {return 0;}
     const bytes = this.encoder.encode(`${line  }\n`);
     // A rejecting reliable write is E_SESSION_CLOSED in practice - the
     // stream only fails when the session is already gone. Swallowing it
     // kept a half-dead session registered: hit confirms vanish silently
     // while the client trusts the lane. Die loud so the client reseats.
-    this.writer.write(bytes).catch((): void => { this.die('reliable write rejected'); });
+    const {writer} = this;
+    this.chainedWriteBytes += bytes.byteLength;
+    this.reliableChain = this.reliableChain.then(async (): Promise<void> => {
+      try { await writer.write(bytes); }
+      finally { this.chainedWriteBytes -= bytes.byteLength; }
+    }).catch((): void => { this.die('reliable write rejected'); });
     return bytes.byteLength;
   }
 
@@ -297,7 +365,9 @@ const swallow = (err: unknown): boolean => String(err).includes('E_SESSION_CLOSE
 
 export class WtServer {
   private static sessionCloseGuardInstalled = false;
-  private server: { close(): Promise<void> } | null = null;
+  private server: WtServerHandle | null = null;
+  private mod: WtModule | null = null;
+  private metricsTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private game: GameServer) {}
 
@@ -307,6 +377,7 @@ export class WtServer {
     try {
       const m = await import('@webtransport-bun/webtransport');
       mod = m as unknown as WtModule;
+      this.mod = mod;
       // Version in the startup line: interop bugs live in the native
       // layer, so which build a process loaded is the first forensic.
       const { readFileSync: rfSync } = await import('node:fs');
@@ -369,12 +440,75 @@ export class WtServer {
           process.exit(1);
         });
       }
+      this.startMetricsLog();
       logger.info('WebTransport listening', { port: opts.port });
       return true;
     } catch (error) {
       logger.warn('WebTransport server failed to start', { error: (error as Error).message });
       return false;
     }
+  }
+
+  /** Native aggregate transport truth for /metrics. */
+  metricsSnapshot(): Record<string, unknown> | undefined {
+    const pub = this.server?.metricsSnapshot?.() as Record<string, unknown> | undefined;
+    if (!pub || !this.server) {return pub;}
+    // quinn's live-connection counters are the only server-side proof of
+    // downlink loss: client seq holes alone cannot separate WiFi/ISP loss
+    // from native datagram queueing. They are behind the addon's unstable
+    // internals boundary because they vanish with closed sessions; expose
+    // them with Live names and never let the diagnostics break the server.
+    try {
+      const internal = this.mod?.__TESTING__?.serverInternals(this.server).metricsSnapshot();
+      if (!internal) {return pub;}
+      return {
+        ...pub,
+        quicSessionsLive: internal.quicSessions,
+        quicUdpDatagramsReceivedLive: internal.quicUdpDatagramsReceived,
+        quicUdpDatagramsSentLive: internal.quicUdpDatagramsSent,
+        quicDatagramFramesReceivedLive: internal.quicDatagramFramesReceived,
+        quicDatagramFramesSentLive: internal.quicDatagramFramesSent,
+        quicPacketsSentLive: internal.quicPacketsSent,
+        quicPacketsLostLive: internal.quicPacketsLost,
+      };
+    } catch { return pub; }
+  }
+
+  /** Native aggregate truth for datagram loss investigations: client-side
+   *  seq holes alone cannot separate network loss from transport queue
+   *  eviction/backpressure. One compact line per 30s is cheap compared
+   *  with the per-session death postmortem arriving only after it is too
+   *  late to correlate with a live degradation. */
+  private startMetricsLog(): void {
+    if (this.metricsTimer) {clearInterval(this.metricsTimer);}
+    this.metricsTimer = setInterval((): void => {
+      const s = this.metricsSnapshot();
+      if (!s) {return;}
+      logger.info('wt native metrics', {
+        sessions: s.sessionsActive,
+        streams: s.streamsActive,
+        dgIn: s.datagramsIn,
+        dgOut: s.datagramsOut,
+        dgDrop: s.datagramsDropped,
+        dgDropTransport: s.datagramsDroppedTransportBuffer,
+        dgDropQueueGlobal: s.datagramsDroppedQueueGlobal,
+        dgDropQueueSession: s.datagramsDroppedQueueSession,
+        dgSkipQueueFull: s.datagramsSkippedQueueFull,
+        dgAsync: s.datagramSendsAsync,
+        bpWait: s.backpressureWaitCount,
+        bpTimeout: s.backpressureTimeoutCount,
+        streamWait: s.streamWriteWaitCount,
+        streamTimeout: s.streamWriteTimeoutCount,
+        dgEnqueue: s.datagramEnqueueLatency,
+        quicLoss: s.quicPacketsLostLive !== undefined && s.quicPacketsSentLive !== undefined
+          ? `${s.quicPacketsLostLive}/${s.quicPacketsSentLive}`
+          : undefined,
+        quicDg: s.quicDatagramFramesSentLive !== undefined && s.quicUdpDatagramsSentLive !== undefined
+          ? `${s.quicDatagramFramesSentLive}/${s.quicUdpDatagramsSentLive}`
+          : undefined,
+      });
+    }, 30_000);
+    this.metricsTimer.unref?.();
   }
 
   private onSession(session: WtSession): void {
@@ -385,6 +519,7 @@ export class WtServer {
   }
 
   async stop(): Promise<void> {
+    if (this.metricsTimer) {clearInterval(this.metricsTimer); this.metricsTimer = null;}
     await this.server?.close().catch((): void => { return; });
     this.server = null;
   }
