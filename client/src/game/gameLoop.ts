@@ -193,7 +193,7 @@ export interface LoopState {
    *  headroom because each is a recompile/asset-swap hitch the fps
    *  metric can't absorb the cost of - the old symmetric ladder
    *  ping-ponged full-quality <-> degraded and stuttered every cycle. */
-  expOff: { shadows: boolean; clouds: boolean; lod: boolean; post: boolean };
+  expOff: { shadows: boolean; clouds: boolean; lod: boolean };
   /** Timestamp of the most recent expensive shed - the restore clock. */
   expAt: number;
   /** Cached interior meshes for the per-frame shadow-caster distance
@@ -1341,7 +1341,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
 export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(): Promise<void>; renderFrame(dt: number): void; } {
   let lastTime = 0;
   let renderElapsed = 0;
-  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
+  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
   installHiddenWarmPump(deps, st);
   installWakeInterpFlush(deps);
 

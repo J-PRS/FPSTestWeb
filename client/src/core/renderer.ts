@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { Logger } from './Logger.js';
 import { assetUrl } from './assetUrl.js';
 import { urlParams } from './params.js';
 import { gpuPassInit, gpuPassDrain, gpuPassReport, gpuPassWrap } from './gpuPassTimer.ts';
@@ -102,6 +103,7 @@ function seedPotatoDefaults(): void {
   // the fused grade pass (tone map) is one fullscreen shader - keep it,
   // postpro OFF would strip the ACES look entirely (overexposed output).
   settings.set('fps-bloom', false);
+  Logger.warn('potato seed: weak-GPU class detected, seeded fps-pscale=4 fps-shadows=false fps-bloom=false');
 }
 
 // Pixel pipeline = two axes: fps-pscale (integer divisor 1-4) and
@@ -128,12 +130,6 @@ function resolveModes(): RenderModes {
   if (pp !== null) {postproEnabled = pp === 'on';}
   const bm = urlParams.get('bloom');
   if (bm !== null) {bloomEnabled = bm === 'on';}
-  // Atkinson bypasses the composer entirely (GL render → CPU quantize),
-  // so postpro/bloom can never engage under it - suppress dead toggles.
-  if (pmode === 3) {
-    postproEnabled = false;
-    bloomEnabled = false;
-  }
   // ?dirt=off - isolates the lens-dirt stage when bisecting the
   // black-frame NaN smear (bloom stays on, dirt never samples it).
   const dirtOff = urlParams.get('dirt') === 'off';
@@ -375,8 +371,8 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
 
   // Pixelated mode: scene renders at 1/PIXEL_SCALE into the composer buffer,
   // then this pass upscales to the full-res canvas with edge-aware blending.
+  // addPass order matters, not creation order - see the chain-end note below.
   const upscalePass = new EffectPass(camera, upscaleEffect);
-  composer.addPass(upscalePass);
 
   // xBR-lv2 pass - real edge-rule upscale for the fractional-degrade path
   // (FILTER: XBR). Sits after the lite upscaler in the chain; only one of
@@ -389,7 +385,6 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
     ]),
   });
   const xbrPass = new EffectPass(camera, xbrEffect);
-  composer.addPass(xbrPass);
 
   // AA runs LAST - on the display-res frame after the upscale passes, so
   // it smooths real output edges (post-tonemap LDR is what FXAA/SMAA are
@@ -426,6 +421,17 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   });
   const retroPass = new EffectPass(camera, retroEffect);
   composer.addPass(retroPass);
+
+  // Upscalers go DEAD LAST: composer-internal passes all render into the
+  // same low-res chain buffers - only the renderToScreen pass (the last
+  // enabled one) draws at canvas resolution. An upscaler mid-chain writes
+  // its edge-blended output into a low-res buffer where sub-texel blending
+  // is a no-op, and the tail blit then stretch-copies it - xBR literally
+  // could not smooth a single pixel in the old order. AA is already
+  // force-off in smooth mode and retro quantize is a per-pixel op, so
+  // nothing downstream needed the low-res input.
+  composer.addPass(upscalePass);
+  composer.addPass(xbrPass);
   /** lv>0 = color steps per channel (256/64/16/8 presets). */
   function applyRetro(lv: number): void {
     retroEffect.uniforms.get('levels')!.value = lv;
@@ -471,8 +477,8 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   // blit. The chain is static so labels can be hardcoded in order.
   const dumpPasses = (): string[] => ([
     ['scene', scenePass], ['sanitize', sanitizePass], ['bloom', bloomMergePass],
-    ['grade', gradePass], ['upscale', upscalePass], ['xbr', xbrPass],
-    ['fxaa', fxaaPass], ['smaa', smaaPass], ['retro', retroPass],
+    ['grade', gradePass], ['fxaa', fxaaPass], ['smaa', smaaPass],
+    ['retro', retroPass], ['upscale', upscalePass], ['xbr', xbrPass],
   ] as [string, Pass][]).map(([n, p]): string => `${n}${p.enabled ? '' : ':off'}${p.renderToScreen ? '>SCR' : ''}`);
 
   return { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses };
@@ -658,14 +664,14 @@ function aaEff(pix: PixState): number {
 // At 1x the non-RAW buttons are dead options (no low-res buffer to
 // process) - gray them out; the stored pick survives for scale-up.
 function syncPmodeLocks(pix: PixState): void {
-  const locked = pix.pscale <= 1;
   const row = document.getElementById('pmode-row');
+  // Modes only mean anything above 1x - at 1x the row is pure clutter,
+  // so it appears exactly when bumping PIXEL SIZE makes it relevant.
+  const wrap = row?.parentElement;
+  if (wrap) {wrap.style.display = pix.pscale > 1 ? '' : 'none';}
   row?.querySelectorAll('button').forEach((b): void => {
     const v = Number((b as HTMLElement).dataset['v'] ?? 0);
-    (b as HTMLButtonElement).disabled = locked && v > 0;
-    // Locked reads as RAW - a dimmed active SMOOTH would read "still on".
-    // Unlock restores the stored pick's highlight.
-    b.classList.toggle('active', locked ? v === 0 : v === pix.pmode);
+    b.classList.toggle('active', v === pix.pmode);
   });
 }
 
@@ -736,12 +742,13 @@ function setPixel(pix: PixState, pd: PixDeps, scale: number, mode: number, persi
   pix.pmode = Math.min(3, Math.max(0, mode));
   if (persist) { pd.settings.set('fps-pscale', pix.pscale); pd.settings.set('fps-pmode', pix.pmode); }
   pd.syncRenderToScreen();
-  // ATKINSON bypasses the pd.composer entirely - bloom/post have no
-  // pipeline to live in there, so opting into it drops them.
-  if (pmodeEff(pix) === 3) {
-    if (pix.postproEnabled) {setPostProcessingEnabled(pix, pd, false);}
-    if (pix.bloomEnabled) {setBloomEnabled(pix, pd, false);}
-  }
+  // ATKINSON bypasses the pd.composer entirely - the passes can't run
+  // there, but mutating the picks was a poison loop: pmode persists,
+  // so every boot re-entered atkinson and re-persisted post/bloom OFF
+  // over the user's stored settings. Gate the passes directly instead;
+  // the picks survive and re-engage when the mode leaves atkinson.
+  pd.gradePass.enabled = pix.postproEnabled && pmodeEff(pix) !== 3;
+  pd.bloomMergePass.enabled = pix.bloomEnabled && pmodeEff(pix) !== 3;
   pd.updateRendererSize();
   applyBufferSizes(pix, pd);
   pd.marks.pscale?.(pix.pscale);
@@ -756,8 +763,9 @@ function setPostProcessingEnabled(pix: PixState, pd: PixDeps, enabled: boolean, 
   // no feedback and read as dead). Other pixel pd.modes share the chain.
   if (enabled && pmodeEff(pix) === 3) {setPixel(pix, pd, pix.pscale, 0, false);} // compat drop, not a user pick
   pix.postproEnabled = enabled;
+  if (!enabled) {Logger.warn(`postpro OFF persist=${persist} atkinson=${pmodeEff(pix) === 3} autoq=${pd.settings.get('fps-autoq')}`);}
   if (persist) {pd.settings.set('fps-postpro', pix.postproEnabled);}
-  pd.gradePass.enabled = pix.postproEnabled;
+  pd.gradePass.enabled = pix.postproEnabled && pmodeEff(pix) !== 3;
   pd.syncRenderToScreen();
   pd.postproToggleBtn.classList.toggle('on', pix.postproEnabled);
 }
@@ -765,8 +773,9 @@ function setBloomEnabled(pix: PixState, pd: PixDeps, enabled: boolean): void {
   // Same story as post - only atkinson is exclusive.
   if (enabled && pmodeEff(pix) === 3) {setPixel(pix, pd, pix.pscale, 0, false);}
   pix.bloomEnabled = enabled;
+  if (!enabled) {Logger.warn(`bloom OFF atkinson=${pmodeEff(pix) === 3} autoq=${pd.settings.get('fps-autoq')}`);}
   pd.settings.set('fps-bloom', pix.bloomEnabled);
-  pd.bloomMergePass.enabled = pix.bloomEnabled;
+  pd.bloomMergePass.enabled = pix.bloomEnabled && pmodeEff(pix) !== 3;
   pd.dirtEffect.uniforms.get('dirtIntensity')!.value = enabled && !pd.modes.dirtOff ? 3 : 0;
   pd.syncRenderToScreen();
   pd.bloomToggleBtn.classList.toggle('on', pix.bloomEnabled);

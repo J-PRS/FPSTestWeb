@@ -106,15 +106,18 @@ export function fxJobStats(): Record<string, number> {
 /** Clear the per-job maxes - called per dump so a spike doesn't fossilize. */
 export function fxJobResetMax(): void { fxJobMax.clear(); }
 
-/** Expensive rungs (shadow recompiles, cloud dome, forced LOD, post
- *  passes) restore only after this much wall-clock headroom since the
+/** Expensive rungs (shadow recompiles, cloud dome, forced LOD)
+ *  restore only after this much wall-clock headroom since the
  *  last shed - industry-standard asymmetric scaling: cheap resScale/VFX
  *  moves ride the normal ladder, the hitch-cost rungs shed instantly
- *  and come back slowly. */
+ *  and come back slowly. Post passes (bloom/grade) are NOT in this
+ *  ladder on purpose - resScale already shrinks the composer buffer
+ *  they cost, so shedding them saved almost nothing and cost the
+ *  whole look. */
 const EXPENSIVE_RESTORE_MS = 180_000;
 
 
-type ExpensiveOff = { shadows: boolean; clouds: boolean; lod: boolean; post: boolean };
+type ExpensiveOff = { shadows: boolean; clouds: boolean; lod: boolean };
 
 /** Expensive-feature shed/restore ladder. Shadows shed with the pixel tier
  *  under pressure and restore on recovery, but only while the USER's
@@ -128,11 +131,10 @@ function computeExpensiveOff(st: LoopState, next: number, baselineLevel: number,
     shadows: !wantShadows,
     clouds: next >= 3,
     lod: next >= 3,
-    post: next >= 4,
   };
   const cur = st.expOff;
   let restoring = false, shedding = false;
-  for (const k of ['shadows', 'clouds', 'lod', 'post'] as const) {
+  for (const k of ['shadows', 'clouds', 'lod'] as const) {
     if (cur[k] && !wantOff[k]) {restoring = true;}
     if (!cur[k] && wantOff[k]) {shedding = true;}
   }
@@ -140,7 +142,7 @@ function computeExpensiveOff(st: LoopState, next: number, baselineLevel: number,
   // newly-needed shed - union of current and wanted offs.
   const blocked = restoring && now - st.expAt < EXPENSIVE_RESTORE_MS;
   const off = blocked ? cur : wantOff;
-  if (blocked) {for (const k of ['shadows', 'clouds', 'lod', 'post'] as const) {off[k] = off[k] || wantOff[k];}}
+  if (blocked) {for (const k of ['shadows', 'clouds', 'lod'] as const) {off[k] = off[k] || wantOff[k];}}
   if (shedding) {st.expAt = now;}
   return off;
 }
@@ -166,7 +168,6 @@ function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number):
   // models are the tri-heavy object class, and resScale can't reach
   // vertex cost. Forced lod1 at ≥3; restored on recovery.
   setForcedRemoteLod(off.lod ? 1 : null);
-  shedPostPasses(rendererSetup, off.post);
   // Quarks sim is pure CPU - on weak GPUs (usually weak CPUs too, e.g.
   // chromebooks) thin burst density before the pressure curve engages.
   let vfxScale = 1;
@@ -384,19 +385,6 @@ function applyCpuPixel(deps: GameLoopDeps, st: LoopState, next: number, base: { 
 
 
 
-// Post passes are pure fill cost - bloom's mip-blur chain is the last
-// thing a starving GPU needs. Shed at the deepest tier and restore by
-// the user's own toggles on recovery (pass flags only, settings kept).
-function shedPostPasses(rendererSetup: GameLoopDeps['rendererSetup'], shed: boolean): void {
-  if (rendererSetup.bloomPass) {rendererSetup.bloomPass.enabled = !shed && rendererSetup.isBloomEnabled();}
-  // The grade pass is the fused sanitize+dirt+aces+contrast blit -
-  // shedding it at the deepest tier drops the whole grade chain
-  // (raw output), which was already the intent for dirt+contrast.
-  if (rendererSetup.gradePass) {rendererSetup.gradePass.enabled = !shed && rendererSetup.isPostProcessingEnabled();}
-}
-
-
-
 function applyResTier(deps: GameLoopDeps, st: LoopState, next: number, base: { p: number; m: number }, baselineLevel: number): void {
   const { rendererSetup } = deps;
   if (next < 2 && !st.autoPixel) {return;}
@@ -440,11 +428,10 @@ export function seedGpuTier(deps: GameLoopDeps, st: LoopState): void {
   applyResTier(deps, st, tier, base, tierOf(base.p, base.m));
   deps.sceneSetup.volumetricClouds?.setEnabled(tier < 3);
   setForcedRemoteLod(tier >= 3 ? 1 : null);
-  shedPostPasses(deps.rendererSetup, tier >= 4);
   setVfxQualityScale(tier >= 4 ? 0.45 : 0.7);
   // The seed sheds expensive rungs directly - record them so the restore
   // gate owns the clock, not a surprise mid-match recompile.
-  st.expOff = { shadows: false, clouds: tier >= 3, lod: tier >= 3, post: tier >= 4 };
+  st.expOff = { shadows: false, clouds: tier >= 3, lod: tier >= 3 };
   st.expAt = performance.now();
   Logger.warn(`auto-quality: seeded gpu level ${tier} (${gpuId(deps.rendererSetup.renderer)})`);
 }
@@ -466,12 +453,11 @@ export function resetAutoQuality(deps: GameLoopDeps, st: LoopState): void {
   deps.groundMist().setActive(true);
   deps.ambientBirds.setActive(true);
   deps.sceneSetup.volumetricClouds?.setEnabled(true);
-  shedPostPasses(deps.rendererSetup, false);
   setVfxQualityScale(1);
   st.autoCap = null;
   st.renderAcc = 0;
   st.gpuLevel = 0;
   st.cpuLevel = 0;
-  st.expOff = { shadows: false, clouds: false, lod: false, post: false };
+  st.expOff = { shadows: false, clouds: false, lod: false };
   st.expAt = 0;
 }
