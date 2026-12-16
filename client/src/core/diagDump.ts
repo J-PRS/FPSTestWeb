@@ -39,6 +39,21 @@ export function noteKill(shooterId: string, targetId: string, weapon?: number): 
   if (battleLog.length > BATTLE_LOG_MAX) {battleLog.splice(0, battleLog.length - BATTLE_LOG_MAX);}
 }
 
+// Rolling deploy log - every X-press pack-throw attempt with the gate
+// verdicts that decided it (user 2026-12-16: 'i cant drop second one'
+// needs the WHY in the dump, not a silent keypress). Same ring shape
+// as the battle log.
+const deployLog: string[] = [];
+const DEPLOY_LOG_MAX = 20;
+
+/** Called by deployables.deploy at every gate - one line per press,
+ *  with belt/seated/airborne/lock state and the outcome. */
+export function noteDeploy(line: string): void {
+  const t = (performance.now() / 1000).toFixed(1);
+  deployLog.push(`${t}s ${line}`);
+  if (deployLog.length > DEPLOY_LOG_MAX) {deployLog.splice(0, deployLog.length - DEPLOY_LOG_MAX);}
+}
+
 export const fmt = (v: { x: number; y: number; z: number }): string =>
   `(${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)})`;
 
@@ -330,6 +345,10 @@ function pushVerboseTail(lines: string[], ctx: StateDebugContext, verbose: boole
   if (battleLog.length > 0) {
     lines.push('battleLog:');
     for (const k of battleLog.slice(-15)) {lines.push(`  ${k}`);}
+  }
+  if (deployLog.length > 0) {
+    lines.push('', '--- deploy attempts (X presses) ---');
+    for (const line of deployLog) {lines.push(`  ${  line}`);}
   }
   // Sim lab: the scenario's own rows (hp/fires/lanes) - registered by
   // labView only while the lab is actually open.

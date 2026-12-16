@@ -60,6 +60,7 @@ import { writeSolidCols } from './deploySolids.js';
 import { tetherInVerticalReach } from '../../../shared/movementForces.js';
 import { structureNormalAt, structureTopAt, structureSegHit } from './structureSpecs.js';
 import { canThrowPack, packCost } from './deployEconomy.js';
+import { noteDeploy } from '../core/diagDump.js';
 import type { StructureCollider } from '../../../shared/ballCollide.js';
 export type { DeployKind } from '../../../shared/deployables.js';
 
@@ -277,23 +278,33 @@ export class Deployables {
    *  sticks where it lands, then unfolds into the real deployable. */
   deploy(): void {
     const p = this.deps.lazyPlayer();
-    if (p.armory.instagib) {return;} // instagib rooms have no pack - the server refuses the claim anyway
     const def = this.selDef;
-    if (p.throwLockT > 0) {return;} // mid-throw - the gun hand is busy
+    // Every press is logged to the Alt+Q dump with the gate verdicts -
+    // the 'cant drop second one' class of bug is invisible without this.
+    const seated0 = this.items.filter((i): boolean => i.kind === def.kind && !i.dead);
+    const airborne0 = this.pods.reduce((n, pod): number => n + ((pod.kind === def.kind && !pod.landed) ? 1 : 0), 0);
+    const state = `${def.kind} belt=${p.beltCharges} seated=${seated0.length} airborne=${airborne0} cap=${def.max} lock=${p.throwLockT.toFixed(2)}`;
+    if (p.armory.instagib) {noteDeploy(`${state} -> BLOCKED instagib`); return;} // instagib rooms have no pack - the server refuses the claim anyway
+    if (p.throwLockT > 0) {noteDeploy(`${state} -> BLOCKED throwLock`); return;} // mid-throw - the gun hand is busy
     // The gate pays on release and counts pods already in the air (see
     // deployEconomy). Charging on touchdown let a high tosser stack free
     // pods - every airborne throw still saw a full belt and slipped the
     // cost and the kind cap alike.
-    const seated = this.items.filter((i): boolean => i.kind === def.kind && !i.dead);
-    const airborne = this.pods.reduce((n, pod): number => n + ((pod.kind === def.kind && !pod.landed) ? 1 : 0), 0);
+    const seated = seated0;
+    const airborne = airborne0;
     const cost = packCost(def.kind);
     if (p.beltCharges < cost) {
       // A dry pack press must not fail silently: the cost is the whole
       // constraint, and without feedback it reads as a broken key.
+      noteDeploy(`${state} cost=${cost} -> BLOCKED drybelt`);
       this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[def.kind].label} needs ${cost} belt`, 'me');
       return;
     }
-    if (!canThrowPack(p.beltCharges, cost, seated.length, airborne, def.max)) {return;}
+    if (!canThrowPack(p.beltCharges, cost, seated.length, airborne, def.max)) {
+      noteDeploy(`${state} cost=${cost} -> BLOCKED capgate`);
+      return;
+    }
+    noteDeploy(`${state} cost=${cost} -> THROWING`);
     // Belt-throw ceremony: weapon lowers, pod releases at THROW_RELEASE.
     p.throwLockT = THROW_TOTAL;
     this.deps.lazyViewModel?.()?.startThrow();
