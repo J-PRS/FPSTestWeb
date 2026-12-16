@@ -489,6 +489,10 @@ export class ViewModel {
    *  charge fraction while held. Presentation only - the server owns
    *  what the charge actually pays. */
   bowCharge = -1;
+  /** True while a cancel reverse is playing (the probe's positive fraction
+   *  comes from the uncock stamp, not a live bank) - the pose lowers the
+   *  bow WHILE the string reverses, the mirror of raise-and-draw. */
+  bowUncocking = false;
   lbRaise = 0;
   lbChargeVis = 0; // visual copy of the draw: on loose the real charge dies in one frame, but a 1-frame string jump is invisible - the snap needs ~90ms of fast travel to read as a SNAP
   lbHold = 0; // post-loose pose hold: the bow stays up through the string snap, THEN lowers - lowering concurrent with the snap read as the whole shot deflating

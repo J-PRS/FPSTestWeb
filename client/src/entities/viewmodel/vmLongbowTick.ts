@@ -19,8 +19,12 @@ const strD = new THREE.Vector3();
    *  archers keep it through the draw, it even deepens at full
    *  commitment. */
   export function tickLongbowPose(vm: ViewModel, dt: number, isLb: boolean): void {
-    if (isLb && vm.bowCharge >= 0) {vm.lbHold = 0.24;} else {vm.lbHold = Math.max(0, vm.lbHold - dt);}
-    vm.lbRaise += ((isLb && (vm.bowCharge >= 0 || vm.lbHold > 0) ? 1 : 0) - vm.lbRaise) * Math.min(dt * 9, 1);
+    // Uncock is the mirror of the draw: raise-and-draw reverses into
+    // lower-and-relax SIMULTANEOUSLY - holding the bow up while the
+    // string comes forward read as a statue un-drawing.
+    const uncocking = vm.bowUncocking;
+    if (isLb && vm.bowCharge >= 0 && !uncocking) {vm.lbHold = 0.24;} else {vm.lbHold = Math.max(0, vm.lbHold - dt);}
+    vm.lbRaise += ((isLb && !uncocking && (vm.bowCharge >= 0 || vm.lbHold > 0) ? 1 : 0) - vm.lbRaise) * Math.min(dt * 9, 1);
     if (vm.bowCharge >= 0) {vm.lbChargeVis = vm.bowCharge;} else {vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 11);}
   }
 

@@ -59,7 +59,7 @@ import { createPerfHud } from '../core/perfHud.js';
 import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline } from './parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, kbMissFields } from './parity.js';
 import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, noteRenderSpike, noteVfxShellSpike, renderSpikes } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
@@ -420,11 +420,7 @@ function refuseKbStamp(deps: GameLoopDeps, s: GameLoopDeps['world']['selfBlastSt
   const wa = s.wireAt;
   if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {return;}
   const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
-  parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
-    s.pop ? { pop: s.pop } : {},
-    s.m === undefined ? {} : { m: s.m },
-    s.wt === undefined ? {} : { wt: s.wt },
-    wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
+  parityMiss(kind, kbMissFields(s, now));
 }
 
 /** Player-vs-player contact: remotes + lobby bots all live in this set -
@@ -889,7 +885,7 @@ function tickViewModelAndBars(deps: GameLoopDeps, st: LoopState, perf: ReturnTyp
   // replays keep real-time gun envelopes over dilated projectile motion.
   // Reverse clamps to zero: reverse playback re-plants seek state each step.
   const vmDt = demoManager?.isPaused ? 0 : dt * (demoManager?.isPlaying ? Math.max(0, demoManager.player.playbackSpeed) : 1);
-  viewModel.emptyDipTarget = manualDetEmptyProbe(player); viewModel.bowCharge = bowChargeProbe(player); // one line - file sits exactly at its size pin
+  viewModel.emptyDipTarget = manualDetEmptyProbe(player); viewModel.bowCharge = bowChargeProbe(player); viewModel.bowUncocking = player.bowCancelAt >= 0; // one line - file sits exactly at its size pin
   viewModel.update(vmDt, yawDelta, player.pitch - st.lastPitch, player.vel, camera, player.shootAnimTimer > 0);
   st.lastYaw = player.yaw;
   st.lastPitch = player.pitch;
