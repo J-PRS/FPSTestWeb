@@ -82,7 +82,7 @@ const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
     const ms = (v: number | undefined): string => v === undefined ? '-' : String(Math.round(v));
     const st = nc.wtStats();
     const dg = st?.datagrams as { droppedIncoming?: number } | undefined;
-    const wt = st ? ` dgDrop=${dg?.droppedIncoming ?? '-'} pl=${typeof st.packetsLost === 'number' ? st.packetsLost : '-'} srtt=${ms(st.smoothedRtt as number | undefined)}` : '';
+    const wt = st ? ` dgDrop=${dg?.droppedIncoming ?? '-'} pl=${typeof st.packetsLost === 'number' ? st.packetsLost : '-'}/${typeof st.packetsSent === 'number' ? st.packetsSent : '-'} srtt=${ms(st.smoothedRtt as number | undefined)}` : '';
     return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} tg=${t.tickGaps}/${t.tickGapMax}+${t.tickReorders}${wt} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
   });
   console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);

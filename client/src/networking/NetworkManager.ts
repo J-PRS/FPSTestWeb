@@ -965,7 +965,10 @@ this.sendDrops += 1;
     // rxAt is the worker's receipt stamp: measuring against dispatch
     // time would fold the main-thread queue wait (which hit triple
     // digits under load) straight into the clock.
-    this.serverClock.pingReceived(timestamp, this.telemetry.ping, rxAt ?? Date.now(), clkBias);
+    // Prefer the server's wire-only echo RTT: the client ping number includes
+    // renderer/event-loop queueing, which is not network asymmetry and must
+    // not become a fireAt clock correction.
+    this.serverClock.pingReceived(timestamp, this.serverPingMs ?? this.telemetry.ping, rxAt ?? Date.now(), clkBias);
   }
 
   /** Estimated server wall-clock right now - undefined until the first

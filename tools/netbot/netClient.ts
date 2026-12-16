@@ -585,7 +585,7 @@ export class NetClient {
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });
-        this.serverClock.pingReceived(m.timestamp, this.pingMs, Date.now(), m.clk);
+        this.serverClock.pingReceived(m.timestamp, this.srvPingMs ?? this.pingMs, Date.now(), m.clk);
         break;
       }
     }
