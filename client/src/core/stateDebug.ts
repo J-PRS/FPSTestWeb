@@ -1399,8 +1399,8 @@ function localNetObservability(networkManager: NetworkManager, player: Player): 
     srvPingMs: networkManager.serverPingMs === null ? null : Math.round(networkManager.serverPingMs),
     lossPct: Number(networkManager.getPacketLoss().toFixed(1)),
     jitterMs: Number(networkManager.getJitter().toFixed(1)),
-    posSendAgeMs: now - networkManager.lastPositionSendTime,
-    hpEventAgeMs: now - networkManager.lastHealthEventAt,
+    posSendAgeMs: networkManager.lastPositionSendTime === 0 ? null : now - networkManager.lastPositionSendTime,
+    hpEventAgeMs: networkManager.lastHealthEventAt === 0 ? null : now - networkManager.lastHealthEventAt,
     hidden: typeof document === 'undefined' ? undefined : document.hidden,
     dead: player.isDead,
     speed: player.vel ? Number(Math.hypot(player.vel.x, player.vel.y, player.vel.z).toFixed(1)) : undefined,
@@ -1442,7 +1442,9 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
       player.pos.set(sp.position.x, sp.position.y, sp.position.z);
       player.syncMovement();
       player.markTeleport();
-      logger.warn('[StateHash] local pos snapped to server truth', { dist: Math.round(dist), at: sp.position, net: localNetObservability(networkManager, player) });
+      const hiddenTab = typeof document !== 'undefined' && document.hidden;
+      const snapLog = hiddenTab ? logger.info.bind(logger) : logger.warn.bind(logger);
+      snapLog('[StateHash] local pos snapped to server truth', { dist: Math.round(dist), at: sp.position, net: localNetObservability(networkManager, player) });
     }
   }
 
@@ -1735,7 +1737,9 @@ hashMismatchCount += 1;
 
         if (significantDiffs.length > 0) {
 
-          logger.warn(`[StateHash] DESYNC DETECTED tick=${tick} hash=${serverHash} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
+          const hiddenTab = typeof document !== 'undefined' && document.hidden;
+          const desyncLog = hiddenTab ? logger.info.bind(logger) : logger.warn.bind(logger);
+          desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${serverHash} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
 
             checks: hashCheckCount,
 
