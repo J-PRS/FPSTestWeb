@@ -10,6 +10,8 @@ interface LoafScript {
   invoker?: string;
   duration?: number;
   sourceFunctionName?: string;
+  sourceURL?: string;
+  sourceCharPosition?: number;
 }
 interface LoafEntry extends PerformanceEntry {
   blockingDuration: number;
@@ -36,7 +38,8 @@ export function armLoafDiag(): void {
         stats.blockingMs += e.blockingDuration;
         if (e.blockingDuration > stats.worstMs) {stats.worstMs = e.blockingDuration;}
         for (const s of e.scripts ?? []) {
-          const k = s.invoker ?? '?';
+          const fn = s.sourceFunctionName || (s.sourceURL ? s.sourceURL.slice(s.sourceURL.lastIndexOf('/') + 1) : '?');
+          const k = `${s.invoker ?? '?'}:${fn}`;
           const v = stats.byInvoker.get(k) ?? { n: 0, ms: 0 };
           v.n += 1; v.ms += s.duration ?? 0;
           stats.byInvoker.set(k, v);

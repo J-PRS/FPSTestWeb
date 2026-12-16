@@ -214,9 +214,11 @@ export function setVfxQualityScale(q: number): void { _qualityScale = q; }
  *  convicted the old curve: quarks sim is ~4-5us per particle per update,
  *  so the frame budget is already blown at 2k live - a curve that STARTS
  *  thinning at 4k (old) never bites before the cost it exists to prevent.
- *  Full detail to 1.5k, linear to 0.3 at 6k, floor beyond - the integral
+ *  Full detail to 800, linear to 0.25 at 2.5k, floor beyond - the integral
  *  nature of live counts (1-2s particle lifetimes) means feedback must
- *  engage well before the red line, not at it. */
+ *  engage well before the red line, not at it. Post-veil hitch rows
+ *  correlated 100-200ms frames with 2.7-5.3k live particles, so the old
+ *  1.5k/6k curve still allowed the exact storm it existed to prevent. */
 let burstAdmitAt = 0;
 let burstAdmitParticles = 0;
 const BURST_ADMIT_WINDOW_MS = 250;
@@ -235,8 +237,8 @@ export function vfxPressure(): number {
   const admitted = now - burstAdmitAt <= BURST_ADMIT_WINDOW_MS ? burstAdmitParticles : 0;
   const particles = _liveParticles + admitted;
   let p = 1;
-  if (particles > 6000) {p = 0.3;}
-  else if (particles > 1500) {p = 1 - ((particles - 1500) / 4500) * 0.7;}
+  if (particles > 2500) {p = 0.25;}
+  else if (particles > 800) {p = 1 - ((particles - 800) / 1700) * 0.75;}
   return p * _qualityScale;
 }
 

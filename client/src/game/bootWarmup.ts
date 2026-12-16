@@ -360,6 +360,7 @@ export function initSceneTextures(renderer: THREE.WebGLRenderer, scene: THREE.Sc
 export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): void {
   _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
   initSceneTextures(renderer, scene);
+  const before = new Set(renderer.info.programs ?? []);
   // shadowMap.autoUpdate is false (live ticks re-render shadows on
   // alternating frames and consume the flag) - without this the validation
   // render skips the shadow pass and depth variants never validate.
@@ -367,6 +368,10 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   renderer.setRenderTarget(_validRT);
   try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); }
   pinPrograms(renderer.info?.programs ?? []);
+  // Validation compiles synchronously, outside compileParallel. Count its
+  // fresh keys too or every successfully warmed validation-only variant is
+  // misclassified as an uncovered post-veil compile later.
+  noteCompileKeys((renderer.info.programs ?? []).filter((p): boolean => !before.has(p)));
   // (A canvas-output validation pass was tried for srgb-output keys and
   // reverted: even scissored it costs the full scene's draw submission -
   // measured +0.6s veil - while the post-veil hitch telemetry stayed

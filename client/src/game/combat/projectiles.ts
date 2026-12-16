@@ -612,6 +612,7 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
     const uMs = performance.now() - u0;
     updF += uMs;
     fxJobSample('pUpd', uMs);
+    if (uMs > 0.5) {fxJobSample(`pUpdSlowWt${p.config.weaponType ?? -1}`, uMs);}
     const l0 = performance.now();
     tickShellLifecycle(c, p, i, remotePlayerPositions);
     const lMs = performance.now() - l0;
