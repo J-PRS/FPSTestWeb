@@ -91,6 +91,11 @@ export class Minimap {
     } else if (cross) {
       this.canvas.style.cssText = `position: absolute; top: 50%; left: 50%; width: ${SIZE}px; height: ${SIZE}px;
          transform: translate(-50%, -50%); pointer-events: none;`;
+    } else if (bottom) {
+      // Bottom mode goes chromeless like the crosshair overlay - bare
+      // dots over the world, no dish ring or background plate. Same
+      // full content as corner mode; only the frame is gone.
+      this.canvas.style.cssText = `width: ${SIZE}px; height: ${SIZE}px; pointer-events: none;`;
     } else {
       this.canvas.style.cssText = `width: ${SIZE}px; height: ${SIZE}px;
          border-radius: 50%; border: 1px solid rgba(255,255,255,0.25);
