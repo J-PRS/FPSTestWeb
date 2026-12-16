@@ -71,6 +71,10 @@ for (const b of bots) {b.bot.start();}
 const reconnecting = new Set<string>();
 const reconnectTimer = RECONNECT ? setInterval(() => {
   for (const { nc } of bots) {
+    if (!nc.closed && nc.tickStarved(Date.now(), 5000)) {
+      console.log(`netbot ${nc.id} tick-starved - forcing reconnect`);
+      nc.close();
+    }
     if (!nc.closed || reconnecting.has(nc.id)) {continue;}
     reconnecting.add(nc.id);
     const priorClose = nc.closeInfo;

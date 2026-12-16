@@ -178,6 +178,14 @@ export class NetClient {
   get clockBiasStreak(): number { return this.serverClock.biasStreak; }
   closed = false;
   closeInfo = '';
+  private lastTickAt = 0;
+
+  /** Browser-parity stall detector: a seated session that stops seeing
+   *  tick frames for seconds is dead even if the native WT close edge
+   *  never reaches JavaScript. */
+  tickStarved(now: number, afterMs: number): boolean {
+    return this.joined && this.lastTickAt > 0 && now - this.lastTickAt > afterMs;
+  }
 
   wtStats(): Record<string, unknown> | null {
     return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
@@ -349,6 +357,7 @@ export class NetClient {
     // Stale-check BEFORE decode - v4 decode mutates the byId baseline,
     // so a reordered frame must never reach the decoder (see wireIn).
     const frameSeq = u8.byteLength >= 15 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) : -1;
+    this.lastTickAt = Date.now();
     if (frameSeq >= 0 && frameSeq <= this.lastTickSeq) {
       if (this.pendingTickMissed.delete(frameSeq)) {this.tel.tickReorders += 1;}
       return;
@@ -434,6 +443,7 @@ export class NetClient {
       case 'gameState': {
         this.tel.gameStates++;
         this.joined = true;
+        this.lastTickAt = Date.now();
         this.wireIds.clear();
         this.tickPool.byId.clear(); // v4 masked state must not cross room epochs
         if (m.wireIds) {for (const [id, pid] of Object.entries(m.wireIds)) {this.wireIds.set(Number(id), pid);}}
