@@ -5,7 +5,7 @@
 // bot.ts; this file is transport + state.
 
 import type { ClientMessage, ServerMessage, TickUpdatePlayer, Vec3 } from '../../shared/protocol.ts';
-import { decodeTickFrame, decodeWireJson, isWireFrame, iterBatch, decodeHit, decodeWidPos, decodeShotEv, decodeKnock, decodeKill, WIRE_BATCH, WIRE_JSON } from '../../shared/wire.ts';
+import { decodeTickFrame, decodeWireJson, isWireFrame, iterBatch, decodeHit, decodeWidPos, decodeShotEv, decodeKnock, decodeKill, decodeProjSpawn, WIRE_BATCH, WIRE_JSON, WIRE_PROJSPAWN } from '../../shared/wire.ts';
 import { hmParseBin, type Heightfield } from '../../shared/heightfield.ts';
 import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { SolidWorld } from '../../shared/solidWorld.ts';
@@ -50,6 +50,10 @@ export interface NetTelemetry {
    *  between "never chose to shoot" and "chose but couldn't claim". */
   fireIntents: number;
   fireBlocked: Map<string, number>;
+  /** Every projectileCreated this socket received, in arrival order -
+   *  the replication-repair tests diff these against shells the server
+   *  says were in flight. */
+  projCreated: { projectileId: string; ownerId: string; age: number }[];
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -72,7 +76,7 @@ export class NetClient {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
     gameStates: 0, ticks: 0, hops: 0, dedupDrops: 0,
-    fireIntents: 0, fireBlocked: new Map(),
+    fireIntents: 0, fireBlocked: new Map(), projCreated: [],
   };
 
   /** Self state - pos driven by bot locomotion (position channel), the
@@ -279,6 +283,17 @@ export class NetClient {
     if (u8[1] === WIRE_JSON) {
       const text = decodeWireJson(u8);
       if (text !== null) {this.onMessage(JSON.parse(text) as ServerMessage);}
+      return;
+    }
+    // Shell spawn edges ride the binary lane in production; string ids
+    // are `sp-<n>` so the numeric projId keys into the same telemetry
+    // space the JSON replay uses.
+    if (u8[1] === WIRE_PROJSPAWN) {
+      const sp = decodeProjSpawn(u8);
+      if (sp) {
+        const ownerId = this.wireIds.get(sp.ownerWireId) ?? '';
+        this.tel.projCreated.push({ projectileId: `sp-${sp.projId}`, ownerId, age: sp.age });
+      }
       return;
     }
     // playerHit on the binary lane - same JSON-path handler (dedupe kept).
@@ -503,6 +518,7 @@ export class NetClient {
       }
       case 'projectileCreated': {
         if (m.ownerId === this.id && m.shotId) {this.projectiles.set(m.shotId, m.projectileId);}
+        this.tel.projCreated.push({ projectileId: m.projectileId, ownerId: m.ownerId, age: m.age ?? 0 });
         break;
       }
       case 'projectileDestroyed': { this.projectiles.delete(m.shotId ?? ''); break;
