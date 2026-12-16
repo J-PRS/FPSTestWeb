@@ -345,7 +345,7 @@ export class NetClient {
     try {
       const sock = await bun.udpSocket({ socket: { data: (_s, buf): void => { this.tel.udpRx += 1; this.onBinary(buf); } } });
       if (gen !== this.udpGen || this.closed) {sock.close(); return;}
-      const [{ address }] = await dns.lookup(new URL(this.url).hostname, { family: 4 });
+      const address = (await dns.lookup(new URL(this.url).hostname, { family: 4 }))[0]?.address;
       if (!address) {sock.close(); return;}
       this.udpSock = sock;
       this.udpToken = token;
