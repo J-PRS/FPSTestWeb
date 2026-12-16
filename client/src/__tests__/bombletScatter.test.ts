@@ -20,6 +20,7 @@ const carrier = (vel: THREE.Vector3): any => ({
 const ctx = (projectiles: any[]): CombatCtx => ({
   deps: {
     lazyScene: (): THREE.Scene => new THREE.Scene(),
+    lazyNetworkManager: (): unknown => ({ authorityShells: () => false }),
     world: { projectiles },
   },
 }) as unknown as CombatCtx;

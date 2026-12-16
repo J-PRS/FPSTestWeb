@@ -20,9 +20,10 @@ const carrier = (shooterId: string | null): any => ({
   shooterId,
 });
 
-const ctx = (projectiles: any[]): CombatCtx => ({
+const ctx = (projectiles: any[], authorityShells = false): CombatCtx => ({
   deps: {
     lazyScene: (): THREE.Scene => new THREE.Scene(),
+    lazyNetworkManager: (): unknown => ({ authorityShells: () => authorityShells }),
     world: { projectiles },
   },
 } as unknown as CombatCtx);
@@ -40,5 +41,11 @@ describe('spawnClusterBomblets authorship', (): void => {
     spawnClusterBomblets(ctx(projectiles), carrier(null) as Projectile);
     expect(projectiles).toHaveLength(4);
     for (const b of projectiles) {expect(b.shooterId).toBeNull();}
+  });
+
+  it('authority-shell rooms spawn no local bomblets - server replicas carry the scatter', (): void => {
+    const projectiles: any[] = [];
+    spawnClusterBomblets(ctx(projectiles, true), carrier('player-9') as Projectile);
+    expect(projectiles).toHaveLength(0);
   });
 });
