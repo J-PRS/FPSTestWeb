@@ -85,8 +85,9 @@ export class PrecogMarker {
     const now = performance.now();
     const dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
     this.lastT = now;
-    // Confidence gate: the spot must hold within 2m for 300ms before the
-    // marker appears. During a true no-input arc the prediction is
+    // Confidence gate: the spot must hold within 2m for 200ms before the
+    // marker appears, then opacity ramps 0->100% over the next 100ms
+    // (full at 300ms). During a true no-input arc the prediction is
     // invariant frame to frame, so it passes trivially; while the player
     // is actively steering the hypothetical answer genuinely is unstable
     // and the marker stays out of the way.
@@ -96,11 +97,12 @@ export class PrecogMarker {
     } else {
       this.gateT += dt;
     }
-    if (this.gateT < 0.3) {
+    if (this.gateT < 0.2) {
       if (this.group) {this.group.visible = false;}
       this.smoothed = false;
       return;
     }
+    const gateFade = Math.min(1, (this.gateT - 0.2) / 0.1);
     if (!this.group) {
       this.mat = new THREE.MeshBasicMaterial({
         color: _col, transparent: true, opacity: 0.7,
@@ -140,7 +142,7 @@ export class PrecogMarker {
     this.group.position.set(this.sx, this.sy, this.sz);
     if (this.mat) {
       // Slow pulse - motion separates the marker from terrain noise.
-      this.mat.opacity = (0.5 + 0.25 * Math.sin(now / 240)) * fade;
+      this.mat.opacity = (0.5 + 0.25 * Math.sin(now / 240)) * fade * gateFade;
     }
   }
 
