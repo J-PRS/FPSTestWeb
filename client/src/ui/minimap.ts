@@ -56,8 +56,11 @@ export class Minimap {
       const MODE_NAMES = ['MINIMAP: CORNER', 'MINIMAP: CROSSHAIR', 'MINIMAP: OFF', 'MINIMAP: BOTTOM'];
       const label = (): void => { btn.textContent = MODE_NAMES[this.mode]; };
       label();
+      // Cycle order is display logic, not the stored ints: positions
+      // grouped (corner/bottom/crosshair), off always last.
+      const CYCLE = [0, 3, 1, 2];
       btn.addEventListener('click', (): void => {
-        this.mode = (this.mode + 1) % 4;
+        this.mode = CYCLE[(CYCLE.indexOf(this.mode) + 1) % CYCLE.length]!;
         settings.set('fps-minimap', this.mode);
         this.applyMode();
         label();
