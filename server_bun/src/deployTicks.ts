@@ -9,7 +9,7 @@ import {
   STATION_RANGE, STATION_HEAL_CD, STATION_HP_RATE,
   DRONE_HOVER_UP, DRONE_RANGE, DRONE_DAMAGE, DRONE_FIRE_INTERVAL,
   HOPPER_DAMAGE, HOPPER_BLAST_RADIUS, HOPPER_KNOCKBACK,
-  INV_USE_MS, INV_REUSE_MS, INV_TRIGGER_SPEED2, INV_PIN_TOL2,
+  INV_USE_MS, INV_REUSE_MS, INV_PIN_TOL2,
   INV_STEP_MIN_DY, INV_STEP_MAX_DY,
 } from './deployTuning.ts';
 import { healPool } from './healPool.ts';
@@ -330,8 +330,9 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       const footY = p.position.y - classCapsule(p.armorClass).eye;
       const dy = footY - d.pos.y;
       if (dy < INV_STEP_MIN_DY || dy > INV_STEP_MAX_DY) {continue;}
-      const v = p.velocity;
-      if (v.x * v.x + v.y * v.y + v.z * v.z > INV_TRIGGER_SPEED2) {continue;}
+      // No speed gate, by design: the Tribes kiosk locks you in place
+      // however you arrive - walk-in, ski-through, blast-shoved. The
+      // root IS the feedback, and forfeiture handles leavers.
       d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, p.position) };
       // Pin the move shadow: zeroed input + the anchor reset means the
       // frozen client's honest reports match the shadow instead of

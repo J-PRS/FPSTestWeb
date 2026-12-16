@@ -24,7 +24,7 @@ const newLogLines = (): string[] => {
 
 // The user's own live stack: preview client :5500 + dev server :8000 -
 // byte-for-byte the build they play. ?debug wires window.__test on prod.
-const url = 'http://127.0.0.1:5500/?debug&room=invwalk3&bots=0&net=ws';
+const url = 'http://127.0.0.1:5500/?debug&room=invx2&bots=0&mode=headhunt&map=rimrock&net=ws';
 const client = await launchClient(url);
 
 try {
@@ -64,6 +64,32 @@ try {
     });
   })()`);
   console.log('after-seat client truth:', seatInfo);
+
+  // SECOND THROW phase: real X key path, full belt, one seated already.
+  await client.page.evaluate(`(() => {
+    const p = window.__test.player;
+    p.beltCharges = 10; // full belt - kills the economy theory
+    p.pitch = -0.55;
+    window.__beltBefore = p.beltCharges;
+    window.__lockBefore = p.throwLockT;
+  })()`);
+  // Engage pointer lock through the real canvas click first - without it
+  // the input layer ignores key events entirely (probe artifact, not a bug).
+  await client.page.mouse.click(400, 300);
+  await sleep(400);
+  await client.page.keyboard.down('KeyX');
+  await sleep(120);
+  await client.page.keyboard.up('KeyX');
+  await sleep(2500);
+  const secondThrow = await client.test<string>(`JSON.stringify({
+    beltBefore: window.__beltBefore, lockBefore: window.__lockBefore,
+    beltAfter: window.__test.player.beltCharges,
+    lockAfter: window.__test.player.throwLockT,
+    invCount: (window.__test.entities.deployables.items ?? []).filter((i) => i.kind === 'invstation').length,
+    packItem: window.__test.player.packItem,
+    keys: window.__test.player.input.keys['KeyX'] ?? null,
+  })`);
+  console.log('second-throw truth (real X key):', secondThrow);
 
   console.log('--- invdbg lines since start (claim arrival = truth #2) ---');
   for (const l of newLogLines()) {console.log('  ', l.slice(0, 220));}

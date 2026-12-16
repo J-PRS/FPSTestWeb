@@ -58,12 +58,17 @@ describe('scenario: inventory station', () => {
     expect(w.count('invUse')).toBe(1);
   });
 
-  it('a fly-through at speed never opens the channel', () => {
+  it('a fly-through at speed STILL opens the channel - no speed gate', () => {
+    // Tribes kiosk rule (user 2026-12-16): there is no speed gate -
+    // the station locks you in place however you arrive, the root is
+    // the feedback. A ski-through at 30 m/s must root like a walk-in.
     const { room, w, bot } = plantAndStand();
-    bot.velocity = { x: 30, y: 0, z: 0 }; // skiing across the deck
-    step(room, 30, 0.1);
-    expect(w.count('invUse')).toBe(0);
-    expect(w.count('invDone')).toBe(0);
+    bot.velocity = { x: 30, y: 0, z: 0 };
+    step(room, 20, 0.1);
+    expect(w.count('invUse')).toBe(1);
+    // And the root holds the speedster to the full channel, not just the grab.
+    step(room, 25, 0.1);
+    expect(w.count('invDone')).toBe(1);
   });
 
   it('leaving the pin mid-channel breaks the refit - blast counterplay', () => {
