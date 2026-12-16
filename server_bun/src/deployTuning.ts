@@ -40,6 +40,14 @@ export const INV_REUSE_MS = 8000;
 // Pin tolerance - blast knockback (the counterplay) carries a body well
 // past this; the band only absorbs report jitter while frozen.
 export const INV_PIN_TOL2 = 1.5 * 1.5;
+// Grace before the pin-forfeiture check arms: the client freeze needs a
+// wire round-trip to land, and an honest body keeps sliding meanwhile -
+// at ski speed even 50ms of transit drifts past the 1.5m pin tolerance,
+// so without the grace every fast pass broke the channel before it
+// started (the 2026-12-16 'never catches' live report - sim pins pass
+// because their latency is zero). Blast counterplay is unaffected: a
+// shove during the grace still reads as distance once it arms.
+export const INV_GRACE_MS = 400;
 // Step-on vertical band measured at the FEET, not the eye-position wire
 // coordinates: a medium standing on the low deck has its eye ~2.45m above
 // the station origin, outside the old 2.2m 3D trigger sphere even when

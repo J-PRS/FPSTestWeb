@@ -21,10 +21,21 @@ const _postMat = new THREE.MeshBasicMaterial({
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
 const _geoPlate = new THREE.CylinderGeometry(1.2, 1.35, 0.3, 8);
+// Anchor pillar: a fat tube sunk deep under the deck. Stations seat on
+// whatever the pod found - slope noise can leave the plate edge floating
+// over a dip, and a bare plate hovering over sand read as broken in live
+// play (2026-12-16). The pillar reaches down through any reasonable seat
+// error so the kit always reads as a post sunk in the ground. It scales
+// in with the unfold, so the thrown pod stays a compact puck.
+const _geoPillar = new THREE.CylinderGeometry(0.55, 0.7, 3, 8);
+// Pivot at the TOP rim: scaling y grows the tube downward from the plate
+// instead of stretching it around its center (a center-scaled pillar
+// hovers mid-air half the unfold - the exact artifact it exists to kill).
+_geoPillar.translate(0, -1.5, 0);
 const _geoTrim = new THREE.TorusGeometry(1.1, 0.07, 6, 8);
 const _geoPost = new THREE.BoxGeometry(0.1, 1.4, 0.1);
 const _geoStep = new THREE.BoxGeometry(0.5, 0.12, 0.28);
-for (const g of [_geoPlate, _geoTrim, _geoPost, _geoStep]) {markLeakRetained(g, true);}
+for (const g of [_geoPlate, _geoTrim, _geoPost, _geoStep, _geoPillar]) {markLeakRetained(g, true);}
 for (const m of [_plateMat, _darkMat, _trimMat, _postMat]) {markLeakMaterialRetained(m, true);}
 
 export class DeployInvstation {
@@ -39,6 +50,7 @@ export class DeployInvstation {
 
   readonly group = new THREE.Group();
   private readonly trim: THREE.Mesh;
+  private pillar!: THREE.Mesh;
   private readonly posts: THREE.Mesh[] = [];
   private readonly glow: THREE.Sprite;
   private animT = Math.random() * 10;
@@ -62,6 +74,12 @@ export class DeployInvstation {
     plate.position.y = 0.15;
     plate.castShadow = true;
     this.group.add(plate);
+    // Pillar hangs from the plate underside: pivot at its top so it only
+    // ever grows downward - plate-center at group origin, reaching 3m.
+    const pillar = new THREE.Mesh(_geoPillar, _darkMat);
+    pillar.castShadow = true;
+    this.group.add(pillar);
+    this.pillar = pillar;
     this.trim = new THREE.Mesh(_geoTrim, _trimMat);
     this.trim.rotation.x = Math.PI / 2;
     this.trim.position.y = 0.31;
@@ -102,6 +120,9 @@ export class DeployInvstation {
   update(dt: number): void {
     if (this.dead) {return;}
     tickUnfold(this, dt);
+    // Pillar extends as the kit unfolds - dropped puck stays compact in
+    // flight, the post only reaches down once the deck seats.
+    this.pillar.scale.y = Math.max(0.02, this.unfoldT);
     this.animT += dt;
     this.channel += ((this.channelActive ? 1 : 0) - this.channel) * Math.min(1, dt * 6);
     const pulse = Math.sin(this.animT * (2 + this.channel * 5)) * 0.5 + 0.5;
