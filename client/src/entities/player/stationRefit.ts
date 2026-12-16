@@ -34,6 +34,7 @@ export class StationRefit {
    *  zeroed and the body snaps back each frame. */
   pinPos: { x: number; y: number; z: number } | null = null;
   private freezeUntil = 0;
+  private freezeDurMs = 1;
   private rootedPrev = false;
 
   constructor(private host: StationHost) {}
@@ -42,7 +43,8 @@ export class StationRefit {
   freeze(pos: { x: number; y: number; z: number }, durS: number): void {
     const h = this.host;
     this.pinPos = { x: pos.x, y: pos.y, z: pos.z };
-    this.freezeUntil = performance.now() + durS * 1000;
+    this.freezeDurMs = durS * 1000;
+    this.freezeUntil = performance.now() + this.freezeDurMs;
     h.pos.set(pos.x, pos.y, pos.z);
     h.vel.set(0, 0, 0);
     h.input.clearAll(); // held keys must not queue intent for the release frame
@@ -57,6 +59,13 @@ export class StationRefit {
   /** True while rooted - fire/draw paths that care can read it. */
   get rooted(): boolean {
     return this.pinPos !== null && performance.now() < this.freezeUntil;
+  }
+
+  /** Remaining channel fraction, 1 at root-in down to 0 at completion -
+   *  the HUD ring's collapse driver. 0 when not rooted. */
+  get channelFrac(): number {
+    if (!this.rooted) {return 0;}
+    return Math.max(0, (this.freezeUntil - performance.now()) / this.freezeDurMs);
   }
 
   /** invDone on the wire: the server's refit landed - wear the banked

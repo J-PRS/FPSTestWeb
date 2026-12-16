@@ -39,6 +39,7 @@ export interface StatsHost {
   wammoReadout: HTMLDivElement;
   wammoRegenFill?: HTMLDivElement;
   crosshair?: HTMLDivElement;
+  invRing?: HTMLDivElement;
   bloomRing?: HTMLDivElement;
 }
 
@@ -134,6 +135,7 @@ export class HudStats {
     this.tickAmmo(player, wid, banked);
     this.tickCrosshair(player, wid);
     this.tickBloom(player, wid);
+    this.tickInvRing(player);
 
     if (this.hitTimer > 0) {
       this.hitTimer -= dt;
@@ -212,6 +214,27 @@ export class HudStats {
       this.lastXhairReady = grounded;
       ch.style.opacity = grounded ? '' : '0.25';
     }
+  }
+
+  // Station channel ring: diameter rides the remaining channel fraction
+  // linearly, collapsing into the crosshair dot exactly as the refit
+  // completes. px-sized so the stroke never thins; constant opacity;
+  // integer-px cache so idle frames cost zero DOM writes.
+  private lastInvRingPx = -1;
+  private tickInvRing(player: Player): void {
+    const ring = this.h.invRing;
+    if (!ring) {return;}
+    const frac = player.stationChannelFrac;
+    const px = frac <= 0 ? 0 : Math.max(4, Math.round(frac * 90) & ~1); // even px - crisp centering
+    if (px === this.lastInvRingPx) {return;}
+    this.lastInvRingPx = px;
+    if (px === 0) {
+      ring.style.opacity = '0';
+      return;
+    }
+    ring.style.width = `${px}px`;
+    ring.style.height = `${px}px`;
+    ring.style.opacity = '1';
   }
 
   // Bloom cone arms: alpha fades in on sqrt(normalized bloom) - they

@@ -34,6 +34,7 @@ export class HUD {
   jitter: HTMLSpanElement  // public - HudStats family paints it;
   fps: HTMLSpanElement  // public - HudStats family paints it;
   crosshair: HTMLDivElement;
+  invRing: HTMLDivElement        // public - station channel ring, painted per-frame by HudStats;
   hitMarker: HTMLDivElement  // public - HudStats family paints it;
   private minimap: Minimap;
   private cmdmap: CommandMap;
@@ -79,6 +80,7 @@ export class HUD {
     this.jitter = d.jitter;
     this.fps = d.fps;
     this.crosshair = d.crosshair;
+    this.invRing = d.invRing;
     this.hitMarker = d.hitMarker;
     this.dmgVignette = d.dmgVignette;
     this.dmgEdge = d.dmgEdge;

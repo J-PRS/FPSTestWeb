@@ -5,7 +5,7 @@ import { MAX_ENERGY, MAX_HEALTH, JET_DRAIN, JET_CHARGE, MELEE_COOLDOWN } from '.
 import type { Terrain } from '../world/terrain.js';
 import { PlayerSkills } from './player/skills.js';
 import { buildSkillsCtx, buildInputCtx } from './playerCtor.js';
-import { perkMods, PERK_ORDER, REGEN_DELAY_S, type PerkId } from '../../../shared/perks.js';
+import { perkModsReadonly, PERK_ORDER, REGEN_DELAY_S, type PerkId } from '../../../shared/perks.js';
 import { CLASS_STATS, CLASS_MODEL_SCALE, classCapsule, type ArmorClass } from '../../../shared/botClasses.js';
 import { HeldCrown } from './heldCrown.js';
 import { SPAWN_PROTECT_MS } from '../../../shared/constants.js';
@@ -113,7 +113,7 @@ export class Player {
    *  mid-match pick and the respawn that applies it - swapping speed/HP
    *  mid-life would desync the shadow and hand out free heals. */
   appliedClass: ArmorClass = 'medium';
-  get mods(): ReturnType<typeof perkMods> { return perkMods(this.appliedPerk, this.appliedPerk2); }
+  get mods(): ReturnType<typeof perkModsReadonly> { return perkModsReadonly(this.appliedPerk, this.appliedPerk2); }
   /** Pool cap after the perk multiplier - cloak/shield/mend share it. */
   get energyCap(): number { return MAX_ENERGY * this.mods.energyMax; }
   get maxHealth(): number { return MAX_HEALTH + this.mods.maxHealth + CLASS_STATS[this.appliedClass].maxHealth; }
@@ -669,6 +669,7 @@ export class Player {
   stationFreeze(pos: { x: number; y: number; z: number }, durS: number): void { this.station.freeze(pos, durS); }
   stationRelease(): void { this.station.release(); }
   get stationRooted(): boolean { return this.station.rooted; }
+  get stationChannelFrac(): number { return this.station.channelFrac; }
   applyStationRefit(cls: ArmorClass): void { this.station.applyRefit(cls); }
 
   update(dt: number): void {

@@ -18,6 +18,7 @@ export interface HudDom {
   jitter: HTMLSpanElement;
   fps: HTMLSpanElement;
   crosshair: HTMLDivElement;
+  invRing: HTMLDivElement;
   bloomRing: HTMLDivElement;
   sheepReadout: HTMLDivElement;
   energyReadout: HTMLDivElement;
@@ -92,6 +93,7 @@ const HUD_HTML = `
       </div>
       </div>
       <div id="crosshair"></div>
+      <div id="inv-ring"></div>
       <div id="bloom-arms"><div class="ba ba-n"></div><div class="ba ba-e"></div><div class="ba ba-s"></div><div class="ba ba-w"></div></div>
       <div id="hud-reg-ret">
         <div id="sheep-readout"></div>
@@ -133,6 +135,7 @@ export function createHudDom(): HudDom {
     const jitter = el.querySelector('#jitter')! as HTMLSpanElement;
     const fps = el.querySelector('#fps')! as HTMLSpanElement;
     const crosshair = el.querySelector('#crosshair')! as HTMLDivElement;
+    const invRing = el.querySelector('#inv-ring')! as HTMLDivElement;
     const bloomRing = el.querySelector('#bloom-arms')! as HTMLDivElement;
     const sheepReadout = el.querySelector('#sheep-readout')! as HTMLDivElement;
     const energyReadout = el.querySelector('#energy-readout')! as HTMLDivElement;
@@ -186,7 +189,7 @@ export function createHudDom(): HudDom {
   ammo.style.color = '#ffd54a'; // gold, matching the pickup
 
   return { el, health, energy, ammo, beltFill, speed, speedH, speedV, kills, state, ping, loss, jitter,
-    fps, crosshair, bloomRing, sheepReadout, energyReadout, groundReadout, hitMarker, dmgVignette, dmgEdge, dmgDir, dmgDirArc, ghostBar,
+    fps, crosshair, invRing, bloomRing, sheepReadout, energyReadout, groundReadout, hitMarker, dmgVignette, dmgEdge, dmgDir, dmgDirArc, ghostBar,
     playerList, ballCountEl, timerEl, weaponBar, weaponSlots, healthBar, energyBar, wammoReadout, wammoRegenFill,
     armor, armorBar, buffsRow,
     scoreboard, sbRows, teamScore, tsA, tsB, tsLa, tsLb, heldCount, classicScore,

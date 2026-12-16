@@ -264,6 +264,25 @@
   z-index: 7;
 }
 #bloom-arms, #hit-marker { z-index: 7; }
+/* Inventory-station channel ring (user 2026-12-16): opens wide the
+   * instant the root lands and scales linearly down to nothing as the
+   * channel completes - collapse IS the progress read, the default dot
+   * is what remains. Width/height are driven in px (never transform:
+   * scale) so the stroke keeps a constant 3px and constant opacity all
+   * the way down - the user explicitly vetoed thinning/fading. Amber to
+   * match the station's trim/scan language. */
+#inv-ring {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 0; height: 0;
+  border: 3px solid rgba(255,170,51,0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(0,0,0,0.8), inset 0 0 4px rgba(0,0,0,0.5);
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 7;
+}
 /* Bloom cone affordance - CS/Valorant-style expanding arms: four short
    * ticks that push radially out from the dot as player.bloom grows. The
    * gap reads as "current spread" without covering the aim point. The
