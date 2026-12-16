@@ -402,5 +402,17 @@ export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: obje
   // queries otherwise still land on the first live draw with no new-program
   // delta, which is exactly why post-veil p+0 hitches were opaque.
   noteCompileKeys(fresh);
-  warmProgramFirstUse(fresh);
+  if (fresh.length > 0) {
+    // compile() only ISSUES links. Without holding the veil for the
+    // first-use introspection worker, the driver completion queries that
+    // make pre-compiled programs usable still land in the first visible
+    // seconds as p+0 hitches - exactly the cost the veil exists to hide.
+    // waitForProgramLinks has a hard 5s deadline, so a wedged driver can't
+    // hold boot hostage.
+    pendingWarm.n += 1;
+    void (async (): Promise<void> => {
+      try { await warmProgramFirstUse(fresh); }
+      finally { pendingWarm.n = Math.max(0, pendingWarm.n - 1); }
+    })();
+  }
 }

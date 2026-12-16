@@ -85,10 +85,10 @@ export function noteCompileKeys(fresh: unknown[]): void {
   } catch { /* forensic only */ }
 }
 
-export function warmProgramFirstUse(fresh: unknown[]): void {
-  // Fire-and-forget sliced warming for straggler precompiles. Boot
-  // compileParallel still awaits the same worker before reveal.
-  void waitForProgramLinks(fresh);
+export function warmProgramFirstUse(fresh: unknown[]): Promise<void> {
+  // Sliced first-use warming for straggler precompiles. Boot callers can
+  // hold the veil on this promise; fire-and-forget callers simply ignore it.
+  return waitForProgramLinks(fresh);
 }
 
 async function waitForProgramLinks(fresh: unknown[]): Promise<void> {
