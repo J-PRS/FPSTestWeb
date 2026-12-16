@@ -238,14 +238,19 @@ describe('netHarness - corpse-window echoes', (): void => {
 
   it('journal replay clamps each entry dt - mid-journal uses next entry t, tail uses now, hard cap 0.25s', (): void => {
     const update = vi.spyOn(h.player.movement, 'update');
-    const now = performance.now();
+    const now = 10_000;
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(now);
     // oxlint-disable-next-line typescript/no-explicit-any -- inputsAfter isn't on the harness's NmWithDispatch surface; the real method is.
     vi.spyOn(h.nm as any, 'inputsAfter').mockReturnValue([
       { t: now - 900, input: { forward: 1, right: 0, jump: 0, ski: 0 } },   // gap to next: 800ms -> capped 0.25
-      { t: now - 100, input: { forward: 0, right: 1, jump: 0, ski: 0 } },   // tail: ~100ms -> 0.1
+      { t: now - 100, input: { forward: 0, right: 1, jump: 0, ski: 0 } },   // tail: 100ms -> 0.1
     ]);
     vi.spyOn(h.player.movement, 'getState').mockReturnValue({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), onGround: true });
-    feed(h.nm, { type: 'correction', seq: 1, position: { x: 5, y: 5, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, inputSeq: 1 } as ServerMessage);
+    try {
+      feed(h.nm, { type: 'correction', seq: 1, position: { x: 5, y: 5, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, inputSeq: 1 } as ServerMessage);
+    } finally {
+      nowSpy.mockRestore();
+    }
     expect(update).toHaveBeenCalledTimes(2);
     const dts = update.mock.calls as unknown as number[][];
     expect(dts[0]![0]).toBeCloseTo(0.25, 3);   // 800ms gap clamped
