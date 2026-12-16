@@ -13,6 +13,7 @@ import type { StructureSpec } from '../../shared/mapSpec.ts';
 import { ServerClock } from '../../shared/serverClock.ts';
 
 import { fileURLToPath } from 'node:url';
+import { dns } from 'bun';
 import { LatencyLink } from './latency.ts';
 import { WtBotSocket } from './wtSocket.ts';
 /** The slice of the WebSocket surface NetClient actually uses - a real
@@ -67,6 +68,10 @@ export interface NetTelemetry {
    *  the replication-repair tests diff these against shells the server
    *  says were in flight. */
   projCreated: { projectileId: string; ownerId: string; age: number }[];
+  /** Raw-UDP control lane traffic (transport=udp): datagrams received /
+   *  datagram-bearing client frames sent. */
+  udpRx: number;
+  udpTx: number;
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -89,7 +94,7 @@ export class NetClient {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
     gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
-    fireIntents: 0, fireBlocked: new Map(), projCreated: [],
+    fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0,
   };
 
   /** Self state - pos driven by bot locomotion (position channel), the
@@ -209,12 +214,13 @@ export class NetClient {
     return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
   }
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin' | 'udp'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
+    this.closeUdpLane();
     const transport = this.joinOpts.transport ?? 'ws';
     const ws: AnySocket = transport.startsWith('wt')
       ? await WtBotSocket.dial(this.url, { binLane: transport !== 'wt-nobin' }) as unknown as AnySocket
@@ -310,13 +316,57 @@ export class NetClient {
    *  a real client ships as wire binary instead of JSON text. */
   sendBin(data: Uint8Array, steady = false): void {
     if (!this.ws || !this.joined || this.pendingRoom) {return;}
+    if (data[1] !== WIRE_JSON && this.udpSock && this.udpToken) {
+      const packet = new Uint8Array(16 + data.byteLength);
+      packet.set(this.udpToken);
+      packet.set(data, 16);
+      try {
+        if (this.udpSock.send(packet, this.udpPort, this.udpHost)) {this.tel.udpTx += 1; return;}
+      } catch { /* fall back to the reliable lane below */ }
+    }
     this.link.send(this.ws, data, steady);
+  }
+
+  private udpSock: { send(data: Uint8Array, port: number, address: string): boolean; close(): void } | null = null;
+  private udpToken: Uint8Array | null = null;
+  private udpHost = '';
+  private udpPort = 0;
+  private udpGen = 0;
+
+  /** WS reliable lane + raw-UDP volatile lane - the production native-shell
+   *  topology as a network probe. Unlike QUIC WT this isolates packet loss
+   *  from the QUIC/WT implementation while carrying real game frames. */
+  private async adoptUdpLane(bind: { token: string; port: number }): Promise<void> {
+    const gen = (this.udpGen += 1);
+    const bun = (globalThis as { Bun?: { udpSocket(opts: { socket: { data(sock: unknown, buf: Uint8Array, port: number, addr: string): void } }): Promise<{ send(data: Uint8Array, port: number, address: string): boolean; close(): void }> } }).Bun;
+    if (!bun || typeof bind.token !== 'string' || bind.token.length !== 32) {return;}
+    const token = new Uint8Array(16);
+    for (let i = 0; i < 16; i += 1) {token[i] = Number.parseInt(bind.token.slice(i * 2, i * 2 + 2), 16);}
+    try {
+      const sock = await bun.udpSocket({ socket: { data: (_s, buf): void => { this.tel.udpRx += 1; this.onBinary(buf); } } });
+      if (gen !== this.udpGen || this.closed) {sock.close(); return;}
+      const [{ address }] = await dns.lookup(new URL(this.url).hostname, { family: 4 });
+      if (!address) {sock.close(); return;}
+      this.udpSock = sock;
+      this.udpToken = token;
+      this.udpHost = address;
+      this.udpPort = bind.port;
+    } catch { /* UDP unavailable - stay WS-only */ }
+  }
+
+  private closeUdpLane(): void {
+    this.udpGen += 1;
+    const sock = this.udpSock;
+    this.udpSock = null;
+    this.udpToken = null;
+    try { sock?.close(); } catch { /* gone */ }
   }
 
   close(): void {
     if (this.pingTimer) {clearInterval(this.pingTimer);}
     if (this.joinTimer) {clearInterval(this.joinTimer);}
     this.link.close();
+    this.closeUdpLane();
     this.ws?.close();
   }
 
@@ -512,6 +562,10 @@ export class NetClient {
         if (!this.fieldPromise) {this.fieldPromise = this.loadField(m.map?.terrain, m.map?.heightScale);}
         if (m.map?.structures) {this.attachStructures(m.map.structures);}
         if (m.sessionToken) {this.sessionToken = m.sessionToken;}
+        if (m.udp && this.joinOpts.transport === 'udp') {
+          this.closeUdpLane();
+          void this.adoptUdpLane(m.udp);
+        }
         this.self.team = m.team;
         // Seats hold off-spawn until 'ready' - no veil in a netbot.
         this.send({ type: 'ready' });
