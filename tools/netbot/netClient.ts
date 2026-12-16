@@ -52,6 +52,11 @@ export interface NetTelemetry {
   tickGapMax: number;
   /** Hole seqs that did arrive inside the reorder window. */
   tickReorders: number;
+  /** Accepted-tick arrival gap buckets: <=70, <=110, <=210, <=500,
+   *  <=1500, >1500 ms. The shape separates ordinary reorder/one-frame
+   *  holes from long starvation bursts. */
+  tickArriveGaps: number[];
+  tickArriveGapMax: number;
   hops: number;
   dedupDrops: number;
   /** Brain fire intents and which gate each died on - the difference
@@ -79,7 +84,7 @@ export class NetClient {
   tel: NetTelemetry = {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
-    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, hops: 0, dedupDrops: 0,
+    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
     fireIntents: 0, fireBlocked: new Map(),
   };
 
@@ -179,6 +184,7 @@ export class NetClient {
   closed = false;
   closeInfo = '';
   private lastTickAt = 0;
+  private lastAcceptedTickAt = 0;
 
   /** Browser-parity stall detector: a seated session that stops seeing
    *  tick frames for seconds is dead even if the native WT close edge
@@ -396,6 +402,14 @@ export class NetClient {
         this.send({ type: 'tickNack' });
       }
     }
+    const acceptAt = Date.now();
+    if (this.lastAcceptedTickAt > 0) {
+      const arriveGap = acceptAt - this.lastAcceptedTickAt;
+      this.tel.tickArriveGapMax = Math.max(this.tel.tickArriveGapMax, arriveGap);
+      const bucket = arriveGap <= 70 ? 0 : arriveGap <= 110 ? 1 : arriveGap <= 210 ? 2 : arriveGap <= 500 ? 3 : arriveGap <= 1500 ? 4 : 5;
+      this.tel.tickArriveGaps[bucket] = (this.tel.tickArriveGaps[bucket] ?? 0) + 1;
+    }
+    this.lastAcceptedTickAt = acceptAt;
     this.confirmTickLosses(tick.tickSeq);
     this.lastTickSeq = tick.tickSeq;
     this.lastTickQuiet = tick.quiet;
