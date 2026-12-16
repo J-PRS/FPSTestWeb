@@ -314,7 +314,7 @@ describe('victimhit census truthfulness', (): void => {
     // look like catastrophic projectile divergence.
     noteVictimHitProx({ d: 14, shooter: 'shooter-x', wt: 1, bd: 14, gd: 0, src: 'exact', q: false });
     const line = parityLines().find((l): boolean => l.includes('victimhit:')) ?? '';
-    expect(line).toContain('wts=w1:1');
+    expect(line).toContain('wts=w1:Disc:1');
     expect(line).toContain('exact: n=1 avg=14.00m');
     expect(line).toContain('sxAvg=4.00m');
     expect(line).toContain('blast: n=1 avg=14.00m');

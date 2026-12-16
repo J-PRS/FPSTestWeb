@@ -345,12 +345,15 @@ export class RemoteInterp {
       this.h.velocity.copy(this.simulatedVelocity);
       this.watchReach(dt);
       this.watchWireGap();
-      this.clampWireGap(dt);
+      // Converge is already the physically capped correction - adding the
+      // leash pull on top double-counts the rejoin and can move the body
+      // farther in one frame than any legal velocity explains.
+      if (!this.converging) {this.clampWireGap(dt);}
     } else if (!localDriven) {
       this.interp(dt);
       this.watchReach(dt);
       this.watchWireGap();
-      this.clampWireGap(dt);
+      if (!this.converging) {this.clampWireGap(dt);}
     }
     // localDriven: position/rotation were already written by the owner -
     // interpolating would stomp them with a delayed snapshot sample.
