@@ -64,6 +64,7 @@ function drainEventLabel(e: Ev): string {
   if (!b) {return 'ev?';}
   if (tickFrameBytes(e) !== undefined) {return 'bin:tick';}
   const k = b[1] ?? b[0] ?? 0;
+  if (k === WIRE_PROJSPAWN && b.length > 8) {return `bin:projSpawn:wt${b[8]}`;}
   return `bin:${BIN_LABELS.get(k) ?? k}`;
 }
 

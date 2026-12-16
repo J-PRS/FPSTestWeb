@@ -20,6 +20,7 @@ import { wireProjRoster } from './projRoster.js';
 import type { NetDeps } from '../netHandlers.js';
 import { urlParams } from '../../core/params.js';
 import { noteRenderOffset } from '../../projectiles/shellObs.js';
+import { fxJobSample } from '../loopPerf.js';
 
 export { keyframeReseat, kfLag } from './trajProbe.js';
 
@@ -722,7 +723,9 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   const dir = vel.lengthSq() > 0 ? vel.clone().normalize() : new THREE.Vector3(0, 0, 1);
   if (cosmeticShot(deps, ownerId, weaponType, origin, dir)) {return;}
   const cfg = (weaponType === undefined ? undefined : getProjectileConfig(weaponType)) ?? BOLT_CONFIG;
+  const pc0 = performance.now();
   const remoteProjectile = new Projectile(deps.lazyScene(), origin, dir, new THREE.Vector3(0, 0, 0), cfg);
+  fxJobSample(`psCtorWt${cfg.weaponType ?? -1}`, performance.now() - pc0);
   // The wire edge's shotId links the replica to its hit edges - victimhit
   // exact-matching and the corpse ring are blind without it.
   if (a.shotId !== undefined) {remoteProjectile.shotId = a.shotId;}
@@ -756,7 +759,11 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   const stateAge = srvAge ?? 0;
   remoteProjectile.age = stateAge;
   const delta = Math.max(0, lead - stateAge);
-  if (rp) {muzzleSplice(remoteProjectile, rp, origin, delta);}
+  if (rp) {
+    const ms0 = performance.now();
+    muzzleSplice(remoteProjectile, rp, origin, delta);
+    fxJobSample('psMuzzle', performance.now() - ms0);
+  }
   // Self-simulating replicas advance the echo's transit like every other
   // shell - the C6 never-advance branch left bounce replicas a full
   // transit behind authority at birth, and every keyframe then measured
@@ -767,11 +774,17 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   // trusting the clock. Positive bias = replicas land ahead of authority
   // = advance less. Clamped: feedback can never run the shell negative.
   const biasedDelta = Math.max(0, delta - Math.max(-0.1, Math.min(0.1, birthLeadBias.seconds)));
-  if (biasedDelta > 0) {remoteProjectile.advanceBy(biasedDelta);}
+  if (biasedDelta > 0) {
+    const ad0 = performance.now();
+    remoteProjectile.advanceBy(biasedDelta);
+    fxJobSample('psAdvance', performance.now() - ad0);
+  }
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
   noteShellId(projectileId);
+  const wt0 = performance.now();
   wireRemoteTail(deps, remoteProjectiles, remoteProjectile, origin, a);
+  fxJobSample('psTail', performance.now() - wt0);
   // A stick inside the birth lag-window edges BEFORE this spawn - the
   // stash applies it now instead of dropping the correction.
   const pend = pendingWireSticks.get(projectileId);
