@@ -459,13 +459,13 @@ export class Projectile {
     if (this.dead) {return;}
     this._terrainRef = terrain;
 
-    // Converge the splice at ≤10% of flight speed: lateral correction
-    // beyond that visibly bends the path (~6° deflection is perceptible);
-    // slower is invisible. tau = offset/rate self-scales - a big
-    // reanchor stretches the blend, a small one snaps in a frame or two.
+    // Converge the splice at ≤10% of flight speed for ordinary reseats,
+    // but cap the blend at 250ms: an uncapped big correction otherwise
+    // outlives the shell and reads as a ghost arc hundreds of meters off
+    // truth. Large corrections are already visible; delaying truth is worse.
     const offsetLen = this.renderOffset.length();
     if (offsetLen > 0) {
-      const tau = offsetLen / Math.max(this.vel.length() * 0.1, 1);
+      const tau = Math.min(offsetLen / Math.max(this.vel.length() * 0.1, 1), 0.25);
       this.renderOffset.multiplyScalar(Math.exp(-dt / tau));
       if (this.renderOffset.lengthSq() < 1e-8) {this.renderOffset.set(0, 0, 0);}
     }
@@ -500,11 +500,11 @@ export class Projectile {
       this.deadAge += dt;
       // Death-snap continuity decay: snapToContact re-seeds the offset
       // so the mesh never teleports at death; converge it into the blast
-      // point across the shrink-out instead. Same rate cap as live
-      // splices - the glide stays below perceptible deflection.
+      // point across the shrink-out instead. The tighter time cap makes
+      // even a large contact correction finish inside the 120ms fade.
       const dOffLen = this.renderOffset.length();
       if (dOffLen > 0) {
-        const dTau = dOffLen / Math.max(this.vel.length() * 0.1, 1);
+        const dTau = Math.min(dOffLen / Math.max(this.vel.length() * 0.1, 1), DEATH_FADE_S / 3);
         this.renderOffset.multiplyScalar(Math.exp(-dt / dTau));
         if (this.renderOffset.lengthSq() < 1e-8) {this.renderOffset.set(0, 0, 0);}
       }

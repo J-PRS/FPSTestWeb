@@ -170,6 +170,15 @@ describe('ballistic echo projection', (): void => {
     p.dispose();
   });
 
+  it('large authority splices converge on a bounded visual clock', (): void => {
+    const p = shellAt([0, 50, 0], [60, 0, 0]);
+    p.vel.set(60, 0, 0);
+    p.renderOffset.set(42, 0, 0);
+    p.update(0.05, flatTerrain);
+    expect(p.renderOffset.length()).toBeLessThan(35); // uncapped 10%-speed decay would still be ~41.7m
+    p.dispose();
+  });
+
   it('advanceBy displaces ballistically and ages vy', (): void => {
     const p = shellAt([0, 50, 0], [60, 20, 0]);
     const vy0 = p.vel.y;
