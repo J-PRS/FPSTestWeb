@@ -336,6 +336,9 @@ export class NetworkManager {
    *  in any live room - 10s of silence while ticks flow is a dead lane,
    *  never a quiet match. */
   private static readonly JSON_STALL_MS = 10_000;
+  /** Repeat-nack cadence: the first hole asks immediately; repeats only
+   *  refresh a recovery that itself may still be retransmitting. */
+  private static readonly TICK_NACK_MS = 500;
   private lastUrl: string | null = null;
   private lastFactory: TransportFactory | undefined;
   private lastResolveUrl: (() => Promise<string | null>) | undefined;
@@ -601,7 +604,7 @@ export class NetworkManager {
   private maybeNackTickStarvation(now: number): void {
     const rx = this.wireIn.lastTickRxAt;
     if (this.wireIn.tickSeq < 0 || rx === 0 || now - rx < 300) {return;}
-    if (now - this.lastNackAt < 250) {return;}
+    if (now - this.lastNackAt < NetworkManager.TICK_NACK_MS) {return;}
     this.lastNackAt = now;
     this.tickStarvationNacks += 1;
     this.send({ type: 'tickNack' });
@@ -774,7 +777,7 @@ export class NetworkManager {
   public onTickGap(skipped: number): void {
     const now = Date.now();
     this.telemetry.onSeqGap(now, skipped);
-    if (now - this.lastNackAt < 250) {return;}
+    if (now - this.lastNackAt < NetworkManager.TICK_NACK_MS) {return;}
     this.lastNackAt = now;
     this.send({ type: 'tickNack' });
   }

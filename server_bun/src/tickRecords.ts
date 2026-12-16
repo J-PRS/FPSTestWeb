@@ -44,6 +44,7 @@ interface RcpCtx {
   tiers: number[];
   intro: boolean;
   introFull: boolean;
+  recovery: boolean;
   pending: Set<string> | undefined;
   engaged: Map<string, number> | undefined;
   recCap: number;
@@ -262,7 +263,7 @@ export class TickFanout {
   private readonly rctx: RcpCtx = {
     room: null!, players: null!, recipientId: '', rp: null!,
     rx: 0, ry: 0, rz: 0, aimX: 0, aimZ: 1, seq: 0, tiers: [], intro: false,
-    introFull: false, pending: undefined, engaged: undefined,
+    introFull: false, recovery: false, pending: undefined, engaged: undefined,
     recCap: 0, tScan: 0n,
   };
   /** evalRecord's derived values for emitEval -- one reused object. */
@@ -359,8 +360,12 @@ export class TickFanout {
   /** Age-sweep the intro windows -- a departed or settled seat must not
    *  keep forcing rec.full encodes forever. */
   private sweepIntroPlayers(room: Room, players: Players): void {
+    const gone = (pid: string): boolean => !players.has(pid) && !room.spectators.has(pid);
     for (const [pid, at] of room.introPlayers) {
-      if (room.tickSeq - at >= 20 || !players.has(pid) && !room.spectators.has(pid)) {room.introPlayers.delete(pid);}
+      if (room.tickSeq - at >= 20 || gone(pid)) {room.introPlayers.delete(pid);}
+    }
+    for (const [pid, at] of room.tickRecovery) {
+      if (room.tickSeq - at >= 20 || gone(pid)) {room.tickRecovery.delete(pid);}
     }
   }
 
@@ -676,11 +681,14 @@ this.metrics.recordsIdleReaped += 1;
     if (!tiers) {tiers = []; this.tierMem.set(recipientId, tiers);}
     c.tiers = tiers;
     // Intro recipients decode from zero -- they get the per-socket FULL
-    // copy of every record at full cadence for the window.
-    c.intro = room.introPlayers.has(recipientId);
+    // copy of every record at full cadence for the window. A nack pulse
+    // borrows the same full shape for exactly its target tick.
+    const introMarked = room.introPlayers.has(recipientId);
+    c.recovery = room.tickRecovery.get(recipientId) === seq;
+    c.intro = introMarked || c.recovery;
     // markIntro stamps at the seat's tickSeq -- delta <= N covers the
     // first N fanout ticks after the mark.
-    c.introFull = c.intro && seq - (room.introPlayers.get(recipientId) ?? -100) <= TickFanout.INTRO_CADENCE_TICKS;
+    c.introFull = c.recovery || (introMarked && seq - (room.introPlayers.get(recipientId) ?? -100) <= TickFanout.INTRO_CADENCE_TICKS);
     // Spawn pacing: admit a few pending seats per tick -- a paced admit
     // rides an ordinary playerJoined on the wire; nothing says it waited.
     c.tScan = process.hrtime.bigint();
@@ -1013,7 +1021,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
   /** Recovery fulls get a bounded ordered-lane backup and one rollup count. */
   private recoveryBackup(room: Room, recipientId: string, seq: number, intro: boolean): boolean {
     const introAt = room.introPlayers.get(recipientId);
-    const backup = intro && introAt !== undefined && seq - introAt < 3;
+    const backup = room.tickRecovery.get(recipientId) === seq || (intro && introAt !== undefined && seq - introAt < 3);
     if (backup) {this.metrics.recoveryReliable = (this.metrics.recoveryReliable ?? 0) + 1;}
     return backup;
   }
@@ -1099,7 +1107,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     for (const id of room.spectators) {
       // Same per-recipient intro contract as players -- a fresh spectator
       // decodes from zero and needs the full copies for the window.
-      const intro = room.introPlayers.has(id);
+      const intro = room.introPlayers.has(id) || room.tickRecovery.get(id) === seq;
       if (intro !== allFulls) {
         all.length = 0;
         for (const r of records) {all.push(intro && r.full !== undefined ? r.full : r.data);}

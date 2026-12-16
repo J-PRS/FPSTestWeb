@@ -210,17 +210,17 @@ function preDeathShot(player: PlayerState, msg: ShotMsg, now: number): boolean {
 /** Weapon gate, in order: gungame's ladder owns the check outright
  *  (it crosses class tiers on purpose); every other room keeps the
  *  class lock + instagib whitelist. Beams and melee can't dodge it. */
-function weaponAllowed(deps: CombatDeps, player: PlayerState, playerId: string, weaponType: number, mods: { gungame?: boolean; igun?: boolean; instagib?: boolean }, gg: boolean): boolean {
-  if (gg) {return gunGameAllows(deps.gunRungOf?.(playerId) ?? 0, weaponType, mods.igun === true);}
+function weaponDenyReason(deps: CombatDeps, player: PlayerState, playerId: string, weaponType: number, mods: { gungame?: boolean; igun?: boolean; instagib?: boolean }, gg: boolean): string | null {
+  if (gg) {return gunGameAllows(deps.gunRungOf?.(playerId) ?? 0, weaponType, mods.igun === true) ? null : 'gun-game weapon';}
   if (!classCanFire(player.armorClass, weaponType)
-    || (mods.instagib === true && !isInstagibWeapon(weaponType))) {return false;}
+    || (mods.instagib === true && !isInstagibWeapon(weaponType))) {return 'class-locked weapon';}
   // Kit gate: the 3-slot carry constraint. Only primaries - belt throws
   // ride the charge economy, sidearms/melee are gear, not slots. A seat
   // that never declared a kit (probes, netbots, legacy) stays ungated:
   // enforcement starts with the first announce, which honest clients
   // send in the join handshake.
-  if (player.kit !== undefined && isPrimarySlot(weaponType) && !player.kit.includes(weaponType)) {return false;}
-  return true;
+  if (player.kit !== undefined && isPrimarySlot(weaponType) && !player.kit.includes(weaponType)) {return 'weapon outside kit';}
+  return null;
 }
 
 /** Primary-slot weapon = not a belt throw, not a hold-out sidearm, not
@@ -866,8 +866,9 @@ w.n += 1;
   private gateWeapon(playerId: string, player: PlayerState, msg: ShotMsg): boolean {
     const mods = this.deps.mods?.() ?? {};
     const gg = mods.gungame === true;
-    if (!weaponAllowed(this.deps, player, playerId, msg.weaponType!, mods, gg)) {
-      this.reject(playerId, 'Shot', gg ? 'gun-game weapon' : 'class-locked weapon', undefined, msg.weaponType, msg.shotId);
+    const deny = weaponDenyReason(this.deps, player, playerId, msg.weaponType!, mods, gg);
+    if (deny !== null) {
+      this.reject(playerId, 'Shot', deny, undefined, msg.weaponType, msg.shotId);
       return false;
     }
     if (gg) {this.deps.gunGameHeld?.(playerId, msg.weaponType!);}

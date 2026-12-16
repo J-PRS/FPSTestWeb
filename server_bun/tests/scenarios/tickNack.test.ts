@@ -49,5 +49,16 @@ describe('scenario: tickNack recovery', (): void => {
     }
     expect(forced.slice(0, 5)).toEqual([true, true, false, false, false]);
     expect(metrics.recoveryReliable).toBe(2);
+
+    // A repeat nack inside the same intro window must not wait out the
+    // loss burst on datagrams: its next full frame gets one reliable ride.
+    forced.length = 0;
+    buildRoomInfo(room, 'test').nackFor?.(a.id);
+    expect(room.tickRecovery.get(a.id)).toBe(106);
+    room.tickSeq += 1;
+    players.get(a.id)!.position.x += 1;
+    fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
+    expect(forced[0]).toBe(true);
+    expect(metrics.recoveryReliable).toBe(3);
   });
 });

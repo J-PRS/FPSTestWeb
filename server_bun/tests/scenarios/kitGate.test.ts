@@ -44,6 +44,7 @@ describe('scenario: kit gate', () => {
     fire(room, a.id, WeaponType.GrenadeLauncher);
     expect(w.count('projectileCreated')).toBe(1);
     expect(rejects(toA)).toBe(1);
+    expect(toA.filter((m) => m.type === 'shotRejected').at(-1)?.reason).toBe('Shot: weapon outside kit');
   });
 
   it('a seat that never declared stays ungated', () => {

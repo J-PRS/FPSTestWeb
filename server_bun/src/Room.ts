@@ -154,6 +154,10 @@ export class Room {
    *  reseed that receiver without doubling the room's egress. Swept by
    *  age in buildRecords. */
   readonly introPlayers = new Map<string, number>();
+  /** tickNack recovery pulse: pid → the one fanout tickSeq whose frame
+   *  must be a reliable full reseed. Join windows reseed by cadence;
+   *  a loss burst needs the next reseed to survive the same loss. */
+  readonly tickRecovery = new Map<string, number>();
 
   /** Stamp a fresh/reclaimed/spectator seat's per-recipient intro window.
    *  Also clears lastSentPositions so every live player emits at least
@@ -173,6 +177,12 @@ export class Room {
 
   markIntro(pid: string): void {
     this.introPlayers.set(pid, this.tickSeq);
+    this.lastSentPositions.clear();
+  }
+
+  /** Arm the next fanout as one reliable full reseed for this seat. */
+  markTickRecovery(pid: string): void {
+    this.tickRecovery.set(pid, this.tickSeq + 1);
     this.lastSentPositions.clear();
   }
 

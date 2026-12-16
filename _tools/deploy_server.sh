@@ -32,6 +32,9 @@ echo "$BUILD" > /tmp/kribes_build.txt
 # don't gate the restart - you testing your own build is not a match worth
 # protecting. Sanitized to nick-ish characters before interpolation.
 SKIPN=$(printf '%s' "${FPS_DEPLOY_SKIP_NICKS:-}" | tr -cd 'A-Za-z0-9_,.-')
+# Force is operator intent from THIS shell; inside the ssh heredoc an
+# escaped read would look for a nonexistent remote env var instead.
+FORCE=$(printf '%s' "${FPS_DEPLOY_FORCE:-0}" | tr -cd '01' | cut -c1)
 scp -i "$KEY" /tmp/kribes_sync.tgz /tmp/kribes_build.txt _tools/deploy_drain.py "$HOST:/tmp/"
 ssh -i "$KEY" "$HOST" "
   cd ~/$RDIR && tar -xzf /tmp/kribes_sync.tgz &&
@@ -53,7 +56,7 @@ ssh -i "$KEY" "$HOST" "
       [ \"\$humans\" = \"0\" ] && break
       # Explicit operator force: the approval already accepted the match
       # interruption, so spending two minutes in a doomed drain is pure delay.
-      [ \"\${FPS_DEPLOY_FORCE:-0}\" = \"1\" ] && { echo \"deploy: force flag - skipping remaining drain\"; break; }
+      [ \"${FORCE}\" = \"1\" ] && { echo \"deploy: force flag - skipping remaining drain\"; break; }
       sleep 5
     done
     # systemctl cannot reap a manually-started/orphaned fleet outside its

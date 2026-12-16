@@ -807,14 +807,14 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
       deps.lazyHud().hide();
       deps.lazyHud().setDeathOverlay(true);
     }
-    // The authority says this pick is class-locked - a stale slot keeps
-    // spam-rejecting every pull for the rest of the life. Unshoulder it
-    // to the class fallback once and the next pull fires something legal.
-    // unshoulderLiveSlot, not setLoadoutSlot: a banked class swap would
-    // redirect the write into pendingLoadout and the live gun never heals.
-    // Wire reasons are `${kind}: ${reason}` ("Shot: class-locked weapon") - 
+    // The authority says this pick is illegal for the seat - a stale
+    // slot keeps spam-rejecting every pull for the rest of the life.
+    // Unshoulder it to the class fallback once and the next pull fires
+    // something legal. unshoulderLiveSlot, not setLoadoutSlot: a banked
+    // class swap would redirect the write into pendingLoadout and the
+    // live gun never heals. Wire reasons are `${kind}: ${reason}` -
     // endsWith so a future kind prefix can't silently dead-code this scrub.
-    if (reason.endsWith('class-locked weapon') && weaponType !== undefined) {
+    if ((reason.endsWith('class-locked weapon') || reason.endsWith('weapon outside kit')) && weaponType !== undefined) {
       // A weapon the live tier CAN shoulder still rejected = the seat's
       // enforced tier isn't the one we're wearing (a dropped classUpdate
       // left the ends disagreeing). Adopt the seat tier BEFORE choosing a

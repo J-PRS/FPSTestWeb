@@ -90,6 +90,10 @@ function infoPing(room: Room): Partial<RoomInfo> {
     // window still paying out already covers the loss. Once it expires a
     // fresh nack opens exactly one new per-seat full cadence window.
     nackFor: (pid): boolean => {
+      // The intro cadence still reseeds the loss window; the pulse makes
+      // its next frame reliable so the recovery itself does not depend on
+      // the datagram lane already proving itself lossy.
+      room.markTickRecovery(pid);
       if (room.tickSeq - (room.introPlayers.get(pid) ?? -100) < 20) {return true;}
       room.markIntro(pid);
       return true;
