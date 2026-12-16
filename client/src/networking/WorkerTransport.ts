@@ -14,7 +14,11 @@ import type { ServerMessage } from '../../../shared/protocol.js';
 import type { NetLogLevel } from './netLog.js';
 import { urlParams } from '../core/params.js';
 import { ChildLogger } from '../core/Logger.js';
-import { WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../../shared/wire.js';
+import {
+  WIRE_BATCH, WIRE_HIT, WIRE_KILL, WIRE_PROJBOUNCE, WIRE_PROJGONE, WIRE_PROJSPAWN,
+  WIRE_SHOT, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5,
+  WIRE_E_JUMP, WIRE_E_JET, WIRE_E_KNOCK, WIRE_E_LANDED, WIRE_E_SHOT, iterBatch,
+} from '../../../shared/wire.js';
 
 const logger = new ChildLogger('NetW');
 
@@ -22,6 +26,11 @@ const logger = new ChildLogger('NetW');
  *  is ever worth applying (see shared/wire.ts header layout). */
 const TICK_KINDS = new Set([WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5]);
 const MAGIC = 0x54; // 'T' - shared/wire.ts frame magic
+const BIN_LABELS = new Map<number, string>([
+  [WIRE_PROJSPAWN, 'projSpawn'], [WIRE_PROJGONE, 'projGone'], [WIRE_PROJBOUNCE, 'projBounce'],
+  [WIRE_SHOT, 'shot'], [WIRE_HIT, 'hit'], [WIRE_KILL, 'kill'],
+  [WIRE_E_JUMP, 'jump'], [WIRE_E_JET, 'jet'], [WIRE_E_LANDED, 'landed'], [WIRE_E_SHOT, 'shotEv'], [WIRE_E_KNOCK, 'knock'],
+]);
 
 type Ev =
   | { kind: 'up'; tier: string | undefined }
@@ -54,7 +63,8 @@ function drainEventLabel(e: Ev): string {
   const { b } = e;
   if (!b) {return 'ev?';}
   if (tickFrameBytes(e) !== undefined) {return 'bin:tick';}
-  return `bin:${b[1] ?? b[0] ?? '?'}`;
+  const k = b[1] ?? b[0] ?? 0;
+  return `bin:${BIN_LABELS.get(k) ?? k}`;
 }
 
 /** Drop every queued tick frame but the newest - a stall backlog replays
@@ -198,35 +208,15 @@ export class WorkerTransport implements GameTransport {
 
   private enqueue(ev: Ev): void {
     if (this.closed) {return;}
-    // Worker module-eval finished - splits boot cost from the dial in
-    // the TTS mark chain (ev goes straight through, never queued).
-    if (ev.kind === 'ready') { performance.mark('load:netWorkerReady'); return; }
     if (ev.kind === 'evs') {
       // Flatten the batch - each item runs the same stamp/push path as a
       // lone post; the queue then coalesces stale tick frames as usual.
       for (const item of ev.items) {this.enqueue({ kind: 'ev', j: item.j, b: item.b, at: item.at });}
       return;
     }
-    if (ev.kind === 'nlog') {
-      // Transport logs run in the worker - relay into the real buffer so
-      // Alt+Q still sees tier/reconnect lines.
-      const l = new ChildLogger(ev.name);
-      (l[ev.level] as (m: string, c?: unknown) => void).call(l, ev.msg, ev.ctx);
-      return;
-    }
-    if (ev.kind === 'resolve') {
-      Promise.resolve(this.config.resolveUrl?.() ?? null)
-        .then((url): void => this.worker.postMessage({ kind: 'resolved', seq: ev.seq, url })).catch((): void => undefined);
-      return;
-    }
-    if (ev.kind === 'rtt') {
-      // Probe event - apply at the edge; queueing it to drain would just
-      // churn the batch as a no-op case every ping cycle.
-      this.netProbe.rttMs = ev.rtt;
-      this.config.onRtt?.(ev.rtt);
-      return;
-    }
+    if (this.controlEvent(ev)) {return;}
     if (ev.kind === 'ev') {
+      if (this.flattenWireBatch(ev)) {return;}
       this.netProbe.lagMs = Date.now() - ev.at;
       if (this.netProbe.lagMs > this.netProbe.lagMsMax) {this.netProbe.lagMsMax = this.netProbe.lagMs;}
       // Liveness is a RECEIVE property - stamp it at the edge, not at
@@ -242,6 +232,42 @@ export class WorkerTransport implements GameTransport {
     if (!this.drainTimer) {
       this.drainTimer = setTimeout((): void => { this.drainTimer = null; this.drain(); }, 0);
     }
+  }
+
+  /** Control-plane worker events apply at the edge rather than entering
+   *  the ordered game-event queue. True means the event was consumed. */
+  private controlEvent(ev: Ev): boolean {
+    // Worker module-eval finished - splits boot cost from the dial in
+    // the TTS mark chain (ev goes straight through, never queued).
+    if (ev.kind === 'ready') { performance.mark('load:netWorkerReady'); return true; }
+    if (ev.kind === 'nlog') {
+      // Transport logs run in the worker - relay into the real buffer so
+      // Alt+Q still sees tier/reconnect lines.
+      const l = new ChildLogger(ev.name);
+      (l[ev.level] as (m: string, c?: unknown) => void).call(l, ev.msg, ev.ctx);
+      return true;
+    }
+    if (ev.kind === 'resolve') {
+      Promise.resolve(this.config.resolveUrl?.() ?? null)
+        .then((url): void => this.worker.postMessage({ kind: 'resolved', seq: ev.seq, url })).catch((): void => undefined);
+      return true;
+    }
+    if (ev.kind !== 'rtt') {return false;}
+    // Probe event - apply at the edge; queueing it to drain would just
+    // churn the batch as a no-op case every ping cycle.
+    this.netProbe.rttMs = ev.rtt;
+    this.config.onRtt?.(ev.rtt);
+    return true;
+  }
+
+  /** A wire batch is packaging, not one logical event. Flatten before
+   *  the ordering queue so the 8ms deadline and per-type forensics can
+   *  act between subframes; otherwise one combat batch is an indivisible
+   *  10-20ms render-blocking task. */
+  private flattenWireBatch(ev: Extract<Ev, { kind: 'ev' }>): boolean {
+    if (ev.b === undefined || ev.b[1] !== WIRE_BATCH) {return false;}
+    for (const sub of iterBatch(ev.b)) {this.enqueue({ kind: 'ev', b: sub, at: ev.at });}
+    return true;
   }
 
   private drain(): void {

@@ -8,6 +8,17 @@ const tick = (seq: number): Uint8Array<ArrayBuffer> => {
   return u8;
 };
 
+const batch = (frames: Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(2 + frames.reduce((n, f) => n + 2 + f.length, 0));
+  out[0] = 0x54; out[1] = 0x0D; // MAGIC + WIRE_BATCH
+  let o = 2;
+  for (const f of frames) {
+    out[o] = f.length & 0xFF; out[o + 1] = f.length >>> 8; o += 2;
+    out.set(f, o); o += f.length;
+  }
+  return out;
+};
+
 
 // WorkerTransport drain regression - coalesceTickFrames returns its input
 // array unchanged when nothing coalesces, so clearing `pending` in place
@@ -131,10 +142,21 @@ describe('WorkerTransport drain', (): void => {
     expect(FakeWorker.last.terminated).toBe(true);
   });
 
+  it('flattens wire batches before the ordering queue so subframes dispatch individually', (): void => {
+    const config = makeConfig();
+    const _t = new WorkerTransport(config);
+    FakeWorker.last.emit({ kind: 'ev', b: batch([tick(7), tick(8)]), at: 123 });
+    flushDrain();
+    expect(config.onBinaryMessage).toHaveBeenCalledTimes(2);
+    const kinds = (config.onBinaryMessage as ReturnType<typeof vi.fn>).mock.calls.map((c): number => (c[0] as Uint8Array)[1]!);
+    expect(kinds).toEqual([0x07, 0x07]);
+    expect((config.onBinaryMessage as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(123);
+  });
+
   it('time-slices a large burst at the 8ms budget and preserves order across turns', async (): Promise<void> => {
     // A ~1024-event reclaim replay used to dispatch in one macrotask at
     // exactly the rejoin moment. The drain now breaks past an 8ms budget
-    // (checked every 8 events) and continues on a new timer turn.
+    // (checked per event) and continues on a new timer turn.
     // Fake timers freeze performance.now, so this needs the real clock:
     // the handler spins ~1ms/event to make the budget honestly expire.
     vi.useRealTimers();
