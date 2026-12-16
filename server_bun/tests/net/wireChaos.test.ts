@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { encodeBatch, evScratch, iterBatch } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -407,5 +407,24 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.data.slowSince).toBeUndefined();
     expect(drowned).toBe('');
     expect(ws.closed).toBeNull();
+  });
+});
+
+describe('redundant projectile spawn relays', () => {
+  it('reliable broadcasts also emit one volatile copy without replacing it', () => {
+    const cm = new ConnectionManager();
+    class VolatileWs extends FakeWs {
+      volatile: Uint8Array[] = [];
+      sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
+    }
+    const ws = new VolatileWs('a');
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    const frame = new Uint8Array([MAGIC, WIRE_PROJSPAWN, 1, 2, 3]);
+    cm.broadcastBinaryReliable(frame);
+    expect(ws.volatile).toEqual([frame]);
+    expect(ws.sentRaw.length).toBe(0);
+    cm.flushOutboxes();
+    expect(ws.sentRaw.length).toBe(1); // the reliable copy still follows
   });
 });

@@ -386,8 +386,24 @@ this.handlerThrows += 1;
     }
   }
 
+  /** Exact duplicate spawn-edge suppression: loss-tolerant relays send the
+   *  same bytes on volatile and reliable lanes. The edge's server stamp makes
+   *  the pair identical without suppressing a later honest resync replay. */
+  private projSpawnDupes = new Set<string>();
+  private projSpawnDupeRing: string[] = [];
+
+  private projSpawnDupe(s: NonNullable<ReturnType<typeof decodeProjSpawn>>): boolean {
+    const key = `${s.projId}:${s.t}`;
+    if (this.projSpawnDupes.has(key)) {recWireIn('bin:projspawnDup', 0); return true;}
+    this.projSpawnDupes.add(key);
+    this.projSpawnDupeRing.push(key);
+    if (this.projSpawnDupeRing.length > 512) {this.projSpawnDupes.delete(this.projSpawnDupeRing.shift()!);}
+    return false;
+  }
+
   private onProjSpawn(data: Uint8Array): void {
     const s = decodeProjSpawn(data);
+    if (s && this.projSpawnDupe(s)) {return;}
     const ownerId = s ? this.wireIds.get(s.ownerWireId) : undefined;
     if (s && !ownerId) {this.pendingWidEvents.push({ at: Date.now(), proj: s }); this.drainPendingWidEvents(); return;}
     if (s && ownerId) {
@@ -972,6 +988,7 @@ dedupCensus.hitSeqDrops += 1;
       const ttl = this.wireRosterSeeded ? 1500 : 10_000;
       if (now - p.at > ttl) {
         this.pendingWidEvents.splice(i, 1);
+        if (p.proj) {this.projSpawnDupes.delete(`${p.proj.projId}:${p.proj.t}`);}
         let kind = 'projSpawn';
         if (p.hit) {kind = 'hit';} else if (p.kill) {kind = 'kill';}
         logger.warn('binary wid event orphaned', {

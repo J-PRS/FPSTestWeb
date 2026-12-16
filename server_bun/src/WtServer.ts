@@ -3,7 +3,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
-import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../shared/wire.ts';
+import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN } from '../../shared/wire.ts';
 import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
@@ -238,16 +238,17 @@ export class WtSocketAdapter {
       (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4 || msg[1] === WIRE_TICK_V5);
   }
 
-  /** ConnectionManager volatile fast path: a small tick must bypass the
-   *  reliable collect/outbox entirely, not just change lanes after it has
-   *  already been batched behind events. Returns false for frames that
-   *  still need the ordinary ordered path. */
+  /** ConnectionManager volatile fast path: small ticks and redundant
+   *  projectile-spawn copies bypass the reliable collect/outbox entirely.
+   *  The reliable spawn edge still rides alongside; this is path diversity,
+   *  not a replacement. Returns false for frames that need the ordered path. */
   sendVolatile(msg: string | Uint8Array): boolean {
-    return this.open && this.sendTickDatagram(msg);
+    return this.open && this.sendVolatileDatagram(msg, true);
   }
 
-  private sendTickDatagram(msg: string | Uint8Array): boolean {
-    if (!WtSocketAdapter.isTickFrame(msg) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+  private sendVolatileDatagram(msg: string | Uint8Array, redundantSpawnOK: boolean): boolean {
+    const redundantSpawn = redundantSpawnOK && msg instanceof Uint8Array && msg[1] === WIRE_PROJSPAWN;
+    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantSpawn) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
     this.dgOut += 1;
     this.session.sendDatagram(msg).catch((): void => {
       this.dgSendErr += 1;
@@ -271,7 +272,7 @@ export class WtSocketAdapter {
     // not actually stronger here. Stream-2 remains for rare oversized
     // ticks; other binary (ballSeg etc.) must STAY on stream 1 because
     // its order against JSON spawn/roster events is load-bearing.
-    if (typeof msg !== 'string' && this.sendTickDatagram(msg)) {return msg.byteLength;}
+    if (typeof msg !== 'string' && this.sendVolatileDatagram(msg, false)) {return msg.byteLength;}
     // Stream-2 (caps.binLane opt-in): oversized TICK frames only - raw
     // u16-framed, no base64 tax, and HoL-isolated so a 1300B tick can't
     // stall an event behind it. Tick frames were already unordered vs

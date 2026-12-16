@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -515,6 +515,22 @@ export class ConnectionManager {
     return (ws as unknown as { sendVolatile?(frame: Uint8Array): boolean }).sendVolatile?.(data) === true;
   }
 
+  /** Projectile spawn edges are correctness-critical but latency-critical:
+   *  the reliable copy remains authoritative, while one identical volatile
+   *  copy bypasses reliable retransmission/HoL delay. The client dedupes by
+   *  projId+server stamp, so either copy can win without double-spawning. */
+  private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): void {
+    if (data[1] !== WIRE_PROJSPAWN) {return;}
+    if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
+  }
+
+  private sendRedundantVolatileBroadcast(data: Uint8Array, exclude?: string): void {
+    if (data[1] !== WIRE_PROJSPAWN) {return;}
+    this.connections.forEach((ws, pid): void => {
+      if (pid !== exclude && ws.readyState === 1) {this.sendRedundantVolatile(pid, ws, data);}
+    });
+  }
+
   sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false, forceReliable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
@@ -634,6 +650,7 @@ export class ConnectionManager {
   broadcastBinaryReliable(data: Uint8Array, journaled: boolean | 'volatile' = false, exclude?: string): void {
     const kind = BIN_KIND[data[1]!]!;
     if (journaled) {this.journalBinary(data, undefined, exclude, journaled === 'volatile');} // combat events replay on reclaim -- 'volatile' carries the same 3s staleness window the JSON version had
+    this.sendRedundantVolatileBroadcast(data, exclude);
     if (this.collecting || (this.ticksRunning && journaled === 'volatile')) {
       // Ring views get one shared copy for the whole broadcast -- push()
       // would otherwise slice the same bytes once per recipient.
@@ -668,6 +685,8 @@ export class ConnectionManager {
    *  `only` so a reclaim replays it to the victim alone. */
   sendBinToPlayerReliable(playerId: string, data: Uint8Array, journaled: boolean | 'volatile' = false): void {
     if (journaled) {this.journalBinary(data, playerId, undefined, journaled === 'volatile');}
+    const ws0 = this.connections.get(playerId);
+    if (ws0 && ws0.readyState === 1) {this.sendRedundantVolatile(playerId, ws0, data);}
     if (this.collecting || (this.ticksRunning && journaled === 'volatile')) {this.push(playerId, data); wireTxBin(playerId, data.byteLength, data[1]!); return;}
     const ws = this.connections.get(playerId);
     if (ws && ws.readyState === 1 && this.drownCheck(playerId, ws) === 'ok') {this.sendReliable(playerId, ws, data, BIN_KIND[data[1]!]!);}

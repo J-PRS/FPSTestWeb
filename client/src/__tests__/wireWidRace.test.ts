@@ -1,11 +1,12 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeKill } from '../../../shared/wire.js';
+import { encodeKill, encodeProjSpawn } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][] } {
   const kills: any[][] = [];
+  const created: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -22,8 +23,9 @@ function makeWire(): { wire: WireIn; kills: any[][] } {
     confirmClaimHit(): void { return; },
     patchRemotePlayer(): void { return; },
     onPlayerKill: (...args: any[]): void => { kills.push(args); },
+    onProjectileCreated: (...args: any[]): void => { created.push(args); },
   };
-  return { wire: new WireIn(host as never), kills };
+  return { wire: new WireIn(host as never), kills, created };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -53,5 +55,16 @@ describe('wire-id event/gameState race', (): void => {
     wire.binary(encodeKill({ shooterWid: 8, targetWid: 9, weapon: 1 }));
     wire.message(gameState(2, { 7: 'shooter', 8: 'new-owner', 9: 'target' }));
     expect(kills).toHaveLength(1);
+  });
+
+  it('dedupes exact redundant spawn relays without suppressing a fresh replay stamp', (): void => {
+    const { wire, created } = makeWire();
+    wire.message(gameState(1));
+    const edge = encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.1, t: 999, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' });
+    wire.binary(edge);
+    wire.binary(edge);
+    expect(created).toHaveLength(1);
+    wire.binary(encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.2, t: 1001, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' }));
+    expect(created).toHaveLength(2);
   });
 });
