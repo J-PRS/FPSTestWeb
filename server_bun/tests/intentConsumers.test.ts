@@ -17,7 +17,7 @@ import type { ClientMessage } from '../../shared/protocol.ts';
 const ALL_CLIENT_TYPES = [
   'aoeShot', 'bowDraw', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
   'deploy', 'environmentDamage', 'heal', 'held', 'inputMove', 'jetpack', 'join', 'jump',
-  'kitUpdate', 'loadItem', 'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'ready', 'repair', 'respawn',
+  'kitUpdate', 'loadItem', 'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'projRosterReq', 'ready', 'repair', 'respawn',
   'resync', 'reload', 'shotFired', 'skillUse', 'slam', 'snapshotRequest', 'switchRoom',
   'teleport', 'throwFlag', 'tickNack',
 ] as const satisfies readonly ClientMessage['type'][];
@@ -31,6 +31,7 @@ const FIELD_SENTINEL: Record<string, unknown> = {
   perkSlots: 1,
   kind: 'turret',
   input: { forward: 0, right: 0, jump: 0, ski: 0, jet: 0 },
+  ids: ['sp-1'],
   room: 'felt-canary-room',
 };
 
