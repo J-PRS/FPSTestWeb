@@ -13,6 +13,7 @@ import { warmRig } from '../entities/rigPool.js';
 import { warmGibPools } from '../entities/swarms.js';
 import { Explosion } from '../effects/explosion.js';
 import { WEAPON_CONFIGS } from '../projectiles/index.js';
+import { Projectile } from '../projectiles/Projectile.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/projectileVisuals.js';
 import { spawnWarmTransients } from '../effects/swingTrails.js';
@@ -28,6 +29,8 @@ import { BallDebris, PlayerDebris } from '../effects/debris.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
+const _warmDir = new THREE.Vector3(0, 0, -1);
+const _zeroVel = new THREE.Vector3();
 
 /** The parked weapon-catalog warm group - kept so the post-validation
  *  freeze can reach it (see the freeze below). */
@@ -144,6 +147,13 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
   for (const cfg of WEAPON_CONFIGS) {
     try { st.warmProjs.push(buildProjectileMeshes(deps.sceneSetup.scene, cfg, _prewarmPos)); }
     catch { /* a config that can't cold-build stays lazy */ }
+    try {
+      // The mesh catalog does not cover QuarksTrail/Ribbon/RailSpiral
+      // construction. First live shell use paid up to 5ms inside network
+      // drain; one disposable constructor per config warms and pools those
+      // systems behind the veil instead.
+      new Projectile(deps.sceneSetup.scene, _prewarmPos, _warmDir, _zeroVel, cfg).dispose();
+    } catch { /* a config that can't construct stays lazy */ }
   }
   // Blast variants: each vfx type carries distinct materials - warming
   // only the default blast left 9 families compiling on first combat.

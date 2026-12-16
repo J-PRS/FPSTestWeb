@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { gibBake } from '../effects/gibFlow.js';
+import { fxJobSample } from '../game/loopPerf.js';
 
 export interface GibPart {
   mesh: THREE.SkinnedMesh;
@@ -108,15 +109,58 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
   return out.length > 0 ? out : null;
 }
 
+interface MeshSkinBake {
+  bone: THREE.Matrix4[];
+  final: THREE.Matrix4;
+  bind: THREE.Matrix4;
+}
+
+function meshSkinBake(mesh: THREE.SkinnedMesh): MeshSkinBake {
+  return {
+    bone: mesh.skeleton.bones.map((b, i): THREE.Matrix4 => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[i]!)),
+    final: new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse),
+    bind: mesh.bindMatrix,
+  };
+}
+
+/** applyBoneTransform without the per-vertex matrix-matrix multiplies:
+ *  boneWorld×boneInverse is constant for the whole corpse bake. Writes the
+ *  same world-space result directly into the target array. */
+function writeSkinnedVert(cache: MeshSkinBake, mesh: THREE.SkinnedMesh, vi: number, verts: Float32Array, at: number): void {
+  const pos = mesh.geometry.getAttribute('position');
+  const si = mesh.geometry.getAttribute('skinIndex');
+  const sw = mesh.geometry.getAttribute('skinWeight');
+  const x = pos.getX(vi), y = pos.getY(vi), z = pos.getZ(vi);
+  const be = cache.bind.elements;
+  const bx = be[0]! * x + be[4]! * y + be[8]! * z + be[12]!;
+  const by = be[1]! * x + be[5]! * y + be[9]! * z + be[13]!;
+  const bz = be[2]! * x + be[6]! * y + be[10]! * z + be[14]!;
+  let sx = 0, sy = 0, sz = 0;
+  for (let k = 0; k < 4; k += 1) {
+    const w = sw.getComponent(vi, k);
+    if (w === 0) {continue;}
+    const me = cache.bone[si.getComponent(vi, k)]!.elements;
+    sx += w * (me[0]! * bx + me[4]! * by + me[8]! * bz + me[12]!);
+    sy += w * (me[1]! * bx + me[5]! * by + me[9]! * bz + me[13]!);
+    sz += w * (me[2]! * bx + me[6]! * by + me[10]! * bz + me[14]!);
+  }
+  const fe = cache.final.elements;
+  verts[at] = fe[0]! * sx + fe[4]! * sy + fe[8]! * sz + fe[12]!;
+  verts[at + 1] = fe[1]! * sx + fe[5]! * sy + fe[9]! * sz + fe[13]!;
+  verts[at + 2] = fe[2]! * sx + fe[6]! * sy + fe[10]! * sz + fe[14]!;
+}
+
 /** Posed body-part fragments at the corpse's current stance - recentered
  *  chunk geometries + their world centroids. */
 export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] {
   model.updateMatrixWorld(true);
-  const v = new THREE.Vector3();
+  const skinCache = new WeakMap<THREE.SkinnedMesh, MeshSkinBake>();
   const R = new THREE.Matrix4();
   const out: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] = [];
+  let skinMs = 0, geomMs = 0, rigidMs = 0;
   for (const p of parts) {
     if (p.rigid !== undefined) {
+      const rg0 = performance.now();
       // Rigid plate: R = meshWorld × bindInv × boneWorld × boneInv × bind.
       const bone = p.mesh.skeleton.bones[p.rigid]!;
       R.copy(p.mesh.bindMatrix)
@@ -130,9 +174,9 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       g.translate(-c.x, -c.y, -c.z);
       gibBake(g.uuid, 'playerGib:rigid');
       out.push({ geo: g, pos: c });
+      rigidMs += performance.now() - rg0;
       continue;
     }
-    const pos = p.mesh.geometry.getAttribute('position');
     // Bake UNIQUE vertices once and reuse the original corner connectivity
     // as the index buffer. The old path emitted tri-soup (3x verts), baked
     // every corner, then paid mergeVertices to weld it back - the ~100ms
@@ -141,15 +185,17 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     // runs once per unique vert, ~3x less skinning work per kill.
     const { order, indexArr } = topoFor(p);
     const verts = new Float32Array(order.length * 3);
+    let cache = skinCache.get(p.mesh);
+    if (!cache) {cache = meshSkinBake(p.mesh); skinCache.set(p.mesh, cache);}
+    const sk0 = performance.now();
     for (let u = 0; u < order.length; u += 1) {
       const vi = order[u]!;
       // Full skinned transform: bindMatrix → Σw·(boneWorld×boneInverse)
       // → bindMatrixInverse, then out to world via the mesh matrix.
-      v.fromBufferAttribute(pos, vi);
-      p.mesh.applyBoneTransform(vi, v);
-      v.applyMatrix4(p.mesh.matrixWorld);
-      verts[u * 3] = v.x; verts[u * 3 + 1] = v.y; verts[u * 3 + 2] = v.z;
+      writeSkinnedVert(cache, p.mesh, vi, verts, u * 3);
     }
+    skinMs += performance.now() - sk0;
+    const gm0 = performance.now();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
     g.setIndex(new THREE.BufferAttribute(indexArr, 1));
@@ -159,6 +205,10 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     g.translate(-c.x, -c.y, -c.z);
     gibBake(g.uuid, 'playerGib:skinned');
     out.push({ geo: g, pos: c });
+    geomMs += performance.now() - gm0;
   }
+  fxJobSample('gbSkin', skinMs);
+  fxJobSample('gbGeom', geomMs);
+  fxJobSample('gbRigid', rigidMs);
   return out;
 }
