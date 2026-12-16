@@ -247,9 +247,12 @@ function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py
 }
 
 function staleKeyframe(a: KeyframeReseatArgs, lag: number): boolean {
-  if (kfLag.baseSec < 0) {kfLag.baseSec = Math.max(0, a.transit ?? lag);}
+  // Low-water transit only: startup pings are routinely inflated by the
+  // join/veil backlog, and adapting upward from a burst lets that same
+  // burst license its own stale frames. Cap the seed and never rise on
+  // outliers; genuinely worse paths fail closed toward freshness.
+  if (kfLag.baseSec < 0) {kfLag.baseSec = Math.min(0.05, Math.max(0, a.transit ?? 0));}
   else if (lag < kfLag.baseSec) {kfLag.baseSec += (lag - kfLag.baseSec) * 0.3;}
-  else {kfLag.baseSec += (lag - kfLag.baseSec) * 0.01;}
   kfLag.n += 1;
   // Bounce keyframes repeat every 150ms, flat shells every 400ms. A frame
   // one full cadence past this connection's low-water transit is backlog,

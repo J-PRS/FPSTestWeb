@@ -121,6 +121,11 @@ describe('keyframeReseat', (): void => {
     const flat = replica(1.5);
     keyframeReseat({ rp: flat, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 1.5, bouncy: false, transit: 0.01 });
     expect(flat.pos.x).toBe(99); // even exact flat extrapolation is obsolete once another periodic frame exists
+
+    kfLag.baseSec = -1;
+    const poisoned = replica(2.3);
+    keyframeReseat({ rp: poisoned, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 2.3, bouncy: true, transit: 1.3 });
+    expect(poisoned.pos.x).toBe(99); // a backlog-inflated startup ping must not license the backlog itself
   });
 });
 
