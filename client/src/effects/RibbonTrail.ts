@@ -660,6 +660,9 @@ RibbonTrail.nanPushes += 1;
     if (Number.isFinite(this._lx)) {
       this._lx += dx; this._ly += dy; this._lz += dz;
     }
+    if (Number.isFinite(this._pushX)) {
+      this._pushX += dx; this._pushY += dy; this._pushZ += dz;
+    }
     if (this.count > 0 && this.slot >= 0 && this.batch.owns(this.slot, this.slotGen)) {
       const b = this.slot * RIBBON_FLOATS_PER_SLOT;
       const end = b + this.count * 6;
