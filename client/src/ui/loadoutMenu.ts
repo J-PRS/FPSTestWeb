@@ -27,7 +27,7 @@ const BELT_LABELS: Record<BeltItem, string> = {
   conc: 'Concussion Grenade',
   remoterailgun: 'Remote Railgun', armornade: 'Armor Grenade',
   proxy: 'Proxy Grenade', satchel: 'Satchel Charge', heal: 'Heal Grenade',
-  hook: 'Hook', emp: 'EMP Grenade', stone: 'Stone',
+  hook: 'Grapple', emp: 'EMP Grenade', stone: 'Stone',
 };
 
 // Chip width is measured, not hardcoded - canvas-measure the widest

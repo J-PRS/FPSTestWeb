@@ -517,7 +517,7 @@ function syncModButtons(modButtons: ModButton[]): void {
 
 function instaToggle(row: HTMLDivElement, modButtons: ModButton[]): void {
   const instaBtn = btn('INSTAGIB');
-  instaBtn.title = 'instagib rules: everyone light, railgun + hook only, 200dmg rail hits';
+  instaBtn.title = 'instagib rules: everyone light, railgun + grapple only, 200dmg rail hits';
   instaBtn.addEventListener('click', (): void => {
     const on = settings.get('fps-instagib') !== 1;
     settings.set('fps-instagib', on ? 1 : 0);
