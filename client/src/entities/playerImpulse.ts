@@ -97,9 +97,15 @@ function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef
     if (p.input.reloadPending) {cancelBowBank(p);} // reload cancels the draw - deliberate input, deterministic outcome; the server clears its stamp off the same intent
     const nowS = performance.now() / 1000;
     if (p.input.mouseHeld) {
-      if (p.bowDrawWid === null && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) { // cadence gates the bank: a held press auto-banks the frame the window opens, so honest rhythm pays nothing - only sub-cadence tap spam is eaten, which is the point
+      // needsRelease latches at the bank: the hold that banked (or got
+      // canceled) can never re-bank on its own - the next draw needs a
+      // full release and a fresh press, which is the input layer's own
+      // reset of the latch. A deliberate press held through the cadence
+      // window still banks the moment it opens: that press IS the pull.
+      if (p.bowDrawWid === null && !p.input.needsRelease && p.fireTimer <= 0 && chargeGatesOpen(p, def.weaponType, nowS)) { // cadence gates the bank: sub-cadence spam banks no faster than honest rhythm
         p.bowDrawWid = wid;
         p.bowDrawAt = nowS;
+        p.input.needsRelease = true;
         p.movement.getState().bowDrawing = true; // 0.7x ground cap while the string is back - prediction walks the same tax the server shadow does
         p.onBowDraw?.(wid);
       }
