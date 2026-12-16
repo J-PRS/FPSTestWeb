@@ -141,7 +141,14 @@ const strD = new THREE.Vector3();
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
     if (p.arrow) {
-      p.arrow.visible = vm.bowCharge >= 0; // vanishes AT the loose instant: the eye expects it gone (it flew), and the snap+jerk cover the cut. Riding the snap frames instead popped a static arrow mid-air in front of the bow - nothing carried it forward, so the disappear read as a glitch (user 2026-12-16)
+      // Always nocked (user 2026-12-16): a carried bow reads with the
+      // arrow on the string at brace, not materializing on the draw.
+      // Hidden ONLY for the loose snap window - the arrow flew, the
+      // snap+jerk cover the cut - and re-nocked when the buzz settles,
+      // by which time the bow has dropped back toward the rest cant so
+      // the reappearance draws no attention. Cancels never trip the
+      // window: an un-loosed arrow never leaves the string.
+      p.arrow.visible = vm.bowCharge >= 0 || vm.lbSnapT <= 0;
       p.arrow.position.z = nockZ - 0.01;
       p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
     }
