@@ -172,6 +172,9 @@ export interface FanoutMetrics {
    *  fanout phase is frame assembly, not interest math). */
   scanNs: number;
   frameNs: number;
+  /** Recovery full frames deliberately carried by the ordered reliable
+   *  lane because the volatile datagram lane is the one being healed. */
+  recoveryReliable?: number;
 }
 
 export class TickFanout {
@@ -1107,6 +1110,14 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     return score;
   }
 
+  /** Recovery fulls get a bounded ordered-lane backup and one rollup count. */
+  private recoveryBackup(room: Room, recipientId: string, seq: number, intro: boolean): boolean {
+    const introAt = room.introPlayers.get(recipientId);
+    const backup = intro && introAt !== undefined && seq - introAt < 3;
+    if (backup) {this.metrics.recoveryReliable = (this.metrics.recoveryReliable ?? 0) + 1;}
+    return backup;
+  }
+
   /** Scored cap + frame encode + send for one recipient. Empty frames
    *  heartbeat at ~4Hz; the cumulative quiet counter on every frame proves
    *  which missing tickSeqs were intentional silence rather than loss. */
@@ -1157,8 +1168,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // later superseding traffic returns to datagrams, so the cost is a
     // bounded three-frame backup per 20-tick intro window, not a second
     // stream of every tick.
-    const introAt = c.room.introPlayers.get(c.recipientId);
-    const reliableBackup = c.intro && introAt !== undefined && c.seq - introAt < 3;
+    const reliableBackup = this.recoveryBackup(c.room, c.recipientId, c.seq, c.intro);
     const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true, reliableBackup);
     // Count only frames that actually left. 'held' is the intro gate
     // (reported separately, never sent), 'backlogged' is a shed, and a
@@ -1200,8 +1210,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
       const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
-      const introAt = room.introPlayers.get(id);
-      const reliableBackup = intro && introAt !== undefined && seq - introAt < 3;
+      const reliableBackup = this.recoveryBackup(room, id, seq, intro);
       const st = room.connections.sendBinaryToPlayer(id, frame, true, reliableBackup);
       if (st === 'sent' || st === 'sparse') {
         this.quiet.sent(room, id);

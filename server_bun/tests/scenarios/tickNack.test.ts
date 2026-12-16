@@ -48,5 +48,6 @@ describe('scenario: tickNack recovery', (): void => {
       fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
     }
     expect(forced.slice(0, 5)).toEqual([true, true, false, false, false]);
+    expect(metrics.recoveryReliable).toBe(2);
   });
 });
