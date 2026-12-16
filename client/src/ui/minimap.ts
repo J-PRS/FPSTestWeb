@@ -30,7 +30,7 @@ interface MapBasis { pos: THREE.Vector3; sin: number; cos: number; k: number; mi
 export class Minimap {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private mode: number; // 0 corner radar, 1 crosshair threats, 2 off
+  private mode: number; // 0 corner radar, 1 crosshair threats, 2 off, 3 bottom dish
   private readonly _map: [number, number] = [0, 0];
 
   constructor(private parent: HTMLElement) {
@@ -38,7 +38,7 @@ export class Minimap {
     // screen, thumb covers the corner); an explicit pick still wins.
     const mobileDefault = !settings.has('fps-minimap')
       && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
-    this.mode = mobileDefault ? 2 : Math.min(2, Math.max(0, settings.get('fps-minimap')));
+    this.mode = mobileDefault ? 2 : Math.min(3, Math.max(0, settings.get('fps-minimap')));
 
     this.canvas = document.createElement('canvas');
     // Backing store at device pixels - CSS size stays SIZE, draw space
@@ -53,11 +53,11 @@ export class Minimap {
     // Settings-panel toggle - cycles corner → crosshair → off, applies live
     const btn = document.querySelector('#minimap-toggle');
     if (btn) {
-      const MODE_NAMES = ['MINIMAP: CORNER', 'MINIMAP: CROSSHAIR', 'MINIMAP: OFF'];
+      const MODE_NAMES = ['MINIMAP: CORNER', 'MINIMAP: CROSSHAIR', 'MINIMAP: OFF', 'MINIMAP: BOTTOM'];
       const label = (): void => { btn.textContent = MODE_NAMES[this.mode]; };
       label();
       btn.addEventListener('click', (): void => {
-        this.mode = (this.mode + 1) % 3;
+        this.mode = (this.mode + 1) % 4;
         settings.set('fps-minimap', this.mode);
         this.applyMode();
         label();
@@ -70,9 +70,19 @@ export class Minimap {
     // reading it must cost zero eye movement.
     // Dish mode rides the TR region stack; crosshair mode must anchor to
     // the HUD box itself (region-relative 50% would center on the stack).
+    // Bottom mode joins the hud-reg-bc stack at its top - the dish
+    // floats halfway between reticle and healthbar and the stack reflows
+    // the hp cluster honestly below it (no overlap guessing).
     const cross = this.mode === 1;
-    const host = cross ? this.parent : (document.getElementById('hud-reg-tr') ?? this.parent);
-    if (this.canvas.parentElement !== host) {host.append(this.canvas);}
+    const bottom = this.mode === 3;
+    let host = this.parent;
+    if (!cross) {
+      const regionId = bottom ? 'hud-reg-bc' : 'hud-reg-tr';
+      host = document.getElementById(regionId) ?? this.parent;
+    }
+    if (this.canvas.parentElement !== host) {
+      if (bottom) {host.prepend(this.canvas);} else {host.append(this.canvas);}
+    }
     if (this.mode === 2) {
       this.canvas.style.cssText = 'display:none;';
     } else if (cross) {
@@ -98,7 +108,7 @@ export class Minimap {
     const t = { pos, sin, cos, k, mid };
 
     // Crosshair mode is threats-only - pickups and hazards aren't threats.
-    if (this.mode === 0) {this.drawNuggets(nuggets, t);}
+    if (this.mode !== 1) {this.drawNuggets(nuggets, t);}
     this.drawNodes(nodes, t);
     this.drawTargets(targets, t);
     this.drawPlayers(players, t);
@@ -106,7 +116,7 @@ export class Minimap {
 
     // Center wedge = the player facing up (crosshair mode: the reticle
     // already occupies the center)
-    if (this.mode === 0) {
+    if (this.mode !== 1) {
       c.fillStyle = '#e8f4ff';
       c.beginPath();
       c.moveTo(mid, mid - 6);
