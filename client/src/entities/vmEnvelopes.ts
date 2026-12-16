@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { setTreeFrozen } from './viewmodel/vmMerge.js';
 import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
+import { MELEE_COOLDOWN } from '../core/config.js';
 
 // Animation envelopes - the three dip cycles (belt throw, weapon switch,
 // melee punch) plus their trigger calls. Split out of ViewModel so that
@@ -101,6 +102,12 @@ export class VmEnvelopes {
   private thrustT = -1;
   private swingT = -1;
   private swingLanded = false;
+  /** True while the live swing is the mirrored backswing - the pose
+   *  tick reads it, and fire.ts reads it to flip the smear tilt so the
+   *  ribbon agrees with the hammer. */
+  swingMirrored = false;
+  private prevSwingMirrored = false;
+  private lastSwingStartMs = -1e9;
   private reloadT = -1;
   private reloadDur = 0;
 
@@ -169,6 +176,17 @@ export class VmEnvelopes {
    *  `landed` stretches the connect dwell so the head visibly STOPS
    *  on the target instead of sweeping through it. */
   swing(landed = false): void {
+    // Combo chaining (Vermintide/Dying Light style): a swing that follows
+    // the previous one closely is the mirrored BACKSWING - the arm's
+    // natural pendulum, so spam/held melee alternates sides. A fresh
+    // opener always comes from the right. Window per the user's rule:
+    // 30% grace past the melee cycle - perfect spam (one swing per
+    // cooldown) always chains, a deliberate re-poke after a beat resets.
+    const now = performance.now();
+    const chained = now - this.lastSwingStartMs < MELEE_COOLDOWN * 1.3 * 1000;
+    this.swingMirrored = chained ? !this.prevSwingMirrored : false;
+    this.prevSwingMirrored = this.swingMirrored;
+    this.lastSwingStartMs = now;
     this.swingT = 0;
     this.swingLanded = landed;
     this.h.hammerGroup.visible = true;
@@ -286,6 +304,21 @@ export class VmEnvelopes {
   // the head's rotation are interpolated independently, so the head can
   // lag the handle and then snap into the contact.
   private updateSwingDip(dt: number): number {
+    const v = this.poseSwingDip(dt);
+    // Mirror across the screen-vertical plane for the backswing: x flips,
+    // yaw/roll flip, pitch survives. Component negation is the cheap
+    // approximation every melee game ships - exact at these angles for
+    // anything the eye can measure in 130ms.
+    if (this.swingMirrored && this.swingT >= 0) {
+      const hg = this.h.hammerGroup;
+      hg.position.x *= -1;
+      hg.rotation.y *= -1;
+      hg.rotation.z *= -1;
+    }
+    return v;
+  }
+
+  private poseSwingDip(dt: number): number {
     if (this.swingT < 0) {return 0;}
     this.swingT += dt;
     const hold = this.swingLanded ? SWING_HIT_HOLD : SWING_WHIFF_HOLD;

@@ -470,6 +470,10 @@ export class ViewModel {
     this.env.swing(landed);
   }
 
+  /** True while the live swing is the mirrored backswing - fire.ts reads
+   *  this right after swing() to flip the smear tilt with the hammer. */
+  get swingMirrored(): boolean { return this.env.swingMirrored; }
+
   switchWeapon(index: number): void {
     this.env.switchWeapon(index);
   }
@@ -679,7 +683,7 @@ export class ViewModel {
       // needed. This is the weapon-local channel precisely so the deep
       // dip can scale per weapon without ever touching the hammer arc.
       if (isLb) {
-        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.45;
+        curWeapon.position.x = (base.baseX ?? 0) + swing * 0.65;
         curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * 2.4;
         curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * 1.9;
       } else {

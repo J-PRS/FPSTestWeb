@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as THREE from 'three';
 
 import { VmEnvelopes, type EnvHost } from '../entities/vmEnvelopes';
@@ -103,5 +103,59 @@ describe('VmEnvelopes.draw', (): void => {
     env.draw();
     expect(env.tick(0).dip).toBe(1);
     expect(env.tick(0.4).dip).toBe(0);
+  });
+});
+
+describe('VmEnvelopes.swing chaining', (): void => {
+  afterEach((): void => { vi.useRealTimers(); });
+
+  it('opener is unmirrored, a fast follow-up mirrors, the next unmirror - the pendulum', (): void => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const h = mkHost([0]);
+    const env = new VmEnvelopes(h);
+    env.swing(false);
+    expect(env.swingMirrored).toBe(false);
+    env.tick(0.4); // swing visual (~0.3s) fully done
+    vi.advanceTimersByTime(900); // perfect spam: one swing per MELEE_COOLDOWN
+    env.swing(false);
+    expect(env.swingMirrored).toBe(true);
+    env.tick(0.4);
+    vi.advanceTimersByTime(900);
+    env.swing(false);
+    expect(env.swingMirrored).toBe(false); // alternating, not stuck
+  });
+
+  it('a slow re-poke outside the window resets to the right-side opener', (): void => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const h = mkHost([0]);
+    const env = new VmEnvelopes(h);
+    env.swing(false);
+    env.swing(false); // immediate re-press chains -> mirrored
+    expect(env.swingMirrored).toBe(true);
+    vi.advanceTimersByTime(1300); // past MELEE_COOLDOWN * 1.3 - the chain dies
+    env.swing(false);
+    expect(env.swingMirrored).toBe(false);
+  });
+
+  it('the mirror flips hammer x and yaw/roll but not pitch', (): void => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const hostA = mkHost([0]);
+    const plain = new VmEnvelopes(hostA);
+    plain.swing(false);
+    plain.tick(0.03); // mid-load
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const hostB = mkHost([0]);
+    const mir = new VmEnvelopes(hostB);
+    mir.swing(false);
+    mir.swing(false); // immediate re-press chains -> mirrored
+    mir.tick(0.03); // same elapsed - the poses must be exact mirrors
+    const pa = hostA.hammerGroup.position, pb = hostB.hammerGroup.position;
+    expect(pb.x).toBeCloseTo(-pa.x, 5);
+    expect(pb.y).toBeCloseTo(pa.y, 5);
+    const ra = hostA.hammerGroup.rotation, rb = hostB.hammerGroup.rotation;
+    expect(rb.x).toBeCloseTo(ra.x, 5);
+    expect(rb.y).toBeCloseTo(-ra.y, 5);
+    expect(rb.z).toBeCloseTo(-ra.z, 5);
   });
 });

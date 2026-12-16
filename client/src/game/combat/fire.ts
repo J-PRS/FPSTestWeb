@@ -552,7 +552,9 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
   const landed = hitAt.length > 0;
-  deps.lazyViewModel()?.swing(landed); // landed = connect dwell - the hammer stops on them
+  const vm = deps.lazyViewModel();
+  vm?.swing(landed); // landed = connect dwell - the hammer stops on them
+  const mirrored = vm?.swingMirrored ?? false;
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
   // the smear appearing a frame after the keypress read as a white flash
   // that landed before the hammer did.
@@ -561,7 +563,8 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     // The slash arc - the actual "swing" read. One smear along the chop
     // (the hammer smacks sideways), pinned to the camera so it can't lag
     // behind at speed. It peaks with the contact and fades after it.
-    swingArcView(deps.lazyScene(), deps.lazyCamera());
+    // The smear leans with the chop - mirrored backswing, mirrored tilt.
+    swingArcView(deps.lazyScene(), deps.lazyCamera(), 0x9F_D8_FF, mirrored ? -0.65 : 0.65);
   }, SWING_STRIKE_T * 1000);
   window.setTimeout((): void => {
     const at = landed ? hitAt[0]! : (groundHit ?? fxPos);
