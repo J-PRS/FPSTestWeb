@@ -888,6 +888,7 @@ export class GameServer {
     const result = validateMessage(raw);
     if (!result.success) {
 this.ops.msgsRejected += 1;
+      if (result.error.startsWith('clientStats.')) {room.messages.hb('clientStats.invalid');}
       this.invalidWarn(playerId, 'Invalid message rejected', { room: room.name, error: result.error });
       if (ws) {this.garbageStrike(ws);}
       return;

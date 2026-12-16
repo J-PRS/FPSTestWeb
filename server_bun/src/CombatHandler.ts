@@ -1347,7 +1347,17 @@ win.violations += 1;
    *  and the verdict closes the shooter's predicted ledger instead of
    *  ghosting a bolt. False = a reject already went out. */
   private checkAmmo(playerId: string, player: PlayerState, msg: ShotMsg, now: number): boolean {
-    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, now / 1000)) {return true;}
+    // Ammo is a time-based ledger, so it must debit the stamped trigger
+    // instant, not the jittered arrival instant. The stamp is bias-
+    // corrected and bounded to the same 3s claim window the cadence law
+    // already trusts; backwards stamps cannot farm regen because accrual
+    // is monotone inside the pool cell.
+    const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+    const debitMs = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt)
+      ? Math.min(Math.max(msg.fireAt + bias, now - 3000), now)
+      : now - this.lagWindowMs(playerId, msg);
+    const debitS = debitMs / 1000;
+    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, debitS)) {return true;}
     // Mag weapons: a dry trigger pull IS the auto-reload signal - the
     // client starts its own reload on the same edge, so mirroring it
     // here keeps both ends convergent even when the explicit reload
@@ -1358,8 +1368,8 @@ win.violations += 1;
     // first is lane-skew/reorder noise around a legit reload, the
     // second is a real ledger desync. Read BEFORE the auto-start
     // below or every dry reports as reloading.
-    const why = mag && reloadOf(player.ammoPool, msg.weaponType, now / 1000) !== undefined ? 'reloading' : 'ammo dry';
-    if (mag) {startReload(player.ammoPool, msg.weaponType, now / 1000);}
+    const why = mag && reloadOf(player.ammoPool, msg.weaponType, debitS) !== undefined ? 'reloading' : 'ammo dry';
+    if (mag) {startReload(player.ammoPool, msg.weaponType, debitS);}
     this.hb('drop.ammoDry'); this.reject(playerId, 'Shot', why, undefined, msg.weaponType, msg.shotId); return false;
   }
 

@@ -4,7 +4,7 @@ import { WeaponType } from '../../shared/weaponTable.ts';
 import { mkRoom, pin, seat } from './scenarios/harness.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
 import { TickFanout, type FanoutMetrics } from '../src/tickRecords.ts';
-import { wallNow } from '../src/wallClock.ts';
+import { wallNow, setWallNow } from '../src/wallClock.ts';
 
 // PlasmaGun pilot economy: 20-round pool, regen 1 round per 2× fireInterval
 // (0.2s) PAUSED while firing (one interval after the last shot) unless the
@@ -93,6 +93,52 @@ describe('weapon ammo pool', () => {
     expect(wt).toBe(WeaponType.PlasmaGun);
     expect(n).toBeGreaterThan(15);
     expect(n).toBeLessThan(20);
+  });
+
+  it('debits pool ammo at the stamped fire instant, not jittered arrival', async () => {
+    const base = 1_800_000_000_000;
+    let now = base;
+    setWallNow(() => now);
+    try {
+      const room = mkRoom({ bots: 2 });
+      const a = room.players.addPlayer('SHOOTER', 'alpha', 'none', 'medium');
+      pin(room, a.id, { x: 0, y: 31, z: 0 });
+      a.hasReceivedPosition = true;
+      a.lastSeen = wallNow();
+      seat(room, a.id);
+      const rejected: ServerMessage[] = [];
+      const origSend = room.connections.sendToPlayer.bind(room.connections);
+      room.connections.sendToPlayer = ((id: string, m: ServerMessage): void => {
+        if (m.type === 'shotRejected') {rejected.push(m);}
+        origSend(id, m);
+      }) as typeof room.connections.sendToPlayer;
+
+      // The client ledger fires exactly what its own pool funds. Delivery
+      // jitter is 0..349ms with reordering, the normal WT datagram shape.
+      const clientPool = new Map() as AmmoPool;
+      const events: { fireS: number; arrMs: number; shotId: string }[] = [];
+      for (let i = 0; i < 60; i += 1) {
+        const fireS = i * 0.1;
+        if (!spendAmmo(clientPool, WeaponType.PlasmaGun, fireS)) {continue;}
+        events.push({ fireS, arrMs: base + fireS * 1000 + ((i * 37) % 350), shotId: `s${i}` });
+      }
+      events.sort((x, y) => x.arrMs - y.arrMs);
+      for (const ev of events) {
+        now = ev.arrMs;
+        room.messages.handleMessage(a.id, {
+          type: 'shotFired', seq: 1,
+          dir: { x: 1, y: 0, z: 0 },
+          pos: { x: a.position.x, y: a.position.y, z: a.position.z },
+          weaponType: WeaponType.PlasmaGun,
+          shotId: ev.shotId,
+          fireAt: base + ev.fireS * 1000,
+        } as never);
+        await Bun.sleep(0);
+      }
+      expect(rejected.filter((m) => m.type === 'shotRejected' && m.reason === 'Shot: ammo dry')).toEqual([]);
+    } finally {
+      setWallNow();
+    }
   });
 });
 

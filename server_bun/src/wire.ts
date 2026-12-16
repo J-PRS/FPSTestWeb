@@ -767,7 +767,8 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
-      if (!p) {return;}
+      if (!p) {h.hb('clientStats.noPlayer'); return;}
+      h.hb('clientStats.rx');
       p.lastSeen = wallNow();
       p.clientStats = { fps: m.fps, jsMs: m.jsMs, ping: m.ping, loss: m.loss, jitter: m.jitter, renderLagMs: m.renderLagMs, renderLag: m.renderLag, gap: m.gap, starve: m.starve, starveMs: m.starveMs, drainMsMax: m.drainMsMax, at: wallNow() };
     },
