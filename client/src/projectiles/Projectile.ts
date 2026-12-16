@@ -35,6 +35,11 @@ const _rayDir = new THREE.Vector3();
 
 /** Backstop fuse - see the age check in updateAlive. */
 const ABSOLUTE_TTL_S = 10;
+/** Collision catch-up is rate-limited, not burst-repaid: a hitch otherwise
+ *  turns its own shell backlog into the next frame's CPU spike. Two cells
+ *  per frame still repays wall backlog quickly while the ballistic render
+ *  projection keeps free flight visually exact. */
+const MAX_CELLS_PER_FRAME = 2;
 /** Trail emission hold-off in METERS of travel from birth - spatial, not
  *  seconds: the hold keeps ribbons/droplets out of the muzzle near zone,
  *  and a time hold scales with speed (0.1s = 40 bare meters on a 400m/s
@@ -709,14 +714,9 @@ export class Projectile {
     // different phase than the authority's tick, which was the remote
     // half of the trajDiv tail (self:0 outliers).
     if (this.isRemote) {
-      // Catch-up ceiling: replicas get WALL dt (the server shell doesn't
-      // starve when our frames loaf) - cap at 2s so a single jank frame
-      // fully closes the gap instead of dripping it over seconds.
-      this.cellAcc = Math.min(this.cellAcc + dt, 2);
-      while (this.cellAcc >= 0.05) {
-        this.cellAcc -= 0.05;
-        if (this.stepFrame(0.05, terrain, undefined, remotePlayers, obstacles, playerClasses)) {return;}
-      }
+      // Replicas get WALL dt (the server shell doesn't starve when our
+      // frames loaf); the 2s ceiling only bounds pathological backlog.
+      if (this.stepCells(dt, terrain, undefined, remotePlayers, obstacles, playerClasses)) {return;}
       this.computeRendered();
       // Mesh rides the rendered sim here too - without it the body froze
       // at spawn while only the trail moved (trails sample sim pos), so
@@ -730,28 +730,24 @@ export class Projectile {
     // bounce/contacts resolved at a different phase point than the tick
     // grid the authority sweeps. The sub-cell remainder renders
     // ballistically (the ballNet rem pattern) so motion stays smooth.
-    // Wall-dt feed: the server shell doesn't starve under our jank -
-    // catch up through the grid (cap 2s covers a full loafed frame).
-    this.cellAcc = Math.min(this.cellAcc + dt, 2);
-    while (this.cellAcc >= 0.05) {
-      this.cellAcc -= 0.05;
-      if (this.stepFrame(0.05, terrain, balls, remotePlayers, obstacles, playerClasses)) {
-        // stepFrame true = contact this cell: sync the mesh to the
-        // CONTACT before the death path freezes it. Without this the
-        // body/wireframe died at the PREVIOUS frame's sync (2-4m back
-        // along the arc at bombard speeds) - the "shell never reaches
-        // the victim" wireframe gap while the hit correctly credits at
-        // the body. hitPoint, not pos: pos sits at end-of-cell up to a
-        // 50ms step PAST the contact - snapping to it would teleport
-        // the shell through the victim instead.
-        if (this.hitPointValid) {
-          this.pos.copy(this.hitPoint);
-          this.prevPos.copy(this.hitPoint);
-        }
-        this.computeRendered();
-        this.updateMesh();
-        return;
+    // Wall-dt feed: the server shell doesn't starve under our jank. The
+    // 2s ceiling only bounds pathological backlog.
+    if (this.stepCells(dt, terrain, balls, remotePlayers, obstacles, playerClasses)) {
+      // stepFrame true = contact this cell: sync the mesh to the
+      // CONTACT before the death path freezes it. Without this the
+      // body/wireframe died at the PREVIOUS frame's sync (2-4m back
+      // along the arc at bombard speeds) - the "shell never reaches
+      // the victim" wireframe gap while the hit correctly credits at
+      // the body. hitPoint, not pos: pos sits at end-of-cell up to a
+      // 50ms step PAST the contact - snapping to it would teleport
+      // the shell through the victim instead.
+      if (this.hitPointValid) {
+        this.pos.copy(this.hitPoint);
+        this.prevPos.copy(this.hitPoint);
       }
+      this.computeRendered();
+      this.updateMesh();
+      return;
     }
     this.computeRendered();
     this.updateMesh();
@@ -759,8 +755,24 @@ export class Projectile {
     // frame settles and decides emit-vs-jump for every layer.
   }
 
-  /** Remainder of the current 50ms cell - rendered pos = pos + vel*rem. */
+  /** Remainder of the current 50ms cell - rendered pos = pos + vel*rem.
+   *  Leftover catch-up stays here instead of forcing every owed cell into
+   *  one frame: the ballistic render projection already covers it, so a
+   *  hitch cannot multiply collision work into the next hitch. */
   private cellAcc = 0;
+
+  /** Fixed-cell physics+collision, rate-limited per render frame. True
+   *  means a cell ended the shell. */
+  private stepCells(dt: number, terrain: Terrain, balls: Targetable[] | undefined, remotePlayers: Map<string, THREE.Vector3> | undefined, obstacles: SweepObstacle[] | undefined, playerClasses: Map<string, string> | undefined): boolean {
+    this.cellAcc = Math.min(this.cellAcc + dt, 2);
+    let cells = 0;
+    while (this.cellAcc >= 0.05 && cells < MAX_CELLS_PER_FRAME) {
+      cells += 1;
+      this.cellAcc -= 0.05;
+      if (this.stepFrame(0.05, terrain, balls, remotePlayers, obstacles, playerClasses)) {return true;}
+    }
+    return false;
+  }
 
   /** Wire-echo re-anchor: the server spawned this shell at its rewind
    *  origin with shadow-velocity inherit - the claim's live pos/vel

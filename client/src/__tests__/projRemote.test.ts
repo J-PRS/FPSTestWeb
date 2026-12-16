@@ -170,6 +170,21 @@ describe('ballistic echo projection', (): void => {
     p.dispose();
   });
 
+  it('rate-limits collision catch-up while the render remainder preserves wall-time flight', (): void => {
+    const flat = Object.assign({}, gravConfig, { gravity: false }) as ProjectileConfig;
+    const p = new Projectile(new THREE.Scene(), new THREE.Vector3(0, 50, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(), flat);
+    p.vel.set(100, 0, 0);
+    p.spawnedThisFrame = false;
+    p.update(0.25, flatTerrain);
+    expect(p.age).toBeCloseTo(0.1, 6); // two 50ms cells, not the whole 250ms backlog
+    expect(p.pos.x).toBeCloseTo(10, 6);
+    expect(p.rendered.x).toBeCloseTo(25, 6); // leftover cellAcc renders the exact free-flight arc
+    p.update(1 / 60, flatTerrain);
+    expect(p.age).toBeCloseTo(0.2, 6); // still bounded while repaying the backlog
+    expect(p.rendered.x).toBeCloseTo(100 * (0.25 + 1 / 60), 5);
+    p.dispose();
+  });
+
   it('large authority splices converge on a bounded visual clock', (): void => {
     const p = shellAt([0, 50, 0], [60, 0, 0]);
     p.vel.set(60, 0, 0);
