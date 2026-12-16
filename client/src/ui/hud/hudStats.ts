@@ -40,6 +40,7 @@ export interface StatsHost {
   wammoRegenFill?: HTMLDivElement;
   crosshair?: HTMLDivElement;
   invRing?: HTMLDivElement;
+  drawRing?: HTMLDivElement;
   bloomRing?: HTMLDivElement;
 }
 
@@ -274,25 +275,32 @@ export class HudStats {
    *  converge on the dot as the draw pulls, Hanzo's power read without
    *  copying his circle. Returns true when the weapon is a charge-draw
    *  and the ring state was fully handled here. */
+  /** Charge-draw circle: ONE ring that opens wide at the bank and
+   *  scales linearly down with the pull, collapsing to nothing exactly
+   *  at full draw - Hanzo's power read, and the disappearance itself is
+   *  the full-charge tell (user 2026-12-16, replacing the inverted
+   *  four-ticks drive). Constant stroke/opacity all the way down -
+   *  sizing is px width/height, never transform scale. The bloom arms
+   *  stay dark for charge weapons. */
+  private lastDrawRingPx = -1;
   private tickBloomCharge(player: Player, wid: number): boolean {
     const {h} = this;
     const cd = getWeaponStats(weaponDef(wid).weaponType).chargeDraw;
     if (cd === undefined || !h.bloomRing) {return false;}
     const frac = player.bowDrawWid === null ? -1
       : Math.min((performance.now() / 1000 - player.bowDrawAt) / cd.time, 1);
-    const px = frac < 0 ? 0 : Math.round((4 + (1 - frac) * 26) * 2) / 2;
-    const alpha = frac < 0 ? 0 : 0.9;
-    if (px !== this.lastBloomPx || alpha !== this.lastBloomAlpha) {
-      this.lastBloomPx = px;
-      this.lastBloomAlpha = alpha;
-      h.bloomRing.style.setProperty('--gap', `${px}px`);
-      h.bloomRing.style.opacity = String(alpha);
-    }
-    const bw = window.innerWidth, bh = window.innerHeight;
-    if (bw !== this.lastBloomW || bh !== this.lastBloomH) {
-      this.lastBloomW = bw; this.lastBloomH = bh;
-      h.bloomRing.style.left = `${Math.round(bw / 2)}px`;
-      h.bloomRing.style.top = `${Math.round(bh / 2)}px`;
+    if (h.bloomRing.style.opacity !== '0') {h.bloomRing.style.opacity = '0';}
+    const px = frac < 0 ? 0 : Math.max(0, Math.round((1 - frac) * 84) & ~1);
+    const ring = h.drawRing;
+    if (ring && px !== this.lastDrawRingPx) {
+      this.lastDrawRingPx = px;
+      if (px <= 0) {
+        ring.style.opacity = '0';
+      } else {
+        ring.style.width = `${px}px`;
+        ring.style.height = `${px}px`;
+        ring.style.opacity = '1';
+      }
     }
     return true;
   }

@@ -35,6 +35,7 @@ export class HUD {
   fps: HTMLSpanElement  // public - HudStats family paints it;
   crosshair: HTMLDivElement;
   invRing: HTMLDivElement        // public - station channel ring, painted per-frame by HudStats;
+  drawRing: HTMLDivElement       // public - bow-draw charge circle, painted per-frame by HudStats;
   hitMarker: HTMLDivElement  // public - HudStats family paints it;
   private minimap: Minimap;
   private cmdmap: CommandMap;
@@ -81,6 +82,7 @@ export class HUD {
     this.fps = d.fps;
     this.crosshair = d.crosshair;
     this.invRing = d.invRing;
+    this.drawRing = d.drawRing;
     this.hitMarker = d.hitMarker;
     this.dmgVignette = d.dmgVignette;
     this.dmgEdge = d.dmgEdge;

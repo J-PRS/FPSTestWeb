@@ -283,6 +283,24 @@
   opacity: 0;
   z-index: 7;
 }
+/* Bow-draw charge circle (user 2026-12-16, the actual Hanzo ask): opens
+   * wide the instant the draw banks and scales linearly down with the
+   * pull, collapsing to NOTHING exactly at full draw - the disappearance
+   * IS the full-power tell, what remains is the plain dot. px-sized per
+   * frame, never transform-scaled: the stroke keeps constant width and
+   * constant opacity the whole way down, user vetoed thinning/fading. */
+#draw-ring {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 0; height: 0;
+  border: 3px solid rgba(255,255,255,0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 3px rgba(0,0,0,0.8);
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 7;
+}
 /* Bloom cone affordance - CS/Valorant-style expanding arms: four short
    * ticks that push radially out from the dot as player.bloom grows. The
    * gap reads as "current spread" without covering the aim point. The
