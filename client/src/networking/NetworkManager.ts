@@ -537,7 +537,11 @@ export class NetworkManager {
     const wtWhy = this.wtQualityCause(now);
     if (wtWhy) {
       if (this.wtBadSince === 0) {this.wtBadSince = now;}
-      if (now - this.wtBadSince >= NetworkManager.WT_BAD_FOR_MS) {
+      // Catastrophic loss is not worth four seconds of dead reckoning:
+      // 10-25% can be a transient WiFi burst, but >=25% means the lane is
+      // already unusable and WS should take over on the next watchdog tick.
+      const badForMs = this.telemetry.packetLoss(now) >= 25 ? 1500 : NetworkManager.WT_BAD_FOR_MS;
+      if (now - this.wtBadSince >= badForMs) {
         logger.warn(`wt lane degraded: ${wtWhy} for ${Math.round((now - this.wtBadSince) / 1000)}s - benching tier and reprobing`);
         this.benchWt(120_000);
         this.wtBadSince = 0;
