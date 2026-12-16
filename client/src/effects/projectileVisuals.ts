@@ -209,12 +209,24 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       tip.rotateX(Math.PI / 2); tip.translate(0, 0, -0.05);
       const parts: THREE.BufferGeometry[] = [shaft, tip];
       for (let i = 0; i < 3; i += 1) {
-        const fin = new THREE.BoxGeometry(0.003, 0.034, 0.11);
-        fin.translate(0, 0.018, -0.88);
+        // Feather silhouette, not a plate: full height at the rear,
+        // tapering low toward the tip - the classic swept fin read.
+        // Shape x is the length axis (front at +x), extruded thin.
+        const finShape = new THREE.Shape();
+        finShape.moveTo(0, 0);          // rear base
+        finShape.lineTo(0.11, 0);       // front base
+        finShape.lineTo(0.085, 0.012);  // front top - tapered low
+        finShape.lineTo(0, 0.034);      // rear top - full feather height
+        finShape.closePath();
+        const fin = new THREE.ExtrudeGeometry(finShape, { depth: 0.003, bevelEnabled: false });
+        fin.rotateY(-Math.PI / 2); // shape +x (front) onto arrow +z, thickness onto x
+        fin.translate(0.0015, 0.006, -0.935); // centered on the shaft axis (extrusion lands at x -0.003..0), butt end at the tail, base on the shaft skin
         fin.rotateZ(i * Math.PI * 2 / 3);
         parts.push(fin);
       }
-      geo = mergeGeometries(parts)!;
+      // ExtrudeGeometry (fins) is non-indexed, primitives are indexed -
+      // the merge wants one religion: non-indexed, cheap at this size.
+      geo = mergeGeometries(parts.map((pt): THREE.BufferGeometry => (pt.index ? pt.toNonIndexed() : pt)))!;
       for (const part of parts) {part.dispose();}
     } else if (meshType === 'javelin') {
       // Thrown spear, ~2.8m, tip apex AT the origin (body trailing -Z) -
