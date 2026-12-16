@@ -206,6 +206,8 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     hitMax: 0.5,          // bomblets must LAND - a big proxy would pop them mid-air on anything nearby
     hitGrow: 1,
     maxLifetime: 10,    // safety TTL only - contact pops them; an air fuse wastes the rain
+    bodyArmTime: 0.2, // birth immunity only - airburst rain falls far longer before landing
+    ttlJitter: 0.15, // small variance so the field doesn't read as one simultaneous ring
   },
   [WeaponType.Bombard]: {
     aimAxis: 'arcLead',

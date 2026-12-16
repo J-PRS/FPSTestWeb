@@ -4,7 +4,7 @@
 // projContact.ts - the room projectiles instance arrives as `r`.
 import type { RoomProjectiles, LiveProj } from './RoomProjectiles.ts';
 import type { Vec3 } from './types.ts';
-import { WeaponType } from '../../shared/weapons.ts';
+import { WeaponType, getWeaponStats } from '../../shared/weapons.ts';
 import { AOE_BAND_SCALES } from '../../shared/combat.ts';
 
 type Proj = LiveProj;
@@ -93,5 +93,67 @@ export function stickyChain(r: RoomProjectiles, proj: Proj, at: Vec3): void {
     if (dx * dx + dy * dy + dz * dz <= r2) {
       sib.cooked = true;
     }
+  }
+}
+
+/** Cluster carriers (MRV, ClusterBomb): the burst spawns the bomblets
+ *  as real sim shells - they fly, skip off terrain, and pay through
+ *  their own detonate() wherever the fuse catches them. The retired
+ *  instant-ring scattered same-tick blasts at fixed ground points,
+ *  which is why the rain used to read as one bigger carrier pop.
+ *  Scatter mirrors the client's offline spawnClusterBomblets: cone mode
+ *  rides the carrier heading with 0.8x momentum inheritance; sphere mode
+ *  (MRV) keeps full carrier velocity plus a uniform random kick. Wire
+ *  replicas render the same rain - no client-side children online. */
+export function spawnClusterRain(r: RoomProjectiles, proj: Proj, at: Vec3): void {
+  if (!proj.stats.cluster) {return;}
+  const sphere = proj.weaponType === WeaponType.MRVLauncher;
+  const bomblet = sphere ? WeaponType.MRVBomblet : WeaponType.ClusterBomblet;
+  const {rng} = r.room;
+  // Cone axis = carrier heading (up when parked) - a forward-flying
+  // shell rains its bomblets ALONG its arc, not a static fountain.
+  const vlen = Math.hypot(proj.p.vel.x, proj.p.vel.y, proj.p.vel.z);
+  let ax = 0, ay = 1, az = 0;
+  if (vlen > 1) {ax = proj.p.vel.x / vlen; ay = proj.p.vel.y / vlen; az = proj.p.vel.z / vlen;}
+  // Orthonormal frame around the axis: u perpendicular, v = axis x u.
+  let ux = Math.abs(ax) < 0.9 ? 1 : 0, uy = 0, uz = Math.abs(ax) < 0.9 ? 0 : 1;
+  const ud = ux * ax + uy * ay + uz * az;
+  ux -= ax * ud; uy -= ay * ud; uz -= az * ud;
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
+  for (let i = 0; i < proj.stats.cluster.count; i += 1) {
+    const yaw = rng() * Math.PI * 2;
+    let dx: number, dy: number, dz: number;
+    if (sphere) {
+      // Uniform sphere: cos(tilt) uniform in [-1,1], not tilt uniform.
+      const u = rng() * 2 - 1, sq = Math.sqrt(1 - u * u);
+      dx = sq * Math.cos(yaw); dy = u; dz = sq * Math.sin(yaw);
+    } else {
+      const tilt = rng() * 1.2; // 0..1.2 rad off the axis (client spread)
+      const st = Math.sin(tilt), ct = Math.cos(yaw) * st, sy = Math.sin(yaw) * st;
+      const ct2 = Math.cos(tilt);
+      dx = ax * ct2 + ux * sy + vx * ct;
+      dy = ay * ct2 + uy * sy + vy * ct;
+      dz = az * ct2 + uz * sy + vz * ct;
+    }
+    // Cone: scatter speed 9-15 + 0.8x carrier momentum. Sphere: full
+    // carrier velocity + a 6-18 uniform kick (both mirror the client).
+    let vel: Vec3;
+    if (sphere) {
+      const k = 6 + rng() * 12;
+      vel = { x: proj.p.vel.x + dx * k, y: proj.p.vel.y + dy * k, z: proj.p.vel.z + dz * k };
+    } else {
+      const k = 9 + rng() * 6;
+      vel = { x: dx * k + proj.p.vel.x * 0.8, y: dy * k + proj.p.vel.y * 0.8, z: dz * k + proj.p.vel.z * 0.8 };
+    }
+    const origin: Vec3 = { x: at.x, y: at.y, z: at.z };
+    // Deterministic crackle: spread fuses evenly across the row's
+    // ttlJitter band - the id-hash jitter clusters for sequential ids
+    // and the whole rain used to pop inside one tick again.
+    const j = proj.stats.maxLifetime ? (getWeaponStats(bomblet)?.ttlJitter ?? 0) : 0;
+    const n = proj.stats.cluster.count;
+    const ttlScale = n <= 1 ? 1 : (1 - j) + 2 * j * (i / (n - 1));
+    r.spawnChild(proj.ownerId, bomblet, origin, vel, { ttlScale });
   }
 }

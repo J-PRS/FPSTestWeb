@@ -102,7 +102,8 @@ export type { WeaponStats } from './weaponTable.js';
 // bounce + arm time, fuses, stickies, proximity wake, cluster scatter,
 // ray-burst discharge, heal/armor payloads, burst fans (pellet-index
 // echoes). Excluded: the body-less kinds - Melee, Lightning, Repair,
-// HealBeam, Slam, and the carrier-spawned bomblets.
+// HealBeam, Slam. Carrier-spawned bomblets count too: the cluster
+// burst births them as real sim shells (scatter, bounce, fuse pop).
 export const SERVER_SIMMED_WEAPONS = new Set<number>(Object.keys(WEAPONS).map(Number));
 export function serverSimmed(weaponType: number | undefined): boolean {
   return weaponType !== undefined && SERVER_SIMMED_WEAPONS.has(weaponType);

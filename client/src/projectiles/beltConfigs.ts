@@ -38,7 +38,11 @@ export const BOMBLET_CONFIG: ProjectileConfig = beltBall(22, 0x2A_2D_24, 0xCC_FF
   damageColor: '#aaff66',
   glowColor: 0xCC_FF_66,
   glowOpacity: 0.5,
-  needsServerTracking: false, // visual-only - damage is the server's cluster scatter
+  needsServerTracking: false, // never muzzle-fired - wire replicas render the rain
+  bounces: WEAPONS[22].terrainBounce === true,
+  bounceRestitution: WEAPONS[22].bounceRestitution,
+  bounceFriction: WEAPONS[22].bounceFriction,
+  bodyArmTime: WEAPONS[22].bodyArmTime,
 });
 
 // Javelin: a fast near-flat dart - no splash, precision throw. The whole
