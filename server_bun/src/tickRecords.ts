@@ -10,20 +10,18 @@ import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V5, tickEncodeScratch, v
 import { QuietCadence } from './tickQuiet.ts';
 import { STATUS, SHOOT_REVEAL_S } from '../../shared/status.ts';
 import { lgChargeAt } from '../../shared/combat.ts';
-import { heldBuffRates, POWERUP } from '../../shared/pickups.ts';
-import { BELT_MAX, BELT_REGEN_S, ammoOf, reloadOf, WEAPONS } from '../../shared/weapons.ts';
 import { logger } from './logger.ts';
 import type { PlayerState } from './types.ts';
 import { PlayerManager } from './PlayerManager.ts';
-import { healPerTick, recordSuppressed, type TickRecord } from './tickHelpers.ts';
+import { recordSuppressed, type TickRecord } from './tickHelpers.ts';
+import { tickAmmoEcho, tickChargeEcho, tickServerHeals, tickVitalsEcho } from './tickOwnerEcho.ts';
 import { WORLD_MODEL, spawnPayload } from '../../shared/worldModel.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
 import { CONFIG } from './config.ts';
-import { healPool } from './healPool.ts';
 import { inv } from '../../shared/invariants.ts';
 import { simNow } from './simClock.ts';
-import { wallNow , wallMs} from './wallClock.ts';
+import { wallNow } from './wallClock.ts';
 
 type Players = ReturnType<Room['players']['getAllPlayers']>;
 type PooledRecord = TickRecord & { enc: TickEncodeScratch; enc2?: TickEncodeScratch; encSparse?: TickEncodeScratch; sparseTick?: number; spd?: number };
@@ -371,11 +369,11 @@ export class TickFanout {
    *  merge, suppression, and the ensured lastSent snapshot. Returns
    *  null when the player contributes no record this tick. */
   private recordGate(room: Room, playerId: string, p: PlayerState, now: number, simT: number): RecGate | null {
-    this.tickVitalsEcho(room, playerId, p, now);
+    tickVitalsEcho(room, playerId, p, now);
     if (this.skipRecord(room, playerId, p, now)) {return null;}
-    this.tickServerHeals(room, playerId, p, now, simT);
-    this.tickChargeEcho(room, playerId, p, now, simT);
-    this.tickAmmoEcho(room, playerId, p, now);
+    tickServerHeals(room, playerId, p, now, simT);
+    tickChargeEcho(room, playerId, p, now, simT);
+    tickAmmoEcho(room, playerId, p, now);
     // forceSendUntil is Wallms (hit-window bookkeeping, types.ts:105) --
     // comparing it to simT only coincides while both clocks read
     // Date.now(): a warped sim clock would never lapse the window and
@@ -583,104 +581,6 @@ this.metrics.recordsIdleReaped += 1;
     return true;
   }
 
-  /** Continuous vitals heartbeat: health/armor/dead/pos echoed per owner
-   *  at ~2Hz regardless of edge traffic. Liveness is replicated STATE,
-   *  not an event - the wire law (Halo:Reach) is that truth replicates
-   *  continuously and edges are flavor. A kill/respawn edge lost across
-   *  a reconnect flap or frozen tab converges in ~1s here instead of
-   *  starving on the client's 5s hash probe (the 2026-12-14 30s
-   *  no-respawn deadlock). Runs AHEAD of skipRecord on purpose: a quiet
-   *  seat (uplink stall, hidden tab) is exactly the one losing edges.
-   *  Shares healthEchoAt with the heal echo - one stamp, one cadence,
-   *  no double-sends. dead rides as undefined-when-alive so the steady
-   *  state payload stays small. */
-  private tickVitalsEcho(room: Room, playerId: string, p: PlayerState, now: number): void {
-    if (p.isBot || p.awaitingReady) {return;} // no socket / not yet seated
-    if (now - p.healthEchoAt < 500) {return;}
-    p.healthEchoAt = wallMs(now);
-    room.connections.sendToPlayer(playerId, {
-      type: 'yourHealth', health: p.health, armor: p.armor,
-      dead: p.isDead || undefined,
-      pos: { x: p.position.x, y: p.position.y, z: p.position.z },
-    });
-  }
-
-  /** Health channels the server owns: medkit channel (flag), regenerator
-   *  perk (passive), regen powerup (timed). All cap at the perk max.
-   *  Server-owned heals never reach the owner -- self is excluded from
-   *  tickUpdate -- so a low-rate yourHealth echo keeps their hp from
-   *  drifting until the next discrete event. */
-  private tickServerHeals(room: Room, playerId: string, p: PlayerState, now: number, simT: number): void {
-    let heal = healPerTick(p, simT); // regenUntil is sim domain
-    // Headhunt hoard-drip: held tokens trickle hp/armor/belt, but only
-    // 8s+ after the last hit -- HELD_BUFF.graceMs keeps it sustain, not
-    // tanking. Belt accumulates fractionally until a charge lands.
-    const hb = heldBuffRates(p.heldTokens, simT - p.lastDamageAt);
-    heal += hb.hp / CONFIG.tickRate;
-    if (hb.armor > 0) {p.armor = Math.min(POWERUP.maxArmor, p.armor + hb.armor / CONFIG.tickRate);}
-    // Ambient drip (BELT_REGEN_S per charge) stacks with the hoard rate - 
-    // both feed the same fractional accrual.
-    if (!p.isDead && p.beltCharges < BELT_MAX) {
-      p.beltAcc += (hb.belt + 1 / BELT_REGEN_S) / CONFIG.tickRate;
-      if (p.beltAcc >= 1) {
-        const n = Math.min(BELT_MAX - p.beltCharges, Math.floor(p.beltAcc));
-        p.beltCharges += n;
-        p.beltAcc -= n;
-      }
-    }
-    if (heal <= 0 && hb.armor <= 0) {return;}
-    healPool(p, heal);
-    // Capping out always echoes -- the channel ends here, so the final
-    // converged hp would otherwise wait on the next discrete event.
-    // Armor rides free: remote armor already ships via sim records, the
-    // carrier is the one replica that can't see itself.
-    if (now - p.healthEchoAt >= 500 || p.health >= p.maxHealth) {
-      p.healthEchoAt = wallMs(now);
-      room.connections.sendToPlayer(playerId, {
-        type: 'yourHealth', health: p.health, armor: p.armor,
-        dead: p.isDead || undefined,
-        pos: { x: p.position.x, y: p.position.y, z: p.position.z },
-      });
-    }
-  }
-
-  /** Pool ammo echo: the client predicts spends, so a rejected intent or
-   *  an accrual-epoch difference leaves its pool ~1 low. While any pool
-   *  sits below cap, echo the post-accrual counts at the healthEcho
-   *  cadence - self-converging, and silent once the clip refills. */
-  private tickAmmoEcho(room: Room, playerId: string, p: PlayerState, now: number): void {
-    // Humans only: bot pools accrue on the arsenal sim clock - a wall-clock
-    // accrual stamp here would freeze their regen (and bots have no socket).
-    if (p.isBot || p.ammoPool.size === 0 || now - p.ammoEchoAt < 500) {return;}
-    const rows: [number, number, number?][] = [];
-    let belowCap = false;
-    for (const [wt] of p.ammoPool) {
-      const n = ammoOf(p.ammoPool, wt, now / 1000)!; // cells only exist for capped weapons
-      // Mag weapons: the reload's remaining ms rides as a third element
-      // (remaining-time, not a stamp - the client's perf clock shares no
-      // epoch with this wall clock).
-      const rl = reloadOf(p.ammoPool, wt, now / 1000);
-      rows.push(rl ? [wt, n, rl.leftS * 1000] : [wt, n]);
-      if (n < (WEAPONS[wt]?.ammoCap ?? 0) - 0.01) {belowCap = true;}
-    }
-    if (!belowCap) {return;}
-    p.ammoEchoAt = wallMs(now);
-    room.connections.sendToPlayer(playerId, { type: 'yourAmmo', ammo: rows });
-  }
-
-  /** The carrier is the one client that can't see the CHARGED status bit
-   *  (own records are excluded from fanout) -- echo their decayed bank at
-   *  0.5Hz so a walking bomb can hear itself crackle. A final 0 lands the
-   *  moment the bank drains so the warning doesn't linger. */
-  private tickChargeEcho(room: Room, playerId: string, p: PlayerState, now: number, simT: number): void {
-    const acc = lgChargeAt(p.charge, p.chargeT, simT / 1000); // chargeT is sim domain
-    const live = acc > 0.5;
-    if (!live && p.chargeEchoed <= 0) {return;}
-    if (live && now - p.chargeEchoAt < 500) {return;}
-    p.chargeEchoAt = wallMs(now);
-    p.chargeEchoed = live ? acc : 0;
-    room.connections.sendToPlayer(playerId, { type: 'yourCharge', charge: p.chargeEchoed });
-  }
 
   /** Admit up to ADMIT_PER_TICK pending seats to one conn -- the same
    *  playerJoined payload a mid-match join broadcasts, sent direct. */

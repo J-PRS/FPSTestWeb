@@ -123,6 +123,18 @@ const digitsOnly = (el: HTMLInputElement, decimal = true): void => {
   });
 };
 
+function bindBoolToggle(selector: string, key: 'fps-invert-y' | 'fps-autoski', get: () => boolean, set: (v: boolean) => void): void {
+  const btn = document.querySelector(selector) as HTMLButtonElement | null;
+  if (!btn) {return;}
+  btn.classList.toggle('on', get());
+  btn.addEventListener('click', (): void => {
+    const v = !get();
+    set(v);
+    settings.set(key, v);
+    btn.classList.toggle('on', v);
+  });
+}
+
 export class PlayerInput {
 
   keys: Record<string, boolean> = {};
@@ -854,25 +866,7 @@ export class PlayerInput {
   /** ESC-menu invert-Y toggle - .tog markup carries the state box;
    *  the label writer flips .on (the box IS the state readout). */
   private bindInvertYToggle(): void {
-
-    const invertYBtn = document.querySelector('#invert-y-toggle') as HTMLButtonElement | null;
-
-    if (invertYBtn) {
-
-      invertYBtn.classList.toggle('on', this.invertY);
-
-      invertYBtn.addEventListener('click', (): void => {
-
-        this.invertY = !this.invertY;
-
-        settings.set('fps-invert-y', this.invertY);
-
-        invertYBtn.classList.toggle('on', this.invertY);
-
-      });
-
-    }
-
+    bindBoolToggle('#invert-y-toggle', 'fps-invert-y', () => this.invertY, (v): void => { this.invertY = v; });
   }
 
 
@@ -880,25 +874,7 @@ export class PlayerInput {
   /** AUTO SKI toggle - same .tog pattern; the latch itself lives in
    *  playerRead.wantAutoSki against live speed/ground state. */
   private bindAutoskiToggle(): void {
-
-    const autoskiBtn = document.querySelector('#autoski-toggle') as HTMLButtonElement | null;
-
-    if (autoskiBtn) {
-
-      autoskiBtn.classList.toggle('on', this.autoSki);
-
-      autoskiBtn.addEventListener('click', (): void => {
-
-        this.autoSki = !this.autoSki;
-
-        settings.set('fps-autoski', this.autoSki);
-
-        autoskiBtn.classList.toggle('on', this.autoSki);
-
-      });
-
-    }
-
+    bindBoolToggle('#autoski-toggle', 'fps-autoski', () => this.autoSki, (v): void => { this.autoSki = v; });
   }
 
 }

@@ -28,11 +28,9 @@ import { StationRefit } from './player/stationRefit.js';
 import { heldBuffRates, POWERUP } from '../../../shared/pickups.js';
 import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
+import { CameraSpinout } from './playerSpinout.js';
 import { urlParams } from '../core/params.js';
-import { ChildLogger } from '../core/Logger.js';
 import { markProbe } from '../core/fxDiag.js';
-
-const logger = new ChildLogger('Player');
 
 export interface FireEvent {
   origin: THREE.Vector3;
@@ -293,12 +291,13 @@ export class Player {
     this.pendingTeleport = true;
     // Declared snaps also re-arm the spinout detector - a respawn/skill
     // teleport legitimately jumps the camera, which isn't a spinout.
-    this._camQuatValid = false;
+    this.spinout.reset();
   }
 
   scene: THREE.Scene; // public - PlayerStatus builds the shield bubble in it
   prevVelY = 0;        // vel.y entering this frame - impact speed at grounding (post-update vel.y is already zeroed); PlayerEmit reads it
   private emitFx = new PlayerEmit(this);
+  private readonly spinout = new CameraSpinout(this);
   // Weapon slots: 0 = rocket (LMB), 1 = disc launcher, 2 = chaingun,
   // 3 = mortar, 4 = grenade launcher
   weaponIndex = 0;
@@ -788,7 +787,7 @@ export class Player {
       thirdPerson: this.thirdPerson,
       orbit: orbiting ? this.orbit : undefined,
     });
-    this.checkCameraSpinout(dt, orbitTransition);
+    this.spinout.check(dt, orbitTransition);
     // Model visibility follows the toggle AND death (observer cam is ghost
     // flight - your corpse shouldn't fly with you). Debug renders the body
     // wireframe (+collider) - third person / orbit cam only; a capsule
@@ -976,44 +975,6 @@ export class Player {
       this._beltAcc += (hb.belt + 1 / BELT_REGEN_S) * dt;
       if (this._beltAcc >= 1) {this.beltCharges += 1; this._beltAcc -= 1;}
     }
-  }
-
-  // Spinout detector: a camera rotation jump >35 deg  in a single frame is a
-  // discontinuity (snap/teleport/NaN), not human input  -  even a violent
-  // flick is <2 deg /frame at 60fps. Warn logs carry pose so we can repro.
-  private _prevCamQuat = new THREE.Quaternion();
-  private _camQuatValid = false;
-  private _spinoutCd = 0;
-
-  private checkCameraSpinout(dt: number, intentionalOrbit = false): void {
-    const q = this.camera.quaternion;
-    // angleTo(NaN) is NaN - never >35 - so a poisoned quaternion spins
-    // out silently forever. Recover the pose from yaw/pitch once.
-    if (!Number.isFinite(q.x + q.y + q.z + q.w)) {
-      logger.warn('Camera quaternion NaN - rebuilt from yaw/pitch', { yaw: this.yaw, pitch: this.pitch });
-      // Rebuild from finite-ized yaw/pitch - a resync/poisoned state can
-      // leave either NaN, and rebuilding with NaN would re-poison the quat
-      // every frame forever.
-      const y = Number.isFinite(this.yaw) ? this.yaw : 0;
-      const p = Number.isFinite(this.pitch) ? this.pitch : 0;
-      this.camera.rotation.set(p, y, 0, 'YXZ');
-      this._camQuatValid = false;
-      return;
-    }
-    if (this._camQuatValid && this._spinoutCd <= 0 && !intentionalOrbit) {
-      const deg = q.angleTo(this._prevCamQuat) * 180 / Math.PI;
-      if (deg > 35) {
-        this._spinoutCd = 0.5; // throttle  -  a stuck spinout spams otherwise
-        logger.warn(`Camera spinout ${deg.toFixed(1)}deg/frame`, {
-          pos: `(${this.pos.x.toFixed(1)},${this.pos.y.toFixed(1)},${this.pos.z.toFixed(1)})`,
-          yaw: this.yaw.toFixed(3), pitch: this.pitch.toFixed(3),
-          dt: dt.toFixed(4), thirdPerson: this.thirdPerson, dead: this.isDead,
-        });
-      }
-    }
-    this._spinoutCd -= dt;
-    this._prevCamQuat.copy(q);
-    this._camQuatValid = true;
   }
 
   private readMoveInput(): { forward: number; right: number; jumpHeld: boolean; skiHeld: boolean; moveX: number; moveZ: number } {
