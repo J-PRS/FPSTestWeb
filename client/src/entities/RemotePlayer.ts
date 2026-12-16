@@ -14,7 +14,7 @@ import { WeaponType, WEAPON_FIRE_INTERVAL_S } from '../../../shared/weapons.js';
 import { RemoteAuras } from './remoteAuras.js';
 import { RemoteAnim } from './remoteAnim.js';
 import { HeldCrown } from './heldCrown.js';
-import { hideRemote, showRemote, setStaleVis, setCloakVis, setCloakGhost, shootReveal, tickGhostF, reassertVis } from './remoteVis.js';
+import { hideRemote, showRemote, setStaleVis, setCloakVis, setCloakGhost, shootReveal, tickGhostF, reassertVis, playbackVisSuppressed } from './remoteVis.js';
 import { getShadows } from './swarms.js';
 import { markProbe } from '../core/fxDiag.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';
@@ -467,7 +467,15 @@ export class RemotePlayer {
       this.crown.update(dt);
     }
 
-    this.gizmo?.follow(this.position);
+    // Ring visibility is level-enforced like tickDead's detach: cloak and
+    // playback edges can drop or revert under reseat/backlog storms, and a
+    // shown ring on a hidden body reads as an ownerless red circle in the
+    // sky. attach/detach early-out after the first write, so this is free.
+    if (!this.cloakHidden && !playbackVisSuppressed()) {
+      this.gizmo?.attach();
+      this.gizmo?.follow(this.position);
+    }
+    else {this.gizmo?.detach();}
 
     const shadows = getShadows();
     if (shadows) {

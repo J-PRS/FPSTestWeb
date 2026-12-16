@@ -456,7 +456,32 @@ function tickLocalBots(deps: RemotesDeps, players: Map<string, WirePlayerState>,
 }
 
 // Remove disconnected players and dead players that have shrunk to 0
+// A live roster entry always refreshes posAt - moving players on every
+// position record, static ones on the sub-second heal-fulls. An entry that
+// is NOT dead and has drawn nothing for this long is a phantom: minted by
+// a respawn/join edge that outlived its member (playerLeft lost, reseat
+// journal replay). Without the sweep the entity ticks forever at its last
+// position - a frozen body too small to read at range, with its bright red
+// overhead ring floating in the sky permanently. Deleting is cheap truth:
+// if the player is somehow real, the next record re-mints them in ~750ms.
+const PHANTOM_REAP_MS = 4000;
+let phantomScanAt = 0;
+
+export function sweepPhantomRosterEntries(deps: RemotesDeps, players: Map<string, WirePlayerState>): void {
+  phantomScanAt -= 1;
+  if (phantomScanAt > 0) {return;}
+  phantomScanAt = 60; // ~1Hz at frame cadence
+  const now = Date.now();
+  for (const [id, st] of players) {
+    if (st.isDead || st.posAt === undefined) {continue;}
+    if (now - st.posAt < PHANTOM_REAP_MS) {continue;}
+    players.delete(id);
+    deps.logger.info(`Phantom roster entry reaped: ${id} (no records for ${((now - st.posAt) / 1000).toFixed(1)}s)`);
+  }
+}
+
 function cleanupRemotePlayers(deps: RemotesDeps, players: Map<string, WirePlayerState>): void {
+  sweepPhantomRosterEntries(deps, players);
   // `bot:` entries are locally driven (Nugget Wars) - the network roster
   // knows nothing about them; cleanup is owned by TeamBots.
   // 'dummy' is the ?dummy debug body - gameLoop ticks it from a closure,
