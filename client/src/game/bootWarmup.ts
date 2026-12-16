@@ -4,6 +4,7 @@ import { pendingSpawn, recentBirths } from '../core/compileHook.js';
 import { pinMaterials, pinPrograms, pinStats } from '../core/materialPin.js';
 import { registerDiag } from '../core/fxDiag.js';
 import { lastUpdateVfxMs, vfxSpikes, vfxStats } from '../effects/vfxRuntime.js';
+import { noteCompileKeys, warmProgramFirstUse } from '../core/compilePipeline.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
 const WINDOW_SIZE = 30;
@@ -31,7 +32,7 @@ function fxSnapshot(): string {
   const st = vfxStats();
   const now = performance.now();
   const spike = vfxSpikes.toReversed().find((s): boolean => typeof s.t === 'number' && now - (s.t as number) < 300);
-  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p${spikePart(spike)}`;
+  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p/trk${st.tracked}/tr${st.trails}/pl${st.pooled}${spikePart(spike)}`;
 }
 
 function phaseSnapshot(phases: Record<string, number> | undefined): string | undefined {
@@ -380,6 +381,7 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
  *  plus per-material cache lookups, so callers rate-limit. */
 export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: object[], scene: THREE.Scene, cam: THREE.Camera, canvasKeys = false): void {
   _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  const before = new Set(renderer.info.programs ?? []);
   const compileCarriers = (): void => {
     for (const c of carriers) {
       // 3-arg compile: materials prepare only for the carrier subtree,
@@ -395,4 +397,10 @@ export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: obje
   // the canvas output too. Main-scene callers stay HDR-only on purpose.
   if (canvasKeys) {compileCarriers();}
   pinPrograms(renderer.info?.programs ?? []);
+  const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
+  // compile() only links. The expensive ACTIVE_UNIFORMS/attributes first-use
+  // queries otherwise still land on the first live draw with no new-program
+  // delta, which is exactly why post-veil p+0 hitches were opaque.
+  noteCompileKeys(fresh);
+  warmProgramFirstUse(fresh);
 }

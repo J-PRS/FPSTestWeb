@@ -72,7 +72,7 @@ function warmObjectTextures(renderer: THREE.WebGLRenderer, obj: THREE.Object3D):
   } catch { /* texture warm is best-effort */ }
 }
 
-function noteCompileKeys(fresh: unknown[]): void {
+export function noteCompileKeys(fresh: unknown[]): void {
   // Forensic: keys this pass compiled - diffed against the post-veil
   // burst keys (__postVeilProgs) to convict the mismatching parameter.
   try {
@@ -83,6 +83,12 @@ function noteCompileKeys(fresh: unknown[]): void {
       if (k && w.__compileKeys.length < 512) {w.__compileKeys.push({ t: Number((performance.now() / 1000).toFixed(2)), key: k });}
     }
   } catch { /* forensic only */ }
+}
+
+export function warmProgramFirstUse(fresh: unknown[]): void {
+  // Fire-and-forget sliced warming for straggler precompiles. Boot
+  // compileParallel still awaits the same worker before reveal.
+  void waitForProgramLinks(fresh);
 }
 
 async function waitForProgramLinks(fresh: unknown[]): Promise<void> {
