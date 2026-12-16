@@ -554,16 +554,23 @@ export class ViewModel {
     // archers keep the same cant through the draw (consistency IS the
     // form), it even deepens a touch at full commitment. Only the
     // vertical lift fades - that one was the carry pose.
-    const lbLift = isLb ? (1 - this.lbRaise) : 0;
-    const lbCant = isLb ? (1 + this.lbRaise * 0.9) : 0;
+    // Hammer poses are authored in group-rest space - but hammerGroup
+    // rides this.group, so every bow carry/draw contribution on the
+    // group transform warps the melee chop angle. Fade them out over
+    // the swing: the bow straightens as it holsters, and the chop is
+    // the same arc for every weapon in the game.
+    const meleeMask = 1 - swing;
+    const lbLift = isLb ? (1 - this.lbRaise) * meleeMask : 0;
+    const lbCant = isLb ? (1 + this.lbRaise * 0.9) * meleeMask : 0;
+    const lbDrawM = isLb ? this.lbRaise * meleeMask : 0;
     const lowDip = Math.max(switchDip, reload);
     const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(
-      this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X + this.lbRaise * (isLb ? LB_DRAW_X : 0),
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y * (isLb ? 2.2 : 1) + thrust * THRUST_Y + lbLift * LB_CANT_Y + this.lbRaise * (isLb ? LB_DRAW_Y : 0),
+      this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X + lbDrawM * LB_DRAW_X,
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y + lbLift * LB_CANT_Y + lbDrawM * LB_DRAW_Y,
       REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + this.emptyDip * EMPTY_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
-    ); // the bow is TALL: a gun-depth punch leaves the upper limb in frame - the melee swing must nearly holster it, so the bow swings over twice as deep
+    );
     // Kick contribution isolated for inspect consumers: the recoil is
     // written into vm.group's transform, but gunlab's inspect anchor
     // parks the weapon OUTSIDE vm.group - copy the delta onto the anchor.
@@ -576,7 +583,7 @@ export class ViewModel {
     // Muzzle rise is the readable half of a kick - pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
     this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
-    this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL * (isLb ? 1.6 : 1)
+    this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
       + this.kickRoll * this.kickAmount + lbCant * LB_CANT_ROLL;
     // Post-write truth: lerped position and instant rotations resolve to
     // the group's actual transform - that delta IS the pose.
@@ -592,8 +599,11 @@ export class ViewModel {
     if (curWeapon) {
       const base = curWeapon.userData as { baseY?: number; baseRotX?: number };
       if (base.baseY === undefined) { base.baseY = curWeapon.position.y; base.baseRotX = curWeapon.rotation.x; }
-      curWeapon.position.y = base.baseY + swing * SWING_DIP_Y;
-      curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT;
+      // The bow is TALL: a gun-depth holster leaves the upper limb in
+      // frame. This is the weapon-local channel precisely so the deep
+      // dip can scale per weapon without ever touching the hammer arc.
+      curWeapon.position.y = base.baseY + swing * SWING_DIP_Y * (isLb ? 2.4 : 1);
+      curWeapon.rotation.x = (base.baseRotX ?? 0) + swing * SWING_DIP_ROT * (isLb ? 1.9 : 1);
     }
 
     this.tickChainBarrels(dt);
