@@ -13,4 +13,17 @@ describe('ShellJerkProbe bounce suppression', (): void => {
     expect(shellObs.jerksSim).toBe(0);
     expect(simJerksByWt.size).toBe(0);
   });
+
+  it('does not count the birth sample as a velocity reversal for shells spawned far from origin', (): void => {
+    shellObs.jerks = 0;
+    shellObs.jerksSim = 0;
+    simJerksByWt.clear();
+    const p = new ShellJerkProbe();
+    const base = { dt: 0.016, wt: 1, offLen: 0, own: false, bouncy: false, clearance: 5, bouncesTaken: 0 };
+    p.sample({ ...base, rx: 100, ry: 0, rz: 0, sx: 100, sy: 0, sz: 0, age: 0 });
+    p.sample({ ...base, rx: 100, ry: 0, rz: 1, sx: 100, sy: 0, sz: 1, age: 0.016 });
+    p.sample({ ...base, rx: 100, ry: 0, rz: 2, sx: 100, sy: 0, sz: 2, age: 0.032 });
+    expect(shellObs.jerks).toBe(0);
+    expect(shellObs.jerksSim).toBe(0);
+  });
 });

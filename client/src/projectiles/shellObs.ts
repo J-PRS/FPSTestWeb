@@ -81,7 +81,9 @@ function flipDeg(px1: number, py1: number, pz1: number, x2: number, y2: number, 
 export class ShellJerkProbe {
   private px = 0; private py = 0; private pz = 0;
   private vx = 0; private vy = 0; private vz = 0;
+  private posPrimed = false;
   private primed = false;
+  private rdx = 0; private rdy = 0; private rdz = 0;
   private bigOffSeen = false;
 
   /** Frame sample - call only while the shell is live (not exploded):
@@ -98,36 +100,47 @@ export class ShellJerkProbe {
     if (own) {shellObs.framesOwn += 1;}
   }
 
+  private sampleRenderVelocity(rx: number, ry: number, rz: number, dt: number): boolean {
+    const hadPos = this.posPrimed;
+    const dx = hadPos ? (rx - this.px) / dt : 0, dy = hadPos ? (ry - this.py) / dt : 0, dz = hadPos ? (rz - this.pz) / dt : 0;
+    this.px = rx; this.py = ry; this.pz = rz;
+    if (!hadPos) {this.posPrimed = true; return false;}
+    if (!this.primed) {this.primed = true; this.vx = dx; this.vy = dy; this.vz = dz; return false;}
+    this.rdx = dx; this.rdy = dy; this.rdz = dz;
+    return true;
+  }
+
   sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number; sx?: number; sy?: number; sz?: number }): void {
     const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
     const clearance = f.clearance ?? 99;
     const postBounce = this.postBounceState(age, f.bouncesTaken ?? 0);
-    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, clearance, wt, postBounce);}
+    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f, clearance, postBounce);}
     this.countOffsets(offLen, own);
     if (dt <= 0.001) {return;}
     this.noteFrame(dt, own);
-    const dx = (rx - this.px) / dt, dy = (ry - this.py) / dt, dz = (rz - this.pz) / dt;
-    this.px = rx; this.py = ry; this.pz = rz;
-    if (!this.primed) {this.primed = true; this.vx = dx; this.vy = dy; this.vz = dz; return;}
-    const flip = flipDeg(this.vx, this.vy, this.vz, dx, dy, dz);
+    if (!this.sampleRenderVelocity(rx, ry, rz, dt)) {return;}
+    const flip = flipDeg(this.vx, this.vy, this.vz, this.rdx, this.rdy, this.rdz);
     if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg: flip.deg, age, wt, own, spd: flip.spd, clearance, bouncy, dt });}
-    this.vx = dx; this.vy = dy; this.vz = dz;
+    this.vx = this.rdx; this.vy = this.rdy; this.vz = this.rdz;
   }
 
   /** Sim-space parallel sampler - same direction-flip measure on the
    *  logical shell position, which never carries splice/render offsets. */
   private spx = 0; private spy = 0; private spz = 0;
   private svx = 0; private svy = 0; private svz = 0;
+  private simPosPrimed = false;
   private simPrimed = false;
-  private sampleSim(sx: number, sy: number, sz: number, dt: number, age: number, clearance: number, wt = -1, postBounce = false): void {
-    void age;
-    const dx = (sx - this.spx) / dt, dy = (sy - this.spy) / dt, dz = (sz - this.spz) / dt;
+  private sampleSim(f: { sx?: number; sy?: number; sz?: number; dt: number; wt: number }, clearance: number, postBounce: boolean): void {
+    const sx = f.sx ?? 0, sy = f.sy ?? 0, sz = f.sz ?? 0;
+    const hadPos = this.simPosPrimed;
+    const dx = hadPos ? (sx - this.spx) / f.dt : 0, dy = hadPos ? (sy - this.spy) / f.dt : 0, dz = hadPos ? (sz - this.spz) / f.dt : 0;
     this.spx = sx; this.spy = sy; this.spz = sz;
+    if (!hadPos) {this.simPosPrimed = true; return;}
     if (!this.simPrimed) {this.simPrimed = true; this.svx = dx; this.svy = dy; this.svz = dz; return;}
     const flip = flipDeg(this.svx, this.svy, this.svz, dx, dy, dz);
-    if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce) {
+    if (flip.deg > JERK_DEG && f.dt <= 0.1 && !postBounce) {
       shellObs.jerksSim += 1;
-      simJerksByWt.set(wt, (simJerksByWt.get(wt) ?? 0) + 1);
+      simJerksByWt.set(f.wt, (simJerksByWt.get(f.wt) ?? 0) + 1);
       if (clearance > 2) {shellObs.jerksSimAir += 1;}
     }
     this.svx = dx; this.svy = dy; this.svz = dz;
