@@ -16,7 +16,7 @@
 
 import type { ConnectionConfig } from './WebSocketConnection.js';
 import type { GameTransport } from './transport.js';
-import { TieredTransport, unbenchTiers } from './tiers.js';
+import { TieredTransport, benchTier, unbenchTiers } from './tiers.js';
 import { setNetLogSink, type NetLogLevel } from './netLog.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 
@@ -39,7 +39,7 @@ type Up =
   | { kind: 'nlog'; level: NetLogLevel; name: string; msg: string; ctx?: unknown };
 
 type Down =
-  | { kind: 'init'; net?: string; losssim?: string; norotate?: string }
+  | { kind: 'init'; net?: string; losssim?: string; norotate?: string; benchWtUntil?: number }
   | { kind: 'connect'; url: string; resolve: boolean }
   | { kind: 'send'; s: string }
   | { kind: 'send'; b: Uint8Array }
@@ -252,6 +252,10 @@ function disconnectAll(): void {
 
 function applyInit(m: Extract<Down, { kind: 'init' }>): void {
   opts = { net: m.net, norotate: m.norotate === '1' };
+  const benchMs = (m.benchWtUntil ?? 0) - Date.now();
+  // Main owns bench memory across worker respawns; this import arms the
+  // fresh worker's local tier ladder before its first probe.
+  if (benchMs > 0) {benchTier('wt', benchMs);}
   lossBurst = m.losssim === 'burst';
   lossReorder = m.losssim === 'reorder';
   lossRate = (lossBurst || lossReorder) ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;

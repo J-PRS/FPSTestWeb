@@ -138,7 +138,7 @@ export class WorkerTransport implements GameTransport {
    *  events belong to the dead lane, not the replacement session. */
   private closed = false;
 
-  constructor(private readonly config: ConnectionConfig) {
+  constructor(private readonly config: ConnectionConfig, wtBenchUntil = 0) {
     performance.mark('load:netWorkerCtor');
     this.worker = new Worker(new URL('./netWorker.ts', import.meta.url), { type: 'module' });
     this.worker.addEventListener('message', (e: MessageEvent<Ev>): void => this.enqueue(e.data));
@@ -155,7 +155,7 @@ export class WorkerTransport implements GameTransport {
       this.open = false;
       config.onDisconnect?.(1006, 'net worker crashed');
     });
-    this.worker.postMessage({ kind: 'init', net: urlParams.net ?? undefined, losssim: urlParams.get('losssim') ?? undefined, norotate: urlParams.get('norotate') ?? undefined });
+    this.worker.postMessage({ kind: 'init', net: urlParams.net ?? undefined, losssim: urlParams.get('losssim') ?? undefined, norotate: urlParams.get('norotate') ?? undefined, benchWtUntil: wtBenchUntil });
   }
 
   get tier() { return this.innerTier as GameTransport['tier']; }

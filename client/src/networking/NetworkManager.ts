@@ -329,6 +329,10 @@ export class NetworkManager {
   private jsonLaneReconnects = 0;
   /** First watchdog tick that saw sustained WT-quality evidence. */
   private wtBadSince = 0;
+  /** Main-thread bench memory. Browser transport state lives inside a
+   *  per-connect worker, so worker-local module benches evaporate exactly
+   *  when the reconnect that needs them spawns a fresh worker. */
+  private wtBenchUntil = 0;
   private static readonly STALL_MS = 4000;
   private static readonly WT_BAD_WARMUP_MS = 12_000;
   private static readonly WT_BAD_FOR_MS = 4000;
@@ -374,7 +378,7 @@ export class NetworkManager {
         // Default: the whole transport stack runs on the net worker -
         // Blink starves ws dispatch under input/render load, so the wire
         // lives on its own event loop. Tests/node have no Worker.
-        const factory = makeTransport ?? ((cfg): TieredTransport | WorkerTransport => typeof Worker === 'undefined' ? new TieredTransport(cfg) : new WorkerTransport(cfg));
+        const factory = makeTransport ?? ((cfg): TieredTransport | WorkerTransport => typeof Worker === 'undefined' ? new TieredTransport(cfg) : new WorkerTransport(cfg, this.wtBenchUntil));
         this.ws = factory({
           url,
           resolveUrl,
@@ -535,7 +539,7 @@ export class NetworkManager {
       if (this.wtBadSince === 0) {this.wtBadSince = now;}
       if (now - this.wtBadSince >= NetworkManager.WT_BAD_FOR_MS) {
         logger.warn(`wt lane degraded: ${wtWhy} for ${Math.round((now - this.wtBadSince) / 1000)}s - benching tier and reprobing`);
-        benchTier('wt', 120_000);
+        this.benchWt(120_000);
         this.wtBadSince = 0;
         this.rebuildLane();
         return;
@@ -593,11 +597,18 @@ export class NetworkManager {
     }
   }
 
+  /** Bench WT in both realms: benchTier covers direct/test transports,
+   *  wtBenchUntil is forwarded into every future net worker. */
+  private benchWt(ms: number): void {
+    this.wtBenchUntil = Date.now() + ms;
+    benchTier('wt', ms);
+  }
+
   /** WT quality verdict for this second's watchdog tick. Delivery-gap and
    *  client-ping are deliberately excluded: both can be main-thread artifacts,
    *  while seq loss and server-echo RTT are wire truths. */
   private wtQualityCause(now: number): string | null {
-    if (this.ws?.tier !== 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
+    if (this.ws?.tier !== 'wt' || urlParams.net === 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
     const srvRtt = this.serverPingMs ?? this.telemetry.ping;
     return wtBadCause(this.telemetry.packetLoss(now), srvRtt);
   }
@@ -659,7 +670,7 @@ export class NetworkManager {
       ? `inbound lane dead ${Math.round(stall.liveSilent)}ms - only inputSync trickles, reprobing`
       : `no server traffic in ${Math.round(stall.silent)}ms - socket silent, reprobing`, { tier: this.ws?.tier });
     if (stall.laneDead) {
-      if (this.ws?.tier === 'wt') {benchTier(this.ws.tier);}
+      if (this.ws?.tier === 'wt') {this.benchWt(120_000);}
       this.jsonLaneReconnects += 1;
       if (this.jsonLaneReconnects >= 3) {
         logger.error('JSON lane still dark after 3 reconnects - forcing full reload');

@@ -121,7 +121,9 @@ while (grew) {
 // even when the ppid chain-walk above hits one of win32/msys's gaps.
 // Survivors whose zombie parent we kill this round are orphaned by it -
 // the next sweep reaps them.
-const victims = [...tree.values()].filter((v) => !byPid.has(v.ppid)).sort((a, b) => a.pid - b.pid);
+// Detached always-on netbot harnesses are intentional infrastructure, not
+// accidental zombie debris; they carry --persistent as their ownership mark.
+const victims = [...tree.values()].filter((v) => !byPid.has(v.ppid) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);

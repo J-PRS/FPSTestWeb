@@ -31,10 +31,14 @@ const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
 const REPORT_EVERY = arg('--report-every', 0, num);
 const RECONNECT = arg('--reconnect', 1, num) !== 0;
+// Intentional always-on harnesses are detached by design. The marker makes
+// that ownership explicit so the repo zombie sweep does not reap them as
+// accidental orphans while still reaping ordinary transient soak debris.
+const PERSISTENT = process.argv.includes('--persistent');
 const TRANSPORT_RAW = arg('--transport', 'ws', String);
 const TRANSPORT = TRANSPORT_RAW === 'wt' || TRANSPORT_RAW === 'wt-nobin' ? TRANSPORT_RAW : 'ws' as const;
 
-console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${TRANSPORT}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
+console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${TRANSPORT}${PERSISTENT ? ' persistent' : ''}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
 // Unique ids per run - the server pins each playerId to an HMAC identity
 // token permanently (anti-impersonation), so reusing netbot_N across runs
