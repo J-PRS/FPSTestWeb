@@ -67,6 +67,7 @@ export function kickF(v: ViewModel, strength = 1): void {
         if (slide.userData.baseZ === undefined) {slide.userData.baseZ = slide.position.z;}
       }
     }
+    if (f.scale <= 0 || f.life <= 0) {return;} // zero-flash weapons (longbow - a bow has no muzzle pop): arm nothing, the meshes stay parked invisible
     v.flashMat.color.setHex(f.color);
     v.flashT = FLASH_LIFE * f.life;
     v.flashLifeScale = f.life;
