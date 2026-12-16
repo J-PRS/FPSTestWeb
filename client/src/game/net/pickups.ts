@@ -127,6 +127,8 @@ function corpseFling(pos: { x: number; y: number; z: number }): { x: number; y: 
 
 type PickupMeshMap = Map<number, { nugget: Nugget; kind: PickupKind; val: number }>;
 
+const pickupWireObs = { spawnEdges: 0, rosterFrames: 0, rosterRows: 0, restReseats: 0, relaunches: 0 };
+
 /** Probe-readable settle census, extracted from wirePickups for the
  *  line budget - pure read of the mesh map, no closure state. */
 function buildPickupDiag(pickupMeshes: PickupMeshMap): Record<string, unknown> {
@@ -148,6 +150,11 @@ function buildPickupDiag(pickupMeshes: PickupMeshMap): Record<string, unknown> {
     unsettledMoving,
     collected,
     parkedN: pendingDrops.size,
+    spawnEdges: pickupWireObs.spawnEdges,
+    rosterFrames: pickupWireObs.rosterFrames,
+    rosterRows: pickupWireObs.rosterRows,
+    restReseats: pickupWireObs.restReseats,
+    relaunches: pickupWireObs.relaunches,
     parkedIds: [...pendingDrops.keys()].slice(0, 12).join(','),
     unsettledIds: unsettledIds.join(','),
   };
@@ -172,11 +179,11 @@ function touchLivePickup(pickupMeshes: PickupMeshMap, nm: NetCtx['nm'], row: { i
   // tumble ended; converge the replica there. Launch/knock edges
   // carry vel and restart the shared tumble; a no-vel edge is the
   // server's settled rest and snaps even an in-flight replica.
-  if (vel && (vel.x || vel.y || vel.z)) {live.nugget.relaunch(pos, vel, (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000);}
+  if (vel && (vel.x || vel.y || vel.z)) {pickupWireObs.relaunches += 1; live.nugget.relaunch(pos, vel, (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000);}
   // A no-vel edge means the server already settled it - snap even
   // mid-tumble (the client's flight is the stale truth). Dropping it
   // while tumbling left phantom-knocked gems desynced for good.
-  else {live.nugget.serverRest(pos);}
+  else {pickupWireObs.restReseats += 1; live.nugget.serverRest(pos);}
   return true;
 }
 
@@ -323,6 +330,7 @@ export function wirePickups(ctx: NetCtx): void {
   };
   networkManager.onPickupSpawn = (id, pos, kind, val, vel): void => {
     if (deps.world.playbackMode) {return;} // live match gems don't belong in the replay
+    pickupWireObs.spawnEdges += 1;
     addPickup(id, pos, kind ?? 'gem', val ?? 1, vel);
   };
   // Authoritative roster replay (resync/snapshot heal): rows reseat live
@@ -330,6 +338,8 @@ export function wirePickups(ctx: NetCtx): void {
   // dropped in a reset/alt-tab window - the removal path spawns can't provide.
   networkManager.onPickupRoster = (rows): void => {
     if (deps.world.playbackMode) {return;}
+    pickupWireObs.rosterFrames += 1;
+    pickupWireObs.rosterRows += rows.length;
     ctx.reconcilePickups?.(new Set(rows.map((r): number => r.id)));
     for (const r of rows) {addPickup(r.id, r.pos, r.kind ?? 'gem', r.val ?? 1, r.vel ?? undefined);}
   };

@@ -42,4 +42,13 @@ describe('pickup zombie regression', (): void => {
     expect(wire.length).toBe(1);
     expect(wire[0]!.nugget).toBe(ents[0]);
   });
+
+  it('roster rest rows reseat a live replica exactly', (): void => {
+    feed(h.nm, { type: 'pickupSpawn', id: 6, pos: { x: 1, y: 2, z: 3 }, kind: 'gem', val: 1 } as never);
+    const wire = h.world.netPickups as unknown as Map<number, { nugget: { pos: { x: number; y: number; z: number }; atRest: boolean } }>;
+    feed(h.nm, { type: 'pickupRoster', rows: [{ id: 6, pos: { x: 4, y: 5, z: 6 }, kind: 'gem', val: 1 }] } as never);
+    const n = wire.get(6)!.nugget;
+    expect(n.pos).toEqual({ x: 4, y: 5, z: 6 });
+    expect(n.atRest).toBe(true);
+  });
 });
