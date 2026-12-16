@@ -198,14 +198,14 @@ export function mkLongbow(): THREE.Group {
   const haloMat = new THREE.MeshBasicMaterial({
     color: 0x00_00_00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), haloMat);
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(0.016, 12), haloMat); // bodkin base r is 0.016 - the ember matches the tip's back width exactly, a bigger disc floated off the metal (user 2026-12-16)
   halo.name = 'bowArrowGlowHalo';
   halo.position.set(0, 0, -0.872);
   inner.add(halo);
   const heatMat = new THREE.MeshBasicMaterial({
     color: 0x00_00_00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const heat = new THREE.Mesh(new THREE.CircleGeometry(0.016, 10), heatMat);
+  const heat = new THREE.Mesh(new THREE.CircleGeometry(0.009, 10), heatMat); // same halo:heat ratio (~1.8) after the shrink - the bright core still nests inside
   heat.name = 'bowArrowGlow';
   heat.position.set(0, 0, -0.87); // a hair off the halo - no z-fight, additive union reads as one ember
   inner.add(heat);
