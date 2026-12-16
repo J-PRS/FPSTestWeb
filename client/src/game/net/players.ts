@@ -475,14 +475,15 @@ function corpseForScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vecto
   return { corpse, src };
 }
 
-function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>): string {
-  return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'}`;
+function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimPos: THREE.Vector3): string {
+  const td = c.tx === undefined ? Number.NaN : Math.hypot(c.tx - victimPos.x, (c.ty ?? 0) - victimPos.y, (c.tz ?? 0) - victimPos.z);
+  return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'} td${Number.isFinite(td) ? td.toFixed(1) : '-'}`;
 }
 
 function exactScanResult(exactLive: { d: number; wt: number | undefined; shell: string } | undefined,
-  exactSrc: string, corpse: NonNullable<ReturnType<typeof corpseByShotId>> | undefined, shellCount: number): ShellScan {
+  exactSrc: string, corpse: NonNullable<ReturnType<typeof corpseByShotId>> | undefined, shellCount: number, victimPos: THREE.Vector3): ShellScan {
   if (exactLive) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount, shell: exactLive.shell };}
-  if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse) };}
+  if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos) };}
   return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
 }
 
@@ -495,7 +496,7 @@ export function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: T
     if (p.shooterId !== shooterId || p.dead) {continue;}
     shellCount += 1;
     const d = (p.rendered ?? p.pos).distanceTo(pos);
-    if (hitShotId !== undefined && p.shotId === hitShotId) {exactLive = { d, wt: p.config.weaponType, shell: `live sa${p.age.toFixed(2)} ro${p.renderOffset.length().toFixed(1)} pop${p.popClass ?? '-'}` };}
+    if (hitShotId !== undefined && p.shotId === hitShotId) {exactLive = { d, wt: p.config.weaponType, shell: `live sa${p.age.toFixed(2)} ro${p.renderOffset.length().toFixed(1)} pop${p.popClass ?? '-'} td${p.pos.distanceTo(pos).toFixed(1)}` };}
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
   const { corpse, src: exactSrc } = corpseForScan(deps, shooterId, pos, hitShotId);
@@ -503,10 +504,10 @@ export function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: T
   // never nearest-guess evidence. The giant fallback rows were random
   // sibling/spam shells married to the hit merely because the killing
   // shell's corpse had not landed (or had already aged out).
-  if (hitShotId !== undefined) {return exactScanResult(exactLive, exactSrc, corpse, shellCount);}
+  if (hitShotId !== undefined) {return exactScanResult(exactLive, exactSrc, corpse, shellCount, pos);}
   let src = exactSrc;
   let shell: string | undefined;
-  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; shell = corpseCtx(corpse); if (src !== 'exact') {src = 'corpse';}}
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; shell = corpseCtx(corpse, pos); if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount, shell };
 }
 

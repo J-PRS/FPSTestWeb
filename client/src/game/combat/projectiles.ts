@@ -668,7 +668,7 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
     // the shooter's own hits draw no shell marker at all.
     if (!p.isRemote && p.shotId) {
       noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId,
-        { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass });
+        { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass, truth: p.pos });
     }
     handleProjectileImpact(c, p);
     if (p.config.sticks) {chainStickies(c, p);}

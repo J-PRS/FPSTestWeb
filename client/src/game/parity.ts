@@ -226,12 +226,12 @@ function victimhitBlastExcess(v: VictimHitRow): number | undefined {
 // shells measures nothing (the all-noshell victimhit population). The
 // corpse's rendered death position IS the shell's last on-screen spot,
 // which is exactly what the wide-hit probe wants.
-interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string }
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number }
 const shellCorpses: ShellCorpse[] = [];
-type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string };
-export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null, meta?: { shellAge?: number; renderOff?: number; pop?: string }): void {
+type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number };
+export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null, meta?: { shellAge?: number; renderOff?: number; pop?: string; truth?: { x: number; y: number; z: number } }): void {
   if (!shooter) {return;}
-  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId, shellAge: meta?.shellAge, renderOff: meta?.renderOff, pop: meta?.pop });
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId, shellAge: meta?.shellAge, renderOff: meta?.renderOff, pop: meta?.pop, tx: meta?.truth?.x, ty: meta?.truth?.y, tz: meta?.truth?.z });
   // 128, not 48: the ring is global across ALL shooters while the exact-
   // match window is 400ms - under cluster spam (flak 9-pellet bursts,
   // chaingun streams, several bots) 48 slots cycle inside the window and
@@ -254,7 +254,7 @@ export function corpseByShotId(shooter: string, shotId: string, px: number, py: 
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz };}
   }
   return best;
 }
@@ -277,7 +277,7 @@ export function nearestShellCorpse(shooter: string, px: number, py: number, pz: 
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz };}
   }
   return best;
 }
@@ -966,7 +966,7 @@ function victimhitWorstLine(exactRows: VictimHitRow[]): string | undefined {
   let wt = '-';
   if (worst.wt !== undefined) {wt = wtTag(worst.wt);}
   else if (worst.iwt !== undefined) {wt = wtTag(worst.iwt, true);}
-  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.sc ?? 'sctx=?'} ${worst.vc ?? 'vctx=?'} (shell ctx: corpseAge/shellAge/renderOffset/pop; victim ctx: dead/speed/wireAge/renderGap/viewLag/renderDelay/deathAge/respawnAge)`;
+  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.sc ?? 'sctx=?'} ${worst.vc ?? 'vctx=?'} (shell ctx: corpseAge/shellAge/renderOffset/pop/truthDistance; victim ctx: dead/speed/wireAge/renderGap/viewLag/renderDelay/deathAge/respawnAge)`;
 }
 
 function victimhitLines(): string[] {
