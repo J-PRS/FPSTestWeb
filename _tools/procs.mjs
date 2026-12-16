@@ -37,7 +37,7 @@ function listProcs() {
   }
   const ps = [
     "$procs = Get-CimInstance Win32_Process |",
-    "  Select-Object ProcessId,ParentProcessId,CreationDate,CommandLine",
+    "  Select-Object ProcessId,ParentProcessId,CreationDate,CommandLine,KernelModeTime,UserModeTime",
     "$procs | ConvertTo-Json -Compress",
   ].join('\n');
   const tmp = join(tmpdir(), `procs_${process.pid}.ps1`);
@@ -55,7 +55,8 @@ function listProcs() {
     .map((p) => {
       const m = String(p.CreationDate).match(/\/Date\((\d+)\)\//);
       const cd = m ? new Date(+m[1]) : new Date(p.CreationDate);
-      return { pid: p.ProcessId, ppid: p.ParentProcessId, ageS: (now - cd.getTime()) / 1000, cmd: String(p.CommandLine) };
+      const cpuS = ((Number(p.KernelModeTime) || 0) + (Number(p.UserModeTime) || 0)) / 1e7;
+      return { pid: p.ProcessId, ppid: p.ParentProcessId, ageS: (now - cd.getTime()) / 1000, cpuS, cmd: String(p.CommandLine) };
     });
 }
 
@@ -127,8 +128,16 @@ while (grew) {
 // Noncanonical vite probe servers are transient by design. When one survives
 // for hours its owning harness forgot it, and the watcher can hard-spin whole
 // cores on this shared tree (measured: two stale servers cost ~8 cores).
-const staleVite = (v) => v.ageS > 6 * 3600 && /vite/i.test(v.cmd) && /--port[ =]\d+/.test(v.cmd) && !/--port[ =](5400|5500)\b/.test(v.cmd);
-const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
+const viteProbe = (v) => /vite/i.test(v.cmd) && /--port[ =]\d+/.test(v.cmd) && !/--port[ =](5400|5500)\b/.test(v.cmd);
+const staleVite = (v) => viteProbe(v) && (v.ageS > 6 * 3600 || (v.ageS > 600 && (v.cpuS ?? 0) / v.ageS > 0.5));
+// `_botlab.ts <seconds>` is self-terminating by contract; surviving five
+// minutes past its own duration is a stuck harness even if the detached
+// cmd wrapper that launched it is technically still alive.
+const overtimeBotlab = (v) => {
+  const m = v.cmd.match(/_botlab\.ts\s+(\d+)/);
+  return m !== null && v.ageS > Number(m[1]) + 300;
+};
+const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v) || overtimeBotlab(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);
