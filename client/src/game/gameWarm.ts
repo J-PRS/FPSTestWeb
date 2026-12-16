@@ -251,6 +251,23 @@ function warmVariantFx(deps: GameLoopDeps): void {
   try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera, true); } catch { /* stays lazy */ }
 }
 
+/** World-space non-skinned shield probe: the vm warm covers the gun overlay
+ *  keyspace and contoured rigs cover VERT_SKINNED, but the fallback sphere
+ *  bubble on a remote/deployable is a distinct world-scene program. */
+function validateWorldShield(deps: GameLoopDeps, r: THREE.WebGLRenderer, cam: THREE.Camera): void {
+  const geo = new THREE.SphereGeometry(1, 8, 6);
+  const mat = makeShieldMaterial();
+  const probe = new THREE.Mesh(geo, mat);
+  probe.position.copy(_prewarmPos);
+  deps.sceneSetup.scene.add(probe);
+  try { precompileSceneHDR(r, [probe], deps.sceneSetup.scene, cam); }
+  finally {
+    probe.removeFromParent();
+    geo.dispose();
+    mat.dispose();
+  }
+}
+
 /** Weapon catalog compile fodder: energy-weapon glow materials (0x33FFAA
  *  family) compile when the first carrier walks into view otherwise. Keys
  *  dedupe across instances. Returns the parked group for later cleanup. */
@@ -376,6 +393,7 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
     // the green-cyan ribbon owners in prog attribution) compile when the
     // first carrier walks into view otherwise. Keys dedupe across instances.
     warmWeaponGroup = buildWeaponCatalogWarm(deps);
+    try { validateWorldShield(deps, r, warmCam); } catch { /* shield sphere compile stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Viewmodel pass: the vm is a SEPARATE scene the main sweep never
     // touches - and it is guaranteed center-screen in the player's first
