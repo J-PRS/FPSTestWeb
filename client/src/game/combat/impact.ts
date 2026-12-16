@@ -974,7 +974,7 @@ function hookConnect(c: CombatCtx, p: Projectile): void {
     player.applyPull(anchor, mag, true);
     // Offline has no echo lane - same `self` contract predictLocalShove
     // keeps, or expiry reports a phantom kb-echo that could never exist.
-    deps.world.selfBlastStamps.push({ x: anchor.x, y: anchor.y, z: anchor.z, t: performance.now(), by: 'local', f: mag,
+    deps.world.selfBlastStamps.push({ x: anchor.x, y: anchor.y, z: anchor.z, ox: anchor.x, oy: anchor.y, oz: anchor.z, t: performance.now(), by: 'local', f: mag,
       self: !(deps.lazyNetworkManager()?.isConnected?.() ?? false) });
   }
 }

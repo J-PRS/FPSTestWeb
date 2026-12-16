@@ -14,7 +14,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, wtForShot } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, kbMissFields, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, wtForShot } from '../parity.js';
 import { stalledRecently } from '../../core/frameHealth.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
@@ -368,7 +368,7 @@ function victimContext(deps: NetCtx['deps'], victimId: string | undefined): stri
   const now = Date.now();
   const deathAge = vic.lastDeathAt > 0 ? now - vic.lastDeathAt : -1;
   const respawnAge = vic.lastRespawnAt > 0 ? now - vic.lastRespawnAt : -1;
-  return `${tag} dead${vic.isDead ? 1 : 0} spd${spd.toFixed(1)} wa${wireAge} rg${renderGap.toFixed(1)} da${deathAge} ra${respawnAge}`;
+  return `${tag} dead${vic.isDead ? 1 : 0} spd${spd.toFixed(1)} wa${wireAge} rg${renderGap.toFixed(1)} vl${Math.round(vic.viewLagMs)} rd${Math.round(vic.renderDelayMs)} da${deathAge} ra${respawnAge}`;
 }
 
 type VictimScanOpts = { localId?: string; hitShotId?: string; gd?: number; victimId?: string };
@@ -624,11 +624,7 @@ function sweepKbStamps(deps: NetCtx['deps'], stamps: typeof deps.world.selfBlast
       // the consume path, so confirmed stamps expired as offM~0 noise.
       if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {stamps.splice(i, 1); continue;}
       const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
-      parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
-        s.pop ? { pop: s.pop } : {},
-        s.m === undefined ? {} : { m: s.m },
-        s.wt === undefined ? {} : { wt: s.wt },
-        wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
+      parityMiss(kind, kbMissFields(s, now));
     }
     stamps.splice(i, 1);
   }

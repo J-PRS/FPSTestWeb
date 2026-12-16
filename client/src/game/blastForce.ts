@@ -13,7 +13,7 @@ import type { CombatDeps } from './combat.js';
 import type { Targetable } from '../entities/balls.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
 import * as sfx from '../core/sfx.js';
-import { parityMiss, parityStamp, expectDamageEcho, kbEchoHorizon, kbStampDeadline, projWireAt } from './parity.js';
+import { parityMiss, parityStamp, expectDamageEcho, kbEchoHorizon, kbStampDeadline, kbMissFields, projWireAt } from './parity.js';
 import { ballGhostPos } from '../projectiles/sweep.js';
 import { targetDemoId } from '../demo/types.js';
 import { isBotId } from '../../../shared/botNames.js';
@@ -272,11 +272,7 @@ function settleShoveStamps(deps: CombatDeps, stamps: CombatDeps['world']['selfBl
         // eval reads the drifted body.
         if (s.iv && player.vel) {player.vel.x -= s.iv.x; player.vel.y -= s.iv.y; player.vel.z -= s.iv.z;}
         const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
-        parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
-          s.pop ? { pop: s.pop } : {},
-          s.m === undefined ? {} : { m: s.m },
-          s.wt === undefined ? {} : { wt: s.wt },
-          wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
+        parityMiss(kind, kbMissFields(s, now));
       }
       stamps.splice(i, 1);
     }
@@ -465,7 +461,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
   // and a carry applied nothing - the echo must land whole. iv=0
   // likewise keeps the expiry reversal a no-op.
   function stampRimCarry(pos: THREE.Vector3, now: number, shooterId: string | undefined, margin: number, meta?: { pid?: string; wt?: number; pop?: string }): void {
-    deps.world.selfBlastStamps.push({ x: pos.x, y: pos.y, z: pos.z, t: now, by: shooterId, self: true, f: 0, m: Number(margin.toFixed(1)), iv: { x: 0, y: 0, z: 0 }, pid: meta?.pid, wt: meta?.wt, pop: meta?.pop });
+    deps.world.selfBlastStamps.push({ x: pos.x, y: pos.y, z: pos.z, ox: pos.x, oy: pos.y, oz: pos.z, t: now, by: shooterId, self: true, f: 0, m: Number(margin.toFixed(1)), iv: { x: 0, y: 0, z: 0 }, pid: meta?.pid, wt: meta?.wt, pop: meta?.pop });
   }
 
   // serverPingMs (reliable lane) is the truer uplink proxy than the
@@ -519,7 +515,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // audited to a blast the authority never placed here. Still stamp for
     // center+time dedup, but expire silent like a self-shove.
     const echoless = isEcholessShove(meta?.untracked === true, shooterId, kbNm?.isConnected?.() ?? false);
-    const stamp: (typeof stamps)[number] = { x: pos.x, y: pos.y, z: pos.z, t: now, by: shooterId, self: echoless, f: Math.round(impulse * 10) / 10, m: Number(margin.toFixed(1)), iv: { x: iv.x, y: iv.y, z: iv.z }, pid: meta?.pid, wt: meta?.wt, pop: meta?.pop };
+    const stamp: (typeof stamps)[number] = { x: pos.x, y: pos.y, z: pos.z, ox: pos.x, oy: pos.y, oz: pos.z, t: now, by: shooterId, self: echoless, f: Math.round(impulse * 10) / 10, m: Number(margin.toFixed(1)), iv: { x: iv.x, y: iv.y, z: iv.z }, pid: meta?.pid, wt: meta?.wt, pop: meta?.pop };
     // Wire fate may already be in hand - a wire-destroyed replica pops
     // inside the destroy handler, AFTER the attach sweep ran, so the
     // stamp must look the point up itself or it sits unpaired till expiry.

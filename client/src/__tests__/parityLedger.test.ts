@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  kbEchoHorizon, kbStampDeadline,
+  kbEchoHorizon, kbStampDeadline, kbMissFields, projWireAt,
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
   noteShellFate, parityLines, parityProbes, sweepDamageEchoes, voidPendingEchoes,
@@ -49,6 +49,25 @@ describe('kbStampDeadline', (): void => {
   });
   it('a wire-destroyed stamp expires one horizon past the destroy', (): void => {
     expect(kbStampDeadline({ t: 100, pid: 'sp-1', wt: 1, wireT: 9000 }, H)).toBe(10_000);
+  });
+});
+
+describe('kbMissFields', (): void => {
+  it('keeps the painted center after the match center is wire-recentered', (): void => {
+    const now = performance.now();
+    const row = kbMissFields({ x: 10, y: 0, z: 0, ox: 3, oy: 0, oz: 0, t: now - 1000, pid: 'sp-x', wt: 4, wireAt: { x: 10, y: 0, z: 0 }, wireT: now - 100 }, now);
+    expect(row.offM).toBe(0);
+    expect(row.pd).toBe(7);
+    expect(row.px).toBe('3,0,0');
+  });
+
+  it('says whether the shell fate exists when the stamp never bound it', (): void => {
+    const now = performance.now();
+    projWireAt.set('sp-missing-bind', { at: { x: 1, y: 2, z: 3 }, t: now - 250 });
+    const row = kbMissFields({ x: 0, y: 0, z: 0, t: now - 1000, pid: 'sp-missing-bind' }, now);
+    expect(row.wf).toBe(1);
+    expect(row.wfAgeMs).toBeGreaterThanOrEqual(250);
+    projWireAt.delete('sp-missing-bind');
   });
 });
 

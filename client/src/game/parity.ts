@@ -577,6 +577,39 @@ export function noteShellFate(shotId: string, at: { x: number; y: number; z: num
  *  at the server's true center, not its painted contact. */
 export const projWireAt = new Map<string, { at: { x: number; y: number; z: number }; t: number }>();
 
+/** Detail row for an expired knockback stamp. `x/y/z` is the mutable
+ *  echo-match center (wireBlastPoint re-centres it onto the authority
+ *  blast); `px` preserves the point the client actually painted, so a
+ *  refusal row can separate envelope refusal from replica detonation
+ *  divergence instead of printing the wire-recentered zero. */
+export function kbMissFields(s: {
+  x: number; y: number; z: number; t: number; by?: string; f?: number; m?: number;
+  pid?: string; wt?: number; pop?: string; wireAt?: { x: number; y: number; z: number }; wireT?: number;
+  ox?: number; oy?: number; oz?: number;
+}, now: number): Record<string, unknown> {
+  const ox = s.ox ?? s.x, oy = s.oy ?? s.y, oz = s.oz ?? s.z;
+  const out: Record<string, unknown> = {
+    x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t),
+    px: `${ox.toFixed(0)},${oy.toFixed(0)},${oz.toFixed(0)}`,
+  };
+  if (s.pop) {out.pop = s.pop;}
+  if (s.m !== undefined) {out.m = s.m;}
+  if (s.wt !== undefined) {out.wt = s.wt;}
+  if (s.pid) {out.pid = s.pid;}
+  const wa = s.wireAt;
+  if (wa) {
+    out.wa = `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`;
+    out.offM = Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1));
+    out.pd = Number(Math.hypot(ox - wa.x, oy - wa.y, oz - wa.z).toFixed(1));
+    if (s.wireT) {out.wAgeMs = Math.round(now - s.wireT);}
+  } else if (s.pid) {
+    const wf = projWireAt.get(s.pid);
+    out.wf = wf ? 1 : 0;
+    if (wf) {out.wfAgeMs = Math.round(now - wf.t);}
+  }
+  return out;
+}
+
 /** Deadline for a kb-echo stamp. A pid-bound stamp's verdict can't
  *  exist before the server shell's fate lands - a replica that popped
  *  early on its painted contact otherwise expires before the wire
