@@ -5,9 +5,9 @@ import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
-import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats } from './trajObs.js';
+import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents } from './trajObs.js';
 
-export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats };
+export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents };
 
 type Pos3 = { x: number; y: number; z: number };
 
@@ -155,7 +155,79 @@ export function exactEchoTransit(rawSec: number): number {
   return echoTransit.seconds;
 }
 
-export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number, wt = -1): void {
+type ReseatProjectile = {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  age: number;
+  advanceBy: (s: number) => void;
+  reanchorTo?: (pos: Pos3, vel: Pos3, stateAge: number, targetAge: number) => void;
+};
+
+export interface KeyframeReseatArgs {
+  rp: ReseatProjectile;
+  position: Pos3;
+  velocity: Pos3;
+  age: number;
+  elapsed: number;
+  wt?: number;
+  id?: string;
+  clk?: number;
+}
+
+function noteKfEvent(a: KeyframeReseatArgs, rawDt: number, dev: number, dx: number, dy: number, dz: number): void {
+  kfEvents.push({
+    id: a.id ?? '', wt: a.wt ?? -1,
+    age: Math.round(a.age * 1000) / 1000,
+    elapsed: Math.round(a.elapsed * 1000) / 1000,
+    dtMs: Math.round(rawDt * 1000),
+    dev: Math.round(dev * 100) / 100,
+    dx: Math.round(dx * 100) / 100,
+    dy: Math.round(dy * 100) / 100,
+    dz: Math.round(dz * 100) / 100,
+    clk: a.clk,
+  });
+  if (kfEvents.length > 80) {kfEvents.shift();}
+}
+
+function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py: number, pz: number): void {
+  const { rp, velocity, age, wt = -1 } = a;
+  const dx = rp.pos.x - px, dy = rp.pos.y - py, dz = rp.pos.z - pz;
+  const dev = Math.hypot(dx, dy, dz);
+  noteKfEvent(a, rawDt, dev, dx, dy, dz);
+  kfDevStats.n += 1; kfDevStats.sum += dev;
+  if (age < 0.2) {
+    kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;
+    // Signed along-track error / speed = the birth-TIME error. Only the
+    // first keyframe qualifies: before any bounce can lateralize it.
+    const spd = Math.hypot(velocity.x, velocity.y, velocity.z);
+    if (spd > 5) {
+      const along = (dx * velocity.x + dy * velocity.y + dz * velocity.z) / (spd * spd);
+      birthLeadBias.n += 1;
+      // Per-sample clamp: a shell that bounced inside its first 120ms
+      // projects garbage along-track - robust statistics, not noise in.
+      const clamped = Math.max(-0.12, Math.min(0.12, along));
+      birthLeadBias.seconds += (clamped - birthLeadBias.seconds) * 0.15;
+      // Birth-error SHAPE: along-track magnitude vs lateral magnitude.
+      // Along dominant = the shell was born at the wrong TIME (echo-lead/
+      // transit epoch). Lateral dominant = born at the wrong POSITION/
+      // direction (velocity echo or muzzle truth diverging) - the split
+      // picks which birth mechanism the deviation convicts.
+      const alM = Math.abs(along) * spd;
+      const latM = Math.sqrt(Math.max(0, dev * dev - alM * alM));
+      kfDevStats.earlyAlongSum += alM; kfDevStats.earlyLatSum += latM;
+      const dtMs = Math.round(Math.max(0, rawDt) * 1000);
+      if (earlyAlongSigned.length < 200) {earlyAlongSigned.push(Math.round(along * spd * 100) / 100); earlyAlongWt.push(wt); earlyAlongDt.push(dtMs);}
+    }
+  }
+  else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}
+  else {kfDevStats.lateN += 1; kfDevStats.lateSum += dev;}
+  if (dev > kfDevStats.max) {kfDevStats.max = Math.round(dev * 100) / 100;}
+  if (dev > 1) {kfDevStats.over1 += 1;}
+  if (dev > 3) {kfDevStats.over3 += 1;}
+}
+
+export function keyframeReseat(a: KeyframeReseatArgs): void {
+  const { rp, position, velocity, age, elapsed } = a;
   // Mirror-fidelity metric: how far the replica's self-simulated state
   // sits from the authority's correction BEFORE it lands. Small = the
   // mirror is faithful and corrections invisible; large = divergence
@@ -175,40 +247,10 @@ export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age
     // reading by 0.5*g*dt^2 (~0.4m at 200ms) and would convict the mirror
     // of the metric's own error.
     const G = -20;
-    const px = position.x + velocity.x * dt;
-    const py = position.y + velocity.y * dt + 0.5 * G * dt * dt;
-    const pz = position.z + velocity.z * dt;
-    const dev = Math.hypot(rp.pos.x - px, rp.pos.y - py, rp.pos.z - pz);
-    kfDevStats.n += 1; kfDevStats.sum += dev;
-    if (age < 0.2) {
-      kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;
-      // Signed along-track error / speed = the birth-TIME error. Only the
-      // first keyframe qualifies: before any bounce can lateralize it.
-      const spd = Math.hypot(velocity.x, velocity.y, velocity.z);
-      if (spd > 5) {
-        const dx = rp.pos.x - px, dy = rp.pos.y - py, dz = rp.pos.z - pz;
-        const along = (dx * velocity.x + dy * velocity.y + dz * velocity.z) / (spd * spd);
-        birthLeadBias.n += 1;
-        // Per-sample clamp: a shell that bounced inside its first 120ms
-        // projects garbage along-track - robust statistics, not noise in.
-        const clamped = Math.max(-0.12, Math.min(0.12, along));
-        birthLeadBias.seconds += (clamped - birthLeadBias.seconds) * 0.15;
-        // Birth-error SHAPE: along-track magnitude vs lateral magnitude.
-        // Along dominant = the shell was born at the wrong TIME (echo-lead/
-        // transit epoch). Lateral dominant = born at the wrong POSITION/
-        // direction (velocity echo or muzzle truth diverging) - the split
-        // picks which birth mechanism the deviation convicts.
-        const alM = Math.abs(along) * spd;
-        const latM = Math.sqrt(Math.max(0, dev * dev - alM * alM));
-        kfDevStats.earlyAlongSum += alM; kfDevStats.earlyLatSum += latM;
-        if (earlyAlongSigned.length < 200) {earlyAlongSigned.push(Math.round(along * spd * 100) / 100); earlyAlongWt.push(wt); earlyAlongDt.push(Math.round(dt * 1000));}
-      }
-    }
-    else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}
-    else {kfDevStats.lateN += 1; kfDevStats.lateSum += dev;}
-    if (dev > kfDevStats.max) {kfDevStats.max = Math.round(dev * 100) / 100;}
-    if (dev > 1) {kfDevStats.over1 += 1;}
-    if (dev > 3) {kfDevStats.over3 += 1;}
+    measureKfDeviation(a, rawDt,
+      position.x + velocity.x * dt,
+      position.y + velocity.y * dt + 0.5 * G * dt * dt,
+      position.z + velocity.z * dt);
   }
   // Smooth path: Projectile.reanchorTo folds the positional splice into
   // the decaying renderOffset - the logical state corrects instantly but

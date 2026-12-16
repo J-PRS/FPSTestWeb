@@ -18,8 +18,14 @@ import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellI
 import type { NetCtx } from './ctx.js';
 import { wireProjRoster } from './projRoster.js';
 import type { NetDeps } from '../netHandlers.js';
+import { urlParams } from '../../core/params.js';
 
 export { keyframeReseat } from './trajProbe.js';
+
+// C6 wire-history interpolation lost the shell-feel pilot to
+// self-simulating replicas. Keep it compiled behind an explicit dev pin
+// for rollback comparison instead of a hard-coded dead branch.
+const C6_INTERP_BACKUP = urlParams.has('c6interp');
 
 
 /** The `planted` gone flag IS the authority's world contact - the
@@ -182,7 +188,7 @@ interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; 
  *  blast-point bookkeeping, remote replica teardown, then the
  *  owned-shell half (registry lookup on id-or-shotId echo). */
 function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined): void {
-  if (false as boolean && remoteProjectile?.wireDriven && position && srvAge !== undefined && !remoteProjectile.exploded) {
+  if (C6_INTERP_BACKUP && remoteProjectile?.wireDriven && position && srvAge !== undefined && !remoteProjectile.exploded) {
     // C6: the replica renders trailing history - snapping to the contact
     // now would teleport it forward by the whole interp delay. Instead
     // clamp the timeline at the death age: the shell flies its exact
@@ -836,7 +842,7 @@ export function wireProjectiles(ctx: NetCtx): void {
    *  blast-center divergence population). Own-shell replicas keyed in
    *  the same map reseat too: blast stamps must live in server-truth
    *  space or the knockback echo phantom-center miss class returns. */
-  networkManager.onProjectileBounced = (projectileId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age?: number, t?: number): void => {
+  const keyframeTarget = (projectileId: string): Projectile | undefined => {
     // Remote replicas AND own bound shells: the parity classes this
     // kills (dmg-echo/kb-echo blast-center divergence) live on the OWN
     // prediction - its registry binding is the whole point of the
@@ -848,18 +854,24 @@ export function wireProjectiles(ctx: NetCtx): void {
     // distant remote shells cull) has nothing to correct; it is noise,
     // but COUNTED noise - a rising share means the destroy/replicate
     // ordering is leaking, not that keyframes misapply.
-    if (!rp) {countOrphanKeyframe(projectileId); return;}
+    if (!rp) {countOrphanKeyframe(projectileId);}
+    return rp;
+  };
+
+  networkManager.onProjectileBounced = (projectileId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age?: number, t?: number): void => {
+    const rp = keyframeTarget(projectileId);
+    if (!rp) {return;}
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
     const serverNow = nm().serverNowMs?.();
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
-    if ((false as boolean) && age !== undefined) { // C6-interp retired to backup: replicas self-bounce now, keyframes reseat small noise
+    if (C6_INTERP_BACKUP && age !== undefined) {
       bufferC6Keyframe(rp, age, position, velocity, (nm().serverPingMs ?? nm().getPing() ?? 100) / 2);
       return;
     }
     if (elapsed === undefined) {snapKeyframeUnsynced(rp, position, velocity, age);}
-    else {keyframeReseat(rp, position, velocity, age!, elapsed, rp.config.weaponType ?? -1);}
+    else {keyframeReseat({ rp, position, velocity, age: age!, elapsed, wt: rp.config.weaponType ?? -1, id: projectileId, clk: nm().clockOffsetMs });}
   };
 
   // Belt-sticky combo: the authority swallowed a belt sticky onto a

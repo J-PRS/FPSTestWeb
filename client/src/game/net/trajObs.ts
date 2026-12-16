@@ -16,10 +16,27 @@ export const earlyAlongDt: number[] = [];
  *  the flight direction - that error is systematic per connection (clock
  *  bias + mean transit) and repeats identically for every spawn, so an
  *  EMA of it corrects FUTURE birth advances without ever trusting the
- *  clock. Positive = replicas are born behind authority. */
+ *  clock. Positive = replicas are born ahead of authority. */
 export const birthLeadBias = { seconds: 0, n: 0 };
 
 /** Last exact one-way echo transit. The value is observability state;
  *  the behavior intentionally uses each message's own elapsed lifetime
  *  rather than a cross-shell smoother. */
 export const echoTransit = { seconds: -1, n: 0 };
+
+/** Recent keyframe correction events. Aggregate kfDev cannot distinguish
+ * a stale epoch, a real mirror divergence, and a clock artifact; the ring
+ * carries the exact inputs for the next dump. */
+export interface KfEvent {
+  id: string;
+  wt: number;
+  age: number;
+  elapsed: number;
+  dtMs: number;
+  dev: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  clk?: number;
+}
+export const kfEvents: KfEvent[] = [];
