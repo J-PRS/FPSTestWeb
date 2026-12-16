@@ -365,7 +365,10 @@ function victimContext(deps: NetCtx['deps'], victimId: string | undefined): stri
   const spd = Math.hypot(vv.x, vv.y, vv.z);
   const wireAge = vic.lastUpdateTime > 0 ? Date.now() - vic.lastUpdateTime : -1;
   const renderGap = vic.pos.distanceTo(vic.wirePosition);
-  return `${tag} dead${vic.isDead ? 1 : 0} spd${spd.toFixed(1)} wa${wireAge} rg${renderGap.toFixed(1)}`;
+  const now = Date.now();
+  const deathAge = vic.lastDeathAt > 0 ? now - vic.lastDeathAt : -1;
+  const respawnAge = vic.lastRespawnAt > 0 ? now - vic.lastRespawnAt : -1;
+  return `${tag} dead${vic.isDead ? 1 : 0} spd${spd.toFixed(1)} wa${wireAge} rg${renderGap.toFixed(1)} da${deathAge} ra${respawnAge}`;
 }
 
 type VictimScanOpts = { localId?: string; hitShotId?: string; gd?: number; victimId?: string };

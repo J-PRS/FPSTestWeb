@@ -932,7 +932,7 @@ function victimhitWorstLine(exactRows: VictimHitRow[]): string | undefined {
   let wt = '-';
   if (worst.wt !== undefined) {wt = wtTag(worst.wt);}
   else if (worst.iwt !== undefined) {wt = wtTag(worst.iwt, true);}
-  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.vc ?? 'vctx=?'} (victim state at hit edge: dead/speed/wireAge/renderGap)`;
+  return `  victimhit-worst: d=${worst.d}m sx=${worstX.toFixed(1)}m wt=${wt} shooter=${worst.shooter.slice(-4)} bd=${worst.bd ?? '-'} gd=${worst.gd ?? '-'} ${worst.vc ?? 'vctx=?'} (victim state at hit edge: dead/speed/wireAge/renderGap/deathAge/respawnAge)`;
 }
 
 function victimhitLines(): string[] {

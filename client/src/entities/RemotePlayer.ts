@@ -507,6 +507,7 @@ export class RemotePlayer {
 
   playDeath(explosionPos?: THREE.Vector3, explosionForce?: number): void {
     this._isDead = true;
+    this.lastDeathAt = Date.now();
     this.crownHeld = 0; // the corpse spills its hoard - crown dies with it
     this.crown?.set(0);
     this.anim.hitT = 0;
@@ -563,8 +564,13 @@ export class RemotePlayer {
    *  path and the kill wire can both reach gibBurst for one death; the
    *  flag keeps the debris single-spawn. Reset on respawn. */
   deathGibbed = false;
+  /** Wall-ms lifecycle edges for victimhit forensics - huge hit-scan
+   *  outliers often sit exactly on a respawn/corpse transition. */
+  lastDeathAt = 0;
+  lastRespawnAt = 0;
 
   respawn(position: { x: number; y: number; z: number }): void {
+    this.lastRespawnAt = Date.now();
     this._isDead = false;
     this.deathGibbed = false;
     this.ragdoll = null;
