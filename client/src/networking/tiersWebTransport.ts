@@ -263,39 +263,59 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   /** Binary lane routing. Returns false when the frame must fall back to
-   *  the reliable JSON/base64 lane. Volatile movement prefers datagrams:
-   *  each newer frame supersedes a lost one, so ordered retransmission is
-   *  pure HoL latency. Discrete shots skip both lossy datagrams and the
-   *  movement stream; they belong on the low-rate reliable lane. */
+   *  the reliable JSON/base64 lane. Volatile movement prefers datagrams,
+   *  but every fifth frame takes the reliable binary lane instead: a
+   *  datagram blackhole then degrades to sparse truth instead of the
+   *  server going uplink-blind for seconds. Discrete shots use the binary
+   *  reliable lane too - the JSON lane carries bulky gameState/chat bursts
+   *  and delayed shot echoes by hundreds of ms after room joins. */
+  private writeBinStream(data: Uint8Array): boolean {
+    if (!this.binWriter || data.byteLength > 0xFF_FF) {return false;}
+    // One concatenated write - a shared u16 scratch can be
+    // overwritten before the earlier write() flushes (see WtServer).
+    const frame = new Uint8Array(2 + data.byteLength);
+    frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
+    frame.set(data, 2);
+    // Dead writer -> drop it and reopen so uplink frames reroute to
+    // the datagram/base64 fallback instead of vanishing into the
+    // stream (same silent-starvation class as the server side).
+    this.binWriter.write(frame).catch((): void => {
+      this.binWriter = null;
+      this.binStream = null;
+      if (this.open && this.wantBinLane) {this.retryBinLane(300);}
+    });
+    return true;
+  }
+
+  private writeDatagram(data: Uint8Array): boolean {
+    if (!this.dgWriter || data.byteLength > WT_MAX_DATAGRAM) {return false;}
+    this.dgWriter.write(data).catch((): void => { return; });
+    return true;
+  }
+
+  private sendShotBinary(data: Uint8Array): boolean {
+    // Discrete fire truth gets path diversity, not either/or: the
+    // reliable copy survives datagram loss while the datagram copy
+    // bypasses reliable retransmission/HoL delay. shotId dedupe makes
+    // the double admission a no-op server-side.
+    const reliable = this.writeBinStream(data);
+    const volatile = this.writeDatagram(data);
+    return reliable || volatile;
+  }
+
+  private moveFrame = 0;
+  private sendVolatileMoveBinary(data: Uint8Array): boolean {
+    this.moveFrame = (this.moveFrame + 1) % 5;
+    if (this.moveFrame === 0 && this.writeBinStream(data)) {return true;}
+    return this.writeDatagram(data) || this.writeBinStream(data);
+  }
+
   private sendBinary(data: Uint8Array): boolean {
     const wireType = data.length > 1 && data[0] === MAGIC ? data[1] : -1;
-    if (wireType === WIRE_SHOT) {return false;}
+    if (wireType === WIRE_SHOT) {return this.sendShotBinary(data);}
     const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_INPUTMOVE || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
-    if (volatileMove && this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
-      this.dgWriter.write(data).catch((): void => { return; });
-      return true;
-    }
-    if (this.binWriter && data.byteLength <= 0xFF_FF) {
-      // One concatenated write - a shared u16 scratch can be
-      // overwritten before the earlier write() flushes (see WtServer).
-      const frame = new Uint8Array(2 + data.byteLength);
-      frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
-      frame.set(data, 2);
-      // Dead writer → drop it and reopen so uplink frames reroute to
-      // the datagram/base64 fallback instead of vanishing into the
-      // stream (same silent-starvation class as the server side).
-      this.binWriter.write(frame).catch((): void => {
-        this.binWriter = null;
-        this.binStream = null;
-        if (this.open && this.wantBinLane) {this.retryBinLane(300);}
-      });
-      return true;
-    }
-    if (!volatileMove && this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
-      this.dgWriter.write(data).catch((): void => { return; });
-      return true;
-    }
-    return false;
+    if (volatileMove) {return this.sendVolatileMoveBinary(data);}
+    return this.writeBinStream(data) || this.writeDatagram(data);
   }
 
   send(data: string | Uint8Array): boolean {

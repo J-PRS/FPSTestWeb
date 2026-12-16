@@ -176,12 +176,14 @@ describe('WebTransport lane-death contract', (): void => {
     priv.binWriter = { write: async (chunk): Promise<void> => { bin.push(chunk); } };
     priv.dgWriter = { write: async (chunk): Promise<void> => { datagrams.push(chunk); } };
     expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 1]))).toBe(true);
-    expect(bin.length).toBe(0);
-    expect(datagrams.length).toBe(0);
-    expect(reliable.length).toBe(1);
-    expect(reliable[0]).toContain('"type":"bin"');
-    expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);
-    expect(bin.length).toBe(0);
+    expect(bin.length).toBe(1);
     expect(datagrams.length).toBe(1);
+    expect(reliable.length).toBe(0);
+    expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);
+    expect(bin.length).toBe(1);
+    expect(datagrams.length).toBe(2);
+    for (let i = 0; i < 4; i += 1) {expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);}
+    expect(bin.length).toBe(2);
+    expect(datagrams.length).toBe(5);
   });
 });
