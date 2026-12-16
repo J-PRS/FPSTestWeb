@@ -187,6 +187,14 @@ export class NetClient {
     return this.joined && this.lastTickAt > 0 && now - this.lastTickAt > afterMs;
   }
 
+  /** Browser-parity burst recovery: ask while the lane is silent instead
+   *  of waiting for a later datagram to prove the hole after the burst. */
+  pollTickStarvation(now = Date.now()): void {
+    if (!this.tickStarved(now, 300) || now - this.lastTickNackAt < 250) {return;}
+    this.lastTickNackAt = now;
+    this.send({ type: 'tickNack' });
+  }
+
   wtStats(): Record<string, unknown> | null {
     return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
   }

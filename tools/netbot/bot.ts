@@ -450,6 +450,7 @@ export class NetBot {
 
   private sendPos(): void {
     const {nc} = this;
+    nc.pollTickStarvation();
     if (nc.self.isDead) { this.wasDead = true; return; }
     const sim = this.ensureSim();
     if (sim) {
