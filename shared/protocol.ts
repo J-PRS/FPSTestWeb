@@ -294,6 +294,9 @@ export interface TickUpdatePlayer {
    *  same field humans are metered under, so the leaderboard column
    *  fills for the whole roster. */
   sheep?: number;
+  /** Armor pool (0-255 byte) - rides the v4/v5 hpPing group; absent on
+   *  legacy v1/v3 frames and masked deltas that inherit it. */
+  armor?: number;
 }
 
 export type ServerMessage =

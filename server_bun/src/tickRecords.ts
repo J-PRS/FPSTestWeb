@@ -513,6 +513,7 @@ this.metrics.recordsSuppressed += 1;
     fields.rotation = p.rotation;
     fields.velocity = p.velocity;
     fields.health = p.health;
+    fields.armor = p.armor;
     fields.isDead = p.isDead;
     // Only advertise a proven ping -- stale heartbeats above would
     // otherwise broadcast the default 0 for ghosts that never

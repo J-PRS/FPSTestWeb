@@ -28,6 +28,7 @@ interface HealthBar {
   bgEl: HTMLDivElement;
   healthEl: HTMLDivElement;
   armorEl: HTMLDivElement;
+  satEl: HTMLDivElement;
   whiteEl: HTMLDivElement;
 }
 
@@ -111,6 +112,12 @@ export class HealthBarSystem {
         border-radius: 1px;
         display: none;
       }
+      .enemy-hpbar .armor-sat {
+        position: absolute; top: 0; height: 100%;
+        background: repeating-linear-gradient(45deg, rgba(122, 99, 36, 0.9) 0 3px, rgba(74, 63, 28, 0.9) 3px 6px);
+        border-radius: 1px;
+        display: none;
+      }
     `;
     document.head.append(style);
 
@@ -155,6 +162,7 @@ export class HealthBarSystem {
           currentArmor: item.v.armor ?? 0,
           el, bgEl: el.querySelector('.bg')!, healthEl: el.querySelector('.health')!,
           armorEl,
+          satEl: el.querySelector('.armor-sat')!,
           whiteEl: el.querySelector('.white')!,
         },
         armorEl,
@@ -360,7 +368,7 @@ export class HealthBarSystem {
   private createBarEl(): HTMLDivElement {
     const el = document.createElement('div');
     el.className = 'enemy-hpbar';
-    el.innerHTML = '<div class="bg"></div><div class="health"></div><div class="white"></div>';
+    el.innerHTML = '<div class="bg"></div><div class="health"></div><div class="white"></div><div class="armor-sat"></div>';
     this.container.append(el);
     return el;
   }
@@ -395,6 +403,7 @@ export class HealthBarSystem {
       bgEl: el.querySelector('.bg')!,
       healthEl: el.querySelector('.health')!,
       armorEl,
+      satEl: el.querySelector('.armor-sat')!,
       whiteEl: el.querySelector('.white')!,
     };
   }
@@ -469,24 +478,44 @@ export class HealthBarSystem {
   }
 
   // Ratio math + element writes - health/armor/damage/white-flash paint.
+  /** Squish model (mockup decision 2026-12-16): the bar is FIXED width,
+   *  content normalized to maxHealth + armor - full hp with zero armor
+   *  reads as a clean full bar, plating squishes everything to fit, and
+   *  hp+armor total length reads as the EHP estimate. The squish rescale
+   *  makes both pools erode in parallel per hit by construction - the
+   *  animation IS the 80/20 soak lesson. Known quirk, accepted: while
+   *  armor strips faster than hp the green share renormalizes upward
+   *  (hp falls but its bar fraction grows) - the total length stays
+   *  honest throughout. Armor past 4x hp is unspendable (the fixed 4:1
+   *  depletion ratio means hp zeroes first) - hatched dim as the
+   *  redundant encoding, never hue alone. */
   private paintBar(bar: HealthBar): void {
     const armor = bar.currentArmor ?? 0;
-    const total = bar.currentHealth + armor;
-    const totalRatio = Math.max(0, Math.min(1, total / bar.maxHealth));
-    const healthRatio = Math.max(0, Math.min(totalRatio, bar.currentHealth / bar.maxHealth));
-    const armorRatio = Math.max(0, totalRatio - healthRatio);
-    const damageRatio = Math.min(1 - healthRatio, bar.damage / bar.maxHealth);
+    const scale = bar.maxHealth + armor;
+    const u = BAR_WIDTH / scale;
+    const hpW = Math.max(0, Math.min(BAR_WIDTH, bar.currentHealth * u));
+    const usefulArmor = Math.min(armor, bar.currentHealth * 4);
+    const satArmor = armor - usefulArmor;
+    const damageRatio = Math.min(1 - bar.currentHealth / scale, bar.damage / scale);
 
-    bar.healthEl.style.width = `${BAR_WIDTH * healthRatio}px`;
+    bar.healthEl.style.width = `${hpW}px`;
     if (bar.armorEl?.classList.contains('player-armor')) {
       // In-bar segment: gold tail starting where health ends. Repair-bar
       // slivers (class 'armor', under-bar cyan) own their geometry in the
-      // repair loop - writing left=healthRatio here AND width=armor/cap
-      // there made the sliver overshoot the bar's right edge.
-      bar.armorEl.style.display = armor > 0.5 ? 'block' : 'none';
-      bar.armorEl.style.left = `${BAR_WIDTH * healthRatio}px`;
-      bar.armorEl.style.width = `${BAR_WIDTH * armorRatio}px`;
-      bar.armorEl.style.background = 'rgba(255, 200, 50, 0.9)';
+      // repair loop - writing left here AND width=armor/cap there made
+      // the sliver overshoot the bar's right edge.
+      bar.armorEl.style.display = usefulArmor > 0.5 ? 'block' : 'none';
+      bar.armorEl.style.left = `${hpW}px`;
+      bar.armorEl.style.width = `${usefulArmor * u}px`;
+    }
+    if (bar.satEl) {
+      // Player-bar hatch only - repair bars render deployable plating as
+      // the cyan under-bar sliver, and the 4x-hp saturation rule is a
+      // player-soak concept that means nothing for a turret.
+      const playerBar = bar.armorEl?.classList.contains('player-armor') === true;
+      bar.satEl.style.display = playerBar && satArmor > 0.5 ? 'block' : 'none';
+      bar.satEl.style.left = `${hpW + usefulArmor * u}px`;
+      bar.satEl.style.width = `${satArmor * u}px`;
     }
 
     if ((bar.flashTimer > 0 || bar.delayTimer > 0) && damageRatio > 0) {
@@ -500,7 +529,7 @@ export class HealthBarSystem {
       }
       bar.whiteEl.style.display = 'block';
       bar.whiteEl.style.width = `${whiteWidth}px`;
-      bar.whiteEl.style.left = `${BAR_WIDTH * healthRatio}px`;
+      bar.whiteEl.style.left = `${hpW}px`;
     } else if (bar.whiteEl.style.display !== 'none') {
       bar.whiteEl.style.display = 'none';
     }

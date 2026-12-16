@@ -544,6 +544,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       { name: 'rotation', wire: 'rot', channel: 'sim' },
       { name: 'velocity', wire: 'vec3', channel: 'sim' },
       { name: 'health', wire: 'num', channel: 'sim' },
+      { name: 'armor', wire: 'num', channel: 'sim', absent: null },
       { name: 'isDead', wire: 'bool', channel: 'edge' },
       // Wire-optional below - the binary frame and old JSON senders omit
       // them when unset; `absent` marks omission as legal, not drift.

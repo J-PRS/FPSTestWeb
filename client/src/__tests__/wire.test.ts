@@ -21,7 +21,7 @@ const mkRoster = (): WireIdRoster => {
 
 const baseTickP = (): WireTickPlayer => ({
   playerId: '', position: { x: 1, y: 2, z: 3 }, rotation: { yaw: 0.5, pitch: 0.1 },
-  velocity: { x: 10, y: 0, z: 5 }, health: 100, isDead: false, ski: 1, jet: 0, status: 0, sheep: 40, ping: 50,
+  velocity: { x: 10, y: 0, z: 5 }, health: 100, armor: 60, isDead: false, ski: 1, jet: 0, status: 0, sheep: 40, ping: 50,
 });
 
 describe('position frame round-trip', (): void => {
@@ -418,7 +418,7 @@ describe('v4 delta-masked records', (): void => {
     const p = baseTickP();
     // First encode is always full (fresh slot).
     const full = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(full.length).toBe(30);
+    expect(full.length).toBe(31); // +1B armor rides hpPing since 2026-12-16
     const d1 = decodeTickFrame(encodeTickFrame(0, 1, 0, [full], WIRE_TICK_V4), r.pool)!;
     expect(d1.updates[0]!.velocity.x).toBeCloseTo(10);
     expect(d1.updates[0]!.health).toBe(100);
@@ -432,6 +432,32 @@ describe('v4 delta-masked records', (): void => {
     expect(d2.updates[0]!.velocity.x).toBeCloseTo(10);
     expect(d2.updates[0]!.health).toBe(100);
     expect(d2.updates[0]!.sheep).toBe(40);
+    expect(d2.updates[0]!.armor).toBe(60); // inherited through the masked delta
+  });
+
+  it('armor round-trips on the full record and a plating-only change resends hpPing', (): void => {
+    const r = new WireIdRoster();
+    r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });
+    const enc = tickEncodeScratch();
+    const last = v4Last();
+    const p = baseTickP();
+    const full = encodeTickPlayerV4(7, p, enc, last, false);
+    const d1 = decodeTickFrame(encodeTickFrame(0, 1, 0, [full], WIRE_TICK_V4), r.pool)!;
+    expect(d1.updates[0]!.armor).toBe(60);
+    // Plating event: armor rises with hp UNCHANGED - the group must still
+    // fire or enemy bars never learn the plate landed.
+    p.armor = 100;
+    const delta = encodeTickPlayerV4(7, p, enc, last, false);
+    expect(delta.length).toBe(15 + 4);
+    const d2 = decodeTickFrame(encodeTickFrame(0, 2, 0, [delta], WIRE_TICK_V4), r.pool)!;
+    expect(d2.updates[0]!.armor).toBe(100);
+    expect(d2.updates[0]!.health).toBe(100); // unchanged but present in the group
+    // Armor strip on hits: both pools fall together, one group carries both.
+    p.health = 80; p.armor = 60;
+    const hit = encodeTickPlayerV4(7, p, enc, last, false);
+    const d3 = decodeTickFrame(encodeTickFrame(0, 3, 0, [hit], WIRE_TICK_V4), r.pool)!;
+    expect(d3.updates[0]!.health).toBe(80);
+    expect(d3.updates[0]!.armor).toBe(60);
   });
 
   it('a changed field rides the wire even when others mask out', (): void => {
@@ -443,7 +469,7 @@ describe('v4 delta-masked records', (): void => {
     encodeTickPlayerV4(7, p, enc, last, false);
     p.health = 30; // took damage between ticks - must surface on the wire
     const delta = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(delta.length).toBe(15 + 3); // mask+pos + hpPing group
+    expect(delta.length).toBe(15 + 4); // mask+pos + hpPing group
     const d = decodeTickFrame(encodeTickFrame(0, 2, 0, [delta], WIRE_TICK_V4), r.pool)!;
     expect(d.updates[0]!.health).toBe(30);
   });
@@ -456,7 +482,7 @@ describe('v4 delta-masked records', (): void => {
     // must encode all groups or the decoder inherits the old owner's
     // fields.
     const rec = encodeTickPlayerV4(9, baseTickP(), enc, last, false);
-    expect(rec.length).toBe(30);
+    expect(rec.length).toBe(31);
   });
 
 });
@@ -473,10 +499,10 @@ describe('player wire codec - loss recovery', (): void => {
     // the K-basis keeps carrying it for the next V4_BASIS_DEPTH-1 ticks.
     p.health = 12;
     const lost = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(lost.length).toBe(15 + 3); // hp group present
+    expect(lost.length).toBe(15 + 4); // hp group present
     p.position.x = 5;
     const resent = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(resent.length).toBe(15 + 3); // still carrying hp (basis predates the change)
+    expect(resent.length).toBe(15 + 4); // still carrying hp (basis predates the change)
     const healed = decodeTickFrame(encodeTickFrame(0, 3, 0, [resent], WIRE_TICK_V4), r.pool)!;
     expect(healed.updates[0]!.health).toBe(12);
   });
@@ -582,9 +608,9 @@ describe('player wire codec - sparse tier', (): void => {
     decodeTickFrame(encodeTickFrame(0, 1, 0, [encodeTickPlayerV4(7, p, enc, last, false)], WIRE_TICK_V4), r.pool);
     p.position.x = 8; p.velocity.x = 99; p.rotation.yaw = 2.5; p.health = 55; p.sheep = 80;
     const delta = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(delta.length).toBe(30); // every group dirty
+    expect(delta.length).toBe(31); // every group dirty
     const sparse = sparseV4Record(delta, sparseEnc);
-    expect(sparse.length).toBe(15 + 3 + 2); // id+mask+pos + hpPing + flagsSheep
+    expect(sparse.length).toBe(15 + 4 + 2); // id+mask+pos + hpPing + flagsSheep
     const d = decodeTickFrame(encodeTickFrame(0, 2, 0, [sparse.slice()], WIRE_TICK_V4), r.pool)!;
     const u = d.updates[0]!;
     expect(u.position.x).toBeCloseTo(8);       // pos flows
@@ -595,7 +621,7 @@ describe('player wire codec - sparse tier', (): void => {
     // The K-deep basis still carries hp+flags for the resend window - 
     // sparse keeps those (they're the vitals); only vel/rot stay out.
     const carry = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
-    expect(carry.length).toBe(15 + 3 + 2);
+    expect(carry.length).toBe(15 + 4 + 2);
     // After the resend window drains (encode past the ring), the floor is
     // the bare 15B pos record.
     encodeTickPlayerV4(7, p, enc, last, false);
@@ -634,16 +660,16 @@ describe('player wire codec - sparse tier', (): void => {
     p.health = 30;
     const hpOnly = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
     const hpBytes = hpOnly.slice();              // copy - the next sparse encode overwrites the view
-    expect(hpOnly.length).toBe(18);              // 15 + hpPing(3)
+    expect(hpOnly.length).toBe(19);              // 15 + hpPing(4: hp2+ping+armor)
     u = decode(hpOnly, 4);
     expect(u.health).toBe(30);
     expect(u.sheep).toBe(40);                    // flags retained
 
     // flags delta - the K-deep basis still carries the just-changed hp in
-    // its resend window (self-healing), so HP_PING rides too: 15+3+2=20.
+    // its resend window (self-healing), so HP_PING rides too: 15+4+2=21.
     p.isDead = true;
     const flagsOnly = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
-    expect(flagsOnly.length).toBe(20);
+    expect(flagsOnly.length).toBe(21);
     u = decode(flagsOnly, 5);
     expect(u.isDead).toBe(true);
     expect(u.health).toBe(30);

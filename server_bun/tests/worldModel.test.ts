@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { WORLD_MODEL, CLIENT_INTENTS, declaredFieldNames } from '../../shared/worldModel.ts';
-import { encodeBallSegment, decodeBallSegment, encodeTickPlayerV3, encodeTickFrame, decodeTickFrame, encodePosition, decodePosition, WIRE_TICK_V3 } from '../../shared/wire.ts';
+import { encodeBallSegment, decodeBallSegment, encodeTickPlayerV3, encodeTickPlayerV4, tickEncodeScratch, v4Last, encodeTickFrame, decodeTickFrame, encodePosition, decodePosition, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../shared/wire.ts';
 import type { WireTickPlayer } from '../../shared/wire.ts';
 
 // World-model <-> wire-union drift tripwire. The emits generate payloads
@@ -182,12 +182,14 @@ describe('world model <-> protocol conformance', () => {
   it('tick player record round-trips every declared update field', () => {
     // Same pin for the binary tick frame - the declared updateFields are
     // the field list the hand-packed record must actually carry.
+    // v4 codec, not legacy v3: armor joined the hpPing group 2026-12-16
+    // and v3 structurally cannot carry it - the pin tracks the live wire.
     const p: WireTickPlayer = {
       playerId: 'p1', position: { x: 10.5, y: 2.25, z: -4.5 },
       rotation: { yaw: 1.2, pitch: -0.4 }, velocity: { x: 3.1, y: 0.4, z: -8.2 },
-      health: 175, isDead: true, ping: 42, ski: 1, status: 0x10, sheep: 55,
+      health: 175, armor: 80, isDead: true, ping: 42, ski: 1, status: 0x10, sheep: 55,
     };
-    const frame = encodeTickFrame(0, 1, 0, [encodeTickPlayerV3(7, p)], WIRE_TICK_V3);
+    const frame = encodeTickFrame(0, 1, 0, [encodeTickPlayerV4(7, p, tickEncodeScratch(), v4Last(), true)], WIRE_TICK_V4);
     const back = decodeTickFrame(frame);
     expect(back).not.toBeNull();
     const u = back!.updates[0]!;
@@ -222,7 +224,7 @@ describe('world model <-> protocol conformance', () => {
     expect(new Set(declaredFieldNames(WORLD_MODEL.player!, 'spawnFields', 'updateFields', 'rosterFields')))
       .toEqual(new Set([
         'internalId', 'name', 'position', 'rotation', 'velocity', 'isDead',
-        'health', 'ping', 'ski', 'jet', 'status', 'team', 'transport', 'armorClass', 'sheep', 'held',
+        'health', 'armor', 'ping', 'ski', 'jet', 'status', 'team', 'transport', 'armorClass', 'sheep', 'held',
         'weapon', 'stale', 'kills', 'deaths',
       ]));
   });

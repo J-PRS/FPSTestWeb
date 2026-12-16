@@ -26,6 +26,9 @@ export interface RemotePlayerState {
   velocity: { x: number; y: number; z: number };
   isDead: boolean;
   health: number;
+  /** Armor pool from the tick stream (v4 HP_PING byte) - enemy bars read
+   *  it live; undefined = never replicated (old frame formats). */
+  armor?: number;
   ping?: number;
   ski?: number;
   /** Held jet input from the tick frame - remote DR burns thrust on it. */
