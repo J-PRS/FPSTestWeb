@@ -62,6 +62,14 @@ describe('sweepPlayer', (): void => {
     expect(sweepPlayer(h, eye, 'p1')).toBe(false);
   });
 
+  it('sphere-rejects a distant target before reading terrain height', (): void => {
+    let heightReads = 0;
+    const countingTerrain = { getHeight: (): number => { heightReads += 1; return 0; } } as unknown as Terrain;
+    const h = host({ from: [-5, 30, 0], to: [5, 30, 0], hitRadius: 2 });
+    expect(sweepPlayer(h, eye, 'p1', 'medium', countingTerrain)).toBe(false);
+    expect(heightReads).toBe(0);
+  });
+
   it('wake hit only fires after passing closest approach', (): void => {
     // Expanding radius 2: sweep that grazes - distance never under core.
     const from: [number, number, number] = [-5, CAPSULE_CENTER_Y, 1.5];

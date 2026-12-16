@@ -212,14 +212,16 @@ export function sweepPlayer(p: SweepHost, playerPos: THREE.Vector3, playerId: st
   const centerY = playerPos.y + cap.centerOff;
   const capHalf = cap.half;
   const capRadius = cap.radius;
+  // Same sphere reject; capsule half-height inflates the reach so a
+  // head/foot catch can't slip past the midpoint estimate. Run it before
+  // the terrain read: nearly every shell/player pair rejects here.
+  if (segmentSphereReject(p, playerPos.x, centerY, playerPos.z, capRadius + capHalf + p.hitRadius + 0.5)) {return false;}
+
   // Wake is a target-side promise: grounded players only take true body
   // contact. The graze envelope above bodyRadius scales with the
   // target's feet-above-terrain, full at WAKE_ALT_FULL; no field = full.
   const scale = terrain ? wakeScaleAt(centerY - capHalf - capRadius - terrain.getHeight(playerPos.x, playerPos.z)) : 1;
   const effRadius = p.config.bodyRadius + Math.max(0, p.hitRadius - p.config.bodyRadius) * scale;
-  // Same sphere reject; capsule half-height inflates the reach so a
-  // head/foot catch can't slip past the midpoint estimate.
-  if (segmentSphereReject(p, playerPos.x, centerY, playerPos.z, capRadius + capHalf + p.hitRadius + 0.5)) {return false;}
 
   const dx = p.pos.x - p.prevPos.x;
   const dy = p.pos.y - p.prevPos.y;
