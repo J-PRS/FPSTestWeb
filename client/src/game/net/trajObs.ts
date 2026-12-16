@@ -32,11 +32,20 @@ export interface KfEvent {
   wt: number;
   age: number;
   elapsed: number;
+  /** elapsed-age in ms - wire transit/backlog staleness of this keyframe. */
+  lagMs: number;
   dtMs: number;
   dev: number;
   dx: number;
   dy: number;
   dz: number;
   clk?: number;
+  stale?: boolean;
 }
 export const kfEvents: KfEvent[] = [];
+
+/** Low-water keyframe transit estimate and stale-drop census. Bouncing
+ *  shells cannot extrapolate an old keyframe across unknown reflections;
+ *  lag far above the connection's normal transit means a newer periodic
+ *  keyframe is already behind it on the ordered reliable lane. */
+export const kfLag = { baseSec: -1, staleDrops: 0, n: 0 };

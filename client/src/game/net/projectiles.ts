@@ -20,7 +20,7 @@ import { wireProjRoster } from './projRoster.js';
 import type { NetDeps } from '../netHandlers.js';
 import { urlParams } from '../../core/params.js';
 
-export { keyframeReseat } from './trajProbe.js';
+export { keyframeReseat, kfLag } from './trajProbe.js';
 
 // C6 wire-history interpolation lost the shell-feel pilot to
 // self-simulating replicas. Keep it compiled behind an explicit dev pin
@@ -871,7 +871,7 @@ export function wireProjectiles(ctx: NetCtx): void {
       return;
     }
     if (elapsed === undefined) {snapKeyframeUnsynced(rp, position, velocity, age);}
-    else {keyframeReseat({ rp, position, velocity, age: age!, elapsed, wt: rp.config.weaponType ?? -1, id: projectileId, clk: nm().clockOffsetMs });}
+    else {keyframeReseat({ rp, position, velocity, age: age!, elapsed, wt: rp.config.weaponType ?? -1, id: projectileId, clk: nm().clockOffsetMs, gravity: rp.config.gravity, bouncy: rp.config.bounces === true, transit: (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000 });}
   };
 
   // Belt-sticky combo: the authority swallowed a belt sticky onto a

@@ -104,6 +104,19 @@ describe('keyframeReseat', (): void => {
     expect(rp.advances).toEqual([]); // negative delta refused - the snap alone corrects
     expect(rp.age).toBe(1); // clock still reseats to the keyframe epoch
   });
+
+  it('drops backlogged bounce keyframes that a newer periodic frame supersedes', async (): Promise<void> => {
+    const { keyframeReseat, kfLag } = await import('../game/net/projectiles');
+    kfLag.baseSec = 0.01;
+    kfLag.staleDrops = 0;
+    const rp = replica(1.4);
+    keyframeReseat({ rp, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 1.4, bouncy: true, transit: 0.01 });
+    expect(rp.pos.x).toBe(99); // obsolete pre-bounce truth must not rewind the replica
+    expect(rp.advances).toEqual([]);
+    expect(kfLag.staleDrops).toBe(1);
+    keyframeReseat({ rp, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 1.1, bouncy: true, transit: 0.01 });
+    expect(rp.pos.x).toBe(10); // fresh keyframes still correct normally
+  });
 });
 
 // Echo projections must age velocity with the same gravity they displace

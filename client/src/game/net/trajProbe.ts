@@ -5,9 +5,9 @@ import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
-import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents } from './trajObs.js';
+import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag } from './trajObs.js';
 
-export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents };
+export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag };
 
 type Pos3 = { x: number; y: number; z: number };
 
@@ -172,19 +172,31 @@ export interface KeyframeReseatArgs {
   wt?: number;
   id?: string;
   clk?: number;
+  gravity?: boolean;
+  bouncy?: boolean;
+  /** Estimated one-way wire transit in seconds, used only as the initial
+   *  low-water keyframe freshness baseline. */
+  transit?: number;
 }
 
-function noteKfEvent(a: KeyframeReseatArgs, rawDt: number, dev: number, dx: number, dy: number, dz: number): void {
+function noteKfEvent(a: KeyframeReseatArgs, rawDt: number, dev: number, delta: Pos3, stale = false): void {
+  const lagMs = Math.round((a.elapsed - a.age) * 1000);
+  // Aggregates already carry the healthy majority. Keep early baseline
+  // rows, then favor anomalies so a few thousand clean keyframes can't
+  // evict the one 100m correction the dump exists to explain.
+  if (kfEvents.length >= 20 && dev < 0.5 && Math.abs(rawDt) < 0.15 && lagMs < 150) {return;}
   kfEvents.push({
     id: a.id ?? '', wt: a.wt ?? -1,
     age: Math.round(a.age * 1000) / 1000,
     elapsed: Math.round(a.elapsed * 1000) / 1000,
+    lagMs,
     dtMs: Math.round(rawDt * 1000),
     dev: Math.round(dev * 100) / 100,
-    dx: Math.round(dx * 100) / 100,
-    dy: Math.round(dy * 100) / 100,
-    dz: Math.round(dz * 100) / 100,
+    dx: Math.round(delta.x * 100) / 100,
+    dy: Math.round(delta.y * 100) / 100,
+    dz: Math.round(delta.z * 100) / 100,
     clk: a.clk,
+    stale: stale || undefined,
   });
   if (kfEvents.length > 80) {kfEvents.shift();}
 }
@@ -193,7 +205,7 @@ function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py
   const { rp, velocity, age, wt = -1 } = a;
   const dx = rp.pos.x - px, dy = rp.pos.y - py, dz = rp.pos.z - pz;
   const dev = Math.hypot(dx, dy, dz);
-  noteKfEvent(a, rawDt, dev, dx, dy, dz);
+  noteKfEvent(a, rawDt, dev, { x: dx, y: dy, z: dz });
   kfDevStats.n += 1; kfDevStats.sum += dev;
   if (age < 0.2) {
     kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;
@@ -226,8 +238,26 @@ function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py
   if (dev > 3) {kfDevStats.over3 += 1;}
 }
 
+function staleBounceKeyframe(a: KeyframeReseatArgs, lag: number): boolean {
+  if (a.bouncy !== true) {return false;}
+  if (kfLag.baseSec < 0) {kfLag.baseSec = Math.max(0, a.transit ?? lag);}
+  else if (lag < kfLag.baseSec) {kfLag.baseSec += (lag - kfLag.baseSec) * 0.3;}
+  else {kfLag.baseSec += (lag - kfLag.baseSec) * 0.01;}
+  kfLag.n += 1;
+  // Tight bounce keyframes repeat every 150ms. A frame one full cadence
+  // past this connection's low-water transit is backlog, not freshness:
+  // the ordered lane already carries a newer state behind it.
+  return lag > kfLag.baseSec + 0.15;
+}
+
 export function keyframeReseat(a: KeyframeReseatArgs): void {
   const { rp, position, velocity, age, elapsed } = a;
+  const lag = Math.max(0, elapsed - age);
+  if (staleBounceKeyframe(a, lag)) {
+    kfLag.staleDrops += 1;
+    noteKfEvent(a, rp.age - age, 0, { x: 0, y: 0, z: 0 }, true);
+    return;
+  }
   // Mirror-fidelity metric: how far the replica's self-simulated state
   // sits from the authority's correction BEFORE it lands. Small = the
   // mirror is faithful and corrections invisible; large = divergence
@@ -246,7 +276,7 @@ export function keyframeReseat(a: KeyframeReseatArgs): void {
     // Ballistic projection (gravity-aware): a linear project inflates the
     // reading by 0.5*g*dt^2 (~0.4m at 200ms) and would convict the mirror
     // of the metric's own error.
-    const G = -20;
+    const G = a.gravity === false ? 0 : -20;
     measureKfDeviation(a, rawDt,
       position.x + velocity.x * dt,
       position.y + velocity.y * dt + 0.5 * G * dt * dt,
