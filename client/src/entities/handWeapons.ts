@@ -6,6 +6,7 @@ import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
 import { mkAutocannon } from './viewmodel/weaponsGeoAutocannon.js';
+import { warmGunHullWeld } from './playerOutline.js';
 
 // Hand-prop weapon geometry - the remote/3P gun used to be one generic
 // box+cylinder silhouette for every weapon. The real per-weapon shapes
@@ -121,4 +122,17 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   for (const m of out.mats) {markLeakMaterialRetained(m, true);}
   cache.set(id, out);
   return out;
+}
+
+/** Boot warm: build every authored hand-prop silhouette and its outline
+ *  weld once, behind the veil. First-use otherwise happens inside the
+ *  network handler for the first remote shot of that weapon (measured as
+ *  an ~11ms drain event). */
+export function warmHandWeaponGeos(): void {
+  for (const id of builders.keys()) {
+    try {
+      const hit = handWeaponGeo(id);
+      if (hit) {warmGunHullWeld(hit.geo);}
+    } catch { /* a weapon that cannot bake keeps the generic prop fallback */ }
+  }
 }

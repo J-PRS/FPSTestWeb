@@ -92,6 +92,26 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
   return hullMat;
 }
 
+function weldGunHullGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (geometry.index) {return geometry;}
+  const cachedWeld = hullWeldCache.get(geometry.uuid);
+  if (cachedWeld) {return cachedWeld;}
+  const posOnly = new THREE.BufferGeometry();
+  posOnly.setAttribute('position', geometry.attributes.position);
+  const welded = mergeVertices(posOnly);
+  posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
+  markLeakRetained(welded, true);
+  hullWeldCache.set(geometry.uuid, welded);
+  return welded;
+}
+
+/** Boot warm entry: pay the first-use position weld behind the veil instead
+ *  of inside whichever network event first reveals the weapon. */
+export function warmGunHullWeld(geometry: THREE.BufferGeometry): void {
+  if (!geometry.attributes.normal) {geometry.computeVertexNormals();}
+  weldGunHullGeometry(geometry);
+}
+
 /** Owns the enemy IFF hull meshes/material for one player model. */
 export class PlayerOutline {
   private hullMat: THREE.MeshBasicMaterial | null = null;
@@ -165,20 +185,7 @@ export class PlayerOutline {
       // veto the merge) so the extrude directions are smooth.
       // Body meshes skip this - they're already smooth-shaded and their
       // normals get skinned (a welded clone wouldn't animate).
-      let hgeo = m.geometry;
-      if (!m.geometry.index) {
-        const cachedWeld = hullWeldCache.get(m.geometry.uuid);
-        if (cachedWeld) {hgeo = cachedWeld;}
-        else {
-          const posOnly = new THREE.BufferGeometry();
-          posOnly.setAttribute('position', m.geometry.attributes.position);
-          const welded = mergeVertices(posOnly);
-          posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
-          hgeo = welded;
-          markLeakRetained(welded, true);
-          hullWeldCache.set(m.geometry.uuid, welded);
-        }
-      }
+      const hgeo = weldGunHullGeometry(m.geometry);
       const h = new THREE.Mesh(hgeo, this.hullMat);
       h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
       h.renderOrder = 2; h.frustumCulled = false;

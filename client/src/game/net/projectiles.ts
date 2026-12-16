@@ -636,10 +636,16 @@ function wireRemoteTail(deps: NetDeps, remoteProjectiles: Map<string, Projectile
   p.onDemoBounce = (pos, bounceVel, normal): void => {
     deps.lazyDemoManager?.()?.recordRemoteProjectileBounce(projectileId, pos, bounceVel, normal);
   };
+  const td0 = performance.now();
   deps.lazyDemoManager?.()?.recordRemoteProjectileFired(projectileId, position, velocity, weaponType ?? p.config.weaponType, ownerId);
+  fxJobSample('psTailDemo', performance.now() - td0);
   // Gun recoil kick on the shooter's remote model
+  const tf0 = performance.now();
   deps.world.remotePlayers.get(ownerId)?.fire(weaponType);
+  fxJobSample('psTailFire', performance.now() - tf0);
+  const ts0 = performance.now();
   sfx.shotAt(origin, p.config.weaponType, deps.world.remotePlayers.get(ownerId)?.vel);
+  fxJobSample('psTailSfx', performance.now() - ts0);
 }
 
 /** Identity/team/demo hooks a wire replica needs before it enters the

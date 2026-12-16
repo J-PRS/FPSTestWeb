@@ -18,6 +18,7 @@ import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/pro
 import { spawnWarmTransients } from '../effects/swingTrails.js';
 import { BallTrailDots } from '../effects/ballTrails.js';
 import { buildWeaponMeshes } from '../entities/viewmodel/weaponsGeo.js';
+import { warmHandWeaponGeos } from '../entities/handWeapons.js';
 import { initBlastLightPool } from '../effects/explosionLayers.js';
 import { makeContouredShield, makeShieldMaterial } from '../effects/shieldBubble.js';
 import { flushDebugPins } from '../effects/debugPins.js';
@@ -134,6 +135,11 @@ function kickModelWarm(st: LoopState): void {
  *  telemetry). Built 500m underground before the compile pass; projectile
  *  instances release after it. */
 function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
+  // Third-person hand props bake lazily on the first remote shot of each
+  // weapon otherwise; that bake + hull weld measured as an ~11ms network
+  // drain event. The catalog below warms viewmodel materials, not this
+  // merged hand-prop cache.
+  try { warmHandWeaponGeos(); } catch { /* generic prop fallback stays live */ }
   st.warmProjs = [];
   for (const cfg of WEAPON_CONFIGS) {
     try { st.warmProjs.push(buildProjectileMeshes(deps.sceneSetup.scene, cfg, _prewarmPos)); }
