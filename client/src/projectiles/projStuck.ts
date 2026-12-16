@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
+import { endMeshFade, releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
 import type { ProjectileConfig } from './types.js';
 import { bindToVictim, resolveBinding, type BoneBinding } from './stickRig.js';
 import type { Targetable } from '../entities/balls.js';
@@ -46,6 +46,7 @@ export interface StuckHost {
   glowMesh: THREE.Mesh | null;
   updateMesh(): void;
   explode(): void;
+  terrainHeightAt(x: number, z: number): number | null;
   popClass?: string;
   fuseTtl(): number | undefined;
   /** Seconds since arming (-1 while unarmed - sticks arm on contact). */
@@ -213,11 +214,25 @@ export class ProjStuck {
       h.pos.addScaledVector(_velDir, EMBED_DEPTH);
       h.mesh.quaternion.setFromUnitVectors(_FORWARD, _velDir);
     }
+    // Grazing hits slide the tip forward off downhill dirt and the whole
+    // corpse ends up hovering. Drop it back onto the surface - small
+    // drops only, or arrows stuck in low walls would snap to the ground
+    // (structure hits share the hitPoint channel with terrain).
+    const groundY = h.terrainHeightAt(h.pos.x, h.pos.z);
+    if (groundY !== null) {
+      const drop = h.pos.y - groundY;
+      if (drop > 0 && drop < 0.6) {h.pos.y = groundY;}
+    }
     h.prevPos.copy(h.pos);
     // vel kept: the impact effect reads it this same frame to orient
     // the flash + kick sparks back along the shot line.
     h.mesh.position.copy(h.pos);
     h.mesh.scale.setScalar(1);
+    // A shell embedding inside its spawn fade-in would keep the cloned
+    // near-zero-opacity material forever - embedded shells never run the
+    // updateMesh fade progression. End the fade so the pool renders the
+    // corpse opaque, then sync (the sync skips fading shells by design).
+    endMeshFade(h.mesh);
     syncProjectileInstance(h.mesh);
     if (h.glowMesh) { releaseProjectileInstance(h.glowMesh); h.glowMesh = null; }
     return true;

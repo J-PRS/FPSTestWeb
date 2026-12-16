@@ -450,6 +450,11 @@ export class Projectile {
   // free functions so they're testable without a scene-bound projectile.
 
   private _terrainRef: Terrain | null = null;
+  /** Rendered-terrain height oracle for corpse planting - the visual
+   *  sweep's own heightfield, not the authority-matching one. */
+  terrainHeightAt(x: number, z: number): number | null {
+    return this._terrainRef ? this._terrainRef.getHeight(x, z) : null;
+  }
   update(dt: number, terrain: Terrain, balls?: Targetable[], remotePlayers?: Map<string, THREE.Vector3>, obstacles?: SweepObstacle[], playerClasses?: Map<string, string>): void {
     if (this.dead) {return;}
     this._terrainRef = terrain;

@@ -304,7 +304,7 @@ function beginMeshFade(scene: THREE.Scene, mesh: THREE.Mesh, mat: THREE.Material
 /** End a shell's opacity-fade window: drop the standalone transparent
  *  mesh, hand rendering back to the instanced pool. Idempotent - the
  *  release path calls it for shells dying mid-fade. */
-function endMeshFade(m: THREE.Mesh): void {
+export function endMeshFade(m: THREE.Mesh): void {
   const fade = (m as SlotTag).__fade;
   if (!fade) {return;}
   m.removeFromParent();
