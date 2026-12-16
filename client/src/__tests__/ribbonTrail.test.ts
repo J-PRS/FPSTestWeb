@@ -331,3 +331,14 @@ describe('stamp-driven motion (net ball churn)', (): void => {
     r.dispose();
   });
 });
+
+describe('RibbonTrail movement fallback', (): void => {
+  it('a velocity-less but moving host faces the ribbon from real travel', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00 });
+    const zero = new THREE.Vector3(0, 0, 0);
+    r.push(pos(0), zero);
+    r.push(pos(1), zero);
+    expect((r as unknown as { count: number }).count).toBe(1);
+    r.dispose();
+  });
+});

@@ -450,6 +450,7 @@ RibbonTrail.reapedStale += 1;
     this.followManaged = false;
     this.jumpHint = undefined; // pooled ribbons must not leak a prior owner's hint closure
     this.zombieHinted = false;
+    this._pushX = Number.NaN;
     this.claimSlot(scene);
   }
 
@@ -477,6 +478,19 @@ RibbonTrail.reapedStale += 1;
   /** Last COMMITTED position - push() measures travel against this, never
    *  the welded head (follow re-pins px[head], corrupting the distance). */
   private _lx = Number.NaN; private _ly = 0; private _lz = 0;
+  /** Last push position - velocity-less wire replicas still get a facing
+   *  from real movement instead of starving the ribbon outright. */
+  private _pushX = Number.NaN; private _pushY = 0; private _pushZ = 0;
+
+  private pushFacing(pos: THREE.Vector3, vel: THREE.Vector3): boolean {
+    _dir.copy(vel);
+    if (_dir.lengthSq() < 1e-6 && Number.isFinite(this._pushX)) {
+      _dir.set(pos.x - this._pushX, pos.y - this._pushY, pos.z - this._pushZ);
+    }
+    const moving = _dir.lengthSq() >= 1e-6;
+    this._pushX = pos.x; this._pushY = pos.y; this._pushZ = pos.z;
+    return moving;
+  }
 
   /** Record a new sample at the projectile's current position/facing.
    *  `wScale` tapers the strip at this sample (0 = pin to a point). */
@@ -509,9 +523,7 @@ RibbonTrail.reapedStale += 1;
 RibbonTrail.nanPushes += 1;
       return;
     }
-    _dir.copy(vel);
-    const spd = _dir.length();
-    if (spd * spd < 1e-6) {this.starvedPushes += 1; return; }
+    if (!this.pushFacing(pos, vel)) {this.starvedPushes += 1; return; }
     // A live push is proof of ownership life - stronger than update()'s
     // stamp, since an orphaned ribbon (owner dead = driver released) is
     // never pushed. sweepStale reads lastUpdateAt only, and the entity
@@ -665,6 +677,7 @@ RibbonTrail.nanPushes += 1;
     this.liveFrom = 0;
     this.starvedPushes = 0;
     this._lx = Number.NaN;
+    this._pushX = Number.NaN;
     this.ws.fill(1);
     this.sf.fill(1);
     // The fade buckets are stale after a clear - a reused index whose
