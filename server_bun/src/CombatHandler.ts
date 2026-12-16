@@ -882,13 +882,21 @@ w.n += 1;
     return seenAt !== undefined && now - seenAt < CombatHandler.SHOT_DEDUPE_MS;
   }
 
-  /** Melee intent: the swing point is server-derived (rewound origin +
-   *  aim offset), so a forged position can't widen the arc - the old
-   *  aoeShot claim carried a client position for exactly this math. */
+  /** Melee intent: the blast anchors at the shooter origin itself, so a
+   *  forged position can't widen the arc - the old aoeShot claim carried
+   *  a client position for exactly this math. WYSIWYG (2026-12-15): the
+   *  client predicts contact as victim-within-MELEE_RANGE+hitRadius of
+   *  the PLAYER CENTER inside a wide aim cone; anchoring the blast at
+   *  the same center makes the server envelope a superset of that cone
+   *  (cone subset sphere), so a painted hit can never strand outside it.
+   *  The old forward-offset point (dir x reach*0.7, +1.2y) missed most
+   *  facehug paints: a victim hugging beside/behind the fist's forward
+   *  point passed the client cone but landed outside the offset sphere,
+   *  worse after the ~115ms lag-comp rewind slid strafing victims ~1.5m
+   *  further off-axis - measured 15/15 env-gate refusals in one match,
+   *  1 of 9 swings paying (rim-band 25 vs painted 50/75). */
   private meleeIntent(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3): void {
     this.clearDraw(playerId); // the swing throws the bow hand forward - no draw survives a melee lunge
-    const meleeStats = getWeaponStats(WeaponType.Melee);
-    const reach = meleeStats ? meleeStats.aoeRadius * 0.7 : 2.2;
     const l = dhypot3(dir.x, dir.y, dir.z) || 1;
     const mpos = claimOrigin(player, this.uplinkMsOf(playerId, msg), msg.pos);
     // The creature half of the swing pays here too - same derived
@@ -897,7 +905,8 @@ w.n += 1;
     this.deps.emit?.({ type: 'meleeSweep', playerId, pos: mpos, dir: { x: dir.x / l, y: dir.y / l, z: dir.z / l } });
     this.aoe.handleAOEShot(playerId, {
       type: 'aoeShot',
-      position: { x: mpos.x + (dir.x / l) * reach, y: mpos.y + 1.2 + (dir.y / l) * reach, z: mpos.z + (dir.z / l) * reach },
+      position: { x: mpos.x, y: mpos.y, z: mpos.z },
+      dir: { x: dir.x / l, y: dir.y / l, z: dir.z / l },
       weaponType: WeaponType.Melee, excludeTargetId: null,
     });
     const meleeWid = this.deps.widOf?.(playerId);
@@ -1469,7 +1478,7 @@ win.violations += 1;
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 }): void {
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number; staticBlast?: boolean }): void {
     this.blast.serverBlast(ownerId, position, weaponType, excludeTargetId, opts);
   }
 

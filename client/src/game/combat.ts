@@ -14,7 +14,7 @@ import { createShocklance } from './combat/shocklance.js';
 import { createRepair } from './combat/repair.js';
 import { createHealBeam } from './combat/healbeam.js';
 import { hitTargetLocal, onTargetDestroyed } from './combat/impact.js';
-import { processProjectileExplosion, slam, updateProjectiles } from './combat/projectiles.js';
+import { detonateManual as detonateManualImpl, processProjectileExplosion, slam, updateProjectiles } from './combat/projectiles.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { classCanFire } from '../../../shared/botClasses.js';
 import { volatileVisualsSeated } from './net/resync.js';
@@ -23,7 +23,7 @@ import { volatileVisualsSeated } from './net/resync.js';
 export type { CombatDeps, CombatCtx, FireArgs, ExplosionArgs } from './combat/types.js';
 // impact.ts reached in for the shared explosion pipeline - keep the old
 // import path alive so the re-point is one line here, not churn there.
-export { processProjectileExplosion } from './combat/projectiles.js';
+export { processProjectileExplosion, detonateManual } from './combat/projectiles.js';
 
 export function createCombat(deps: CombatDeps) {
 
@@ -116,6 +116,7 @@ export function createCombat(deps: CombatDeps) {
     onMelee: (...args: Parameters<typeof fire.onMelee>): void => { if (volatileVisualsSeated()) {fire.onMelee(...args);} },
     onLightning: lightning,
     slam: (pos: THREE.Vector3, impactSpeed: number): void => slam(c, pos, impactSpeed),
+    detonateManual: (wt: number): void => detonateManualImpl(c, wt),
     updateProjectiles: (dt: number, rawDt?: number): void => updateProjectiles(c, dt, rawDt),
     updateBeamVisual: (): void => { updateBeamVisual(); rep.updateBeamVisual(); hb.updateBeamVisual(); },
     hitTargetLocal: (t: Targetable, dmg: number, attackerId?: string): boolean => hitTargetLocal(c, t, dmg, attackerId),

@@ -802,8 +802,20 @@ export class RoomProjectiles {
   }
 
   /** Glue a contact-frozen bomb at `at` - on a player it rides them
-   *  (`off` in body space), anywhere else it sits until the fuse. */
-  attach(proj: LiveProj, at: Vec3, playerId?: string): void {
+   *  (`off` in body space), anywhere else it sits until the fuse.
+   *  `epochPos` is the victim's position AT THE CONTACT EPOCH when the
+   *  sweep rewound them (paint-epoch retro lanes test a victim seconds-
+   *  of-skiing behind live truth): without it `off` embeds the rewind
+   *  delta and the charge rides meters behind the body it stuck to. */
+  attach(proj: LiveProj, at: Vec3, playerId?: string, epochPos?: Vec3): void {
+    // Live-play census: victim-vs-world stick registration per weapon.
+    // The hornet merge can only group victim sticks - if attachV stays
+    // zero in live play while the harness proves the path, the divergence
+    // is upstream in the contact sweep, not the merge.
+    if (proj.weaponType === 49) {
+      const key = playerId ? 'wt49.attachV' : 'wt49.attachW';
+      this.room.health?.set(key, (this.room.health?.get(key) ?? 0) + 1);
+    }
     // The fuse clock starts at ATTACH, not birth - a lobbed bomb midair
     // is inert by design (same contract the client replica reads), so
     // expiry measures age past this stamp, not raw age. Without it the
@@ -811,7 +823,8 @@ export class RoomProjectiles {
     // wt18 epoch-divergence class: replicas outliving server shells.
     if (playerId) {
       const t = this.room.players.getPlayer(playerId);
-      proj.stuck = { playerId, atAge: proj.p.age, off: t ? { x: at.x - t.position.x, y: at.y - t.position.y, z: at.z - t.position.z } : { x: 0, y: 0, z: 0 } };
+      const ep = epochPos ?? t?.position;
+      proj.stuck = { playerId, atAge: proj.p.age, off: ep ? { x: at.x - ep.x, y: at.y - ep.y, z: at.z - ep.z } : { x: 0, y: 0, z: 0 } };
     } else {
       proj.stuck = { atAge: proj.p.age, off: { x: 0, y: 0, z: 0 } };
     }
@@ -917,8 +930,17 @@ export class RoomProjectiles {
     const radiusScale = bodyDirect ? directHitAoeBonus(proj.weaponType) : 1;
     const merge = victimMergeAbsorb(this, proj);
     const dmgScale = merge?.dmgScale;
-    const blastAt = merge?.at ?? at;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale });
+    // A victim-riding charge blasts AT the victim, not its own position:
+    // the stuck offset is a contact-epoch approximation (rewind/ghost
+    // witnesses disagree with live truth by victim-speed x rewind-depth),
+    // and a shaped charge glued to a body physically goes off on that
+    // body. The merge path already centers victim-live for the same
+    // reason - solo pops were the trailing-fringe-damage class.
+    const stuckVictim = proj.stuck?.playerId === undefined ? undefined : this.room.players.getPlayer(proj.stuck.playerId);
+    const blastAt = merge?.at
+      ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
+      ?? at;
+    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined });
     this.clusterRain(proj, blastAt);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;

@@ -1,48 +1,52 @@
-// CPU profile under 5x throttle on the LIVE server room - real remotes,
-// real phases. CDP Profiler.start → stop, then self-time attribution
-// per (function,url,line). No phase guesses - actual hot functions.
+// CPU-profile probe - joins the live brawl, records a V8 sampling
+// profile through the CDP, then aggregates SELF time by function+url.
+// Answers "which function owns the render/fx/player lanes" exactly,
+// no guessing, no instrumentation. Scratch probe, not a gate.
+// Run: E2E_GPU=1 bun _tools/e2e/_cpuprof.ts [seconds]
 import { launchClient, closeClient } from './browser.ts';
-import { upStack } from './env.ts';
-const secs = Number(process.argv[2] ?? 15);
-const throttle = Number(process.argv[3] ?? 5);
-const settle = Number(process.argv[5] ?? 20);
-const stack = await upStack();
-const url = (process.argv[4] && process.argv[4] !== '-') ? process.argv[4] : stack.clientUrl('&mode=ctf&bots=16&autopilot=1');
-const client = await launchClient(url);
-try {
-  await client.page.waitForFunction('window.__test && window.__test.player', { timeout: 120000 });
-  const cdp = await client.page.createCDPSession();
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
-  await new Promise(r => setTimeout(r, settle * 1000)); // remotes/models load BEFORE the window
-  await cdp.send('Profiler.enable');
-  await cdp.send('Profiler.start');
-  await new Promise(r => setTimeout(r, secs * 1000));
-  const { profile } = await cdp.send('Profiler.stop');
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
-  const self = new Map<string, { name: string; url: string; line: number; us: number; hits: number }>();
-  const nodes = new Map<number, any>();
-  for (const n of profile.nodes) {nodes.set(n.id, n);}
-  // samples[i] hit during timeDeltas[i] us - attribute to the LEAF node
-  for (let i = 0; i < (profile.samples ?? []).length; i += 1) {
-    const id = profile.samples[i];
-    const dt = profile.timeDeltas[i] ?? 0;
-    const n = nodes.get(id);
-    if (!n) {continue;}
-    const cf = n.callFrame;
-    const base = cf.url.split('/').pop() ?? '?';
-    const key = `${cf.functionName || '(anon)'}|${base}:${cf.lineNumber + 1}`;
-    const row = self.get(key) ?? { name: cf.functionName || '(anon)', url: base, line: cf.lineNumber + 1, us: 0, hits: 0 };
-    row.us += dt; row.hits += 1;
-    self.set(key, row);
-  }
-  const total = [...self.values()].reduce((s, r) => s + r.us, 0);
-  const top = [...self.values()].sort((a, b) => b.us - a.us).slice(0, 60);
-  const { writeFileSync } = await import('node:fs');
-  writeFileSync('_scratch/cpuprof_raw.json', JSON.stringify(profile));
-  console.log(JSON.stringify({
-    total_ms: Math.round(total / 1000),
-    throttle, secs,
-    rows: top.map(r => ({ fn: r.name, file: `${r.url}:${r.line}`, ms: +(r.us / 1000).toFixed(1), pct: +(r.us / total * 100).toFixed(1) })),
-  }, null, 1));
-} finally { await closeClient(client); }
+const SECS = Number(process.argv[2] ?? 30);
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1';
+
+const client = await launchClient(URL, { preload: "localStorage.setItem('fps-autoq','false')" });
+await new Promise((r) => setTimeout(r, 12000)); // warmup past join compile
+
+const cdp = await client.page.createCDPSession();
+await cdp.send('Profiler.enable');
+await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+await cdp.send('Profiler.start');
+console.log(`profiling ${SECS}s`);
+await new Promise((r) => setTimeout(r, SECS * 1000));
+const { profile } = await cdp.send('Profiler.stop') as { profile: {
+  nodes: { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; hitCount: number; children?: number[] }[];
+  samples: number[]; timeDeltas: number[];
+}};
+
+interface Agg { self: number; fn: string }
+const selfTime = new Map<number, number>();
+const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+// timeDeltas[i] is the dwell at samples[i]
+const sampleCount = new Map<number, number>();
+for (const s of profile.samples) { sampleCount.set(s, (sampleCount.get(s) ?? 0) + 1); }
+for (const n of profile.nodes) {
+  const hits = sampleCount.get(n.id) ?? 0;
+  if (hits > 0) { selfTime.set(n.id, hits); }
+}
+const agg = new Map<string, number>();
+let totalHits = 0;
+for (const [id, hits] of selfTime) {
+  const n = byId.get(id)!;
+  totalHits += hits;
+  const cf = n.callFrame;
+  const name = cf.functionName || '(anon)';
+  // Line-level identity: overloaded names (update/render/tick) attribute
+  // to their real owner instead of merging into one vague bucket.
+  const key = `${name}@${cf.lineNumber}`;
+  agg.set(key, (agg.get(key) ?? 0) + hits);
+}
+const sorted = [...agg.entries()].toSorted((a, b) => b[1] - a[1]);
+console.log(`total samples: ${totalHits}`);
+for (const [fn, hits] of sorted.slice(0, 45)) {
+  console.log(`${(hits / totalHits * 100).toFixed(1).padStart(5)}% ${fn}`);
+}
+await closeClient(client);

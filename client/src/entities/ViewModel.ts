@@ -50,12 +50,13 @@ const SWITCH_DIP_ROT = -0.35; // muzzle tips down as it holsters
 // enough to read INACTIVE while staying inside the viewport, muzzle
 // tipping down. The full holster dip would sink it past the frustum
 // floor (rest y already sits near the bottom edge at this depth).
-const EMPTY_DIP_Y = -0.09;
+const EMPTY_DIP_Y = -0.03;
+const EMPTY_DIP_Z = 0.05; // pulls toward the camera - bigger in frame, not sunk
+const EMPTY_DIP_ROT = -0.3;
 const LB_CANT_Y = -0.1; // undrawn bow rides low, out of the ski sightline
 const LB_DRAW_Y = 0.12;  // drawn bow rises so the nock/arrow line sits in frame - watching the arrow come back IS the draw feedback
 const LB_DRAW_X = -0.09; // and slides toward center, same reason
 const LB_CANT_ROLL = -0.16; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean
-const EMPTY_DIP_ROT = -0.45;
 
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil
@@ -561,7 +562,7 @@ export class ViewModel {
     const target = this.tmpDir.set(
       this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X + this.lbRaise * (isLb ? LB_DRAW_X : 0),
       REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y * (isLb ? 2.2 : 1) + thrust * THRUST_Y + lbLift * LB_CANT_Y + this.lbRaise * (isLb ? LB_DRAW_Y : 0),
-      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
+      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + this.emptyDip * EMPTY_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     ); // the bow is TALL: a gun-depth punch leaves the upper limb in frame - the melee swing must nearly holster it, so the bow swings over twice as deep
     // Kick contribution isolated for inspect consumers: the recoil is
     // written into vm.group's transform, but gunlab's inspect anchor

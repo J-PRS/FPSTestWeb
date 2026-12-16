@@ -1,4 +1,4 @@
-import { simMs } from '../src/simClock.ts';
+import { simMs, simNow } from '../src/simClock.ts';
 import { describe, it, expect } from 'bun:test';
 import { CombatHandler } from '../src/CombatHandler.ts';
 import { PlayerManager } from '../src/PlayerManager.ts';
@@ -274,7 +274,10 @@ describe('bot fire legality', () => {
     players.addPlayer('BOT-1');
     players.addPlayer('v1');
     const bot = players.getPlayer('BOT-1')!;
-    expect(bot.protectedUntil).toBeGreaterThan(Date.now());
+    // Shield-up is a sim-clock fact: comparing against wall Date.now()
+    // breaks whenever a scenario harness froze the clock earlier in
+    // this process (bun runs files in one process, the warp is global).
+    expect(bot.protectedUntil).toBeGreaterThan(simNow());
     combat.botAttack('BOT-1', 'v1', WeaponType.BoltLauncher);
     expect(bot.protectedUntil).toBe(simMs(0));
   });

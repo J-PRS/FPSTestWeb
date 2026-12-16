@@ -107,6 +107,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/2026-10-24_PROFILING_HOTSPOTS.md` | 512-player soak CPU profile: phase + function hotspots; send/fanout/encoding dominate; prioritized optimization roadmap |
 | `_docs/2026-10-24_CLASS_WEAPON_LOCKS.md` | Class-lock design: the caliber ladder (light=precision, medium=mid ordnance, heavy=siege), per-weapon rationale/pros/cons, exact-class vs floor lock choice |
 | `_docs/2026-10-24_UNIVERSAL_WEAPONS.md` | Universal arsenal rundown - every non-class-locked weapon verified against weaponRows: signature trio, sidearm floor, belt-pool throws, placement rules + watch conditions |
+| `_docs/2026-12-15_LONGBOW_SPEC.md` | **Longbow weapon spec** - hold-to-draw Hanzo-feel precision bow: 60->160 m/s draw scaling (bolt 120 hole in the ladder), no movement penalty by design (vision is the cost), powered-compound no-arms vm pose state machine, stick-in-player arrows, class placement open, implementation map + open questions |
 | `_docs/2026-10-24_SKILLS_DEPLOYABLES.md` | Q-skill slot (8 skills), perks, and belt-priced deployables rundown - shared energy/belt economies, per-item pros/cons, watch list (turtle loops, cloak+satchel, niche overlaps) |
 | `_docs/2026-10-24_DUEL_MODE_IDEAS.md` | Duel-mode design: held-token headhunt scoring tradeoffs + "Retribution" fuse (death-lights-a-comeback-fuse mechanic) |
 | `_docs/2026-10-24_NETCODE_HEURISTIC_AUDIT.md` | Netcode heuristic audit - every guess/estimate needs a way to unbrick itself if it guessed wrong; per-mechanism fail-safety review |

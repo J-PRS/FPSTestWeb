@@ -252,6 +252,19 @@ function bodySweep(cx: Sweep): boolean {
     // the legacy full wake.
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
+    // wt49 live-play census: the hornet victim-stick drought. bodyTry
+    // is the only door to attach() - count how close hornet shells ever
+    // GET, so a zero attachV reads as 'shells never near victims' (birth
+    // divergence) vs 'near but rejected' (envelope/epoch geometry).
+    if (proj.weaponType === 49) {
+      const h = r.room.health;
+      const bump = (k: string): void => { h?.set(k, (h?.get(k) ?? 0) + 1); };
+      bump('wt49.try');
+      const over = pd - stats.bodyRadius - cap.radius;
+      if (over < 1) {bump('wt49.w1');}
+      else if (over < 3) {bump('wt49.w3');}
+      else if (over < 10) {bump('wt49.w10');}
+    }
     // `<=` not `>`: a NaN distance must MISS like the old positive test.
     let lanePay: string | null = null;
     if (!(pd <= treach + cap.radius)) {
@@ -329,7 +342,7 @@ function bodySweep(cx: Sweep): boolean {
     if (ghostDrawn) {r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);}
     // Wake contact counts as a hit but earns no airtime ramp - the
     // skillshot bonus is body-contact only, like the claim path.
-    if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
+    if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid, { x: gx, y: gy, z: gz }); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
     r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), undefined, gd);
@@ -512,7 +525,12 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // body, but the victim payment is the same verification problem -
     // excluding them stranded every painted javelin hit on the legacy
     // estimate-based swept test (the wt20 voided class).
-    if (stats.fuseOnly || stats.stick) {return false;}
+    // fuseOnly stays excluded (contact means nothing - the bomb cooks
+    // wherever it landed), but stick shells MUST retro-test: contact is
+    // their entire damage delivery, and the strict sweep diverges from
+    // the painted arc by birth reconstruction, so live victim-sticks
+    // almost only ever arrive through this lane. latePay attaches them.
+    if (stats.fuseOnly) {return false;}
     const bodyArm = stats.bodyArmTime ?? stats.armTime;
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
     const owner = r.room.players.getPlayer(proj.ownerId);
@@ -661,6 +679,12 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     }
     // srvlanes never counted this lane (it lives outside bodyTry).
     r.room.health?.set('shot.latePay', (r.room.health?.get('shot.latePay') ?? 0) + 1);
+    // Stick weapons attach here too - the retro credit is how most live
+    // victim contacts arrive (the strict sweep diverges from the painted
+    // arc by birth reconstruction), and detonating instead consumed the
+    // shell at contact: victim got a stray ~24 blast, nothing ever stuck,
+    // and the hornet merge starved for lack of victim-stuck shells.
+    if (stats.stick) { r.attach(proj, at, victimId, tp); return true; }
     r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius), undefined, gd);
     return true;
   }

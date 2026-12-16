@@ -38,6 +38,8 @@ export function victimMergeAbsorb(r: RoomProjectiles, proj: Proj): { dmgScale: n
     if (sib.weaponType === proj.weaponType && sib.stuck?.playerId === victim) {sibs.push(sib);}
   }
   if (sibs.length === 0) {return undefined;}
+  r.room.health?.set('wt49.merge', (r.room.health?.get('wt49.merge') ?? 0) + 1);
+  r.room.health?.set('wt49.mergeN', (r.room.health?.get('wt49.mergeN') ?? 0) + sibs.length);
   for (const sib of sibs) {
     r.projs.delete(sib.id);
     r.edgeGone(sib, sib.p.pos, sib.contactAge ?? sib.p.age, false, false, false);
@@ -66,9 +68,11 @@ export function detonateSticks(r: RoomProjectiles, ownerId: string, weaponType: 
   for (const old of r.projs.values()) {
     if (old.ownerId === ownerId && old.weaponType === weaponType) {ids.push(old.id);}
   }
+  if (weaponType === 49) {r.room.health?.set('wt49.detShells', (r.room.health?.get('wt49.detShells') ?? 0) + ids.length);}
   for (const id of ids) {
     const proj = r.projs.get(id);
     if (!proj) {continue;} // absorbed into a victim-merge by a sibling's pop
+    if (weaponType === 49) {r.room.health?.set('wt49.detPops', (r.room.health?.get('wt49.detPops') ?? 0) + 1);}
     r.detonate(proj, proj.p.pos);
   }
 }
