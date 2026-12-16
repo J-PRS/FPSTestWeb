@@ -62,7 +62,11 @@ export class WtBotSocket {
     // The dependency lives in server_bun (the production WT endpoint);
     // import it by path because this harness sits outside that package.
     const { connect, toWebTransport } = await import('../../server_bun/node_modules/@webtransport-bun/webtransport/dist/index.js') as { connect: ConnectFn; toWebTransport: ToWebTransportFn };
-    const native = await connect(`https://${host}:${info.port}`, {
+    // Loopback server-side probes need the real listener port even though
+    // /wthash correctly advertises the public redirect port to Internet
+    // clients. Normal harnesses leave this unset.
+    const wtPort = Number(process.env.FPS_NETBOT_WT_PORT ?? info.port);
+    const native = await connect(`https://${host}:${wtPort}`, {
       serverCertificateHashes: [{ algorithm: 'sha-256', value: hash }],
       // The tick stream is continuous server-to-client volume. Native
       // client defaults otherwise exhaust flow-control credit in tens of
