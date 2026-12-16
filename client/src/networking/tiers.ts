@@ -19,16 +19,6 @@ const MISS_CACHE_MS = 30_000;
 
 const logger = netLogger('NetTiers');
 
-/** Sustained-quality verdict for a live WT lane. Loss alone is the clean
- *  datagram signal; server-echo RTT catches the reliable lane starving when
- *  retransmission/queueing has not yet become a total stall. Bootstrap and
- *  persistence windows stay in NetworkManager so this pure policy is testable. */
-export function wtBadCause(lossPct: number, srvRttMs: number): string | null {
-  if (lossPct >= 10) {return `tick loss ${Math.round(lossPct)}%`;}
-  if (srvRttMs >= 500) {return `srvPing ${Math.round(srvRttMs)}ms`;}
-  return null;
-}
-
 /** Tier pin - the net worker can't read ?net off window.location, so the
  *  caller (WorkerTransport init / page code) passes it down. */
 export interface TierOpts { net?: string; norotate?: boolean }

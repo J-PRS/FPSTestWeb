@@ -4,7 +4,7 @@ import { benchTier, unbenchTiers } from '../networking/tiers.js';
 describe('wt tier bench escalation', (): void => {
   afterEach((): void => { vi.useRealTimers(); unbenchTiers(); });
 
-  it('keeps the first quality bench long but doubles repeated flaps', (): void => {
+  it('keeps the first failure bench long but doubles repeated flaps', (): void => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
     expect(benchTier('wt', 120_000) - 10_000).toBe(120_000);

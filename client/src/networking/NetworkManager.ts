@@ -3,7 +3,7 @@ import { encodePosition, encodeInputMove, encodeWireJson, encodePosClaim, encode
 import type { ClientMessage, ServerMessage, GameStatePlayer, IntelContact, LocalPlayerState, SnapshotPlayer, TransportKind } from '../../../shared/protocol.js';
 import type { PickupKind } from '../../../shared/pickups.js';
 import type { DeployKind } from '../../../shared/deployables.js';
-import { TieredTransport, benchTier, rewardTier, wtBadCause } from './tiers.js';
+import { TieredTransport, benchTier, rewardTier } from './tiers.js';
 import { WorkerTransport } from './WorkerTransport.js';
 import type { GameTransport, TransportFactory } from './transport.js';
 import { NetTelemetry } from './netTelemetry.js';
@@ -327,15 +327,11 @@ export class NetworkManager {
    *  outer respawn so an inner lane's own reconnect always wins. */
   private deadSince: number | null = null;
   private jsonLaneReconnects = 0;
-  /** First watchdog tick that saw sustained WT-quality evidence. */
-  private wtBadSince = 0;
   /** Main-thread bench memory. Browser transport state lives inside a
    *  per-connect worker, so worker-local module benches evaporate exactly
    *  when the reconnect that needs them spawns a fresh worker. */
   private wtBenchUntil = 0;
   private static readonly STALL_MS = 4000;
-  private static readonly WT_BAD_WARMUP_MS = 12_000;
-  private static readonly WT_BAD_FOR_MS = 4000;
   /** JSON events (ping/stateHash/hits/spawns) land several times a second
    *  in any live room - 10s of silence while ticks flow is a dead lane,
    *  never a quiet match. */
@@ -371,7 +367,6 @@ export class NetworkManager {
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
     this.lastRxAt = Date.now();
-    this.wtBadSince = 0;
     this.stallTimer ??= setInterval((): void => this.checkStall(), 1000);
     const dial = (): Promise<void> => new Promise((resolve, reject): void => {
       try {
@@ -534,23 +529,10 @@ export class NetworkManager {
       return;
     }
     const now = Date.now();
-    const wtWhy = this.wtQualityCause(now);
-    if (wtWhy) {
-      if (this.wtBadSince === 0) {this.wtBadSince = now;}
-      // Catastrophic loss is not worth four seconds of dead reckoning:
-      // 10-25% can be a transient WiFi burst, but >=25% means the lane is
-      // already unusable and WS should take over on the next watchdog tick.
-      const badForMs = this.telemetry.packetLoss(now) >= 25 ? 1500 : NetworkManager.WT_BAD_FOR_MS;
-      if (now - this.wtBadSince >= badForMs) {
-        logger.warn(`wt lane degraded: ${wtWhy} for ${Math.round((now - this.wtBadSince) / 1000)}s - benching tier and reprobing`);
-        this.benchWt(120_000);
-        this.wtBadSince = 0;
-        this.rebuildLane();
-        return;
-      }
-    } else {
-      this.wtBadSince = 0;
-    }
+    // Loss/RTT alone are path verdicts, not WT verdicts: the raw-UDP
+    // control lost the same tick seqs at the same milliseconds as WT.
+    // Benching WT for shared loss would trade partial datagram delivery
+    // for TCP head-of-line stalls with no network benefit.
     this.maybeNackTickStarvation(now);
     const stall = this.laneStall();
     if (!stall.laneDead && (stall.lastRx === 0 || stall.silent < NetworkManager.STALL_MS)) {
@@ -606,15 +588,6 @@ export class NetworkManager {
    *  wtBenchUntil is forwarded into every future net worker. */
   private benchWt(ms: number): void {
     this.wtBenchUntil = benchTier('wt', ms);
-  }
-
-  /** WT quality verdict for this second's watchdog tick. Delivery-gap and
-   *  client-ping are deliberately excluded: both can be main-thread artifacts,
-   *  while seq loss and server-echo RTT are wire truths. */
-  private wtQualityCause(now: number): string | null {
-    if (this.ws?.tier !== 'wt' || urlParams.net === 'wt' || this.msSinceConnect() < NetworkManager.WT_BAD_WARMUP_MS) {return null;}
-    const srvRtt = this.serverPingMs ?? this.telemetry.ping;
-    return wtBadCause(this.telemetry.packetLoss(now), srvRtt);
   }
 
   /** Time-driven recovery for a loss burst. Seq holes are only visible
