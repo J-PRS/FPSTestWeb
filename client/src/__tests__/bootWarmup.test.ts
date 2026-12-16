@@ -123,6 +123,7 @@ describe('precompileSceneHDR', () => {
     const compileTargets: (unknown)[] = [];
     let bound: unknown = 'unset';
     const renderer = {
+      info: { programs: [] },
       setRenderTarget(target: unknown): void { bound = target; targets.push(target); },
       compile(): void { compileTargets.push(bound); },
     };
