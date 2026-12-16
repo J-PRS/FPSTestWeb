@@ -51,6 +51,9 @@ ssh -i "$KEY" "$HOST" "
       humans=\$(for p in 8001 8002 8003; do curl -s -m 3 \"http://127.0.0.1:\$p/metrics?key=\$AKEY\"; echo; done | SKIPN='$SKIPN' python3 /tmp/deploy_drain.py 2>/dev/null || echo '?')
       echo \"deploy: drain wait \${i}x5s humans=\$humans\"
       [ \"\$humans\" = \"0\" ] && break
+      # Explicit operator force: the approval already accepted the match
+      # interruption, so spending two minutes in a doomed drain is pure delay.
+      [ \"\${FPS_DEPLOY_FORCE:-0}\" = \"1\" ] && { echo \"deploy: force flag - skipping remaining drain\"; break; }
       sleep 5
     done
     # systemctl cannot reap a manually-started/orphaned fleet outside its
