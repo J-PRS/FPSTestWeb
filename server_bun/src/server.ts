@@ -17,6 +17,7 @@ import type { ServerWebSocket } from 'bun';
 const gameServer = new GameServer();
 const demoStorage = new DemoStorage(join(import.meta.dir, '..', 'demos'));
 const wtServer = new WtServer(gameServer);
+gameServer.wtMetricsProvider = (): Record<string, unknown> | undefined => wtServer.metricsSnapshot();
 
 // Native-shell volatile lane: raw UDP carrying seq'd binary frames
 // (claims up, ticks down) for clients that expose the loopback shim.

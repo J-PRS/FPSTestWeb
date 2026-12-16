@@ -157,6 +157,9 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
       // state machine - page on it.
       sessions: g.registry.metrics(),
       tiers: { ws: o.tierWs, wt: o.tierWt, rtc: o.tierRtc, other: o.tierOther },
+      // Native QUIC queue/loss counters - client seq holes alone cannot
+      // separate network loss from transport buffer eviction/backpressure.
+      wt: g.wtMetricsProvider?.(),
       tickLagMs: {
         avg: o.tickLagSamples ? Number((o.tickLagMsSum / o.tickLagSamples).toFixed(2)) : 0,
         max: o.tickLagMsMax,

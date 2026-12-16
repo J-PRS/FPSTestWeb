@@ -63,6 +63,10 @@ export class GameServer {
   rooms = new Map<string, Room>();
   private field: Heightfield | null = null; // shared across rooms
   private bunServer: Server<WebSocketData> | null = null;
+  /** Native WT aggregate provider - wired by server.ts after constructing
+   *  the transport so /metrics can expose queue/loss truth without the
+   *  GameServer owning the transport object. */
+  wtMetricsProvider: (() => Record<string, unknown> | undefined) | null = null;
   readonly tickLoop: TickLoop;
   readonly sessions: SessionManager;
   /** Session lifecycle state machine - every connect/seat/grace/reap

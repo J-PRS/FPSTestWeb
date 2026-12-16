@@ -430,6 +430,11 @@ export class WtServer {
     }
   }
 
+  /** Native aggregate transport truth for /metrics. */
+  metricsSnapshot(): Record<string, unknown> | undefined {
+    return this.server?.metricsSnapshot?.() as Record<string, unknown> | undefined;
+  }
+
   /** Native aggregate truth for datagram loss investigations: client-side
    *  seq holes alone cannot separate network loss from transport queue
    *  eviction/backpressure. One compact line per 30s is cheap compared
