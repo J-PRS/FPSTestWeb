@@ -31,7 +31,6 @@ describe('scenario: inventory station', () => {
   it('a slow step-on opens the channel and the refit lands in place', () => {
     const { room, w, bot } = plantAndStand();
     bot.pendingClass = 'heavy' as never;
-    const posBefore = Object.assign({}, bot.position);
     bot.beltCharges = 1;
     // Arm delay is 1s; the first scan after it should open the channel.
     step(room, 45, 0.1); // 4.5s - arm 1s + channel 2.5s + margin
@@ -43,8 +42,11 @@ describe('scenario: inventory station', () => {
     expect(bot.armorClass).toBe('heavy');
     expect(bot.pendingClass).toBeUndefined();
     expect(bot.beltCharges).toBe(BELT_MAX);
-    expect(Math.abs(bot.position.x - posBefore.x)).toBeLessThan(1);
-    expect(Math.abs(bot.position.z - posBefore.z)).toBeLessThan(1);
+    // The kiosk grab: the body ends AT the deck center (the station
+    // planted at z:2), never at a spawn - the pin is the deck, not the
+    // shadow report, so a body inside the ring is pulled onto the plate.
+    expect(Math.abs(bot.position.x)).toBeLessThan(0.5);
+    expect(Math.abs(bot.position.z - 2)).toBeLessThan(0.5);
     expect(bot.isDead).toBe(false);
   });
 

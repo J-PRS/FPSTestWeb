@@ -341,7 +341,7 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       const why = invScanVerdict(pid, p as never, d, dTeam, tr, now);
       try {
         appendFileSync('C:/TEMP/_WEB/FPSWebTest/_scratch/invdbg.log',
-          `${new Date().toISOString()} scan id=${d.id} pid=${pid.slice(0, 12)} planar=${pd.toFixed(2)} py=${p.position.y.toFixed(2)} stay=${d.pos.y.toFixed(2)} -> ${why}
+          `${new Date().toISOString()} scan room=${r.room.name ?? '?'} id=${d.id} pid=${pid.slice(0, 12)} planar=${pd.toFixed(2)} py=${p.position.y.toFixed(2)} stay=${d.pos.y.toFixed(2)} -> ${why}
 `);
       } catch { /* scratch io - never break the scan */ }
     }
@@ -366,13 +366,29 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       // No speed gate, by design: the Tribes kiosk locks you in place
       // however you arrive - walk-in, ski-through, blast-shoved. The
       // root IS the feedback, and forfeiture handles leavers.
-      d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, p.position) };
+      // The pin is the DECK CENTER, never the shadow's report: the shadow
+      // lags the client by a report interval even on LAN, so a shadow-pos
+      // pin roots the body wherever it was a frame ago - beside the plate
+      // for anyone who walked on at speed (the 2026-12-16 'locked outside
+      // of it' live report). The kiosk grabbing you to center IS the
+      // Tribes read. y stays the scan-validated standing height: the deck
+      // is flat, so the eye height just approved is correct everywhere on
+      // the plate.
+      const pin = { x: d.pos.x, y: p.position.y, z: d.pos.z };
+      d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, pin) };
       // Pin the move shadow: zeroed input + the anchor reset means the
       // frozen client's honest reports match the shadow instead of
       // banking false divergences, while a mover still accrues them.
-      r.room.moveSim.resync(pid, p.position, p.rotation.yaw);
+      r.room.moveSim.resync(pid, pin, p.rotation.yaw);
+      // The grab is authoritative, not advisory: reseat the body at the
+      // pin now so server truth matches what the client freeze is about
+      // to enforce, instead of depending on report convergence - a body
+      // left standing at the ring edge would read as outside the 1.5m
+      // pin tolerance the moment the grace ends and break its own channel.
+      p.position.x = pin.x;
+      p.position.z = pin.z;
       r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'invUse', 'id', d.id, {
-        pid, pos: Object.assign({}, p.position), durS: INV_USE_MS / 1000,
+        pid, pos: Object.assign({}, pin), durS: INV_USE_MS / 1000,
       }) as ServerMessage);
       return; // one customer at a time
     }

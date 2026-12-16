@@ -301,7 +301,8 @@ function connLine(nm: DiagNm): string {
   const stalls = stallsLast30s();
   const clk = ` clk=${nm.clockIsSynced ? `1@${Math.round(nm.clockOffsetMs)}` : '0'}`;
   const snk = nm.starvationNackCount() > 0 ? ` snk=${nm.starvationNackCount()}` : '';
-  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym}${clk} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${snk}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;
+  const host = serverStamp.url.replace(/^[a-z]+:\/\//, '').replace(/\/.*$/, '');
+  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} v${serverStamp.version}@${host} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym}${clk} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${snk}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;
 }
 
 function pushClientStats(lines: string[], ctx: StateDebugContext): void {

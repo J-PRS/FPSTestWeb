@@ -120,16 +120,25 @@ export class DeployInvstation {
   update(dt: number): void {
     if (this.dead) {return;}
     tickUnfold(this, dt);
-    // Pillar extends as the kit unfolds - dropped puck stays compact in
-    // flight, the post only reaches down once the deck seats.
-    this.pillar.scale.y = Math.max(0.02, this.unfoldT);
     this.animT += dt;
     this.channel += ((this.channelActive ? 1 : 0) - this.channel) * Math.min(1, dt * 6);
     const pulse = Math.sin(this.animT * (2 + this.channel * 5)) * 0.5 + 0.5;
-    this.trim.scale.setScalar(1 + pulse * 0.04 + this.channel * 0.08);
-    for (const post of this.posts) {
-      post.scale.y = 1 + this.channel * 0.5 + pulse * 0.05;
+    // Activation choreography (user 2026-12-16): the verticals hide at
+    // rest - the idle deck is a low puck. The channel extends the anchor
+    // pillar to full reach and grows the holo posts into orbiting
+    // pillars; when it ends they retract and the refit body walks off.
+    this.pillar.scale.y = Math.max(0.02, this.unfoldT) * (0.12 + this.channel * 0.88);
+    const orbit = this.animT * 3.2 * this.channel;
+    for (let i = 0; i < this.posts.length; i += 1) {
+      const a = (i / this.posts.length) * Math.PI * 2 + Math.PI / 4 + orbit;
+      const post = this.posts[i];
+      post.position.x = Math.cos(a) * 0.95;
+      post.position.z = Math.sin(a) * 0.95;
+      post.scale.y = 0.08 + this.channel * (1.4 + pulse * 0.2);
+      // Center-pivot box: keep the base planted on the deck as it grows.
+      post.position.y = 0.3 + 0.7 * post.scale.y;
     }
+    this.trim.scale.setScalar(1 + pulse * 0.04 + this.channel * 0.08);
     this.glow.material.opacity = 0.3 + pulse * 0.15 + this.channel * 0.5;
     this.glow.scale.setScalar(1.1 + this.channel * 0.9);
   }

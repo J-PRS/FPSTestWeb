@@ -462,7 +462,11 @@ export class Deployables {
       seated.pos.copy(pod.pos);
       seated.group.position.copy(pod.pos);
       // Drone/watersphere skip the tilt - they orient on their own lift.
-      if (pod.kind !== 'drone' && pod.kind !== 'watersphere') {
+      // Invstation skips it too: the step-on deck must stay level - a
+      // slope-tilted plate slides the standing band sideways off the base
+      // origin and reads as a broken kiosk, and the anchor pillar owns
+      // the vertical slack either way (user 2026-12-16).
+      if (pod.kind !== 'drone' && pod.kind !== 'watersphere' && pod.kind !== 'invstation') {
         const sn = pod.kind === 'pad' ? structureNormalAt(pod.pos.x, pod.pos.y, pod.pos.z, _sn) : null;
         seated.group.quaternion.setFromUnitVectors(_UP, sn ?? n);
       }
