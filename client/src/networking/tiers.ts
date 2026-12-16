@@ -115,10 +115,12 @@ export function rewardTier(tier: 'wt'): void {
  *  The NM stall watchdog detects that shape (inbound = inputSync only)
  *  and calls this so the forced re-probe lands on WS, not back on the
  *  same dead tier. */
-export function benchTier(tier: 'wt', ms?: number): void {
-  const dur = ms ?? Math.min(MISS_CACHE_MS * 2 ** benchStreak[tier], 240_000);
+export function benchTier(tier: 'wt', ms?: number): number {
+  const base = ms ?? MISS_CACHE_MS;
+  const dur = Math.min(base * 2 ** benchStreak[tier], 240_000);
   benchStreak[tier] += 1;
   missUntil[tier] = Date.now() + dur;
+  return missUntil[tier];
 }
 
 /** Server restarted (new bootId on the fresh gameState): every prior

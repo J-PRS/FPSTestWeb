@@ -601,8 +601,7 @@ export class NetworkManager {
   /** Bench WT in both realms: benchTier covers direct/test transports,
    *  wtBenchUntil is forwarded into every future net worker. */
   private benchWt(ms: number): void {
-    this.wtBenchUntil = Date.now() + ms;
-    benchTier('wt', ms);
+    this.wtBenchUntil = benchTier('wt', ms);
   }
 
   /** WT quality verdict for this second's watchdog tick. Delivery-gap and
