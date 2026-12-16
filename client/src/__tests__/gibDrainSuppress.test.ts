@@ -2,7 +2,7 @@
 // are minutes-stale history the seat supersedes - their debris must never
 // spawn (it litters the re-seated world), while the corpse truth (hide,
 // deathGibbed latch) still applies. Once truth seats, gibs spawn again.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { gibBurst, onPlayerKill, type GibBodyDeps } from '../game/net/playerKill.js';
 import { markRebaseUnseated, markTruthSeated } from '../game/net/resync.js';
@@ -40,6 +40,7 @@ function makeCorpse() {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   // Never leak module seat state into other tests.
   markTruthSeated();
 });
@@ -64,6 +65,23 @@ describe('gib suppression during rebase drain', () => {
     gibBurst(deps, corpse as never, undefined, undefined, 0.5);
     expect(world.playerDebrisList.length).toBe(1);
     // leave no live debris behind for other suites
+    for (const d of world.playerDebrisList as { update(n: number): void; dead: boolean; dispose(): void }[]) {
+      for (let i = 0; i < 4000 && !d.dead; i += 1) {d.update(0.05);}
+      d.dispose();
+    }
+  });
+
+  it('frame pressure skips the posed body-part bake but still drops a light burst', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(20_000);
+    const { deps, world } = makeDeps();
+    deps.lazyNetworkManager = () => ({ statsSource: () => ({ jsMs: 20 }) });
+    const { corpse } = makeCorpse();
+    let bakeCalls = 0;
+    corpse.model.deathParts = (): null => { bakeCalls += 1; return null; };
+    gibBurst(deps, corpse as never, undefined, undefined, 0.5);
+    expect(bakeCalls).toBe(0);
+    expect(world.playerDebrisList.length).toBe(1);
     for (const d of world.playerDebrisList as { update(n: number): void; dead: boolean; dispose(): void }[]) {
       for (let i = 0; i < 4000 && !d.dead; i += 1) {d.update(0.05);}
       d.dispose();

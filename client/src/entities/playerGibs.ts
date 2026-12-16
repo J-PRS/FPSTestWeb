@@ -10,7 +10,39 @@
 import * as THREE from 'three';
 import { gibBake } from '../effects/gibFlow.js';
 
-export interface GibPart { mesh: THREE.SkinnedMesh; indices: number[]; rigid?: number }
+export interface GibPart {
+  mesh: THREE.SkinnedMesh;
+  indices: number[];
+  rigid?: number;
+  /** Dominant bone for soft-skinned buckets - keys the shared topology cache. */
+  bone?: number;
+  /** Death-invariant corner topology - pose changes every kill, connectivity
+   *  does not. Cache it instead of rebuilding the remap/index arrays per death. */
+  topo?: { order: number[]; indexArr: Uint16Array | Uint32Array };
+}
+
+type GibTopo = NonNullable<GibPart['topo']>;
+const topoCache = new Map<string, GibTopo>();
+
+function topoFor(p: GibPart): GibTopo {
+  if (p.topo) {return p.topo;}
+  const key = `${p.mesh.geometry.uuid}:${p.bone ?? 'r'}`;
+  const cached = topoCache.get(key);
+  if (cached) {p.topo = cached; return cached;}
+  const remap = new Map<number, number>();
+  const order: number[] = [];
+  for (const vi of p.indices) {
+    if (!remap.has(vi)) { remap.set(vi, order.length); order.push(vi); }
+  }
+  const topo: GibTopo = {
+    order,
+    indexArr: new (order.length > 65_535 ? Uint32Array : Uint16Array)(p.indices.length),
+  };
+  for (let i = 0; i < p.indices.length; i += 1) { topo.indexArr[i] = remap.get(p.indices[i]!)!; }
+  topoCache.set(key, topo);
+  p.topo = topo;
+  return topo;
+}
 
 function classifyMesh(sk: THREE.SkinnedMesh, out: GibPart[]): void {
     const geo = sk.geometry;
@@ -59,7 +91,7 @@ function bucketTrisByBone(sk: THREE.SkinnedMesh, index: THREE.BufferAttribute | 
   }
   for (const [bi, indices] of buckets) {
     if (!sk.skeleton.bones[bi] || indices.length < 9) {continue;} // a triangle or two isn't a part
-    out.push({ mesh: sk, indices });
+    out.push({ mesh: sk, indices, bone: bi });
   }
 }
 
@@ -70,6 +102,9 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
     if (!sk.isSkinnedMesh) {return;}
     classifyMesh(sk, out);
   });
+  // Topology is pose-invariant. Pay the remap/index build with the model
+  // load, not inside whichever kill first uses this rig.
+  for (const p of out) {if (p.rigid === undefined) {topoFor(p);}}
   return out.length > 0 ? out : null;
 }
 
@@ -104,11 +139,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     // death-frame hitch in the CDP soak. The indices already name shared
     // corners, so the weld was never needed. Side benefit: applyBoneTransform
     // runs once per unique vert, ~3x less skinning work per kill.
-    const remap = new Map<number, number>();
-    const order: number[] = [];
-    for (const vi of p.indices) {
-      if (!remap.has(vi)) { remap.set(vi, order.length); order.push(vi); }
-    }
+    const { order, indexArr } = topoFor(p);
     const verts = new Float32Array(order.length * 3);
     for (let u = 0; u < order.length; u += 1) {
       const vi = order[u]!;
@@ -119,8 +150,6 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       v.applyMatrix4(p.mesh.matrixWorld);
       verts[u * 3] = v.x; verts[u * 3 + 1] = v.y; verts[u * 3 + 2] = v.z;
     }
-    const indexArr = new (order.length > 65_535 ? Uint32Array : Uint16Array)(p.indices.length);
-    for (let i = 0; i < p.indices.length; i += 1) { indexArr[i] = remap.get(p.indices[i]!)!; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
     g.setIndex(new THREE.BufferAttribute(indexArr, 1));

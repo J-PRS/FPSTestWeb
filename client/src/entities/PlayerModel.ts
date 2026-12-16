@@ -621,6 +621,9 @@ export class PlayerModel {
     // the post-veil 200-400ms storms measured on prod, always landing
     // in the worst possible window (the player's opening seconds).
     const model = this.model!;
+    // Gib topology is pose-invariant but expensive to derive. Build it
+    // with the rig pipeline instead of inside the first kill drain.
+    this.gibParts ??= buildGibParts(model);
     this.scene.add(model);
     // The compile-below-reveal span is tracked separately (pendingSpawn,
     // incremented inside compileAtSpawn) - the LOAD span ends here.

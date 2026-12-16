@@ -21,6 +21,7 @@ import type { NetCtx } from './ctx.js';
 import type { WorldState } from '../worldState.js';
 import type { Terrain } from '../../world/terrain.js';
 import type { ChildLogger } from '../../core/Logger.js';
+import { fxJobSample } from '../loopPerf.js';
 
 const _gibBlack = new THREE.Color(0x11_11_11); // reads black without being a void on dark ground
 
@@ -29,6 +30,7 @@ const _gibBlack = new THREE.Color(0x11_11_11); // reads black without being a vo
  *  hide+debris implementation. */
 export interface GibBodyDeps {
   world: WorldState;
+  lazyNetworkManager?(): { statsSource?: (() => { jsMs: number }) | null };
   lazyScene(): THREE.Scene;
   lazyTerrain(): Terrain;
   lazyPlayer(): { pos: THREE.Vector3 };
@@ -49,8 +51,15 @@ const STREAK_NAMES: [number, string][] = [
  *  chained kills stacks them into a visible hitch. Space the heavy path
  *  to one per 250ms; kills inside the window fall back to the ragdoll
  *  (which still plays regardless) + a light shard puff. */
-let lastFullGibAt = 0;
 const FULL_GIB_GAP_MS = 250;
+let lastFullGibAt = -FULL_GIB_GAP_MS;
+
+function fullGibAllowed(deps: GibBodyDeps, now: number): boolean {
+  if (now - lastFullGibAt < FULL_GIB_GAP_MS) {return false;}
+  const frameMs = deps.lazyNetworkManager?.().statsSource?.().jsMs ?? 0;
+  if (frameMs >= 12) {return false;}
+  return true;
+}
 
 /** Victim fx: ragdoll with the blast's impulse + a shard burst - unless a
  *  power weapon connected point-blank, then the body full-gibs instead. */
@@ -61,7 +70,9 @@ function gibVictim(ctx: NetCtx, shooterId: string, targetId: string, remotePlaye
   const explosionForce = exp?.force;
 
   // Play death animation (ragdoll physics with explosion impulse)
+  const rd0 = performance.now();
   remotePlayer.playDeath(explosionPos, explosionForce);
+  fxJobSample('klRagdoll', performance.now() - rd0);
   // Loot scatters at wire truth but this corpse fell at the RENDERED
   // pos - pickups.ts flings its nuggets from here to the server rest
   // spots so the drop reads as bursting out of the body you saw die.
@@ -88,7 +99,9 @@ function gibVictim(ctx: NetCtx, shooterId: string, targetId: string, remotePlaye
   // ~120m real body parts are indistinguishable from primitive shards,
   // so far kills take the instanced path - mesh-path gibs are ~20
   // unique materials and matrix writes each (~7ms spikes under throttle).
+  const gb0 = performance.now();
   gibBurst(ctx.deps, remotePlayer, team, impulseDir, centerY);
+  fxJobSample('klGib', performance.now() - gb0);
 
   // respawn()'s showRemote restores on the next life.
   deps.lazyHud().removePlayerIndicator(targetId);
@@ -106,9 +119,11 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   const cam = deps.lazyPlayer().pos;
   const gdx = remotePlayer.position.x - cam.x, gdy = centerY - cam.y, gdz = remotePlayer.position.z - cam.z;
   const nearEnough = gdx * gdx + gdy * gdy + gdz * gdz < 120 * 120;
+  // Real body-part baking is exact-pose skinning on the main thread. When
+  // the frame is already at the 60fps edge, the heavy path turns one kill
+  // into a visible hitch; take the pooled shard burst until pressure eases.
   const now = performance.now();
-  const fullGib = now - lastFullGibAt >= FULL_GIB_GAP_MS;
-  if (fullGib) {lastFullGibAt = now;}
+  const fullGib = fullGibAllowed(deps, now);
   // Rebase-drain kills are minutes-stale history replaying through the
   // backlog: debris baked for them litters the re-seated world with
   // shards from deaths the seat already superseded (and each deathParts
@@ -118,8 +133,11 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   const seated = volatileVisualsSeated();
   let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined = undefined;
   if (seated && nearEnough && fullGib) {
+    const dp0 = performance.now();
     try { parts = remotePlayer.model.deathParts() ?? undefined; }
     catch { /* fall through to generic shards */ }
+    fxJobSample('klGibBake', performance.now() - dp0);
+    if (parts?.length) {lastFullGibAt = now;}
   }
   // Hide FIRST - the corpse disappearing is the guaranteed outcome. A
   // PlayerDebris ctor throw (degenerate part geo, NaN verts) used to
@@ -127,6 +145,7 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   remotePlayer.hide();
   if (!seated) {return;}
   try {
+    const pd0 = performance.now();
     deps.world.playerDebrisList.push(new PlayerDebris(
       deps.lazyScene(), deps.lazyTerrain(),
       { x: remotePlayer.position.x, y: centerY, z: remotePlayer.position.z },
@@ -139,6 +158,7 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
       // the flag leaked ~6-20 geometries per death (the 1GB/20min soak climb).
       { impulseDir, inheritVel: remotePlayer.vel, parts, count: fullGib ? undefined : 6, smoke: fullGib },
     ));
+    fxJobSample('klGibCtor', performance.now() - pd0);
   } catch (error) { deps.logger.warn('PlayerDebris spawn failed', { err: String(error) }); }
 }
 
@@ -227,9 +247,11 @@ export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k
   // applies; only the cosmetic layer is suppressed.
   const seated = volatileVisualsSeated();
   if (seated) {
+    const kf0 = performance.now();
     deps.lazyHud().feedKill(shooterId, targetId, shooterId === localId, targetId === localId,
       { shooter: roster.get(shooterId)?.team, target: roster.get(targetId)?.team, weapon, air,
         sName: displayName(shooterId, roster), tName: displayName(targetId, roster) });
+    fxJobSample('klFeed', performance.now() - kf0);
   }
   if (targetId === localId) {ownDeath(ctx, shooterId, targetId, roster, at); return;}
 
