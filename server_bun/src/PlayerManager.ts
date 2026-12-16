@@ -484,6 +484,11 @@ target.deaths += 1;
     player.pendingPerk = undefined;
     player.pendingPerk2 = undefined;
 
+    // Banked skill pick - same boundary. No stat rederivation: the skill
+    // is pure identity for the skillUse gate, so the swap is one field.
+    if (player.pendingSkill) {player.skill = player.pendingSkill;}
+    player.pendingSkill = undefined;
+
     // The refit formula is the only source of a health pool - 
     // a missing class-bonus or double-add shows up here by name.
     invEq('health-pool-formula', player.maxHealth,

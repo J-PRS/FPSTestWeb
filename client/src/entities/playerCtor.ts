@@ -75,8 +75,8 @@ export function buildInputCtx(p: Player): PlayerInputHandlers {
       // gun shell + vignette, so it flips with the camera toggle.
       p.status.syncBubbleVisibility();
     },
-    skillPress: (): void => p.skills.press(p.skill),
-    skillRelease: (): void => p.skills.release(p.skill),
+    skillPress: (): void => p.skills.press(p.appliedSkill),
+    skillRelease: (): void => p.skills.release(p.appliedSkill),
     sidearmWid: (): number => p.sidearmWid,
     secondaryDown: (wid): void => p.armory.secondaryDown(wid),
     secondaryUp: (): void => p.armory.secondaryUp(),

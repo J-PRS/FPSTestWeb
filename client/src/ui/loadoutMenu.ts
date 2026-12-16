@@ -15,7 +15,7 @@ export interface LoadoutDeps {
   lazyPlayer: () => Player;
   /** Online only - class picks get announced so the server banks the
    *  same tier swap for respawn. Absent offline. */
-  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string, perk2?: string): void } | null;
+  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string, perk2?: string, skill?: string): void } | null;
 }
 
 interface DropOpt { v: string; label: string; desc?: string; disabled?: boolean }
@@ -108,6 +108,7 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
     if (player.armory.instagib && v !== 'light') {return;}
     player.setArmorClass(v as ArmorClass);
     deps.lazyNetworkManager?.()?.sendClassUpdate(v);
+    announceGear(deps); // the recall just re-picked perks+skill - server banks the same bundle
     // Re-flag locks + re-face chips for the tier just picked - the menu
     // now edits that tier's pending kit (live gun untouched until
     // respawn), so faces show the recalled kit and gates follow it.
@@ -204,7 +205,10 @@ const skill = mkCellDom(kitRowB);
 ui.skillLabel = skill.cap;
 ui.skillDrop = mkDropFn(
   SKILL_ORDER.map((s): { v: SkillId; label: string; } => ({ v: s, label: s[0].toUpperCase() + s.slice(1) })).toSorted(byLabel),
-  (v): void => deps.lazyPlayer().setSkill(v as SkillId),
+  (v): void => {
+    deps.lazyPlayer().setSkill(v as SkillId);
+    announceGear(deps);
+  },
 );
 skill.cell.append(ui.skillDrop.el);
 
@@ -218,10 +222,7 @@ const perkOpts = PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; }
 // Both slots announce together: the pair banks/applies server-side as
 // one, and picking the OTHER slot's perk swaps the two (weapon-slot
 // precedent) - reordering is one click, never a dead pick.
-const announcePerks = (): void => {
-  const g = deps.lazyPlayer().menuGear;
-  deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2);
-};
+const announcePerks = (): void => announceGear(deps);
 const perk = mkCellDom(kitRowB);
 ui.perkCell = perk.cell;
 perk.cap.textContent = 'PERK 1';
@@ -246,6 +247,16 @@ ui.perk2Drop = mkDropFn(
   undefined, true,
 );
 perk2.cell.append(ui.perk2Drop.el);
+}
+
+/** Gear announce - perks + skill ride one perkUpdate. Fires on every
+ *  effective-pick change: without the class-tile leg the server keeps
+ *  the old tier's perks/skill while the respawn installs the recalled
+ *  ones client-side (the HP-pool desync + dead-Q bug). */
+function announceGear(deps: LoadoutDeps): void {
+  const g = deps.lazyPlayer()?.menuGear;
+  if (!g) {return;}
+  deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2, g.skill);
 }
 
 const byLabel = (a: { label: string }, b: { label: string }): number => a.label.localeCompare(b.label);

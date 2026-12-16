@@ -136,6 +136,7 @@ export class Player {
     this.deadConfirmedByWire = false;
     this.applyPendingClass(seatClass ?? this.armorClass); // banked tier+gear install first - it writes perk
     this.applyPendingPerk(); // then the banked perk lands - maxHealth reads it
+    this.applyPendingSkill(); // same boundary for the Q pick - server validates the flip from here
     this.health = this.maxHealth;
     this._prevHealth = this.health;
     this._regenBaseT = 0;
@@ -209,10 +210,21 @@ export class Player {
   }
 
   setSkill(s: SkillId): void {
-    // Banked class swap: the pick lands in the armory's pendingGear - the
-    // live skill (and its in-flight state) stays untouched until respawn.
+    // Picked intent only - the armory banks it into pendingGear when a
+    // class swap is pending, writes the pick otherwise. Either way the
+    // APPLIED skill (and its in-flight state) is untouched: the flip
+    // lands at respawn/station via applyPendingSkill, matching the
+    // server's banked validation edge for edge.
     this.armory.setSkill(s);
-    if (!this.armory.pendingGear) {this.skills.reset();}
+  }
+
+  /** Life-boundary skill application - mirrors applyPendingPerk. The
+   *  reset kills in-flight state of the skill being LEFT (a beacon out,
+   *  a cloak channel) so nothing rides the swap across the boundary. */
+  applyPendingSkill(): void {
+    if (this.appliedSkill === this.skill) {return;}
+    this.appliedSkill = this.skill;
+    this.skills.reset();
   }
 
   // Power punch (E): CoD-style lunge toward the crosshair, hit itself is
@@ -249,6 +261,12 @@ export class Player {
   input!: PlayerInput; // public - PlayerStatus clears pending fire/jet
   // Skills live on Q - the loadout picks which one is equipped.
   skill: SkillId = (SKILL_ORDER as string[]).includes(settings.get('fps-skill'))
+    ? settings.get('fps-skill') as SkillId : 'dash';
+  /** The skill actually in effect - same picked-vs-applied split as
+   *  perks: menu picks land here only at a respawn or station refit, so
+   *  the server's banked validation and the local ability flip together.
+   *  Q dispatch and the skillUse claim read THIS, never the pick. */
+  appliedSkill: SkillId = (SKILL_ORDER as string[]).includes(settings.get('fps-skill'))
     ? settings.get('fps-skill') as SkillId : 'dash';
   skills!: PlayerSkills; // public - PlayerEmit calls postMove on it
   // Declared discontinuity: next position report goes out as a 'teleport'
@@ -515,6 +533,11 @@ export class Player {
     this.terrain = terrain;
     this.camera = camera;
     this.scene = scene;
+    // The armory field initializer runs restoreGear (per-class memory)
+    // AFTER the skill field initializers - the boot pick can diverge
+    // from the boot applied seat. First life wears the same skill the
+    // join handshake declares, or the server's gate disagrees from spawn.
+    this.appliedSkill = this.skill;
 
     const startH = terrain.getHeight(0, 0);
     this.pos.set(0, startH + 10, 0);

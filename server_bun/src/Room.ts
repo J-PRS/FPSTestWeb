@@ -568,6 +568,12 @@ export class Room {
     if (p.pendingPerk || p.pendingPerk2) {
       this.applyClaimedPerk(playerId, p.pendingPerk ?? p.perk ?? 'none', p.pendingPerk2 ?? p.perk2);
     }
+    // The refit is the skill's mid-life application point too - the
+    // channel cost is what a respawn would charge in time.
+    if (p.pendingSkill) {
+      p.skill = p.pendingSkill;
+      p.pendingSkill = undefined;
+    }
     // The shadow's jet/energy economy rederives from the LIVE perks -
     // the reconnect path never needed this line (the shadow reseats
     // wholesale), the mid-life seam does or a featherjets swap would

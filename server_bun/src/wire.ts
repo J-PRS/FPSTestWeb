@@ -602,7 +602,12 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (obj.perk2 !== undefined && !isPerkId(obj.perk2)) {
         return { success: false, error: 'perk2 must be a known PerkId' };
       }
-      return { success: true, data: { type: 'perkUpdate', perk: obj.perk, ...(obj.perk2 === undefined ? {} : { perk2: obj.perk2 }) } };
+      // skill mirrors the join-handshake rule exactly: any short string
+      // is declarable, the identity check on skillUse is the teeth.
+      if (obj.skill !== undefined && (typeof obj.skill !== 'string' || obj.skill.length > 16)) {
+        return { success: false, error: 'skill must be a short string' };
+      }
+      return { success: true, data: { type: 'perkUpdate', perk: obj.perk, ...(obj.perk2 === undefined ? {} : { perk2: obj.perk2 }), ...(obj.skill === undefined ? {} : { skill: obj.skill }) } };
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
@@ -630,6 +635,14 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
         p.perk2 = perk2;
         p.pendingPerk = undefined;
         p.pendingPerk2 = undefined;
+      }
+      // The Q pick banks UNCONDITIONALLY (no stat-free exception like the
+      // perks): every skill is an active ability, so a live swap is a
+      // free cooldown-and-effect mid-fight. Respawn and the station
+      // refit are the two application points. Re-picking the seated
+      // skill cancels the bank - same convergence rule as classUpdate.
+      if (m.skill !== undefined) {
+        p.pendingSkill = m.skill === p.skill ? undefined : m.skill;
       }
     },
   },
