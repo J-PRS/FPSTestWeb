@@ -327,7 +327,7 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
     if (now < (p.invCdUntil ?? 0)) {return `cd(${(p.invCdUntil ?? 0) - now}ms)`;}
     if (pd >= tr) {return `planar(${pd.toFixed(2)}>=${tr})`;}
     const footY = p.position.y - classCapsule(p.armorClass).eye;
-    const dy = footY - d.pos.y;
+    const dy = footY - (d.pos.y + (DEPLOY_ITEMS.invstation.bodyH ?? 0.45));
     if (dy < INV_STEP_MIN_DY || dy > INV_STEP_MAX_DY) {return `dy(${dy.toFixed(2)} foot=${footY.toFixed(2)} sta=${d.pos.y.toFixed(2)})`;}
     return 'OPEN';
   }
@@ -361,20 +361,28 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       // is a step-on ring at the feet: planar radius plus a shallow vertical
       // band, never a 3D sphere centered on the base origin.
       const footY = p.position.y - classCapsule(p.armorClass).eye;
-      const dy = footY - d.pos.y;
+      // dy is measured against the plate TOP, not the base origin: the
+      // top is the surface the body ends up standing on, so the band
+      // reads as magnet reach below / air clearance above it. Measuring
+      // to the base rejected real walk-ups by centimeters in both
+      // directions on ordinary terrain noise (2026-12-16 invdbg).
+      const dy = footY - (d.pos.y + (DEPLOY_ITEMS.invstation.bodyH ?? 0.45));
       if (dy < INV_STEP_MIN_DY || dy > INV_STEP_MAX_DY) {continue;}
       // No speed gate, by design: the Tribes kiosk locks you in place
       // however you arrive - walk-in, ski-through, blast-shoved. The
       // root IS the feedback, and forfeiture handles leavers.
-      // The pin is the DECK CENTER, never the shadow's report: the shadow
-      // lags the client by a report interval even on LAN, so a shadow-pos
-      // pin roots the body wherever it was a frame ago - beside the plate
-      // for anyone who walked on at speed (the 2026-12-16 'locked outside
-      // of it' live report). The kiosk grabbing you to center IS the
-      // Tribes read. y stays the scan-validated standing height: the deck
-      // is flat, so the eye height just approved is correct everywhere on
-      // the plate.
-      const pin = { x: d.pos.x, y: p.position.y, z: d.pos.z };
+      // The pin is the deck center ON TOP of the plate, never the shadow's
+      // report: the shadow lags the client by a report interval even on
+      // LAN, so a shadow-pos pin roots the body wherever it was a frame
+      // ago - beside the plate for anyone who walked on at speed (the
+      // 2026-12-16 'locked outside of it' live report). And y must be the
+      // plate-top stand height, not the shadow's approach height: a body
+      // walking in at terrain level (no step-up yet) pinned at its own
+      // report freezes waist-deep INSIDE the deck - the 'locked outside,
+      // not on top' live read. The magnet IS the Tribes kiosk: walk near,
+      // get pulled onto the plate, perfectly placed (user 2026-12-16).
+      const footTop = d.pos.y + (DEPLOY_ITEMS.invstation.bodyH ?? 0.45);
+      const pin = { x: d.pos.x, y: footTop + classCapsule(p.armorClass).eye, z: d.pos.z };
       d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, pin) };
       // Pin the move shadow: zeroed input + the anchor reset means the
       // frozen client's honest reports match the shadow instead of
@@ -386,6 +394,7 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       // left standing at the ring edge would read as outside the 1.5m
       // pin tolerance the moment the grace ends and break its own channel.
       p.position.x = pin.x;
+      p.position.y = pin.y;
       p.position.z = pin.z;
       r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'invUse', 'id', d.id, {
         pid, pos: Object.assign({}, pin), durS: INV_USE_MS / 1000,

@@ -53,8 +53,11 @@ export class MovementController {
 
   /** Map structures for collision - swap on gameState/mapUpdate. */
   setStructures(list: readonly StructureSpec[] | undefined): void {
-    this.surface.solid = (list?.length || this.dyn?.length)
-      ? new SolidWorld(structureColliders(list ?? []), this.dyn) : null;
+    // Always build, even empty: a null solid world means zero deployable
+    // collision, and dyn fills in LATER (the first plant lands long
+    // after this swap) - gating creation on contents-at-swap-time is how
+    // the invstation deck ended up walk-through on structureless maps.
+    this.surface.solid = new SolidWorld(structureColliders(list ?? []), this.dyn);
   }
 
   /** Server mirrors this through RoomMoveSim.setDynamic - the prediction
@@ -62,8 +65,14 @@ export class MovementController {
    *  reads as divergence. */
   setDynamicCols(cols: readonly StructureCollider[]): void {
     this.dyn = cols;
+    // Never gate on cols.length: the array is live and EMPTY at the
+    // one-shot handoff (spawn, before anything is planted), so the
+    // length check left surface.solid null forever on maps without
+    // static structure colliders - no deployable collision at all, the
+    // 2026-12-16 walk-through-station report. An empty static index is
+    // a few bytes; the dyn scan is linear either way.
     if (this.surface.solid) {this.surface.solid.dyn = cols;}
-    else if (cols.length > 0) {this.surface.solid = new SolidWorld([], cols);}
+    else {this.surface.solid = new SolidWorld([], cols);}
   }
 
   setInput(input: Partial<MovementInput>): void { this.sim.setInput(input); }

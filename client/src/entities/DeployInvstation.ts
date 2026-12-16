@@ -27,7 +27,7 @@ const _geoPlate = new THREE.CylinderGeometry(1.2, 1.35, 0.3, 8);
 // play (2026-12-16). The pillar reaches down through any reasonable seat
 // error so the kit always reads as a post sunk in the ground. It scales
 // in with the unfold, so the thrown pod stays a compact puck.
-const _geoPillar = new THREE.CylinderGeometry(0.55, 0.7, 3, 8);
+const _geoPillar = new THREE.CylinderGeometry(0.95, 1.1, 3, 8);
 // Pivot at the TOP rim: scaling y grows the tube downward from the plate
 // instead of stretching it around its center (a center-scaled pillar
 // hovers mid-air half the unfold - the exact artifact it exists to kill).
@@ -51,6 +51,12 @@ export class DeployInvstation {
   readonly group = new THREE.Group();
   private readonly trim: THREE.Mesh;
   private pillar!: THREE.Mesh;
+  /** Seconds since seating - update() never ticks during pod flight
+   *  (the pod path only calls tickUnfold), so this count starts at the
+   *  landing beat for throws and replicas alike. The anchor pillar grows
+   *  down on it: compact puck in the air, post sunk in the ground at
+   *  rest (user 2026-12-16). */
+  private seatT = 0;
   private readonly posts: THREE.Mesh[] = [];
   private readonly glow: THREE.Sprite;
   private animT = Math.random() * 10;
@@ -123,11 +129,11 @@ export class DeployInvstation {
     this.animT += dt;
     this.channel += ((this.channelActive ? 1 : 0) - this.channel) * Math.min(1, dt * 6);
     const pulse = Math.sin(this.animT * (2 + this.channel * 5)) * 0.5 + 0.5;
-    // Activation choreography (user 2026-12-16): the verticals hide at
-    // rest - the idle deck is a low puck. The channel extends the anchor
-    // pillar to full reach and grows the holo posts into orbiting
-    // pillars; when it ends they retract and the refit body walks off.
-    this.pillar.scale.y = Math.max(0.02, this.unfoldT) * (0.12 + this.channel * 0.88);
+    this.seatT += dt;
+    // The anchor pillar is the grounding, not part of the channel show:
+    // compact in flight, growing down over the first half second after
+    // seating, fat enough to read as a sunk post over any seat gap.
+    this.pillar.scale.y = Math.max(0.02, Math.min(1, this.seatT / 0.5));
     const orbit = this.animT * 3.2 * this.channel;
     for (let i = 0; i < this.posts.length; i += 1) {
       const a = (i / this.posts.length) * Math.PI * 2 + Math.PI / 4 + orbit;

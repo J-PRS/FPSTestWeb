@@ -53,5 +53,14 @@ export const INV_GRACE_MS = 400;
 // the station origin, outside the old 2.2m 3D trigger sphere even when
 // perfectly centered. The band is generous enough for the deck lip and
 // shallow terrain, tight enough that flying overhead doesn't count.
-export const INV_STEP_MIN_DY = -0.6;
-export const INV_STEP_MAX_DY = 1.4;
+// Both measured against the plate TOP. MIN is the magnet reach, not a step-up measure: real terrain dips
+// around the seat point, so a walk-up body's feet commonly sit 0.3-0.9m
+// BELOW the plate base - the 2026-12-16 live scan log showed a body
+// parked at planar 1.9 inside the ring rejected forever on dy(-0.77),
+// the never-fires root cause at last. The kiosk pull-in lifts you onto
+// the plate by design (the pin is the plate top), so a deep reach is
+// free; the floor only keeps a deck on a tower from grabbing bodies in
+// the canyon underneath. MAX stays tight: flying overhead is not a
+// step-on.
+export const INV_STEP_MIN_DY = -1.75;
+export const INV_STEP_MAX_DY = 1.45;
