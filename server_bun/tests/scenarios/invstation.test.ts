@@ -48,6 +48,16 @@ describe('scenario: inventory station', () => {
     expect(bot.isDead).toBe(false);
   });
 
+  it('a WALKING step-on opens the channel - walking speed must qualify', () => {
+    // The 2026-12-16 live failure: the speed gate sat at 6 m/s, below
+    // every class's walking cap (heavy 8, medium 11, light 14), so no
+    // organic walk-in could ever trigger. Pinned at medium walk speed.
+    const { room, w, bot } = plantAndStand();
+    bot.velocity = { x: 11, y: 0, z: 0 }; // medium-class walk, not a ski
+    step(room, 20, 0.1);
+    expect(w.count('invUse')).toBe(1);
+  });
+
   it('a fly-through at speed never opens the channel', () => {
     const { room, w, bot } = plantAndStand();
     bot.velocity = { x: 30, y: 0, z: 0 }; // skiing across the deck

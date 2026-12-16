@@ -39,8 +39,11 @@ export const INV_USE_MS = 2500;
 export const INV_REUSE_MS = 8000;
 // Step-on speed gate: the platform serves bodies stepping onto it, not
 // skiers clipping the ring at mach - a fly-through root would read as a
-// bug, and the freeze snap at speed is exactly that.
-export const INV_TRIGGER_SPEED2 = 6 * 6;
+// bug, and the freeze snap at speed is exactly that. 15 m/s admits every
+// class's WALK (ground caps: heavy 8, medium 11, light 14 - the 6 m/s gate
+// that preceded this outlawed walking itself, so the trigger could never
+// fire organically) while still excluding real ski speed.
+export const INV_TRIGGER_SPEED2 = 15 * 15;
 // Pin tolerance - blast knockback (the counterplay) carries a body well
 // past this; the band only absorbs report jitter while frozen.
 export const INV_PIN_TOL2 = 1.5 * 1.5;
