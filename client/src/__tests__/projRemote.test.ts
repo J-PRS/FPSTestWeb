@@ -116,6 +116,11 @@ describe('keyframeReseat', (): void => {
     expect(kfLag.staleDrops).toBe(1);
     keyframeReseat({ rp, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 1.1, bouncy: true, transit: 0.01 });
     expect(rp.pos.x).toBe(10); // fresh keyframes still correct normally
+
+    kfLag.baseSec = 0.01;
+    const flat = replica(1.5);
+    keyframeReseat({ rp: flat, position: { x: 10, y: 30, z: -7 }, velocity: { x: 40, y: 12, z: -22 }, age: 1, elapsed: 1.5, bouncy: false, transit: 0.01 });
+    expect(flat.pos.x).toBe(99); // even exact flat extrapolation is obsolete once another periodic frame exists
   });
 });
 

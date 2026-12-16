@@ -15,7 +15,7 @@ import { RailSpiral } from '../effects/railSpiral.js';
 
 import { QuarksTrail } from '../effects/vfx.js';
 import { urlParams } from '../core/params.js';
-import { ShellJerkProbe, shellObs } from './shellObs.js';
+import { ShellJerkProbe, shellObs, noteRenderOffset } from './shellObs.js';
 import { TrailDriver } from '../effects/vfxRuntime.js';
 import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance, rampInScale } from '../effects/projectileVisuals.js';
 import { tickRemote } from './projRemote.js';
@@ -789,6 +789,7 @@ export class Projectile {
     this.jerkProbe.noteAuthorityReseat(this.age);
     this.computeRendered();
     this.renderOffset.add(Projectile._reanchorOld).sub(this.rendered);
+    noteRenderOffset('reseat', this.renderOffset.length());
     this.computeRendered();
     // pos just re-anchored on the wire truth - the offset splices the
     // MESH, but ribbons sample sim pos. Small corrections (the 400ms

@@ -44,8 +44,7 @@ export interface KfEvent {
 }
 export const kfEvents: KfEvent[] = [];
 
-/** Low-water keyframe transit estimate and stale-drop census. Bouncing
- *  shells cannot extrapolate an old keyframe across unknown reflections;
- *  lag far above the connection's normal transit means a newer periodic
- *  keyframe is already behind it on the ordered reliable lane. */
+/** Low-water keyframe transit estimate and stale-drop census. Lag far
+ *  above the connection's normal transit means a newer periodic keyframe
+ *  is already behind it on the ordered reliable lane. */
 export const kfLag = { baseSec: -1, staleDrops: 0, n: 0 };

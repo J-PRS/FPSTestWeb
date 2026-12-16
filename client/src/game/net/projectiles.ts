@@ -19,6 +19,7 @@ import type { NetCtx } from './ctx.js';
 import { wireProjRoster } from './projRoster.js';
 import type { NetDeps } from '../netHandlers.js';
 import { urlParams } from '../../core/params.js';
+import { noteRenderOffset } from '../../projectiles/shellObs.js';
 
 export { keyframeReseat, kfLag } from './trajProbe.js';
 
@@ -612,6 +613,7 @@ function muzzleSplice(p: Projectile, rp: { position: THREE.Vector3 }, origin: TH
   if (lead > 0) {p.renderOffset.copy(rp.position).sub(origin).addScaledVector(p.vel, -lead);}
   else {p.renderOffset.copy(rp.position).sub(origin);}
   if (p.renderOffset.lengthSq() > 100) {p.renderOffset.set(0, 0, 0);}
+  noteRenderOffset('birth', p.renderOffset.length());
 }
 
 /** Death bookkeeping + demo edges + the shooter's recoil kick and

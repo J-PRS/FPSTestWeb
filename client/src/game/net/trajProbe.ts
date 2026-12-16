@@ -6,6 +6,7 @@ import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
 import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag } from './trajObs.js';
+import { noteRenderOffset } from '../../projectiles/shellObs.js';
 
 export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats, kfEvents, kfLag };
 
@@ -26,6 +27,7 @@ export const snapToContact = (p: Projectile, at?: { x: number; y: number; z: num
   p.hitPoint.copy(p.pos);
   p.hitPointValid = true; // the blast renders HERE, not a stale sweep point
   p.renderOffset.set(rx - at.x, ry - at.y, rz - at.z);
+  noteRenderOffset('death', p.renderOffset.length());
   p.rendered.copy(p.pos).add(p.renderOffset);
   // No noteTeleport here: snapToContact is always a death snap (every
   // caller explodes the shell next), and a stopped host never emits - so
@@ -238,22 +240,23 @@ function measureKfDeviation(a: KeyframeReseatArgs, rawDt: number, px: number, py
   if (dev > 3) {kfDevStats.over3 += 1;}
 }
 
-function staleBounceKeyframe(a: KeyframeReseatArgs, lag: number): boolean {
-  if (a.bouncy !== true) {return false;}
+function staleKeyframe(a: KeyframeReseatArgs, lag: number): boolean {
   if (kfLag.baseSec < 0) {kfLag.baseSec = Math.max(0, a.transit ?? lag);}
   else if (lag < kfLag.baseSec) {kfLag.baseSec += (lag - kfLag.baseSec) * 0.3;}
   else {kfLag.baseSec += (lag - kfLag.baseSec) * 0.01;}
   kfLag.n += 1;
-  // Tight bounce keyframes repeat every 150ms. A frame one full cadence
-  // past this connection's low-water transit is backlog, not freshness:
-  // the ordered lane already carries a newer state behind it.
-  return lag > kfLag.baseSec + 0.15;
+  // Bounce keyframes repeat every 150ms, flat shells every 400ms. A frame
+  // one full cadence past this connection's low-water transit is backlog,
+  // not freshness: the ordered lane already carries a newer state, and
+  // the destroy edge may also have made that state irrelevant.
+  const cadence = a.bouncy === true ? 0.15 : 0.4;
+  return lag > kfLag.baseSec + cadence;
 }
 
 export function keyframeReseat(a: KeyframeReseatArgs): void {
   const { rp, position, velocity, age, elapsed } = a;
   const lag = Math.max(0, elapsed - age);
-  if (staleBounceKeyframe(a, lag)) {
+  if (staleKeyframe(a, lag)) {
     kfLag.staleDrops += 1;
     noteKfEvent(a, rp.age - age, 0, { x: 0, y: 0, z: 0 }, true);
     return;

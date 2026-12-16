@@ -6,6 +6,20 @@
 import { kfDevStats, birthLeadBias, echoTransit, earlyAlongSigned, earlyAlongWt, earlyAlongDt, kfEvents, kfLag } from '../game/net/trajObs.js';
 import { registerDiag } from '../core/fxDiag.js';
 
+/** Render-offset provenance. The peak alone cannot distinguish a death
+ *  contact snap, an authority reseat, and a deliberate muzzle splice. */
+export const renderOffsetObs = {
+  counts: { birth: 0, reseat: 0, death: 0 },
+  peaks: { birth: 0, reseat: 0, death: 0 },
+};
+
+export type RenderOffsetCause = keyof typeof renderOffsetObs.counts;
+
+export function noteRenderOffset(cause: RenderOffsetCause, len: number): void {
+  renderOffsetObs.counts[cause] += 1;
+  if (len > renderOffsetObs.peaks[cause]) {renderOffsetObs.peaks[cause] = Math.round(len * 100) / 100;}
+}
+
 export const shellObs = {
   bounces: 0,
   bouncesByWt: new Map<number, number>(),
@@ -218,6 +232,7 @@ registerDiag('shells', () => ({
   simByWt: [...simJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([w, n]) => `w${w}:${n}`).join(' '),
   frames: shellObs.frames, worstJerkDeg: shellObs.worstJerkDeg, worstJerkWt: shellObs.worstJerkWt,
   offPeak: shellObs.offPeak, bigOffShells: shellObs.bigOffShells,
+  offPeaks: renderOffsetObs.peaks, offCounts: renderOffsetObs.counts,
   watchdogKills: shellObs.watchdogKills,
   kf: { n: kfDevStats.n, avg: kfDevStats.n > 0 ? Math.round(kfDevStats.sum / kfDevStats.n * 100) / 100 : 0, over1: kfDevStats.over1, over3: kfDevStats.over3, max: kfDevStats.max,
     early: kfDevStats.earlyN > 0 ? Math.round(kfDevStats.earlySum / kfDevStats.earlyN * 100) / 100 : 0,
