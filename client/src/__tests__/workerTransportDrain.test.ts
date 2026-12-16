@@ -134,7 +134,7 @@ describe('WorkerTransport drain', (): void => {
   it('time-slices a large burst at the 8ms budget and preserves order across turns', async (): Promise<void> => {
     // A ~1024-event reclaim replay used to dispatch in one macrotask at
     // exactly the rejoin moment. The drain now breaks past an 8ms budget
-    // (checked every 64 events) and continues on a new timer turn.
+    // (checked every 8 events) and continues on a new timer turn.
     // Fake timers freeze performance.now, so this needs the real clock:
     // the handler spins ~1ms/event to make the budget honestly expire.
     vi.useRealTimers();
@@ -150,12 +150,15 @@ describe('WorkerTransport drain', (): void => {
 
     await new Promise((r): number => setTimeout(r, 0) as unknown as number);
     const first = (config.onMessage as ReturnType<typeof vi.fn>).mock.calls.length;
-    expect(first).toBeGreaterThanOrEqual(64);
+    expect(first).toBeGreaterThanOrEqual(8);
+    expect(first).toBeLessThanOrEqual(24);    // 1ms events trip the 8ms budget in the first or second check batch
     expect(first).toBeLessThan(130);          // budget tripped - not one giant task
-    for (let i = 0; i < 10 && (config.onMessage as ReturnType<typeof vi.fn>).mock.calls.length < 130; i += 1) {
+    for (let i = 0; i < 24 && (config.onMessage as ReturnType<typeof vi.fn>).mock.calls.length < 130; i += 1) {
       await new Promise((r): number => setTimeout(r, 0) as unknown as number);
     }
     expect(config.onMessage).toHaveBeenCalledTimes(130); // carry-over turns finished it
     expect(seen).toEqual(Array.from({ length: 130 }, (_, i) => i)); // order preserved
+    expect(_t.probe.drainMs1s).toBeGreaterThan(0);
+    expect(_t.probe.drainMs1s).toBeLessThan(1000);
   });
 });

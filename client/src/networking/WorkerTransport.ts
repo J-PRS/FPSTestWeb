@@ -124,9 +124,10 @@ export class WorkerTransport implements GameTransport {
   /** Worker owns the ping cadence - NetworkManager must not double-send. */
   readonly ownsPing = true;
   /** Clean wire RTT (worker's clock) + worker→main delivery lag. */
-  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0 };
+  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0, drainMs1s: 0 };
 
   private worker: Worker;
+  private drainLog: { t: number; ms: number }[] = [];
   private open = false;
   private innerTier: string | undefined;
   private pending: Ev[] = [];
@@ -260,7 +261,9 @@ export class WorkerTransport implements GameTransport {
     const deadline = drainStart + 8;
     let i = 0;
     for (; i < evs.length; i += 1) {
-      if (i > 0 && (i & 63) === 0 && performance.now() > deadline) {break;}
+      // Check in small batches: at 64 events even ~0.2ms handlers turn the
+      // nominal 8ms slice into a 12-20ms render-blocking task.
+      if (i > 0 && (i & 7) === 0 && performance.now() > deadline) {break;}
       this.dispatchDrainEvent(evs[i]!);
     }
     // drainMsMax answers "is the worker boundary worth batching": if it
@@ -268,6 +271,12 @@ export class WorkerTransport implements GameTransport {
     // cheap enough that batching would be complexity for nothing.
     const drainMs = performance.now() - drainStart;
     if (drainMs > this.netProbe.drainMsMax) {this.netProbe.drainMsMax = drainMs;}
+    const drainEnd = performance.now();
+    this.drainLog.push({ t: drainEnd, ms: drainMs });
+    while (this.drainLog.length > 0 && drainEnd - this.drainLog[0]!.t > 1000) {this.drainLog.shift();}
+    let busy = 0;
+    for (const d of this.drainLog) {busy += d.ms;}
+    this.netProbe.drainMs1s = busy;
     if (i < evs.length) {
       this.pending.unshift(...evs.slice(i));
       this.drainTimer ??= setTimeout((): void => { this.drainTimer = null; this.drain(); }, 0);
@@ -300,7 +309,7 @@ export class WorkerTransport implements GameTransport {
   get coalescedTicks(): number { return this.coalesced; }
 
   /** rtt/lag read for the dump - null on non-worker transports. */
-  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number } {
-    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax };
+  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number; drainMs1s: number } {
+    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax, drainMs1s: this.netProbe.drainMs1s };
   }
 }
