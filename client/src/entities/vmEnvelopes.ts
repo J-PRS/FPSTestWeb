@@ -309,11 +309,21 @@ export class VmEnvelopes {
     // mirror of a rigid body is quaternion conjugation q'=(qx,-qy,-qz,qw)
     // - negating EULER components is not M*R*M under XYZ composition and
     // at the cock pose's -0.8 rad yaw it threw the head across the frame
-    // instead of mirroring it (the off-center backswing report).
+    // instead of mirroring it. But rotation was never the off-center
+    // problem: hammerGroup rides vm.group, whose origin sits ~0.25 right
+    // of the crosshair at 0.8 scale, so a bare x-flip mirrors the arc
+    // around that right-offset plane instead of the screen center and
+    // the whole backswing plays compressed on the right half. Camera-
+    // space mirror wants world x' = -world x: with world = px + ps*x
+    // that makes local x' = -x - 2*px/ps. The parent's small sway
+    // rotations are first-order noise against the exact math.
     if (this.swingMirrored && this.swingT >= 0) {
       const hg = this.h.hammerGroup;
-      hg.position.x *= -1;
-      const q = hg.quaternion;
+      const { parent } = hg;
+      const px = parent ? parent.position.x : 0;
+      const ps = parent && parent.scale.x !== 0 ? parent.scale.x : 1;
+      hg.position.x = -hg.position.x - 2 * px / ps;
+      const { quaternion: q } = hg;
       q.set(q.x, -q.y, -q.z, q.w);
     }
     return v;

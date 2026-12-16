@@ -699,7 +699,12 @@ export class ViewModel {
     // is live (swing > 0 exactly covers that), so subtracting the trail
     // here can never accumulate on the parked prop.
     if (swing > 0) {
-      this.hammerGroup.position.x -= this.bowTrailX;
+      // Mirrored backswing: the envelope's camera-space mirror already
+      // negates the group's drag once, so the un-drag correction flips
+      // sign - subtracting again would double the bow share instead of
+      // removing it. y has no mirror, it corrects the same way always.
+      const sign = this.env.swingMirrored ? -1 : 1;
+      this.hammerGroup.position.x -= this.bowTrailX * sign;
       this.hammerGroup.position.y -= this.bowTrailY;
     }
   }
