@@ -217,10 +217,26 @@ export function setVfxQualityScale(q: number): void { _qualityScale = q; }
  *  Full detail to 1.5k, linear to 0.3 at 6k, floor beyond - the integral
  *  nature of live counts (1-2s particle lifetimes) means feedback must
  *  engage well before the red line, not at it. */
+let burstAdmitAt = 0;
+let burstAdmitParticles = 0;
+const BURST_ADMIT_WINDOW_MS = 250;
+
+/** Account a burst that was activated this instant but has not entered
+ *  the live-particle census yet. Mass impacts otherwise all read the
+ *  pre-storm census and every layer spawns at full density in one frame. */
+export function noteBurstAdmission(count: number): void {
+  const now = performance.now();
+  if (now - burstAdmitAt > BURST_ADMIT_WINDOW_MS) {burstAdmitAt = now; burstAdmitParticles = 0;}
+  burstAdmitParticles += count;
+}
+
 export function vfxPressure(): number {
+  const now = performance.now();
+  const admitted = now - burstAdmitAt <= BURST_ADMIT_WINDOW_MS ? burstAdmitParticles : 0;
+  const particles = _liveParticles + admitted;
   let p = 1;
-  if (_liveParticles > 6000) {p = 0.3;}
-  else if (_liveParticles > 1500) {p = 1 - ((_liveParticles - 1500) / 4500) * 0.7;}
+  if (particles > 6000) {p = 0.3;}
+  else if (particles > 1500) {p = 1 - ((particles - 1500) / 4500) * 0.7;}
   return p * _qualityScale;
 }
 

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { ParticleSystem, ConstantValue } from 'three.quarks';
-import { activateSystem, resyncEmission, TrailDriver, live, quarksReap } from '../effects/vfxRuntime.js';
+import { activateSystem, resyncEmission, TrailDriver, live, quarksReap, noteBurstAdmission, vfxPressure, setVfxQualityScale } from '../effects/vfxRuntime.js';
 import { wallClockSweepAll } from '../effects/arena.js';
 
 interface EmissionState {
@@ -77,6 +77,25 @@ describe('activateSystem (pooled-emitter checkout)', (): void => {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
     activateSystem(ps, new THREE.Vector3(), q);
     expect(ps.emitter.quaternion.angleTo(q)).toBeLessThan(1e-6);
+  });
+});
+
+describe('vfxPressure burst admission', (): void => {
+  it('thins immediate follow-on bursts before the live census can see them', (): void => {
+    vi.useFakeTimers();
+    try {
+      setVfxQualityScale(1);
+      expect(vfxPressure()).toBe(1);
+      noteBurstAdmission(2000);
+      const thinned = vfxPressure();
+      expect(thinned).toBeLessThan(1);
+      noteBurstAdmission(5000);
+      expect(vfxPressure()).toBeLessThan(thinned);
+      vi.advanceTimersByTime(300);
+      expect(vfxPressure()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

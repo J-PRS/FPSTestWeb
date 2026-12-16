@@ -22,7 +22,7 @@ import {
 import { registerDiag } from '../core/fxDiag.js';
 
 import {
-  vfxPressure, vfxReady, vfxBatcher,
+  vfxPressure, vfxReady, vfxBatcher, noteBurstAdmission,
   live, pools, takeSystem, activateSystem, attachSystem, returnSystem, resyncEmission,
   queueIfCold, buildQueue, activeTrailPs, trailStats,
   poolDump, trailDriverCount,
@@ -834,6 +834,9 @@ export interface ImplodeSpec {
 function spawnImplodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: boolean): void {
   if (!vfxReady()) {return;}
   const w = spec.stagger ?? 0;
+  const count = Math.max(1, Math.round(spec.count * vfxPressure()));
+  noteBurstAdmission(count);
+  const bursts = blastBursts(count, w);
   const ps = takeSystem(burstKey('implode', spec, additive), (): ParticleSystem => new ParticleSystem({
     duration: spec.lifeMax + w + 0.05,
     looping: false,
@@ -843,7 +846,7 @@ function spawnImplodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: bool
     startColor: new ConstantColor(new QV4(1, 1, 1, 1)),
     startRotation: new IntervalValue(0, Math.PI * 2),
     emissionOverTime: new ConstantValue(0),
-    emissionBursts: blastBursts(Math.max(1, Math.round(spec.count * vfxPressure())), w),
+    emissionBursts: bursts,
     shape: new ImplodeEmitter(spec.rMin, spec.rMax, spec.swirl ?? 0),
     material: additive ? impactMat() : normalMat(),
     renderMode: spec.stretched ? RenderMode.StretchedBillBoard : RenderMode.BillBoard,
@@ -859,6 +862,7 @@ function spawnImplodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: bool
       ...((spec.stretched || additive) ? [] : [new RotationOverLife(new IntervalValue(-(spec.spin ?? 1), spec.spin ?? 1))]),
     ],
   }));
+  ps.emissionBursts = bursts;
   activateSystem(ps, pos);
   live.add(ps);
 }
@@ -946,7 +950,9 @@ function spawnBlastBurst(pos: THREE.Vector3, spec: BlastSpec,
   const w = spec.stagger ?? 0;
   // Particle-pressure LOD: counts thin as global live particles climb,
   // so a mass-explosion pileup doesn't turn into 30k CPU-simmed quads.
-  const bursts = blastBursts(Math.max(1, Math.round(spec.count * vfxPressure())), w);
+  const count = Math.max(1, Math.round(spec.count * vfxPressure()));
+  noteBurstAdmission(count);
+  const bursts = blastBursts(count, w);
   const em = new BlastEmitter(spec.elvBase ?? 0.5, spec.elvSpan ?? Math.PI, Boolean(spec.planar), spec.vy, spec.dir, spec.spread);
   const ps = takeSystem(burstKey('blast', spec, additive), (): ParticleSystem => {
     const sys = new ParticleSystem({
@@ -978,6 +984,7 @@ function spawnBlastBurst(pos: THREE.Vector3, spec: BlastSpec,
     return sys;
   });
   shapeOf.get(ps)?.setDir(spec.dir);
+  ps.emissionBursts = bursts;
   activateSystem(ps, pos);
   live.add(ps);
 }
