@@ -141,14 +141,12 @@ const strD = new THREE.Vector3();
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
     if (p.arrow) {
-      // Always nocked (user 2026-12-16): a carried bow reads with the
-      // arrow on the string at brace, not materializing on the draw.
-      // Hidden ONLY for the loose snap window - the arrow flew, the
-      // snap+jerk cover the cut - and re-nocked when the buzz settles,
-      // by which time the bow has dropped back toward the rest cant so
-      // the reappearance draws no attention. Cancels never trip the
-      // window: an un-loosed arrow never leaves the string.
-      p.arrow.visible = vm.bowCharge >= 0 || vm.lbSnapT <= 0;
+      // Visible only while drawn. Always-nocked was tried and read MORE
+      // jarring (user 2026-12-16): the re-nock pop 0.4s after every loose
+      // lands exactly when attention has moved on to the arrow's flight.
+      // The draw-start appearance is covered by the raise itself - the
+      // bow is still swinging up into frame, so nothing reads as a pop.
+      p.arrow.visible = vm.bowCharge >= 0;
       p.arrow.position.z = nockZ - 0.01;
       p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
     }
