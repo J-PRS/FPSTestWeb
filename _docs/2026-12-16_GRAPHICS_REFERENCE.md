@@ -153,3 +153,90 @@ responding to sun, lights touching the world. Zero new geometry anywhere.
 For a skiing game specifically: at speed the player reads terrain texture
 quality + shadow relief + horizon depth and almost nothing else. The Raindance
 drag-slider comparison on kingdomofkronos.com/beta is the before/after target.
+
+## 5. Procedural skybox techniques (dig 2, same day)
+
+Question: can the skybox be pimped procedurally instead of pulling authored
+art? Answer: yes, and for a sun-moving game procedural is the better path,
+not just the asset-free one. Sources: three.js examples/webgl_shaders_sky,
+vault80.com/blog/procedural-sky (the key read), Nugget8/Three.js-Ocean-Scene,
+shff/opengl_sky, Frostbite 2016 sky/clouds course notes, Godot Sky++ shader.
+
+### Base layer options (cheapest first)
+
+1. Analytic scattering (Preetham/Hosek): full gradient dome as a function of
+   sun angle - blue zenith, pale horizon, warm sunset spread, sun disc+halo.
+   three.js ships it as the Sky example (rayleigh/mie/turbidity uniforms,
+   Mars/Titan presets). One pass, no textures, sun-position responsive.
+   CAVEAT per Vault 80: raw Preetham is a good gradient but a poor game sky -
+   sun disc is ~10^4x sky radiance and clips to white blob, noon blue
+   oversaturates, horizon matches no fog color. Their fix is a thin grade
+   wrapper: luminance knee rolloff, slight desaturation, and a horizon band
+   that converges to the fog color in the lowest ~12 degrees - fog agreement
+   becomes structural instead of hand-tuned.
+2. Painterly-gradient school: multiplied density/luminosity/twilight
+   gradients (Nugget8 ocean), or a hand-authored gradient LUT strip indexed
+   by sun height (or IQ cosine palettes). Zero physics, total art control.
+   Note: the PubHero Tribes frames are PUSHED pastel, more saturated than
+   physics gives - pure physical accuracy is not the target.
+
+### Clouds (the authored-skybox advantage, closable)
+
+- FBM noise on the dome: 3-5 octave fractal noise, slow scroll. Cirrus reads
+  fine at 1 layer; cumulus needs 10+ octaves to convince (shff/opengl_sky) -
+  cheap trick is cirrus + gradient, skip cumulus.
+- Flat cirrus layer with UV distortion + mask (Godot Sky++ pattern) - reads
+  great over the scattering base, near-zero cost.
+- Ray-marched volumetric cumulus (Frostbite/Nubis/Vault 80: weather map +
+  shape noise + detail erosion on a curved shell) - the real thing but heavy
+  per-pixel march, wrong budget for us at terrain-facing framerates.
+
+### The killer feature: coherence by construction
+
+Fog color, sun light color, ambient/hemisphere light can all be sampled from
+the same sky function every frame. Authored skybox = static texture you
+hand-match fog to. Procedural = sky/fog/sun agreement is structural, plus
+altitude response (jet high, sky deepens) for free.
+
+### Proposed Anabatic recipe
+
+1. Start from three.js Sky scattering (or stripped Hosek port), not from zero
+2. Vault 80 grade wrapper: luminance knee, desaturation control,
+   horizon-converges-to-fog band, saturation push for pastel
+3. One slow-scrolling FBM cirrus layer, skip volumetrics - at ski speed
+   nobody studies individual clouds; they read gradient, atmosphere, sun
+4. Wire fog color + sun light color to the same sun-position input
+5. Art-direct 2-3 preset times of day, golden hour first (the cheat code)
+
+## 6. Frame analysis: where Anabatic actually is (2026-12-16 dusk screenshot)
+
+Read of the rimrock dusk respawn frame against the above doctrine:
+
+ALREADY WORKING:
+- Horizon haze agreement exists - distant dunes genuinely dissolve into the
+  orange band instead of ending. The hard part is done.
+- Sky gradient correct-ish: deep blue zenith, warm horizon band.
+- Terrain curvature normals read - dunes have shape shading, not flat mush.
+
+KILLING IT, in order of visual damage:
+1. The sky is EMPTY - bare mathematical gradient, zero content. Every
+   PubHero frame has painterly cloud cover doing 70% of the aesthetic work.
+   Biggest single gap, exactly the FBM-cirrus fix.
+2. The sun has no opinion - sky says dusk (orange horizon, stars out) but
+   terrain is lit evenly like overcast afternoon. No directional shadows,
+   no warm-facing/cool-facing slope contrast. Slopes are lit by their shape
+   (curvature normals), not by a sun. The biggest dead-look contributor.
+3. The sand is GLOSSY - specular sheen on dune faces reads wet vinyl, not
+   sand. Material roughness too high-gloss or an env/spec term that should
+   not be there. Small fix, big realism payoff.
+4. Terrain value compression - near dunes, far dunes, valley floor all one
+   mid-orange register. The white valley patches pop as plastic because
+   nothing else shares that value range. Darker+cooler shadowed slopes give
+   depth for free.
+5. Stars visible while scene still bright - dusk coherence detail, cheap to
+   gate by sun height.
+
+Verdict: the framework is already past the T:V-pro look (fog agreement,
+gradient). The missing layer is exactly the treatment pass: clouds, a sun
+you can feel, matte terrain, deeper value range. None of it geometry or
+assets. Clouds + directional-light-with-shadows is the transform pair.
