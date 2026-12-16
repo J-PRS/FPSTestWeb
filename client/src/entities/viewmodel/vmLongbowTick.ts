@@ -11,6 +11,34 @@ const strA = new THREE.Vector3();
 const strB = new THREE.Vector3();
 const strD = new THREE.Vector3();
 
+  /** Charge-visual resolution, extracted for the complexity ceiling.
+   *  Uncock theater (user 2026-12-16): the cancel used to relax the
+   *  string CONCURRENT with the lower and pop the arrow at center-frame
+   *  with nothing covering it. The sequence instead: string HOLDS drawn
+   *  while the bow lowers, the arrow disappears once the bow is down
+   *  where nobody is looking, and only then the string relaxes. It runs
+   *  long on purpose - any redraw supersedes it instantly, the anim is
+   *  reversible at every point. */
+  function resolveChargeVis(vm: ViewModel, dt: number, uncocking: boolean): void {
+    if (uncocking && vm.lbUncockVis < 0 && vm.lbChargeVis > 0.02) {vm.lbUncockVis = vm.lbChargeVis;} // edge capture
+    if (!uncocking && vm.bowCharge >= 0) {
+      vm.lbChargeVis = vm.bowCharge; // live draw - also the reversal path, supersedes the theater
+      vm.lbUncockVis = -1;
+    } else if (vm.lbUncockVis >= 0) {
+      if (vm.lbRaise > 0.2) {
+        vm.lbChargeVis = vm.lbUncockVis; // phase 1: lower the bow, string stays drawn
+      } else {
+        vm.lbUncockVis = Math.max(0, vm.lbUncockVis - dt * 5); // phase 3: string relaxes, arrow already gone
+        vm.lbChargeVis = vm.lbUncockVis;
+        if (vm.lbUncockVis <= 0) {vm.lbUncockVis = -1;} // theater complete
+      }
+    } else if (vm.bowCharge >= 0) {
+      vm.lbChargeVis = vm.bowCharge; // cancel too weak to theater - just track the probe reverse
+    } else {
+      vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 22);
+    }
+  }
+
   /** Longbow carry/draw pose state: undrawn the bow rides low and
    *  canted; the draw swings it up into frame; on loose the pose HOLDS
    *  through the string snap (~90ms visual charge decay) and only then
@@ -43,7 +71,7 @@ const strD = new THREE.Vector3();
     // real string is gone in 15-20ms and the old 11/s read as a glide.
     // Constant rate = constant string travel speed, physically honest:
     // partial draws snap proportionally faster.
-    if (vm.bowCharge >= 0) {vm.lbChargeVis = vm.bowCharge;} else {vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 22);}
+    resolveChargeVis(vm, dt, uncocking);
   }
 
   /** Progressive-bend deform + curl-aware tip for one limb. The blade
@@ -108,6 +136,19 @@ const strD = new THREE.Vector3();
     if (p.arrowGlowHalo) {((p.arrowGlowHalo as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setRGB(heat * 0.16 * c, heat * 0.3 * c, heat * 0.5);}
   }
 
+  /** The nocked arrow's visibility + ride, extracted for the complexity
+   *  ceiling. Visible only while drawn. Always-nocked was tried and read
+   *  MORE jarring (user 2026-12-16): the re-nock pop 0.4s after every
+   *  loose lands exactly when attention has moved on to the arrow's
+   *  flight. The draw-start appearance is covered by the raise itself -
+   *  the bow is still swinging up into frame, so nothing reads as a pop. */
+  function tickArrow(vm: ViewModel, p: NonNullable<ViewModel['lbParts']>, g: NonNullable<ViewModel['lbParts']>['geom'], nockZ: number): void {
+    if (!p.arrow) {return;}
+    p.arrow.visible = vm.bowCharge >= 0 || (vm.lbUncockVis >= 0 && vm.lbRaise > 0.2); // theater phase 2 IS this cutoff: the bow just ducked out of frame, the pop happens where nobody looks
+    p.arrow.position.z = nockZ - 0.01;
+    p.arrow.position.x = (g as { nockX?: number } | undefined)?.nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
+  }
+
   export function tickLongbow(vm: ViewModel): void {
     // Bake adoption evicts the procedural pivots and replaces them with
     // GLB nodes - a cached reference gone parentless IS that eviction.
@@ -140,16 +181,7 @@ const strD = new THREE.Vector3();
     if (vm.lbSnapT > 0) {flex += Math.sin(vm.lbSnapT * 55) * Math.exp(-vm.lbSnapT * 13) * 0.06 * vm.lbSnapAmp;}
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
-    if (p.arrow) {
-      // Visible only while drawn. Always-nocked was tried and read MORE
-      // jarring (user 2026-12-16): the re-nock pop 0.4s after every loose
-      // lands exactly when attention has moved on to the arrow's flight.
-      // The draw-start appearance is covered by the raise itself - the
-      // bow is still swinging up into frame, so nothing reads as a pop.
-      p.arrow.visible = vm.bowCharge >= 0;
-      p.arrow.position.z = nockZ - 0.01;
-      p.arrow.position.x = (g as { nockX?: number }).nockX ?? 0; // butt AT the string vertex - the shared geometry lands its tail exactly on the group origin, so the group rides a hair ahead of the knot and the nock reads clipped onto the string, not floating off it
-    }
+    tickArrow(vm, p, g, nockZ);
     // Bodkin heat: cubic ramp so the metal only embers near full draw -
     // dim ice at mid, bright blue-white at full commitment. Emissive on
     // the conformal shell, no bloom-pulse scale games.

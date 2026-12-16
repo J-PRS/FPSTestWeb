@@ -498,6 +498,7 @@ export class ViewModel {
   lbPrevProbe = -1;  // last frame's bowCharge - loose-edge detection in vmLongbowTick
   lbSnapT = 0;       // seconds since the loose edge, 0 = not snapping - drives the limb buzz
   lbSnapAmp = 0;     // charge the loose happened at - scales the buzz
+  lbUncockVis = -1;  // uncock theater: captured charge level while the lower-then-hide-then-undraw sequence runs, -1 = no theater
   lbHold = 0; // post-loose pose hold: the bow stays up through the string snap, THEN lowers - lowering concurrent with the snap read as the whole shot deflating
 
   startReload(durS: number): void {
