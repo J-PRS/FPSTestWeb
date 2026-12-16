@@ -8,9 +8,8 @@ import { LONGBOW_CONFIG } from '../projectiles/longbowConfig.js';
 // grazing arrow contacts on the shallow part, then the embed slide
 // carries its tip forward over the fast-dropping part: without the
 // terrain clamp the corpse hovers.
-const kinkedTerrain = {
-  getHeight: (x: number, _z: number): number => (x <= 1.1 ? -0.1 * x : -0.11 - 1 * (x - 1.1)),
-} as never;
+const kinked = (x: number, _z: number): number => (x <= 1.1 ? -0.1 * x : -0.11 - 1 * (x - 1.1));
+const kinkedTerrain = { getHeight: kinked } as never;
 
 function fireGrazingArrow(): Projectile {
   const scene = new THREE.Scene();
@@ -37,7 +36,7 @@ describe('terrain-embedded arrows', (): void => {
   it('drops the corpse onto downhill dirt instead of hovering past a crest', (): void => {
     const p = fireGrazingArrow();
     expect(p.exploded).toBe(true);
-    const groundY = kinkedTerrain.getHeight(p.mesh.position.x, p.mesh.position.z) as number;
+    const groundY = kinked(p.mesh.position.x, p.mesh.position.z);
     // Hovers are the bug; slight burial is the design. The tip must sit
     // at or below the surface, never above it.
     expect(p.mesh.position.y).toBeLessThanOrEqual(groundY + 1e-3);
