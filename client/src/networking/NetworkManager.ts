@@ -1730,7 +1730,7 @@ this.sendDrops += 1;
 
   /** Worker-transport probes (clean wire RTT, postMessage delivery lag,
    *  coalesced tick count) - null on non-worker transports. */
-  get netProbe(): { rttMs: number; lagMs: number; coalesced: number; drainMsMax?: number; drainMs1s?: number; drainMs1sMax?: number; drainTypes?: string } | null {
+  get netProbe(): { rttMs: number; lagMs: number; coalesced: number; drainMsMax?: number; drainMs100?: number; drainMs1s?: number; drainMs1sMax?: number; drainTypes?: string } | null {
     return this.ws?.probe ?? null;
   }
 

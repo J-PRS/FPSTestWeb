@@ -144,7 +144,7 @@ export class WorkerTransport implements GameTransport {
   /** Worker owns the ping cadence - NetworkManager must not double-send. */
   readonly ownsPing = true;
   /** Clean wire RTT (worker's clock) + worker→main delivery lag. */
-  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0, drainMs1s: 0, drainMs1sMax: 0 };
+  readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0, drainMs100: 0, drainMs1s: 0, drainMs1sMax: 0 };
 
   private worker: Worker;
   private drainLog: { t: number; ms: number }[] = [];
@@ -314,7 +314,12 @@ export class WorkerTransport implements GameTransport {
     this.drainLog.push({ t: drainEnd, ms: drainMs });
     while (this.drainLog.length > 0 && drainEnd - this.drainLog[0]!.t > 1000) {this.drainLog.shift();}
     let busy = 0;
-    for (const d of this.drainLog) {busy += d.ms;}
+    let busy100 = 0;
+    for (const d of this.drainLog) {
+      busy += d.ms;
+      if (drainEnd - d.t <= 100) {busy100 += d.ms;}
+    }
+    this.netProbe.drainMs100 = busy100;
     this.netProbe.drainMs1s = busy;
     if (busy > this.netProbe.drainMs1sMax) {this.netProbe.drainMs1sMax = busy;}
     if (i < evs.length) {
@@ -349,13 +354,13 @@ export class WorkerTransport implements GameTransport {
   get coalescedTicks(): number { return this.coalesced; }
 
   /** rtt/lag read for the dump - null on non-worker transports. */
-  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number; drainMs1s: number; drainMs1sMax: number; drainTypes: string } {
+  get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number; drainMs100: number; drainMs1s: number; drainMs1sMax: number; drainTypes: string } {
     const types = [...this.drainTypeMax.entries()]
       .filter(([, ms]): boolean => ms >= 1)
       .toSorted((a, b): number => b[1] - a[1])
       .slice(0, 3)
       .map(([k, ms]): string => `${k}:${Math.round(ms)}`)
       .join('/');
-    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax, drainMs1s: this.netProbe.drainMs1s, drainMs1sMax: this.netProbe.drainMs1sMax, drainTypes: types };
+    return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax, drainMs100: this.netProbe.drainMs100, drainMs1s: this.netProbe.drainMs1s, drainMs1sMax: this.netProbe.drainMs1sMax, drainTypes: types };
   }
 }
