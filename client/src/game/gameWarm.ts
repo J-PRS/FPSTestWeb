@@ -260,7 +260,13 @@ function validateWorldShield(deps: GameLoopDeps, r: THREE.WebGLRenderer, cam: TH
   const probe = new THREE.Mesh(geo, mat);
   probe.position.copy(_prewarmPos);
   deps.sceneSetup.scene.add(probe);
-  try { precompileSceneHDR(r, [probe], deps.sceneSetup.scene, cam); }
+  try {
+    precompileSceneHDR(r, [probe], deps.sceneSetup.scene, cam);
+    // ShaderMaterial cache keys carry shader-stage ids. If this probe is
+    // mortal, disposing it retires those ids and the identical live shader
+    // hashes as a NEW program even though the old one is pinned exactly.
+    try { pinMaterials(probe as never); } catch { /* exact program pin remains */ }
+  }
   finally {
     probe.removeFromParent();
     geo.dispose();
