@@ -26,4 +26,19 @@ describe('ShellJerkProbe bounce suppression', (): void => {
     expect(shellObs.jerks).toBe(0);
     expect(shellObs.jerksSim).toBe(0);
   });
+
+  it('quiesces only the immediate velocity pair after an authority reseat', (): void => {
+    shellObs.jerks = 0;
+    shellObs.jerksSim = 0;
+    simJerksByWt.clear();
+    const p = new ShellJerkProbe();
+    const base = { dt: 0.1, wt: 5, offLen: 0, own: false, bouncy: true, clearance: 5, bouncesTaken: 0 };
+    p.sample({ ...base, rx: 0, ry: 0, rz: 0, sx: 0, sy: 0, sz: 0, age: 0 });
+    p.sample({ ...base, rx: 10, ry: 0, rz: 0, sx: 10, sy: 0, sz: 0, age: 0.1 });
+    p.sample({ ...base, rx: 20, ry: 0, rz: 0, sx: 20, sy: 0, sz: 0, age: 0.2 });
+    p.noteAuthorityReseat(0.25);
+    p.sample({ ...base, rx: 12, ry: 0, rz: 0, sx: 12, sy: 0, sz: 0, age: 0.3 });
+    expect(shellObs.jerks).toBe(0);
+    expect(shellObs.jerksSim).toBe(0);
+  });
 });

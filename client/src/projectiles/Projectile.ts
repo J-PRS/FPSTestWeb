@@ -786,6 +786,7 @@ export class Projectile {
     // Clock sync: the splice trusts the authority's spawn state verbatim -
     // the age rides with it or the two timelines diverge ~transit every bind.
     this.age = targetAge;
+    this.jerkProbe.noteAuthorityReseat(this.age);
     this.computeRendered();
     this.renderOffset.add(Projectile._reanchorOld).sub(this.rendered);
     this.computeRendered();

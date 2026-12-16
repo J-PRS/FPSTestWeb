@@ -87,6 +87,12 @@ export class ShellJerkProbe {
   private primed = false;
   private rdx = 0; private rdy = 0; private rdz = 0;
   private bigOffSeen = false;
+  private reseatAge = -99;
+
+  /** Authority corrections jump the logical shell by design - kfDev
+   *  already measures their magnitude, so the direction-flip census
+   *  skips only the immediate post-reseat velocity pair. */
+  noteAuthorityReseat(age: number): void { this.reseatAge = age; }
 
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
@@ -116,13 +122,14 @@ export class ShellJerkProbe {
     const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
     const clearance = f.clearance ?? 99;
     const postBounce = this.postBounceState(age, f.bouncesTaken ?? 0);
-    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f, clearance, postBounce);}
+    const postReseat = age - this.reseatAge < 0.08;
+    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f, clearance, postBounce || postReseat);}
     this.countOffsets(offLen, own);
     if (dt <= 0.001) {return;}
     this.noteFrame(dt, own);
     if (!this.sampleRenderVelocity(rx, ry, rz, dt)) {return;}
     const flip = flipDeg(this.vx, this.vy, this.vz, this.rdx, this.rdy, this.rdz);
-    if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg: flip.deg, age, wt, own, spd: flip.spd, clearance, bouncy, dt });}
+    if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce && !postReseat) {this.countJerk({ deg: flip.deg, age, wt, own, spd: flip.spd, clearance, bouncy, dt });}
     this.vx = this.rdx; this.vy = this.rdy; this.vz = this.rdz;
   }
 
