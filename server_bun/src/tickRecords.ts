@@ -1151,7 +1151,15 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // starves, DR episodes run long, tickSeq gaps surface as loss.
     // Not sim code, so Math.random is fine; soaks set it on the spawn.
     if (DROP_PCT > 0 && Math.random() * 100 < DROP_PCT) {return;}
-    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true);
+    // Join/nack recovery fulls are the frames that must survive the loss
+    // they were sent to heal. Give the first few per-seat recovery frames
+    // the ordered reliable lane instead of the volatile datagram lane;
+    // later superseding traffic returns to datagrams, so the cost is a
+    // bounded three-frame backup per 20-tick intro window, not a second
+    // stream of every tick.
+    const introAt = c.room.introPlayers.get(c.recipientId);
+    const reliableBackup = c.intro && introAt !== undefined && c.seq - introAt < 3;
+    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true, reliableBackup);
     // Count only frames that actually left. 'held' is the intro gate
     // (reported separately, never sent), 'backlogged' is a shed, and a
     // 'gone' recipient must not pad the egress metric.
@@ -1192,7 +1200,9 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
       const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
-      const st = room.connections.sendBinaryToPlayer(id, frame, true);
+      const introAt = room.introPlayers.get(id);
+      const reliableBackup = intro && introAt !== undefined && seq - introAt < 3;
+      const st = room.connections.sendBinaryToPlayer(id, frame, true, reliableBackup);
       if (st === 'sent' || st === 'sparse') {
         this.quiet.sent(room, id);
         this.metrics.bytesSent += frame.byteLength;

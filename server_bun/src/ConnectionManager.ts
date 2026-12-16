@@ -498,10 +498,10 @@ export class ConnectionManager {
   }
 
   /** Binary hot-path frames (tickUpdate) -- no JSON.stringify. On WS
-   *  this is the single TCP stream; on WT the adapter routes ticks to
-   *  stream-2 (reliable, HoL-isolated) once the binLane caps handshake
-   *  lands -- measured ~33% seq loss on the QUIC datagram lane makes it
-   *  unfit as the primary state lane (see _docs/2026-10-18_NETCODE_DEEP_DIVE_3). */
+   *  this is the single TCP stream; on WT the adapter sends small tick
+   *  frames as atomic QUIC datagrams because superseded state must not
+   *  head-of-line behind retransmissions. Correctness-critical recovery
+   *  copies can explicitly choose the ordered reliable lane instead. */
   /** Returns 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' -- 'held'
    *  is the intro gate (counted separately, not a loss); 'backlogged' is
    *  a real shed; 'sparse' is the 1-in-SHED_KEEPALIVE keepalive that still
@@ -515,7 +515,7 @@ export class ConnectionManager {
     return (ws as unknown as { sendVolatile?(frame: Uint8Array): boolean }).sendVolatile?.(data) === true;
   }
 
-  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
+  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false, forceReliable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
     const buffered = this.bufferedOf(playerId, ws);
@@ -523,26 +523,45 @@ export class ConnectionManager {
     // lane outright -- before the outbox/collect path so they never queue
     // behind reliable in-tick events. Routing after the batch is too late:
     // the outer WIRE_BATCH hides the tick type and reintroduces exactly
-    // the head-of-line stall the volatile lane exists to avoid.
-    if (this.sendVolatileDirect(playerId, ws, data)) {return 'sent';}
+    // the head-of-line stall the volatile lane exists to avoid. Recovery
+    // fulls may ask for the reliable backup lane instead: volatile loss is
+    // exactly the condition they exist to heal.
+    if (!forceReliable && this.sendVolatileDirect(playerId, ws, data)) {return 'sent';}
     if (!this.tickDrained.has(playerId)) {
-      if (buffered > INTRO_DRAIN_FLOOR) {
-        const h = (this.heldPhase.get(playerId) ?? 0) + 1;
-        this.heldPhase.set(playerId, h);
-        // Held PAST the grace isn't a fresh join catching up -- it never
-        // drains at all. Pinning it at 'held' starves the client of every
-        // tick AND never starts the drown clock (the bigSoak alive-but-
-        // stalled signature): degrade it to the sparse lane like a backlog.
-        if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data, frameStable);}
-        return 'held';
-      }
-      this.heldPhase.delete(playerId);
-      this.tickDrained.add(playerId); // first clean sample -- gate opens
-      const introT0 = this.introAt.get(playerId);
-      if (introT0 !== undefined) {this.introAt.delete(playerId); this.onIntroDrained?.(playerId, wallNow() - introT0);}
+      const gated = this.introGate(playerId, ws, data, buffered, frameStable);
+      if (gated !== 'open') {return gated;}
     }
     if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data, frameStable);}
+    return this.sendBinaryAccepted(playerId, ws, data, frameStable, forceReliable);
+  }
+
+  /** Intro drain gate. 'open' means this sample also opened the gate. */
+  private introGate(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, buffered: number, frameStable: boolean): 'held' | 'backlogged' | 'sparse' | 'open' {
+    if (buffered > INTRO_DRAIN_FLOOR) {
+      const h = (this.heldPhase.get(playerId) ?? 0) + 1;
+      this.heldPhase.set(playerId, h);
+      // Held PAST the grace isn't a fresh join catching up -- it never
+      // drains at all. Pinning it at 'held' starves the client of every
+      // tick AND never starts the drown clock (the bigSoak alive-but-
+      // stalled signature): degrade it to the sparse lane like a backlog.
+      if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data, frameStable);}
+      return 'held';
+    }
+    this.heldPhase.delete(playerId);
+    this.tickDrained.add(playerId); // first clean sample -- gate opens
+    const introT0 = this.introAt.get(playerId);
+    if (introT0 !== undefined) {this.introAt.delete(playerId); this.onIntroDrained?.(playerId, wallNow() - introT0);}
+    return 'open';
+  }
+
+  /** A frame that survived the backlog gates: recovery may choose the
+   *  WT JSON-binary lane, ordinary binary takes collect/direct reliable. */
+  private sendBinaryAccepted(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable: boolean, forceReliable: boolean): 'sent' {
     this.strained.delete(playerId); // clean sample drains the marker
+    if (forceReliable && (ws as unknown as { sendReliableBinary?(frame: Uint8Array): boolean }).sendReliableBinary?.(data) === true) {
+      wireTxBin(playerId, data.byteLength, data[1]!);
+      return 'sent';
+    }
     wireTxBin(playerId, data.byteLength, data[1]!);
     if (this.collecting) {this.push(playerId, data, frameStable); return 'sent';}
     this.sendWire(playerId, ws, data);

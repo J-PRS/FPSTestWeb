@@ -171,6 +171,25 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(0);
   });
 
+  it('forced recovery frames use the reliable lane even when volatile exists', () => {
+    const cm = new ConnectionManager();
+    class VolatileWs extends FakeWs {
+      volatile: Uint8Array[] = [];
+      reliableBin: Uint8Array[] = [];
+      sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
+      sendReliableBinary(frame: Uint8Array): boolean { this.reliableBin.push(frame); return true; }
+    }
+    const ws = new VolatileWs('a');
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    const frame = new Uint8Array([0x54, 0x1B, 1, 2, 3]);
+    expect(cm.sendBinaryToPlayer('a', frame, true, true)).toBe('sent');
+    cm.flushOutboxes();
+    expect(ws.volatile.length).toBe(0);
+    expect(ws.reliableBin).toEqual([frame]);
+    expect(ws.sentRaw.length).toBe(0);
+  });
+
   it('queued evScratch frames survive a ring wrap - bytes must not morph mid-window', () => {
     // The 128-slot evScratch ring recycles - a collect window queuing
     // >128 distinct event frames wraps and overwrites the queued views:

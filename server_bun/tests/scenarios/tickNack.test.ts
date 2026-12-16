@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { buildRoomInfo } from '../../src/roomInfo.ts';
-import { mkRoom, twoPlayers } from './harness.ts';
+import { mkRoom, seat, twoPlayers } from './harness.ts';
+import { TickFanout, type FanoutMetrics } from '../../src/tickRecords.ts';
+import { wallNow } from '../../src/wallClock.ts';
 
 describe('scenario: tickNack recovery', (): void => {
   it('scopes full-record recovery to the requesting player seat', (): void => {
@@ -20,5 +22,31 @@ describe('scenario: tickNack recovery', (): void => {
     room.tickSeq = 121;
     expect(info.nackFor?.(a.id)).toBe(true);
     expect(room.introPlayers.get(a.id)).toBe(121);
+  });
+
+  it('forces only the first recovery frames onto the reliable lane', (): void => {
+    const room = mkRoom({ bots: 2 });
+    const [a] = twoPlayers(room);
+    seat(room, a.id);
+    room.tickSeq = 100;
+    room.markIntro(a.id);
+
+    const metrics: FanoutMetrics = {
+      recordsBuilt: 0, recordsSuppressed: 0, recordsIdleReaped: 0,
+      recordsSent: 0, recordsTierSkipped: 0, recordsStopped: 0, bytesSent: 0, tickFramesDropped: 0, tickFramesHeld: 0, recordsCapped: 0, recordsAimPromoted: 0, recordsScanned: 0, scanNs: 0, frameNs: 0,
+    };
+    const fanout = new TickFanout(metrics, (r, pid, reason) => r.removePlayerCompletely(pid, reason, () => undefined));
+    const forced: boolean[] = [];
+    room.connections.sendBinaryToPlayer = (_pid: string, _data: Uint8Array, _frameStable = false, forceReliable = false): 'sent' => {
+      forced.push(forceReliable);
+      return 'sent';
+    };
+    const players = room.players.getAllPlayers();
+    for (let i = 0; i < 5; i += 1) {
+      room.tickSeq += 1;
+      players.get(a.id)!.position.x += 1;
+      fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
+    }
+    expect(forced.slice(0, 5)).toEqual([true, true, false, false, false]);
   });
 });

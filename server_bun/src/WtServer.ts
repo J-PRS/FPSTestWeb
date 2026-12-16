@@ -306,6 +306,20 @@ export class WtSocketAdapter {
     // Binary rides as base64 in a JSON envelope; the client unwraps it.
     const line = typeof msg === 'string' ? msg
       : `{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`;
+    return this.writeReliableLine(line);
+  }
+
+  /** Correctness-critical binary on the ordered JSON stream. Stream-2 is
+   *  the volatile tick fast lane, but its native small-write framing has
+   *  already proven corruptible; recovery fulls are rare enough to pay
+   *  base64 for a lane that cannot silently tear. */
+  sendReliableBinary(msg: Uint8Array): boolean {
+    if (!this.writer) {return false;}
+    return this.writeReliableLine(`{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`) > 0;
+  }
+
+  private writeReliableLine(line: string): number {
+    if (!this.writer) {return 0;}
     const bytes = this.encoder.encode(`${line  }\n`);
     // A rejecting reliable write is E_SESSION_CLOSED in practice - the
     // stream only fails when the session is already gone. Swallowing it
