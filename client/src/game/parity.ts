@@ -1096,5 +1096,7 @@ registerDiag('parity', () => ({
   // Detail rows - the census hides WHICH prediction died; the ring keeps
   // the last 24 so a headless pull names the outliers (traj/dmg/kb).
   rows: rows.slice(-12).map((r) => `${r.kind} ${r.detail}`),
+  binds: recentBinds.slice(),
+  trajRing: trajRecent().slice(-12),
   trajDiv: trajDivStats(),
 }));
