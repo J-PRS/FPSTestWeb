@@ -90,14 +90,15 @@ const BREAK_M = 30;
  *  reads this. Sorted descending, bounded; a legit long hop still earns
  *  its row (a jumpcut being prevented doesn't mean the gap is small). */
 const MAX_GAPS = 10;
-const topGaps: { tag: string; slot: number; gapM: number }[] = [];
-function recordGap(tag: string, slot: number, gapM: number): void {
+type GapKind = 'cont' | 'break' | 'stall';
+const topGaps: { tag: string; slot: number; gapM: number; kind: GapKind }[] = [];
+function recordGap(tag: string, slot: number, gapM: number, kind: GapKind): void {
   if (topGaps.length === MAX_GAPS && gapM <= topGaps[MAX_GAPS - 1]!.gapM) {return;}
-  topGaps.push({ tag, slot, gapM });
+  topGaps.push({ tag, slot, gapM, kind });
   topGaps.sort((a, b): number => b.gapM - a.gapM);
   if (topGaps.length > MAX_GAPS) {topGaps.pop();}
 }
-export function longestGaps(): { tag: string; slot: number; gapM: number }[] { return topGaps; }
+export function longestGaps(): { tag: string; slot: number; gapM: number; kind: GapKind }[] { return topGaps; }
 
 export class RibbonTrail {
   private batch!: TrailBatch;
@@ -575,9 +576,12 @@ RibbonTrail.nanPushes += 1;
     const jy = pos.y + oy - this._ly;
     const jz = pos.z + oz - this._lz;
     const d = Math.hypot(jx, jy, jz);
-    recordGap(this.tag, this.slot, d);
-    if (d >= BREAK_M || performance.now() - prevPushMs > PUSH_GAP_MS) {
-      const spatial = d >= BREAK_M;
+    const spatial = d >= BREAK_M;
+    const stalled = performance.now() - prevPushMs > PUSH_GAP_MS;
+    let kind: GapKind = 'cont';
+    if (spatial) {kind = 'break';} else if (stalled) {kind = 'stall';}
+    recordGap(this.tag, this.slot, d, kind);
+    if (spatial || stalled) {
       this.jumpcuts += spatial ? 1 : 0;
       // Driver-managed ribbons skip the warn: the driver's dt-scaled
       // maxStep is the declared jump authority - a catch-up frame

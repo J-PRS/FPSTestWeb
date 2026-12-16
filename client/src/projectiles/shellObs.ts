@@ -43,7 +43,7 @@ export const shellObs = {
   offPeakOwn: 0,
   /** Live-flight frames sampled - jerk rate denominator. */
   frames: 0,
-  /** Shells whose offset exceeded 5m at any point in flight. */
+  /** Shells whose offset exceeded the correction threshold in flight. */
   bigOffShells: 0,
   bigOffOwn: 0,
   framesOwn: 0,
@@ -63,7 +63,9 @@ function noteJerk(e: JerkEvent): void {
 
 export const JERK_DEG = 15;
 const JERK_MIN_SPD = 5; // m/s - below this direction noise is meaningless
-const BIG_OFF_M = 5;
+// Above the deliberate 10m muzzle-splice cap, so the census names real
+// corrections instead of counting every intended birth blend as a defect.
+const BIG_OFF_M = 15;
 
 
 /** Pure direction-flip measure shared by the render and sim lanes:
