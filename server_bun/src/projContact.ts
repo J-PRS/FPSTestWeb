@@ -125,7 +125,7 @@ function creatureSweep(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof 
     };
     const bodyDirect = creatureBodyDirect(r, best, bc, stats);
     if (stats.stick) { r.attach(proj, at); return true; }
-    r.detonate(proj, at, null, best === bc ? best.id : undefined, bodyDirect, best === cc ? best.id : undefined);
+    r.detonate(proj, at, { ballId: best === bc ? best.id : undefined, bodyDirect, crawlerId: best === cc ? best.id : undefined });
     return true;
   }
 
@@ -345,7 +345,7 @@ function bodySweep(cx: Sweep): boolean {
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid, { x: gx, y: gy, z: gz }); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
-    r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), undefined, gd);
+    r.detonate(proj, Object.assign({}, p.pos), { directHitId: pid, bodyDirect: directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), gd });
     return true;
   }
 
@@ -685,7 +685,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // shell at contact: victim got a stray ~24 blast, nothing ever stuck,
     // and the hornet merge starved for lack of victim-stuck shells.
     if (stats.stick) { r.attach(proj, at, victimId, tp); return true; }
-    r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius), undefined, gd);
+    r.detonate(proj, at, { directHitId: victimId, bodyDirect: directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius), gd });
     return true;
   }
 
@@ -872,7 +872,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       z: p.pos.z + (end.z - p.pos.z) * bestT,
     };
     // Ray reach is bodyRadius-only - any hitId here is a true body hit.
-    r.detonate(proj, at, hitId, undefined, true);
+    r.detonate(proj, at, { directHitId: hitId, bodyDirect: true });
   }
 
   /** Static-lane contacts on the beam: terrain, walls, deployable

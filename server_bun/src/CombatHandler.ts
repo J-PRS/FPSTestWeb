@@ -1478,7 +1478,7 @@ win.violations += 1;
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number; staticBlast?: boolean }): void {
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number; staticBlast?: boolean; stuckVictim?: string }): void {
     this.blast.serverBlast(ownerId, position, weaponType, excludeTargetId, opts);
   }
 

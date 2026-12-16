@@ -50,6 +50,11 @@ interface BlastCtx {
    *  client-prediction cone (MELEE_ARC_DOT) are refused, so a punch
    *  can't phantom-hit someone behind the swinger's back. */
   coneDir?: Vec3;
+  /** Victim a shaped charge is physically glued to (victim-stuck shells):
+   *  the stick IS the contact confirmation, so the host measures at live
+   *  truth - rewind/ghost divergence is irrelevant for a blast going off
+   *  on their own body. Bystanders measure normally. */
+  stuckVictim?: string;
   shotId?: string;
   air?: number; // projectile airtime - rides to the kill feed
   /** Terminal shell velocity at detonation - the top-up ledger's chord
@@ -113,7 +118,7 @@ export class BlastRunner {
     return renderLagBoundOf(this.h.deps.transitOf, this.h.deps.transitVarOf, playerId);
   }
 
-  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3 } = {}): void {
+  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string } = {}): void {
     const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
@@ -185,7 +190,7 @@ export class BlastRunner {
   /** The blast adjudication context: lag-comp inputs, perk-modified
    *  envelope, banded base damage. One build per blast - every sweep
    *  (splash/plating/heals/emp) reads the same frozen numbers. */
-  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3 }): BlastCtx {
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
@@ -204,7 +209,7 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir, stuckVictim: opts.stuckVictim,
     };
   }
 
@@ -512,6 +517,12 @@ export class BlastRunner {
    *  aim report naming this target puts the capsule where the shooter's
    *  screen drew it, same contract as bodySweep. */
   private splashPos(ctx: BlastCtx, targetId: string, target: PlayerState): Vec3 {
+    // Victim-stuck host: the charge is glued to their body - the stick
+    // already IS the hit confirmation, so neither the rewind nor the
+    // shooter's painted ghost may push the host into a falloff band.
+    if (targetId === ctx.stuckVictim) {
+      return { x: target.position.x, y: target.position.y, z: target.position.z };
+    }
     let tpos = targetId === ctx.shooterId
       ? { x: target.position.x, y: target.position.y, z: target.position.z }
       : this.rewindTarget(target, targetId, ctx);
@@ -681,8 +692,8 @@ export class BlastRunner {
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number } = {}): void {
-    const { shotId, attribWeaponType, power, air, radiusScale, vel, dmgScale } = opts;
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number; staticBlast?: boolean; stuckVictim?: string } = {}): void {
+    const { shotId, attribWeaponType, power, air, radiusScale, vel, dmgScale, stuckVictim } = opts;
     let base = getWeaponStats(weaponType);
     if (!base || base.aoeRadius <= 0) {return;}
     // Direct-hit blast bloom (shared/weapons.ts): the client predicts the
@@ -697,7 +708,7 @@ export class BlastRunner {
     // like shaped charges on the victim's body - radius and knockback
     // stay at the single-charge envelope or a full chain area-wipes.
     const scaled = dmgScale === undefined ? stats : Object.assign({}, stats, { aoeDamage: stats.aoeDamage * dmgScale, directDamage: (stats.directDamage ?? 0) * dmgScale });
-    this.processAOE(ownerId, position, excludeTargetId, scaled, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air, vel });
+    this.processAOE(ownerId, position, excludeTargetId, scaled, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air, vel, stuckVictim });
     // Live nuggets are fair game too - a shell near a gem can punt it.
     // Both loose objects' knocks live inside processAOE above.
   }

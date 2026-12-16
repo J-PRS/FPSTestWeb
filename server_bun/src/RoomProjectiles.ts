@@ -872,7 +872,8 @@ export class RoomProjectiles {
     }
   }
 
-  detonate(proj: LiveProj, at: Vec3, directHitId?: string | null, ballId?: number, bodyDirect?: boolean, crawlerId?: number, gd?: number): void {
+  detonate(proj: LiveProj, at: Vec3, hit: { directHitId?: string | null; ballId?: number; bodyDirect?: boolean; crawlerId?: number; gd?: number } = {}): void {
+    const { directHitId = null, ballId, bodyDirect, crawlerId } = hit;
     // Riders pop where the host died - collect before deleting, their
     // own detonate() mutates the same map.
     this.riderPop(proj, at);
@@ -881,12 +882,7 @@ export class RoomProjectiles {
     // but a no-splash shell dying on terrain leaves no ledger entry at
     // all - keep it adjudicable for the report that's still in transit.
     // A death that already direct-hit someone is resolved, not a corpse.
-    if (proj.stats.aoeRadius === 0 && directHitId == null) {
-      const diedAt = wallNow();
-      proj.diedAt = diedAt;
-      this.graveyard.push({ proj, diedAt });
-      if (this.graveyard.length > 64) {this.graveyard.shift();}
-    }
+    if (proj.stats.aoeRadius === 0 && directHitId == null) {this.graveyardCorpse(proj);}
     // `at` rides the edge: a replica's replay drifts past the real
     // contact by ~a transit of flight; exploding AT the wire point keeps
     // every predicted blast centered where the authority put it.
@@ -905,16 +901,7 @@ export class RoomProjectiles {
     // botAttack; creature hits multiply here off the owner's perk.
     const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
-    if (directHitId) {
-      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, { shotId: proj.pull, gd, dmgScale: proj.dmgMult });
-      // Direct-lane payment decomposition: body hits earn the ramp
-      // (rampAge defined), wake contacts pay the flat line. Paired with
-      // shot.aoePay this splits every victim payment into its lane -
-      // the flat-140 mystery measured instead of theorized.
-      const hh = this.room.health;
-      const ownerBot = this.room.players.getPlayer(proj.ownerId)?.isBot === true;
-      if (hh && !ownerBot) {hh.set(bodyDirect ? 'shot.payBody' : 'shot.payWake', (hh.get(bodyDirect ? 'shot.payBody' : 'shot.payWake') ?? 0) + 1);}
-    }
+    if (directHitId) {this.payDirectHit(proj, directHitId, hit, rampAge);}
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
     this.room.pushNoise(at); // a blast is louder than the muzzle that launched it
     // Rope dart: contact IS the payload - a body connect yanks the victim,
@@ -923,6 +910,15 @@ export class RoomProjectiles {
       this.hookPayload(proj, at, directHitId, ballId !== undefined || crawlerId !== undefined);
       return;
     }
+    this.resolveBlast(proj, at, hit);
+  }
+
+  /** The blast-half of a shell death: center resolution (merge absorb,
+   *  victim-live re-centering, plain contact point), the serverBlast
+   *  adjudication, and the swarm splashes + sticky chain that ride the
+   *  same center. */
+  private resolveBlast(proj: LiveProj, at: Vec3, hit: { directHitId?: string | null; ballId?: number; bodyDirect?: boolean; crawlerId?: number }): void {
+    const { directHitId = null, ballId, bodyDirect, crawlerId } = hit;
     // Direct-body hits bloom the blast radius 1.5× (Bolt/Disc contract,
     // shared/weapons.ts) - replicas predict the grown envelope for
     // splash/shove/knock, so the server must pay it or every entity in
@@ -940,7 +936,7 @@ export class RoomProjectiles {
     const blastAt = merge?.at
       ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
       ?? at;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined });
+    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId });
     this.clusterRain(proj, blastAt);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;
@@ -956,6 +952,27 @@ export class RoomProjectiles {
     for (const r of [...this.projs.values()].filter((s): boolean => s.rides === proj.id)) {
       this.detonate(r, at);
     }
+  }
+
+  /** Direct-only corpse: a no-splash shell dying on terrain leaves no
+   *  ledger entry at all - keep it adjudicable for the report that's
+   *  still in transit. */
+  private graveyardCorpse(proj: LiveProj): void {
+    const diedAt = wallNow();
+    proj.diedAt = diedAt;
+    this.graveyard.push({ proj, diedAt });
+    if (this.graveyard.length > 64) {this.graveyard.shift();}
+  }
+
+  /** Direct-hit victim payment + the lane decomposition ledger: body
+   *  hits earn the ramp (rampAge defined), wake contacts pay the flat
+   *  line. Paired with shot.aoePay this splits every victim payment
+   *  into its lane - the flat-140 mystery measured instead of theorized. */
+  private payDirectHit(proj: LiveProj, directHitId: string, hit: { bodyDirect?: boolean; gd?: number }, rampAge: number | undefined): void {
+    this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, { shotId: proj.pull, gd: hit.gd, dmgScale: proj.dmgMult });
+    const hh = this.room.health;
+    const ownerBot = this.room.players.getPlayer(proj.ownerId)?.isBot === true;
+    if (hh && !ownerBot) {hh.set(hit.bodyDirect ? 'shot.payBody' : 'shot.payWake', (hh.get(hit.bodyDirect ? 'shot.payBody' : 'shot.payWake') ?? 0) + 1);}
   }
 
   /** A shell that lands on a creature deals its direct line, then the
