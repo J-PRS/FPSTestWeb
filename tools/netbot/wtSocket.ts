@@ -14,6 +14,7 @@ type Session = {
   close(info?: { closeCode?: number; reason?: string }): void;
   datagrams: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
   createBidirectionalStream(): Promise<Duplex>;
+  getStats?(): Promise<Record<string, unknown>>;
 };
 type ConnectOpts = { serverCertificateHashes?: { algorithm: 'sha-256'; value: Uint8Array }[]; limits?: { receiveWindow?: number; streamReceiveWindow?: number; sendWindow?: number; maxQueuedBytesPerSession?: number; maxQueuedBytesPerStream?: number; backpressureTimeoutMs?: number; idleTimeoutMs?: number }; log?: (event: { level: string; msg: string; data?: Record<string, unknown> }) => void };
 type ConnectFn = (url: string, opts?: ConnectOpts) => Promise<unknown>;
@@ -33,8 +34,24 @@ export class WtBotSocket {
   private dgWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private reliableChain: Promise<void> = Promise.resolve();
   private binChain: Promise<void> = Promise.resolve();
+  private statsSnap: Record<string, unknown> | null = null;
+  private statsTimer: ReturnType<typeof setInterval> | null = null;
 
   private constructor(private session: Session) {}
+
+  wtStats(): Record<string, unknown> | null {
+    return this.statsSnap;
+  }
+
+  private startStats(): void {
+    if (!this.session.getStats) {return;}
+    const sample = async (): Promise<void> => {
+      try { this.statsSnap = await this.session.getStats!(); } catch { this.statsSnap = null; }
+    };
+    void sample();
+    this.statsTimer = setInterval((): void => { void sample(); }, 5000);
+    this.statsTimer.unref?.();
+  }
 
   static async dial(wsUrl: string, opts?: { binLane?: boolean }): Promise<WtBotSocket> {
     const httpBase = wsUrl.replace(/^wss?:/, `http${wsUrl.startsWith('wss') ? 's' : ''}:`).replace(/\/ws$/, '');
@@ -68,6 +85,7 @@ export class WtBotSocket {
     sock.writer = reliable.writable.getWriter();
     if (bin) {sock.binWriter = bin.writable.getWriter();}
     try { sock.dgWriter = session.datagrams.writable.getWriter(); } catch { sock.dgWriter = null; }
+    sock.startStats();
     void sock.pumpText(reliable);
     if (bin) {void sock.pumpBin(bin);}
     void sock.pumpDatagrams();
@@ -198,6 +216,7 @@ export class WtBotSocket {
   close(): void {
     if (this.readyState === 3) {return;}
     this.readyState = 3;
+    if (this.statsTimer) {clearInterval(this.statsTimer); this.statsTimer = null;}
     try { this.session.close({ closeCode: 0, reason: 'client close' }); } catch { /* already gone */ }
     (this.onclose as ((ev: { code: number; reason: string }) => void) | null)?.({ code: 1000, reason: 'client close' });
   }

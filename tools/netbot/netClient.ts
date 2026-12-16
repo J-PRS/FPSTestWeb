@@ -177,6 +177,10 @@ export class NetClient {
   closed = false;
   closeInfo = '';
 
+  wtStats(): Record<string, unknown> | null {
+    return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
+  }
+
   constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });

@@ -31,6 +31,12 @@ type WtSession = {
   createBidirectionalStream(): Promise<WtDuplex>;
   metricsSnapshot?(): { datagramsIn: number; datagramsOut: number; streamsActive: number; queuedBytes: number };
 };
+type WtServerHandle = {
+  address: { host: string; port: number };
+  close(): Promise<void>;
+  metricsSnapshot?(): Record<string, unknown>;
+};
+
 type WtModule = {
   createServer(opts: {
     host?: string;
@@ -43,7 +49,7 @@ type WtModule = {
     };
     onSession(session: WtSession): void;
     log?(event: { level: 'debug' | 'info' | 'warn' | 'error'; msg: string; sessionId?: string; peerIp?: string; peerPort?: number; data?: Record<string, unknown> }): void;
-  }): { address: { host: string; port: number }; close(): Promise<void> };
+  }): WtServerHandle;
 };
 
 /**
@@ -342,7 +348,8 @@ const swallow = (err: unknown): boolean => String(err).includes('E_SESSION_CLOSE
 
 export class WtServer {
   private static sessionCloseGuardInstalled = false;
-  private server: { close(): Promise<void> } | null = null;
+  private server: WtServerHandle | null = null;
+  private metricsTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private game: GameServer) {}
 
@@ -414,12 +421,44 @@ export class WtServer {
           process.exit(1);
         });
       }
+      this.startMetricsLog();
       logger.info('WebTransport listening', { port: opts.port });
       return true;
     } catch (error) {
       logger.warn('WebTransport server failed to start', { error: (error as Error).message });
       return false;
     }
+  }
+
+  /** Native aggregate truth for datagram loss investigations: client-side
+   *  seq holes alone cannot separate network loss from transport queue
+   *  eviction/backpressure. One compact line per 30s is cheap compared
+   *  with the per-session death postmortem arriving only after it is too
+   *  late to correlate with a live degradation. */
+  private startMetricsLog(): void {
+    if (this.metricsTimer) {clearInterval(this.metricsTimer);}
+    this.metricsTimer = setInterval((): void => {
+      const s = this.server?.metricsSnapshot?.();
+      if (!s) {return;}
+      logger.info('wt native metrics', {
+        sessions: s.sessionsActive,
+        streams: s.streamsActive,
+        dgIn: s.datagramsIn,
+        dgOut: s.datagramsOut,
+        dgDrop: s.datagramsDropped,
+        dgDropTransport: s.datagramsDroppedTransportBuffer,
+        dgDropQueueGlobal: s.datagramsDroppedQueueGlobal,
+        dgDropQueueSession: s.datagramsDroppedQueueSession,
+        dgSkipQueueFull: s.datagramsSkippedQueueFull,
+        dgAsync: s.datagramSendsAsync,
+        bpWait: s.backpressureWaitCount,
+        bpTimeout: s.backpressureTimeoutCount,
+        streamWait: s.streamWriteWaitCount,
+        streamTimeout: s.streamWriteTimeoutCount,
+        dgEnqueue: s.datagramEnqueueLatency,
+      });
+    }, 30_000);
+    this.metricsTimer.unref?.();
   }
 
   private onSession(session: WtSession): void {
@@ -430,6 +469,7 @@ export class WtServer {
   }
 
   async stop(): Promise<void> {
+    if (this.metricsTimer) {clearInterval(this.metricsTimer); this.metricsTimer = null;}
     await this.server?.close().catch((): void => { return; });
     this.server = null;
   }
