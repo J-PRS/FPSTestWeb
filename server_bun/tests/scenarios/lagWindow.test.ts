@@ -191,7 +191,13 @@ describe('scenario: lag window composition', () => {
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: 0, y: 61.1, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
-      seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0, shot: 'ordinary-direct' },
+      seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0 },
+    });
+    expect(room.players.getPlayer('vic')!.health).toBe(hp0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: 0, y: 61.1, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 2, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0, shot: 'ordinary-direct' },
     });
     expect(room.players.getPlayer('vic')!.health).toBeLessThan(hp0);
   });
