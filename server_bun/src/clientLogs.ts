@@ -57,16 +57,32 @@ export { rotateLogIfBig } from './logRotate.ts';
 const postIps = new Map<string, { count: number; start: number }>();
 const POST_IP_LIMIT = 20;
 const POST_IP_WINDOW_MS = 60_000;
+const dumpIps = new Map<string, { count: number; start: number }>();
+const DUMP_IP_LIMIT = 4;
+function throttleExempt(ip: string): boolean {
+  return ip === '' || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
 function postThrottleAllow(ip: string): boolean {
-  if (ip === '' || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') {return true;}
+  if (throttleExempt(ip)) {return true;}
   return windowAllow(postIps, ip, wallNow(), POST_IP_WINDOW_MS, POST_IP_LIMIT, 1024);
+}
+function dumpThrottleAllow(ip: string): boolean {
+  if (throttleExempt(ip)) {return true;}
+  // Whole forensic dumps share an IP with bot/probe warn streams. They need
+  // their own small budget or routine WARN shipping starves the exact Alt+Q
+  // artifact the operator just asked for; the body cap still bounds abuse.
+  return windowAllow(dumpIps, ip, wallNow(), POST_IP_WINDOW_MS, DUMP_IP_LIMIT, 1024);
+}
+
+function isDumpPost(req: Request): boolean {
+  return typeof req.url === 'string' && new URL(req.url).searchParams.get('dump') === '1';
 }
 
 // Bodies are plain text lines (WARN/ERROR only by client convention).
 // `dir` is injectable so tests can redirect appends off the live logs/.
 export async function clientLogRoute(req: Request, cors: (body: BodyInit | null, init?: ResponseInit) => Response, ip = '', dir = LOGS_DIR): Promise<Response> {
   try {
-    if (!postThrottleAllow(ip)) {return cors('Too many posts', { status: 429 });}
+    if (!(isDumpPost(req) ? dumpThrottleAllow(ip) : postThrottleAllow(ip))) {return cors('Too many posts', { status: 429 });}
     // Declared size first - a lied/missing header still hits the real
     // cap below, but an honest giant never buffers into memory.
     const contentLength = Number(req.headers.get('content-length') ?? 0);

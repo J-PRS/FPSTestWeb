@@ -353,7 +353,7 @@ lastFoldCount += 1;
     // access or the player pasting it back. WARN/ERROR streaming alone loses
     // the info-level census rows that usually convict the mechanism.
     if (shipUrl) {
-      void fetch(shipUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: lines }).catch((): void => undefined);
+      void fetch(`${shipUrl}?dump=1`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: lines }).catch((): void => undefined);
     }
     try {
       await navigator.clipboard.writeText(lines);

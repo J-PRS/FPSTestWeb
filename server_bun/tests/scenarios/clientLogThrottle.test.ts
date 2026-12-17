@@ -5,6 +5,7 @@ import { join } from 'path';
 import { clientLogRoute } from '../../src/clientLogs.ts';
 
 const req = () => ({ headers: new Headers(), text: async () => '[WARN] probe' }) as unknown as Request;
+const dumpReq = () => ({ url: 'http://probe/client-log?dump=1', headers: new Headers(), text: async () => '[INFO] dump' }) as unknown as Request;
 const cors = (_b: BodyInit | null, init?: ResponseInit) => new Response(null, init);
 // Appends go to a throwaway dir - the route's default LOGS_DIR is the
 // live logs/, and 1400 probe lines per suite run drowned real warns.
@@ -17,15 +18,25 @@ const call = (ip: string) => clientLogRoute(req(), cors, ip, dir);
 describe('clientLogRoute post throttle', () => {
   test('address churn does not amnesty a recently throttled IP', async () => {
     // Flood the map past its 1024-entry bound with one-post churn IPs.
-    for (let i = 0; i < 1100; i++) await call(`10.0.${(i >> 8) & 255}.${i & 255}`);
+    for (let i = 0; i < 1100; i += 1) {await call(`10.0.${(i >> 8) & 255}.${i & 255}`);}
     // Throttle a spammer - its entry is the newest, so further churn
     // evicts the stale churn entries, never its live window.
-    for (let i = 0; i < 25; i++) await call('10.9.9.9');
+    for (let i = 0; i < 25; i += 1) {await call('10.9.9.9');}
     const blocked = await call('10.9.9.9');
     expect(blocked.status).toBe(429);
-    for (let i = 0; i < 200; i++) await call(`10.1.${(i >> 8) & 255}.${i & 255}`);
+    for (let i = 0; i < 200; i += 1) {await call(`10.1.${(i >> 8) & 255}.${i & 255}`);}
     const stillBlocked = await call('10.9.9.9');
     expect(stillBlocked.status).toBe(429);
+  });
+
+  test('whole-dump posts use their own small budget when routine shipping is throttled', async () => {
+    const ip = '10.7.7.7';
+    for (let i = 0; i < 25; i += 1) {await call(ip);}
+    expect((await call(ip)).status).toBe(429);
+    for (let i = 0; i < 4; i += 1) {
+      expect((await clientLogRoute(dumpReq(), cors, ip, dir)).status).toBe(200);
+    }
+    expect((await clientLogRoute(dumpReq(), cors, ip, dir)).status).toBe(429);
   });
 
   test('a declared-giant body is refused before it buffers', async () => {
