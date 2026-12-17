@@ -88,22 +88,16 @@ describe('embed burial angle-invariance', (): void => {
     p.dispose();
   });
 
-  it('flat terrain, shallow graze: no plant at all - skips read as skips', (): void => {
+  it('flat terrain, shallow graze: still plants - every arrow sticks', (): void => {
+    // Owner ruling: no skip cutoff, flat or otherwise. On flat ground the
+    // shallow graze solves to the same buried length as any other angle.
     const p = fireAt(new THREE.Vector3(60, -10, 0), flat);
     expect(p.exploded).toBe(true);
-    // cosImpact 0.16 at this angle - below the 0.45 cutoff. A graze that
-    // cannot bury honestly must not leave a flat-lying corpse.
-    expect(p.glue.embedded).toBe(false);
+    expect(p.glue.embedded).toBe(true);
+    const x = crossingAlongShaft(p, (): number => 0);
+    expect(x).toBeGreaterThan(0.28);
+    expect(x).toBeLessThan(0.55);
     p.dispose();
-  });
-
-  it('flat terrain, cutoff edge: 30deg plants, 20deg does not', (): void => {
-    const plant = fireAt(new THREE.Vector3(85.5, -50, 0), flat); // 30.4deg off surface
-    expect(plant.glue.embedded).toBe(true);
-    plant.dispose();
-    const skip = fireAt(new THREE.Vector3(94, -34.2, 0), flat); // 20deg off surface
-    expect(skip.glue.embedded).toBe(false);
-    skip.dispose();
   });
 
   it('curved terrain: steep and grazing bury the same length', (): void => {
