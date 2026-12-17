@@ -336,14 +336,70 @@ export const stampCensus = { stamps: 0 };
 // the duplicate. Short window: the edges travel in the same flush.
 const recentConfirmed = new Map<string, number>();
 
-export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
-  const rpVic = (window as unknown as { __test?: { world?: { remotePlayers?: Map<string, { position?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; wirePosition?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number; length(): number }; velocity?: { x: number; y: number; z: number; length(): number }; viewLagMs?: number; renderDelayMs?: number; wirePingMs?: number; armorClass?: string; isDead?: boolean; feetY?: number }> } } }).__test?.world?.remotePlayers?.get(victim);
+type RemoteProbeEntity = { position?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; wirePosition?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number; length(): number }; velocity?: { x: number; y: number; z: number; length(): number }; viewLagMs?: number; renderDelayMs?: number; wirePingMs?: number; armorClass?: string; isDead?: boolean; feetY?: number };
+
+function probeVec(v: { x: number; y: number; z: number } | undefined): { x: number; y: number; z: number } | undefined {
+  return v === undefined ? undefined : { x: v.x, y: v.y, z: v.z };
+}
+
+function probeVictim(victim: string): RemoteProbeEntity | undefined {
+  return (window as unknown as { __test?: { world?: { remotePlayers?: Map<string, RemoteProbeEntity> } } }).__test?.world?.remotePlayers?.get(victim);
+}
+
+function pendingEchoProbe(victim: string): Record<string, unknown>[] {
+  return dmgEchoes.filter((e): boolean => e.victim === victim).map((e): Record<string, unknown> => ({ shotId: e.shotId, wt: e.wt, dmg: e.dmg, at: e.at, vWire: e.vWire, age: performance.now() - e.t }));
+}
+
+function emitConfirmProbe(victim: string, shotId: string | null | undefined, lane: string | undefined): void {
+  const rpVic = probeVictim(victim);
   const vv = rpVic?.vel ?? rpVic?.velocity;
-  (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'confirm', victim, shotId, lane, t: performance.now(),
-    vicPos: rpVic ? { x: (rpVic.pos ?? rpVic.position)!.x, y: (rpVic.pos ?? rpVic.position)!.y, z: (rpVic.pos ?? rpVic.position)!.z } : undefined,
-    vicWire: rpVic?.wirePosition ? { x: rpVic.wirePosition.x, y: rpVic.wirePosition.y, z: rpVic.wirePosition.z } : undefined,
-    vicVel: vv ? { x: vv.x, y: vv.y, z: vv.z } : undefined, vicSpd: vv?.length(), vicViewLagMs: rpVic?.viewLagMs, vicRenderDelayMs: rpVic?.renderDelayMs, vicWirePingMs: rpVic?.wirePingMs, vicCls: rpVic?.armorClass, vicDead: rpVic?.isDead,
-    pending: dmgEchoes.filter((e): boolean => e.victim === victim).map((e): Record<string, unknown> => ({ shotId: e.shotId, wt: e.wt, dmg: e.dmg, at: e.at, vWire: e.vWire, age: performance.now() - e.t })) });
+  const event: Record<string, unknown> = { kind: 'confirm', victim, shotId, lane, t: performance.now() };
+  event.vicPos = probeVec(rpVic?.pos ?? rpVic?.position);
+  event.vicWire = probeVec(rpVic?.wirePosition);
+  event.vicVel = probeVec(vv);
+  event.vicSpd = vv?.length();
+  event.vicViewLagMs = rpVic?.viewLagMs;
+  event.vicRenderDelayMs = rpVic?.renderDelayMs;
+  event.vicWirePingMs = rpVic?.wirePingMs;
+  event.vicCls = rpVic?.armorClass;
+  event.vicDead = rpVic?.isDead;
+  event.pending = pendingEchoProbe(victim);
+  (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.(event);
+}
+
+function consumeExpiredEcho(victim: string, shotId?: string | null): boolean {
+  const now = performance.now();
+  for (let i = expiredEchoes.length - 1; i >= 0; i -= 1) {
+    if (now - expiredEchoes[i]!.at > EXPIRED_ECHO_MEMORY_MS) {expiredEchoes.splice(i, 1);}
+  }
+  let i = shotId ? expiredEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
+  if (i === -1) {i = expiredEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
+  if (i === -1) {return false;}
+  expiredEchoes.splice(i, 1);
+  counts.set('dmg-echo', Math.max(0, (counts.get('dmg-echo') ?? 0) - 1));
+  total = Math.max(0, total - 1);
+  parityProbes.hitvisLateConfirm = (parityProbes.hitvisLateConfirm ?? 0) + 1;
+  ringHitvis({ kind: 'late-confirm', victim, shotId, lane: 'late' });
+  return true;
+}
+
+function consumePendingEcho(victim: string, shotId?: string | null): boolean {
+  let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
+  if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
+  if (i === -1) {return false;}
+  parityProbes.echoesConfirmed += 1;
+  parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
+  recentConfirmed.set(victim, performance.now());
+  if (recentConfirmed.size > 64) {
+    const cutoff = performance.now() - 5000;
+    for (const [k, t] of recentConfirmed) {if (t < cutoff) {recentConfirmed.delete(k);}}
+  }
+  dmgEchoes.splice(i, 1);
+  return true;
+}
+
+export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
+  emitConfirmProbe(victim, shotId, lane);
   ringHitvis({ kind: 'confirm', victim, shotId, lane, pending: dmgEchoes.filter((e): boolean => e.victim === victim).length });
   sampleVictimProbe(victim);
   // hitvis verdict: this confirm either retires a prediction stamp
@@ -357,13 +413,12 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // shot may only settle an UNLABELED stamp: a labeled echo belongs to
   // its own shell, and letting shot B's wire hit retire shot A's
   // pending verdict is how whiffed direct hits went silent in dumps.
-  let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
-  if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
-  if (i !== -1) {
-    parityProbes.echoesConfirmed += 1; parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
+  if (consumePendingEcho(victim, shotId)) {return;}
+  if (consumeExpiredEcho(victim, shotId)) {
+    parityProbes.echoesConfirmed += 1;
+    parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
     recentConfirmed.set(victim, performance.now());
-    if (recentConfirmed.size > 64) {const cutoff = performance.now() - 5000; for (const [k, t] of recentConfirmed) {if (t < cutoff) {recentConfirmed.delete(k);}}}
-    dmgEchoes.splice(i, 1); return;
+    return;
   }
   const now = performance.now();
   // Phantom birth classification: a stamp for this victim exists but the
@@ -402,6 +457,13 @@ export function hasPendingEcho(victim: string): boolean {
 // this set means 'none' was a timing false-positive (fuse still burning),
 // not a truly dead intent.
 const expiredShots = new Map<string, number>();
+
+// Echoes whose verdict horizon expired during congestion still deserve a
+// late confirmation: the server can retro-pay a painted hit seconds after
+// the client gave up waiting, and counting that confirm as unpainted
+// damage turns correct networking into a false ghost-hit verdict.
+const expiredEchoes: { victim: string; shotId?: string | null; at: number }[] = [];
+const EXPIRED_ECHO_MEMORY_MS = 15_000;
 
 // Wire death times per victim - the server skips dead targets in the
 // AOE sweep entirely (no refuse, no hit): a painted contact on a corpse
@@ -467,7 +529,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number; hitvisOrd?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -647,6 +709,7 @@ export function voidPendingEchoes(): void {
   if (n > 0) {parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + n;}
   dmgEchoes.length = 0;
   expiredShots.clear();
+  expiredEchoes.length = 0;
   coneDivergedShots.clear();
   shotWtMap.clear();
   noPaintByWt.clear();
@@ -817,6 +880,8 @@ function unjudgeableEcho(e: DmgEcho): boolean {
 
 function expireEcho(e: DmgEcho, now: number): boolean {
   if (unjudgeableEcho(e)) {return true;}
+  expiredEchoes.push({ victim: e.victim, shotId: e.shotId, at: now });
+  if (expiredEchoes.length > 64) {expiredEchoes.shift();}
   const { fate, count } = nearestFate(e);
   parityMiss('dmg-echo', echoMissDetail(e, fate, count));
   noteDmgEchoMiss();
