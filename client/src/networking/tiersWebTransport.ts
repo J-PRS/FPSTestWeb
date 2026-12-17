@@ -33,6 +33,8 @@ export class WebTransportGameTransport implements GameTransport {
   // JSON lane - opened only when the server advertises it on gameState.
   private binStream: WebTransportBidirectionalStream | null = null;
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private binChain: Promise<void> = Promise.resolve();
+  private reliableChain: Promise<void> = Promise.resolve();
   private rr: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private dr: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private preOpen: string[] = [];
@@ -276,13 +278,19 @@ export class WebTransportGameTransport implements GameTransport {
     const frame = new Uint8Array(2 + data.byteLength);
     frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
     frame.set(data, 2);
-    // Dead writer -> drop it and reopen so uplink frames reroute to
-    // the datagram/base64 fallback instead of vanishing into the
-    // stream (same silent-starvation class as the server side).
-    this.binWriter.write(frame).catch((): void => {
-      this.binWriter = null;
-      this.binStream = null;
-      if (this.open && this.wantBinLane) {this.retryBinLane(300);}
+    // Serialize explicitly: the native interop has already proven it can
+    // tear pipelined u16 frames under backpressure even though Web Streams
+    // should queue them. Dead writer -> drop it and reopen so uplink frames
+    // reroute to the datagram/base64 fallback instead of vanishing.
+    const writer = this.binWriter;
+    this.binChain = this.binChain.then(async (): Promise<void> => {
+      await writer.write(frame);
+    }).catch((): void => {
+      if (this.binWriter === writer) {
+        this.binWriter = null;
+        this.binStream = null;
+        if (this.open && this.wantBinLane) {this.retryBinLane(300);}
+      }
     });
     return true;
   }
@@ -344,7 +352,12 @@ export class WebTransportGameTransport implements GameTransport {
   // A write can outlive the session - teardown rejects it; that's a
   // normal close, not an error.
   private flushDatagram(payload: string): void {
-    this.writer?.write(this.encoder.encode(`${payload  }\n`)).catch((error): void => {
+    const {writer} = this;
+    if (!writer) {return;}
+    const bytes = this.encoder.encode(`${payload  }\n`);
+    this.reliableChain = this.reliableChain.then(async (): Promise<void> => {
+      await writer.write(bytes);
+    }).catch((error): void => {
       logger.warn(`wt reliable write failed: ${error instanceof Error ? `${error.name} ${error.message}` : String(error)}`);
     });
   }

@@ -174,7 +174,7 @@ describe('WebTransport lane-death contract', (): void => {
 });
 
 describe('WebTransport binary routing', (): void => {
-  it('shot claims stay reliable while volatile movement prefers datagrams', (): void => {
+  it('shot claims stay reliable while volatile movement prefers datagrams', async (): Promise<void> => {
     const { wt } = fakeWt();
     const t = new WebTransportGameTransport(makeConfig(), wt);
     const reliable: string[] = [];
@@ -191,14 +191,45 @@ describe('WebTransport binary routing', (): void => {
     priv.binWriter = { write: async (chunk): Promise<void> => { bin.push(chunk); } };
     priv.dgWriter = { write: async (chunk): Promise<void> => { datagrams.push(chunk); } };
     expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 1]))).toBe(true);
+    await flush();
     expect(bin.length).toBe(1);
     expect(datagrams.length).toBe(1);
     expect(reliable.length).toBe(0);
     expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);
+    await flush();
     expect(bin.length).toBe(1);
     expect(datagrams.length).toBe(2);
     for (let i = 0; i < 4; i += 1) {expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);}
+    await flush();
     expect(bin.length).toBe(2);
     expect(datagrams.length).toBe(5);
+  });
+
+  it('serializes reliable binary uplink writes instead of pipelining torn frames', async (): Promise<void> => {
+    const { wt } = fakeWt();
+    const t = new WebTransportGameTransport(makeConfig(), wt);
+    const order: number[] = [];
+    let releaseFirst: () => void = (): void => undefined;
+    const firstWrite = new Promise<void>((resolve): void => { releaseFirst = resolve; });
+    let writes = 0;
+    const priv = t as unknown as {
+      open: boolean;
+      binWriter: { write(chunk: Uint8Array): Promise<void> } | null;
+      dgWriter: { write(chunk: Uint8Array): Promise<void> } | null;
+    };
+    priv.open = true;
+    priv.binWriter = { write: async (chunk): Promise<void> => {
+      writes += 1;
+      if (writes === 1) {await firstWrite;}
+      order.push(chunk[4]!);
+    } };
+    priv.dgWriter = { write: async (): Promise<void> => undefined };
+    expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 1]))).toBe(true);
+    expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 2]))).toBe(true);
+    await flush();
+    expect(order).toEqual([]);
+    releaseFirst();
+    await flush();
+    expect(order).toEqual([1, 2]);
   });
 });
