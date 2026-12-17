@@ -18,11 +18,19 @@
 > corrections, zero lane-collapse events, unpaid=0 with every stamped
 > echo confirming. The lane collapse/reject-snap class (corr err=126m
 > iseq=none journal=0) has not reproduced since the clock fix - it was
-> downstream. Residual open class: phantom/noPaint (hit edges whose
-> local replica never painted) - forensics split corpse/inflight/noshell
-> at `_scratch/wanwt*.log`; own-shot-dominated, explosive weapons
-> overrepresented. Tooling provenance: `_scratch/clktrace.ts` for the
-> estimator conviction, census logs `_scratch/wanwt3-8.log`.
+> downstream. Residual class convicted same evening (commit 6f4b59da,
+> corpse/inflight/noshell forensics at preconfirm expiry): phantom/noPaint
+> under degradation is fan-pellet + bounce-shell divergence - the replica
+> lived and died without painting (corpse 6/9 in wanwt8), corpse ages
+> 0.2-0.6s, fan weapons dominating (Sprinkler 6 of 9 cases). Spread and
+> ricochet chaos amplifies sub-meter birth noise into meters of flight
+> divergence - near the irreducible physics floor. Direct weapons are
+> clean (single digits over minutes of combat across wanwt3-8). Caveat:
+> fan pulls share one shotId, so the corpse class is sibling-aliased for
+> fan weapons. Player-facing residue: some indirect hits feed back at
+> wire latency instead of instantly - honest degradation, not a lie.
+> Tooling provenance: `_scratch/clktrace.ts` for the estimator
+> conviction, census logs `_scratch/wanwt3-8.log`.
 
 > VERIFICATION POSTSCRIPT (2026-12-17 evening, live measurement): both
 > lanes are now proven in real combat, not just scenario tests.
