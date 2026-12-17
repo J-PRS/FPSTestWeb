@@ -24,7 +24,9 @@ export interface LocomotionFxSink {
 
 /** Emit the shared locomotion FX for one actor this frame. `ski`/`jet` are
  *  the actor's own resolved flags; the gate and the spawn calls are common
- *  to all three actor types. */
+ *  to all three actor types. Continuous-effect ownership lives downstream
+ *  in effectDust/vfx, so per-frame emission here is cheap position feeding,
+ *  not a ParticleSystem checkout. */
 export function emitLocomotionFx(
   sink: LocomotionFxSink,
   pos: THREE.Vector3,

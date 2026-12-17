@@ -244,7 +244,7 @@ export function vfxPressure(): number {
   // behavior evaluation, cohort lookup and scene attachment. Particle
   // pressure alone missed the join-wave state of hundreds of nearly empty
   // systems, so optional layers must thin on BOTH integrals.
-  const systems = live.size + activeTrailPs.size;
+  const systems = live.size + activeTrailPs.size + continuousPs.size;
   let s = 1;
   if (systems > 500) {s = 0.25;}
   else if (systems > 160) {s = 1 - ((systems - 160) / 340) * 0.75;}
@@ -263,6 +263,14 @@ export function vfxPressure(): number {
  *  180m: at ~15px per particle across the map, mid-field explosions
  *  still animate but cross-map firefights stop paying quarks sim. */
 const VFX_SIM_RADIUS_SQ = 180 * 180;
+const lastCamPos = new THREE.Vector3();
+let hasCamPos = false;
+/** Admission-side distance test for owner-fed effects: past the simulation
+ *  radius their particles are visually irrelevant and only get coarse-decayed
+ *  anyway, so producers should not feed new ones. */
+export function vfxBeyondSimRadius(pos: THREE.Vector3): boolean {
+  return hasCamPos && pos.distanceToSquared(lastCamPos) > VFX_SIM_RADIUS_SQ;
+}
 /** Coarse age-step applied to distance-paused systems each bookkeeping
  *  pass (~15Hz) - sub-pixel at that range, so decay speed doesn't need
  *  to be frame-accurate, only fast enough that nothing hangs. */
@@ -315,7 +323,16 @@ export const activeTrailPs = new Set<ParticleSystem>();
 const kindOf = new Map<ParticleSystem, string>();
 /** Cold-build counts by pool key - a hitch row can say ParticleEmitter:xN,
  *  but only this says WHICH effect family still missed its warm pool. */
-const coldBuilds = new Map<string, number>();
+const coldBuilds = new Map<string, { n: number; late: number }>();
+const activeByKind = new Map<string, { cur: number; peak: number; hits: number }>();
+let firstColdAt = 0;
+
+function noteCheckout(kind: string): void {
+  const a = activeByKind.get(kind) ?? { cur: 0, peak: 0, hits: 0 };
+  a.cur += 1;
+  a.peak = Math.max(a.peak, a.cur);
+  activeByKind.set(kind, a);
+}
 // Pooled entries carry the time they went idle - growth is unbounded
 // (peak demand IS the right size) but idle entries decay back down to
 // POOL_FLOOR so a burst spike doesn't pin capacity forever.
@@ -326,6 +343,11 @@ const attached = new WeakSet<ParticleSystem>();
 // was ~13ms of pure wasted sim per frame. The set only marks "owned by a
 // pool" so the starve reaper never disposes one.
 export const pooled = new WeakSet<ParticleSystem>();
+// Persistent owner-fed systems (continuous puff streams): neither one-shot
+// `live` nor parked pool entries, but still intentionally attached while
+// their owner exists. Membership only exempts the starvation reaper; the
+// distance pause still applies because they are not projectile trails.
+export const continuousPs = new Set<ParticleSystem>();
 // Dynamic-pool shrink: an entry idle this long beyond the floor is pure
 // cost - the floor keeps a warm minimum per kind.
 const POOL_IDLE_MS = 30_000;
@@ -344,6 +366,8 @@ function detachSystem(ps: ParticleSystem): void {
  *  costs nothing per frame, then record it for reuse. Checkout re-attaches
  *  through activateSystem → attachSystem. */
 export function returnSystem(ps: ParticleSystem, key: string): void {
+  const a = activeByKind.get(key);
+  if (a) {a.cur = Math.max(0, a.cur - 1);}
   const pool = pools.get(key) ?? [];
   pool.push({ ps, idleAt: performance.now() });
   pooled.add(ps);
@@ -389,15 +413,26 @@ export function takeSystem(kind: string, build: () => ParticleSystem): ParticleS
   const st = window.__vfxStats;
   if (ps) {
     if (st) {st.hits += 1;} pooled.delete(ps);
+    const a = activeByKind.get(kind);
+    if (a) {a.hits += 1;}
     // Pooled systems can come back parked distance-paused (the flag lives
     // on the system, not in restart()) - a paused reuse emits nothing.
     ps.paused = false;
+    noteCheckout(kind);
     return ps;
   }
   if (st) {st.misses += 1;}
-  coldBuilds.set(kind, (coldBuilds.get(kind) ?? 0) + 1);
+  const now = performance.now();
+  if (firstColdAt === 0) {firstColdAt = now;}
+  const cold = coldBuilds.get(kind) ?? { n: 0, late: 0 };
+  cold.n += 1;
+  // Late misses separate one-time concurrency growth from an ongoing
+  // reuse failure - the total alone convicts neither.
+  if (now - firstColdAt > 8000) {cold.late += 1;}
+  coldBuilds.set(kind, cold);
   const n = build();
   kindOf.set(n, kind);
+  noteCheckout(kind);
   return n;
 }
 
@@ -664,7 +699,7 @@ function runBookkeeping(camPos?: THREE.Vector3): void {
       // emitters compared to the multi-layer bursts this pause exists for.
       if (camPos && !activeTrailPs.has(ps as ParticleSystem))
         {tickSuspended(ps, ps.emitter as unknown as THREE.Object3D, camPos);}
-      if (live.has(ps as ParticleSystem) || pooled.has(ps as ParticleSystem)) {continue;}
+      if (live.has(ps as ParticleSystem) || pooled.has(ps as ParticleSystem) || continuousPs.has(ps as ParticleSystem)) {continue;}
       reapStarved(ps);
     }
   }
@@ -878,20 +913,29 @@ export class TrailDriver {
   }
 }
 
+type VfxTickHook = (dt: number) => void;
+const vfxTickHooks = new Set<VfxTickHook>();
+/** Continuous-effect owners register their idle sweeps here; one-shot
+ *  bookkeeping cannot know when an actor simply stopped calling. */
+export function registerVfxTickHook(hook: VfxTickHook): void { vfxTickHooks.add(hook); }
+
 export function updateVfx(dt: number, camPos?: THREE.Vector3): void {
   // Spike attribution: the vfx perf line is one number over four phases,
   // and a 60-130ms single-frame hit leaves no fingerprint otherwise.
   // Over 20ms, name the guilty phase (build = a deferred system build,
   // sim = the batcher particle update, book = bookkeeping/sweeps).
   const t0 = performance.now();
+  const effectiveCam = camOverride ?? camPos;
+  if (effectiveCam) {lastCamPos.copy(effectiveCam); hasCamPos = true;}
   for (const d of drivers) {d.tick(dt);}
+  for (const hook of vfxTickHooks) {hook(dt);}
   const tDrv = performance.now();
   let built = '';
   if (buildQueue.length > 0) {const job = buildQueue.shift()!; const n = (job as { __vfxName?: string }).__vfxName; built = n ?? '?'; job();}
   const tBld = performance.now();
   if ((prunePhase += 1) >= 4) {
     prunePhase = 0;
-    runBookkeeping(camOverride ?? camPos);
+    runBookkeeping(effectiveCam);
   }
   const tBook = performance.now();
   if (batcher) {
@@ -945,9 +989,12 @@ roll.pools += 1;
   top.sort((a, b): number => b.n - a.n);
   const topPools = top.slice(0, 8).map((t): string => `${t.n}x ${t.k.slice(0, 80)}`);
   const coldTop = [...coldBuilds.entries()]
-    .toSorted((a, b): number => b[1] - a[1])
+    .toSorted((a, b): number => b[1].n - a[1].n)
     .slice(0, 8)
-    .map(([k, n]): string => `${n}x ${k.slice(0, 100)}`);
+    .map(([k, n]): string => {
+      const a = activeByKind.get(k);
+      return `${n.n}x${n.late > 0 ? ` late${n.late}` : ''}${a ? ` act${a.cur}/pk${a.peak}/hit${a.hits}` : ''} ${k.slice(0, 100)}`;
+    });
   let paused = 0, pooledN = 0;
   if (batcher) {
     for (const ps of batcher.systemToBatchIndex.keys()) {

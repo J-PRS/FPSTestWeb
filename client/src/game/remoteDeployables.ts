@@ -36,7 +36,7 @@ import { segSolidHit } from '../../../shared/solidWorld.js';
 import { Projectile } from '../projectiles/Projectile.js';
 import { MORTAR_CONFIG } from '../projectiles/mortarConfig.js';
 import { CHAINGUN_CONFIG } from '../projectiles/chaingunConfig.js';
-import { fxPuff } from '../effects/vfx.js';
+import { fxPuffStream } from '../effects/vfx.js';
 import { structureNormalAt } from './structureSpecs.js';
 import type { DeployDeps,Item } from './deployables.js';
 import { spawnDeployCrumble } from '../effects/deployCrumble.js';
@@ -389,13 +389,13 @@ export class RemoteDeployables {
           smokeT -= dt;
           if (smokeT <= 0) {
             smokeT = 0.35;
-            fxPuff(group.position, {
+            fxPuffStream(group, group.position, {
               count: 2, pos: [0.5, 2.6, 0.5],
               velMin: [-0.2, 0.9, -0.2], velMax: [0.3, 1.9, 0.3],
               lifeMin: 1.6, lifeMax: 2.8, sizeScale: 1.7,
               colA: [0.1, 0.1, 0.11], colB: [0.26, 0.25, 0.24],
               gravity: false,
-            });
+            }, 'wrecksmoke');
           }
         }
       },

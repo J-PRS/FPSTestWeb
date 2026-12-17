@@ -89,7 +89,7 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   player.onSki = (pos, vel): void => effects.spawnSkiDust(pos, vel);
   // Footstep dust - small radius (feet), speed drives the puff size so a
   // sprint kicks visibly more than a stroll
-  player.onFootDust = (pos, vel): void => effects.spawnMoveDust(pos, vel, Math.hypot(vel.x, vel.z), 0.5);
+  player.onFootDust = (pos, vel): void => effects.spawnMoveDust(pos, vel, Math.hypot(vel.x, vel.z), 0.5, true);
   player.onBounce = (pos, dir): void => { effects.spawnBounce(pos, dir); speedLines.burst(); sfx.bounce(); };
   player.onBlink = (from, to): void => {
   // Tracer-style whoosh - cyan streaks stamped along the blink path

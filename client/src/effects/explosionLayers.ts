@@ -72,7 +72,12 @@ const SHOCK_POOL_KEEP = 16;
 // death paths bypass release; released ~= created but created keeps
 // climbing means the pool fails to reuse.
 export const shockLife = { created: 0, reused: 0, released: 0, dropped: 0, matDisposed: 0, dropErr: 0 };
+// Checkout arithmetic alone cannot distinguish heavy combat from a leak:
+// two sub-second domes per blast legitimately keep double-digit entries
+// live. Track the live set and verdict only a dome past its own lifetime.
+const activeShocks = new Set<Shockwave>();
 function releaseShock(sw: Shockwave): void {
+  activeShocks.delete(sw);
   shockLife.released += 1;
   if (shockPool.length >= SHOCK_POOL_KEEP) {
     shockLife.dropped += 1;
@@ -371,6 +376,7 @@ else if (l.kind === 'solid') {sMul = 2;}
     sw.elapsed = instant ? life * 0.6 : 0;
     sw.maxRadius = maxRadius; sw.dead = false;
     this.shockwaves.push(sw);
+    activeShocks.add(sw);
   }
 
   // Trailing sparks for every blast - the debris streaks are most of what
@@ -527,8 +533,14 @@ alive += 1;
   }
 }
 
+function shockCensus(): string {
+  let overdueMs = 0;
+  for (const sw of activeShocks) {overdueMs = Math.max(overdueMs, (sw.elapsed - sw.life) * 1000);}
+  return `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped} active=${activeShocks.size} overdueMs=${Math.max(0, Math.round(overdueMs))}`;
+}
+
 // Self-registering census: the reuse-chain verdict rides every dump.
-registerDiag('shocklife', () => ({ shockLife: `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped}` }));
+registerDiag('shocklife', () => ({ shockLife: shockCensus() }));
 // Probe channel: the e2e soaks can't reach the dump registry - window is
 // what they read. Pool size included: orphans minus pool = true leak.
 (globalThis as { __shockLife?: unknown }).__shockLife = (): string =>

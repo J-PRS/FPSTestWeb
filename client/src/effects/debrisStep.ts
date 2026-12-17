@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GRAVITY, BOUNCE_Y, FRICTION_XZ, GREY_DUR, SHRINK_DUR } from '../core/config.js';
 import { BallTrailDots } from './ballTrails.js';
-import { fxPuff } from './vfx.js';
+import { fxPuffStream } from './vfx.js';
 import { SMOKE_INTERVAL } from './debrisShards.js';
 import type { Debris, Shard } from './debris.js';
 
@@ -61,7 +61,7 @@ export function emitSmoke(d: Debris, s: Shard, dt: number): void {
     s.smokeTimer = 0;
     if (s.vx * s.vx + s.vy * s.vy + s.vz * s.vz < 25) {return;} // <5m/s: wisps stop
     _trailPos.set(s.x, s.y, s.z);
-    fxPuff(_trailPos, {
+    fxPuffStream(s, _trailPos, {
       count: 2,
       velMin: [-0.3, 0.3, -0.3], velMax: [0.3, 1, 0.3],
       shed: [-s.vx * 0.1, -s.vy * 0.05, -s.vz * 0.1],
@@ -69,7 +69,7 @@ export function emitSmoke(d: Debris, s: Shard, dt: number): void {
       sizeScale: Math.max(0.6, s.radius * 2),
       colA: [0.16, 0.15, 0.14], colB: [0.3, 0.28, 0.26],
       gravity: false,
-    });
+    }, 'gibsmoke');
   }
 
 

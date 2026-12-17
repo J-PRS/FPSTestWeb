@@ -24,7 +24,7 @@ import { registerDiag } from '../core/fxDiag.js';
 import {
   vfxPressure, vfxReady, vfxBatcher, noteBurstAdmission,
   live, pools, takeSystem, activateSystem, attachSystem, returnSystem, resyncEmission,
-  queueIfCold, buildQueue, activeTrailPs, trailStats,
+  queueIfCold, buildQueue, activeTrailPs, continuousPs, trailStats, registerVfxTickHook, vfxBeyondSimRadius,
   poolDump, trailDriverCount,
 } from './vfxRuntime.js';
 import { EMIT_GAIN, GRAVITY } from '../core/config.js';
@@ -624,68 +624,6 @@ let stormSkips = 0;
  *  over life, gravity applied unless noGravity. */
 const _qc = (c?: number[]): string => c === undefined ? '' : c.map((v): number => Math.round(v * 20) / 20).join('-');
 const _q = (v?: number, step = 0.05): number | "" => v === undefined ? '' : Math.round(v / step) * step;
-export function fxPuff(pos: THREE.Vector3, spec: PuffSpec): void {
-  if (!vfxReady() || document.hidden) {return;} // off-screen bursts only pile up
-  const pressure = vfxPressure();
-  // Ambient emitters fire every frame - under pressure each call still
-  // costs a ParticleSystem even at count 1, so skip emissions outright.
-  // Squaring keeps low-pressure drops rare: 0.35 → ~12% emit rate.
-  if (Math.random() > pressure * pressure) {return;}
-  const ss = spec.sizeScale ?? 1;
-  const count = Math.max(1, Math.round(spec.count * pressure));
-  // The key covers only what the build bakes into generators/behaviors
-  // (life range, size, colors, material, gravity) - quantized so near-equal
-  // specs share a bucket. pos/velMin/velMax/shed/count are velocity-coupled
-  // per call: they're re-seeded via PuffEmitter.setSpec / emissionBursts on
-  // checkout. Keying on them fragmented the freelist into 8.4k one-entry
-  // buckets (~30k parked systems) - the 13ms vfx frame.
-  const kind = `puff:${_q(spec.lifeMin, 0.1)}:${_q(spec.lifeMax, 0.1)}:${_q(ss, 0.1)}` +
-    `:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}:${_qc(spec.colA)}:${_qc(spec.colB)}`;
-  const ps = takeSystem(kind, (): ParticleSystem => {
-    const em = new PuffEmitter(spec);
-    const sys = new ParticleSystem({
-    duration: spec.lifeMax + 0.05,
-    looping: false,
-    startLife: new IntervalValue(spec.lifeMin, spec.lifeMax),
-    startSpeed: new ConstantValue(0),
-    // base quad size ≈ old 0.15-radius sphere × 2 → diameter
-    startSize: new ConstantValue(0.3 * ss),
-    startColor: new ConstantColor(new QV4(1, 1, 1, 1)),
-    startRotation: new IntervalValue(0, Math.PI * 2),
-    emissionOverTime: new ConstantValue(0),
-    emissionBursts: [{ time: 0, count: new ConstantValue(count), cycle: 0, interval: 0.01, probability: 1 }],
-    shape: em,
-    material: spec.additive ? impactMat() : normalMat(),
-    renderMode: RenderMode.BillBoard,
-    worldSpace: true,
-    behaviors: [
-      ...(spec.gravity === false ? [] : [new GravityForce(_upQ, GRAVITY)]),
-      new ColorOverLife(new RandomColorBetweenGradient(
-        new Gradient([[new QV3(...spec.colA), 0], [new QV3(...spec.colA), 1]],
-          [[0.6, 0], [0, 1]]),
-        new Gradient([[new QV3(...spec.colB), 0], [new QV3(...spec.colB), 1]],
-          [[0.6, 0], [0, 1]]))),
-      // shrink 1.7→0.3 over life - the old s=(0.3+t·1.4) formula
-      // oxlint-disable-next-line no-use-before-define -- class declared below; constructed lazily
-      new SizeOverLife(new FnValue((t): number => 0.3 + (1 - t) * 1.4)),
-      // same radial-glow rule as the blast/implode gates above
-      ...(spec.additive ? [] : [new RotationOverLife(new IntervalValue(-2, 2))]),
-    ],
-    });
-    puffOf.set(sys, em);
-    return sys;
-  });
-  // Re-seed the runtime spec - the pooled system's emitter was built with
-  // a different call's pos/velMin/velMax/shed.
-  puffOf.get(ps)?.setSpec(spec);
-  // count is baked at build but pressure-scaled per call - a pooled
-  // reuse would replay the first build's crowd size.
-  ps.emissionBursts[0]!.count = new ConstantValue(count);
-  activateSystem(ps, pos); // tags the emitter for the aim probe too
-  live.add(ps);
-}
-
-// ---- Explosion blast layers ----
 
 /** quarks expects classes for value/emitter plugins, but all it checks
  *  is the structural interface - a tiny function-valued generator lets
@@ -698,6 +636,174 @@ class FnValue implements FunctionValueGenerator {
   toJSON(): FunctionJSON { return { type: 'function' } as FunctionJSON; }
   clone(): FnValue { return new FnValue(this.fn); }
 }
+
+function writePuffGradient(g: Gradient, c: [number, number, number]): void {
+  const [r, green, b] = c;
+  for (const [v] of g.color.keys) {
+    v.x = r; v.y = green; v.z = b;
+  }
+}
+
+/** Pooled puffs are structurally identical apart from blend/gravity. Life,
+ *  size and color are generator parameters, not construction identity -
+ *  keying them fragmented ski/jet dust into hundreds of single-use buckets
+ *  and made every fight pay constructor storms again. Reseed them on
+ *  checkout so one bucket per structure preserves the exact visual spec. */
+function reseedPuffSystem(ps: ParticleSystem, spec: PuffSpec, ss: number, count?: number): void {
+  ps.duration = spec.lifeMax + 0.05;
+  if (ps.startLife instanceof IntervalValue) {
+    ps.startLife.a = spec.lifeMin;
+    ps.startLife.b = spec.lifeMax;
+  }
+  if (ps.startSize instanceof ConstantValue) {ps.startSize.value = 0.3 * ss;}
+  for (const behavior of ps.behaviors) {
+    if (!(behavior instanceof ColorOverLife) || !(behavior.color instanceof RandomColorBetweenGradient)) {continue;}
+    writePuffGradient(behavior.color.gradient1, spec.colA);
+    writePuffGradient(behavior.color.gradient2, spec.colB);
+  }
+  if (count !== undefined && ps.emissionBursts[0]) {ps.emissionBursts[0].count = new ConstantValue(count);}
+}
+
+function buildPuffSystem(spec: PuffSpec, ss: number, count: number, continuous: boolean): ParticleSystem {
+  const em = new PuffEmitter(spec);
+  const sys = new ParticleSystem({
+    duration: continuous ? 1 : spec.lifeMax + 0.05,
+    looping: continuous,
+    startLife: new IntervalValue(spec.lifeMin, spec.lifeMax),
+    startSpeed: new ConstantValue(0),
+    // base quad size ≈ old 0.15-radius sphere × 2 → diameter
+    startSize: new ConstantValue(0.3 * ss),
+    startColor: new ConstantColor(new QV4(1, 1, 1, 1)),
+    startRotation: new IntervalValue(0, Math.PI * 2),
+    emissionOverTime: new ConstantValue(0),
+    emissionBursts: continuous ? [] : [{ time: 0, count: new ConstantValue(count), cycle: 0, interval: 0.01, probability: 1 }],
+    shape: em,
+    material: spec.additive ? impactMat() : normalMat(),
+    renderMode: RenderMode.BillBoard,
+    worldSpace: true,
+    behaviors: [
+      ...(spec.gravity === false ? [] : [new GravityForce(_upQ, GRAVITY)]),
+      new ColorOverLife(new RandomColorBetweenGradient(
+        new Gradient([[new QV3(...spec.colA), 0], [new QV3(...spec.colA), 1]],
+          [[0.6, 0], [0, 1]]),
+        new Gradient([[new QV3(...spec.colB), 0], [new QV3(...spec.colB), 1]],
+          [[0.6, 0], [0, 1]]))),
+      // shrink 1.7→0.3 over life - the old s=(0.3+t·1.4) formula
+      new SizeOverLife(new FnValue((t): number => 0.3 + (1 - t) * 1.4)),
+      // same radial-glow rule as the blast/implode gates above
+      ...(spec.additive ? [] : [new RotationOverLife(new IntervalValue(-2, 2))]),
+    ],
+  });
+  puffOf.set(sys, em);
+  return sys;
+}
+
+export function fxPuff(pos: THREE.Vector3, spec: PuffSpec): void {
+  if (!vfxReady() || document.hidden) {return;} // off-screen bursts only pile up
+  const pressure = vfxPressure();
+  // Ambient emitters fire every frame - under pressure each call still
+  // costs a ParticleSystem even at count 1, so skip emissions outright.
+  // Squaring keeps low-pressure drops rare: 0.35 → ~12% emit rate.
+  if (Math.random() > pressure * pressure) {return;}
+  const ss = spec.sizeScale ?? 1;
+  const count = Math.max(1, Math.round(spec.count * pressure));
+  // Structure-only pooling: every continuous spec field is reseeded on
+  // checkout. pos/velMin/velMax/shed ride PuffEmitter.setSpec, while
+  // life/size/color/count ride the live generator objects below.
+  const kind = `puff:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}`;
+  const ps = takeSystem(kind, (): ParticleSystem => buildPuffSystem(spec, ss, count, false));
+  // Re-seed the runtime spec - the pooled system's emitter was built with
+  // a different call's pos/velMin/velMax/shed, and its generators may carry
+  // a different continuous life/size/color spec.
+  puffOf.get(ps)?.setSpec(spec);
+  reseedPuffSystem(ps, spec, ss, count);
+  activateSystem(ps, pos); // tags the emitter for the aim probe too
+  live.add(ps);
+}
+
+interface PuffStreamRec {
+  ps: ParticleSystem;
+  poolKey: string;
+  lastSeen: number;
+  baseRate?: number;
+  interval?: number;
+}
+
+// Continuous puff owners (jet exhaust, ski roostertails, wreck smoke) are
+// not burst events: one persistent looping emitter per owner+structure
+// replaces dozens/hundreds of overlapping one-shot ParticleSystems. The
+// owner object is caller-supplied because several producers emit through
+// module scratch vectors that cannot serve as identity.
+const puffStreams = new Map<object, Map<string, PuffStreamRec>>();
+const PUFF_STREAM_IDLE_MS = 180;
+
+function setPuffRate(ps: ParticleSystem, rate: number): void {
+  if (ps.emissionOverTime instanceof ConstantValue) {ps.emissionOverTime.value = rate;}
+  else {ps.emissionOverTime = new ConstantValue(rate);}
+}
+
+function sweepPuffStreams(): void {
+  const now = performance.now();
+  for (const [owner, streams] of puffStreams) {
+    for (const [key, rec] of streams) {
+      const idleMs = Math.max(PUFF_STREAM_IDLE_MS, (rec.interval ?? 0) * 2500);
+      if (now - rec.lastSeen <= idleMs) {continue;}
+      setPuffRate(rec.ps, 0);
+      if (rec.ps.particleNum !== 0) {continue;}
+      continuousPs.delete(rec.ps);
+      returnSystem(rec.ps, rec.poolKey);
+      streams.delete(key);
+    }
+    if (streams.size === 0) {puffStreams.delete(owner);}
+  }
+}
+registerVfxTickHook((): void => { sweepPuffStreams(); });
+
+function puffStreamRec(owner: object, streamKey: string, poolKey: string, spec: PuffSpec, ss: number, pos: THREE.Vector3): PuffStreamRec {
+  let streams = puffStreams.get(owner);
+  if (!streams) {streams = new Map(); puffStreams.set(owner, streams);}
+  const found = streams.get(streamKey);
+  if (found) {return found;}
+  const ps = takeSystem(poolKey, (): ParticleSystem => buildPuffSystem(spec, ss, 0, true));
+  const rec = { ps, poolKey, lastSeen: 0 };
+  streams.set(streamKey, rec);
+  continuousPs.add(ps);
+  activateSystem(ps, pos);
+  return rec;
+}
+
+function notePuffRate(rec: PuffStreamRec, count: number, now: number, rateHz?: number): void {
+  const dt = rec.lastSeen > 0 ? Math.min(0.5, Math.max(1 / 240, (now - rec.lastSeen) / 1000)) : 1 / 60;
+  const measured = rateHz === undefined ? count / dt : count * rateHz;
+  rec.baseRate = rateHz !== undefined || rec.baseRate === undefined ? measured : rec.baseRate * 0.75 + measured * 0.25;
+  rec.interval = dt;
+  rec.lastSeen = now;
+}
+
+/** Continuous form of fxPuff for owners that emit every frame/interval.
+ *  Frame-fed callers pass a reference rate so density is time-based rather
+ *  than fps-dependent; interval/distance-fed callers omit it and their
+ *  measured cadence preserves count-per-call. Pressure thins rate rather
+ *  than randomly dropping whole bursts. */
+export function fxPuffStream(owner: object, pos: THREE.Vector3, spec: PuffSpec, channel = 'fx', rateHz?: number): void {
+  if (!vfxReady() || document.hidden) {return;}
+  const ss = spec.sizeScale ?? 1;
+  const poolKey = `puffstream:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}`;
+  const rec = puffStreamRec(owner, `${channel}:${poolKey}`, poolKey, spec, ss, pos);
+  const {ps} = rec;
+  puffOf.get(ps)?.setSpec(spec);
+  reseedPuffSystem(ps, spec, ss);
+  notePuffRate(rec, spec.count, performance.now(), rateHz);
+  setPuffRate(ps, vfxBeyondSimRadius(pos) ? 0 : (rec.baseRate ?? 0) * vfxPressure());
+  const jumpSq = ps.emitter.position.distanceToSquared(pos);
+  ps.emitter.position.copy(pos);
+  // Normal skiing/jetting motion is sub-meter per frame and the emission
+  // distribution should interpolate it. A multi-meter jump is a teleport
+  // or owner reuse, not a segment to fill with smoke.
+  if (jumpSq > 4) {resyncEmission(ps, ps.emitter);}
+}
+
+// ---- Explosion blast layers ----
 
 // Grow-in over the first 12% then linear shrink - the shape the old
 // pooled particles used (t<0.12 ? t/0.12 : 1-t).

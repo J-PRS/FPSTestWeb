@@ -161,7 +161,7 @@ export class DeployRockets {
     r.puff -= dt;
     if (r.puff <= 0) {
       r.puff = 0.05;
-      this.deps.lazyEffects().spawnMoveDust(r.pos, this._zeroVel, 1, 0.12);
+      this.deps.lazyEffects().spawnMoveDust(r.pos, this._zeroVel, 1, 0.12, true);
     }
 
     if (r.ttl <= 0 || r.pos.y < terrain.getHeight(r.pos.x, r.pos.z)) {

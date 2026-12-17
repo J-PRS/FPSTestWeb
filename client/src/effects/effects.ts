@@ -347,7 +347,7 @@ export class EffectsManager {
   spawnSlamDust(pos: THREE.Vector3, impact: number): void { du.spawnSlamDust(this, pos, impact); }
   spawnBounce(pos: THREE.Vector3, dir: THREE.Vector3): void { du.spawnBounce(this, pos, dir); }
   spawnSkiDust(pos: THREE.Vector3, velocity: THREE.Vector3): void { du.spawnSkiDust(this, pos, velocity); }
-  spawnMoveDust(pos: THREE.Vector3, vel: THREE.Vector3, speed: number, radius: number): void { du.spawnMoveDust(this, pos, vel, speed, radius); }
+  spawnMoveDust(pos: THREE.Vector3, vel: THREE.Vector3, speed: number, radius: number, continuous = false): void { du.spawnMoveDust(this, pos, vel, speed, radius, continuous); }
   spawnFlyTrail(pos: THREE.Vector3, vel: THREE.Vector3, speed: number): void { du.spawnFlyTrail(this, pos, vel, speed); }
 
   // Hitscan beam flash (remote railgun discharge): a transient additive

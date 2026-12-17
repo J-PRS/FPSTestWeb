@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GRAVITY } from '../core/config.js';
-import { fxPuff, blastBurst } from './vfx.js';
+import { fxPuff, fxPuffStream, blastBurst, type PuffSpec } from './vfx.js';
 import type { EffectsManager } from './effects.js';
 
 const _v2 = new THREE.Vector3();
@@ -16,7 +16,7 @@ export function spawnJetpack(m: EffectsManager, pos: THREE.Vector3): void {
     // additive flame; smoke = normal-blend wisp that stays legible over
     // sky AND snow.
     _v2.copy(pos); _v2.y -= 1.1; // emit below the feet, like the old -1.1 offset
-    fxPuff(_v2, {
+    fxPuffStream(pos, _v2, {
       count: 2,
       pos: [0.16, 0, 0.16],
       velMin: [-1.4, -24, -1.4], velMax: [1.4, -15, 1.4],
@@ -24,11 +24,11 @@ export function spawnJetpack(m: EffectsManager, pos: THREE.Vector3): void {
       sizeScale: 0.7,
       colA: [0.45, 0.8, 1], colB: [0.85, 1, 1],
       additive: true,
-    });
+    }, 'jetflame', 60);
     // Exhaust - slower and longer-lived so it hangs under the pack a beat
     // and reads as thrust rather than a downward sprite flick.
     _v3.copy(pos); _v3.y -= 1;
-    fxPuff(_v3, {
+    fxPuffStream(pos, _v3, {
       count: 2,
       pos: [0.22, 0, 0.22],
       velMin: [-1.1, -11, -1.1], velMax: [1.1, -5, 1.1],
@@ -36,7 +36,7 @@ export function spawnJetpack(m: EffectsManager, pos: THREE.Vector3): void {
       sizeScale: 1,
       colA: [0.6, 0.66, 0.76], colB: [0.8, 0.86, 0.95],
       gravity: false,
-    });
+    }, 'jetexhaust', 60);
   }
 
   // Warp beacon trail - emits AT the beacon (spawnJetpack offsets -1.2m
@@ -45,14 +45,14 @@ export function spawnJetpack(m: EffectsManager, pos: THREE.Vector3): void {
 export function spawnWarpTrail(pos: THREE.Vector3): void {
     // Was 2 dull opaque sparks - a teleport beacon's flight must read as
     // a tracer at 60m. Additive, brighter, larger, longer-lived.
-    fxPuff(pos, {
+    fxPuffStream(pos, pos, {
       count: 4,
       velMin: [-1.5, -1.5, -1.5], velMax: [1.5, 0.5, 1.5],
       lifeMin: 0.35, lifeMax: 0.6,
       sizeScale: 0.8,
       colA: [0.4, 1.4, 1.3], colB: [0.5, 1.6, 1.4],
       additive: true,
-    });
+    }, 'warptrail', 60);
   }
 
 export function spawnJumpDust(m: EffectsManager, pos: THREE.Vector3): void {
@@ -157,7 +157,7 @@ export function spawnSkiDust(m: EffectsManager, pos: THREE.Vector3, velocity: TH
     const spread = 0.15 + k * 0.2; // narrow band - reads as ski edges, not a smoke wall
     _v2.set(pos.x, groundY + 0.25, pos.z);
     const tint = SKI_DUST_TINT[m.terrain?.preset ?? 1] ?? SKI_DUST_TINT[1]!;
-    fxPuff(_v2, {
+    fxPuffStream(pos, _v2, {
       count: 3 + Math.round(k * 3),
       pos: [spread, 0.12, spread],
       // Roostertails are a LOW fan: spray flicks sideways off the ski
@@ -176,21 +176,23 @@ export function spawnSkiDust(m: EffectsManager, pos: THREE.Vector3, velocity: TH
       // hot (roostertail spray reads brighter than the surface it shed).
       colA: [tint[0] * 0.85, tint[1] * 0.85, tint[2] * 0.85], colB: tint,
       gravity: true,
-    });
+    }, 'skidust', 60);
   }
 
   // Creature ground dust - ONE puff per call, callers emit on a distance
-  // accumulator so faster movers naturally kick more. `speed` scales the
-  // puff's size/opacity/upthrow; `radius` spreads it under bigger bodies.
+  // accumulator so faster movers naturally kick more. Repeated owner-fed
+  // callers pass continuous=true; one-shot landing dust must keep the
+  // default false rather than pinning a persistent emitter to a dead pod.
+  // `speed` scales the puff's size/opacity/upthrow; `radius` spreads it.
   // A roller at speed plows a real roostertail; a grub barely puffs.
-export function spawnMoveDust(m: EffectsManager, pos: THREE.Vector3, vel: THREE.Vector3, speed: number, radius: number): void {
+export function spawnMoveDust(m: EffectsManager, pos: THREE.Vector3, vel: THREE.Vector3, speed: number, radius: number, continuous = false): void {
     const groundY = m.terrain ? m.terrain.getHeightVisual(pos.x, pos.z) : 0;
     const k = Math.min(1, speed / 14); // 0=creep, 1=hauling
     const n = speed > 8 ? 2 : 1;       // fast movers shed pairs per puff
     const s = 0.55 + k * 0.15;         // shade base - rand range rides colA→colB
     const spread = 0.5 + k;            // (rand-0.5)·(1+k·2)
     _v2.set(pos.x, groundY + 0.15 + k * 0.3, pos.z);
-    fxPuff(_v2, {
+    const spec: PuffSpec = {
       count: n,
       pos: [radius * 0.8, 0, radius * 0.8],
       velMin: [-spread, 0.4 + k * 2.2, -spread],
@@ -200,7 +202,9 @@ export function spawnMoveDust(m: EffectsManager, pos: THREE.Vector3, vel: THREE.
       sizeScale: 0.6 + k * 0.9,
       colA: [s, s * 0.92, s * 0.72], colB: [s + 0.2, (s + 0.2) * 0.92, (s + 0.2) * 0.72],
       gravity: false,
-    });
+    };
+    if (continuous) {fxPuffStream(pos, _v2, spec, 'movedust');}
+    else {fxPuff(_v2, spec);}
   }
 
   // Flyer trail - ONE faint mote per call, callers emit on a distance
@@ -210,7 +214,7 @@ export function spawnFlyTrail(m: EffectsManager, pos: THREE.Vector3, vel: THREE.
     const k = Math.min(1, speed / 18);
     const shade = 0.6 + k * 0.2;
     // Shed slightly back + drift down - a settling slipstream, not a jet
-    fxPuff(pos, {
+    fxPuffStream(pos, pos, {
       count: 1,
       pos: [0.2, 0.2, 0.2],
       velMin: [-0.2, -0.3 - k * 0.4, -0.2], velMax: [0.2, -0.3 - k * 0.4, 0.2],
@@ -219,6 +223,6 @@ export function spawnFlyTrail(m: EffectsManager, pos: THREE.Vector3, vel: THREE.
       sizeScale: 0.35 + k * 0.4,
       colA: [shade, shade * 0.95, shade * 0.85], colB: [shade, shade * 0.95, shade * 0.85],
       gravity: false,
-    });
+    }, 'flytrail');
   }
 

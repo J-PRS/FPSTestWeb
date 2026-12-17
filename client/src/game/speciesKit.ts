@@ -366,7 +366,7 @@ fold.count += 1;
     const spacing = e.radius * 1.5 + 0.4;
     if (acc >= spacing) {
       this.dustAcc.set(e, acc - spacing);
-      this.deps.lazyEffects().spawnMoveDust(e.pos, e.vel, sp, e.radius);
+      this.deps.lazyEffects().spawnMoveDust(e.pos, e.vel, sp, e.radius, true);
     }
   }
 

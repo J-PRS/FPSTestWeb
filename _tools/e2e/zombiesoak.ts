@@ -87,9 +87,9 @@ try {
   verdict(zp === 0, 'zombiePushes zero', { zp });
   verdict((d.match(/poolZombies=(\d+)/)?.[1] ?? '1') === '0', 'trail poolZombies zero', {});
 
-  const shock = d.match(/shockLife: created=(\d+) reused=(\d+) released=(\d+) dropped=(\d+)/);
-  const shockBalanced = shock !== null && Number(shock[1]) + Number(shock[2]) <= Number(shock[3]) + 16;
-  verdict(shockBalanced, 'shock pool releases track allocations', { shock: shock?.[0] ?? 'missing' });
+  const shock = d.match(/shockLife: created=(\d+) reused=(\d+) released=(\d+) dropped=(\d+) active=(\d+) overdueMs=(\d+)/);
+  const shockBalanced = shock !== null && Number(shock[6]) <= 250;
+  verdict(shockBalanced, 'no shock dome alive past its own lifetime', { shock: shock?.[0] ?? 'missing' });
 
   const growing = d.match(/leakGrowing: (\w+)/)?.[1];
   verdict(growing === 'false', 'leak census not growing', { growing });
