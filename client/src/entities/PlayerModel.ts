@@ -295,7 +295,7 @@ export class PlayerModel {
       if (!tmplFast?.animations?.length) {return false;}
       if (this._disposed) {return true;}
       const c0 = performance.now();
-      const scene = SkeletonUtils.clone(tmplFast.scene) as THREE.Group;
+      const scene = takeRig(this.variant, tmplFast.scene) ?? (SkeletonUtils.clone(tmplFast.scene) as THREE.Group);
       pipeCpu.rigClone += performance.now() - c0;
       performance.mark(`load:rigCloneDone:${this.variant}`);
       await atlasP;
@@ -329,9 +329,8 @@ export class PlayerModel {
     const tmpl = processedTemplates.get(this.variant);
     const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
     const c0 = performance.now();
-    const scene = (tmpl && !noTemplate)
-      ? (SkeletonUtils.clone(tmpl.scene) as THREE.Group)
-      : takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
+    const rigSrc = tmpl && !noTemplate ? tmpl.scene : gltf.scene;
+    const scene = takeRig(this.variant, rigSrc) ?? (SkeletonUtils.clone(rigSrc) as THREE.Group);
     pipeCpu.rigClone += performance.now() - c0;
     performance.mark(`load:rigCloneDone:${this.variant}`);
     await atlasP; // bake file -> atlas cache or null (live-bake fallback)

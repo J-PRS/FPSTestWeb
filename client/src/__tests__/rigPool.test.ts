@@ -17,6 +17,11 @@ vi.mock('../core/leakWatch.js', () => ({
   markLeakPooled: markMock,
 }));
 
+vi.mock('../entities/playerTemplates.js', () => ({
+  processedTemplates: new Map(),
+  prefetchTemplate: vi.fn((): Promise<boolean> => Promise.resolve(false)),
+}));
+
 const flush = (): Promise<void> => new Promise((resolve): void => { setTimeout(resolve, 0); });
 
 async function importPool() {
@@ -37,6 +42,7 @@ describe('rigPool warmRig', () => {
     pool.warmRig('scout', 1);
     pool.warmRig('scout', 1);
 
+    await flush();
     expect(loadMock).toHaveBeenCalledTimes(1);
     await flush();
     expect(pool.takeRig('scout', new THREE.Group())).not.toBeNull();
@@ -51,6 +57,7 @@ describe('rigPool warmRig', () => {
     expect(loadMock).toHaveBeenCalledTimes(1);
 
     pool.warmRig('scout', 1);
+    await flush();
     expect(loadMock).toHaveBeenCalledTimes(2);
     await flush();
     expect(pool.takeRig('scout', new THREE.Group())).not.toBeNull();

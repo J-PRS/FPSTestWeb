@@ -4,6 +4,7 @@ import { mkGltfLoader, loadGltfCached } from '../gltfLoad.js';
 import { Logger } from '../core/Logger.js';
 import { markLeakPooled } from '../core/leakWatch.js';
 import { RIG_MANIFEST } from './playerClips.js';
+import { processedTemplates, prefetchTemplate } from './playerTemplates.js';
 import type { PlayerModelVariant } from './PlayerModel.js';
 
 // SkeletonUtils.clone runs ~10-30ms synchronously the first time a rig
@@ -19,7 +20,12 @@ export function warmRig(variant: PlayerModelVariant, n = 1): void {
   const url = RIG_MANIFEST[variant]?.url;
   if (!url || _warmed.has(variant)) {return;}
   _warmed.add(variant);
-  void loadGltfCached(loader, url).then((gltf): void => {
+  void (async (): Promise<void> => {
+    // Prefer the processed template. Raw rig clones cannot adopt the
+    // template fast path (they lack its merged geometry/materials), so a
+    // raw pool was decorative exactly where joins needed it.
+    await prefetchTemplate(variant).catch((): boolean => false);
+    const source = processedTemplates.get(variant)?.scene ?? (await loadGltfCached(loader, url)).scene;
     let clones = _pool.get(variant);
     if (!clones) {clones = []; _pool.set(variant, clones);}
     // Trickle one clone per macrotask: the synchronous depth-4 burst sat
@@ -29,13 +35,13 @@ export function warmRig(variant: PlayerModelVariant, n = 1): void {
     // path already tolerates.
     const trickle = (): void => {
       if (clones!.length >= n) {return;}
-      const clone = SkeletonUtils.clone(gltf.scene) as THREE.Group;
+      const clone = SkeletonUtils.clone(source) as THREE.Group;
       markLeakPooled(clone, true);
       clones!.push(clone);
       if (clones!.length < n) {setTimeout(trickle, 0);}
     };
     trickle();
-  }).catch((error): void => {
+  })().catch((error): void => {
     _warmed.delete(variant);
     Logger.warn('rig pool warm failed', { variant, error });
   });
