@@ -118,6 +118,14 @@ export interface LiveProj {
   /** pierce shells: bodies (players by pid, creatures by sim id) this
    *  skewer already paid - same problem as bodyBounced, paid not bounced. */
   pierced?: Set<string | number>;
+  /** Severe birth-reconstruction debt: strict server geometry is no
+   *  longer evidence of what the shooter saw. Direct-only shells marked
+   *  here may pay through shot-exact painted evidence, never strict arc
+   *  contact alone. */
+  paintedOnly?: boolean;
+  /** Victims whose strict contact was already withheld for paintedOnly:
+   *  suppresses per-tick census spam while the shell passes through. */
+  paintWithheld?: Set<string>;
 }
 
 // Player aim height - matches where the client sweeps the capsule center.
@@ -221,11 +229,12 @@ function burstShape(stats: ReturnType<typeof getWeaponStats>): { burst: number; 
  *  vel, not the post-ff gravity-bent one - receivers project the arc
  *  forward through age themselves). ttl scales by the same cut ratio -
  *  capped shells keep range. */
-function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number; variant?: number; ttlScale?: number }): LiveProj {
-  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult, variant, ttlScale } = ext;
+function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number; variant?: number; ttlScale?: number; paintedOnly?: boolean }): LiveProj {
+  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult, variant, ttlScale, paintedOnly } = ext;
   return {
     id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
     variant: variant || undefined,
+    paintedOnly: paintedOnly === true ? true : undefined,
     birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
       owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
     pull: shotId ?? id,
@@ -375,8 +384,8 @@ export class RoomProjectiles {
    *  Burst weapons (flak/shotgun) fire the whole pellet fan - a pull
    *  registers `burst` shells fanned by golden-angle cone offsets, same
    *  coverage the client spawnFan produces. */
-  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number } = {}): string | null {
-    const { shotId, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0 } = ext;
+  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean } = {}): string | null {
+    const { shotId, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0, paintedOnly } = ext;
     if (!spawnGate(this.room, ownerId, weaponType)) {return null;}
     const stats = getWeaponStats(weaponType);
     const { burst, spread } = burstShape(stats);
@@ -384,18 +393,18 @@ export class RoomProjectiles {
     // here (not spawnOne) so a pellet fan doesn't fizzle its own siblings;
     // CombatHandler also calls fizzleOwner for beam/melee/hitscan pulls.
     if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk, this.room.players.getPlayer(ownerId)?.perk2)) {this.fizzleOwner(ownerId);}
-    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, speedMult, variant });}
+    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, speedMult, variant, paintedOnly });}
     // One pull = one nonce for every pellet - unclaimed (bot) fans get a
     // minted pull id so the ledger can dedupe connects per trigger pull.
     const pullId = shotId ?? `pf-${(this.nextId += 1)}`;
-    return this.spawnFan(ownerId, weaponType, origin, dir, ownerVel, { pullId, burst, spread, lagS, dmgMult, variant });
+    return this.spawnFan(ownerId, weaponType, origin, dir, ownerVel, { pullId, burst, spread, lagS, dmgMult, variant, paintedOnly });
   }
 
   /** Deterministic Vogel-spiral pellet fan: right = dir × up0, up =
    *  right × dir, golden-angle coverage with NO rng - every pellet's
    *  offset is fixed by index, so sim replicas fan identically. */
-  private spawnFan(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, fan: { pullId: string; burst: number; spread: number; lagS: number; dmgMult: number; variant: number }): string | null {
-    const { pullId, burst, spread, lagS, dmgMult, variant } = fan;
+  private spawnFan(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, fan: { pullId: string; burst: number; spread: number; lagS: number; dmgMult: number; variant: number; paintedOnly?: boolean }): string | null {
+    const { pullId, burst, spread, lagS, dmgMult, variant, paintedOnly } = fan;
     let rx = -dir.z, rz = dir.x; const ry = 0;
     const rl = Math.hypot(rx, rz);
     if (rl < 1e-8) { rx = 1; rz = 0; } else { rx /= rl; rz /= rl; }
@@ -408,7 +417,7 @@ export class RoomProjectiles {
       const ox = Math.cos(a) * r, oy = Math.sin(a) * r;
       const dx = dir.x + rx * ox + ux * oy, dy = dir.y + ry * ox + uy * oy, dz = dir.z + rz * ox + uz * oy;
       const l = Math.hypot(dx, dy, dz) || 1;
-      const id = this.spawnOne(ownerId, weaponType, origin, { x: dx / l, y: dy / l, z: dz / l }, ownerVel, { shotId: pullId, pellet: i, lagS, dmgMult, variant });
+      const id = this.spawnOne(ownerId, weaponType, origin, { x: dx / l, y: dy / l, z: dz / l }, ownerVel, { shotId: pullId, pellet: i, lagS, dmgMult, variant, paintedOnly });
       if (first === null) {first = id;}
     }
     return first;
@@ -422,8 +431,8 @@ export class RoomProjectiles {
     return this.spawnOne(ownerId, weaponType, origin, { x: vel.x / vl, y: vel.y / vl, z: vel.z / vl }, { x: 0, y: 0, z: 0 }, { velOverride: vel, ttlScale: ext.ttlScale });
   }
 
-  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; velOverride?: Vec3; ttlScale?: number } = {}): string | null {
-    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0, velOverride, ttlScale } = ext;
+  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; velOverride?: Vec3; ttlScale?: number; paintedOnly?: boolean } = {}): string | null {
+    const { shotId, pellet, lagS = 0, dmgMult = 1, speedMult = 1, variant = 0, velOverride, ttlScale, paintedOnly } = ext;
     const stats = getWeaponStats(weaponType);
     const owner = stats ? this.spawnOwner(ownerId, weaponType, stats, velOverride !== undefined) : null;
     if (!stats || !owner) {return null;}
@@ -449,7 +458,7 @@ export class RoomProjectiles {
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
     const rec = mkProjRec(id, stats, {
       ownerId, weaponType, birthPos, vel, terrainAt,
-      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant, ttlScale,
+      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant, ttlScale, paintedOnly,
     });
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record

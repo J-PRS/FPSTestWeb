@@ -60,6 +60,20 @@ type ShotMsg = Extract<ClientMessage, { type: 'shotFired' }>;
  *  same lead or the server's arc starts behind the painted shell. */
 const MUZZLE_LEAD = 1;
 
+/** Reconstruction debt past which a direct shell's strict arc is no
+ *  longer the shooter's arc. 150ms is deliberately catastrophe-scale:
+ *  normal jitter remains strict, a multi-second uplink blackhole does
+ *  not manufacture unpainted hits. */
+const PAINT_ONLY_DEBT_MS = 150;
+
+function paintedOnlyBirth(player: PlayerState, msg: ShotMsg, now: number, lagMs: number, biasMs: number, weaponType: number): boolean {
+  if (player.paintEvidence !== true || typeof msg.fireAt !== 'number') {return false;}
+  const stats = getWeaponStats(weaponType);
+  if ((stats?.aoeDamage ?? 0) > 0) {return false;}
+  const corrected = now - msg.fireAt - biasMs;
+  return corrected - lagMs > PAINT_ONLY_DEBT_MS;
+}
+
 /** Optional room wiring - mirrors the subset of RoomInfo combat needs. */
 export interface CombatDeps {
   /** Domain-event sink - kill/hit/fire/botSpoke notifications fan out
@@ -135,7 +149,7 @@ export interface CombatDeps {
   rng?: () => number;
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Only
    *  SERVER_SIMMED_WEAPONS route here; returns the LiveProj id. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number }) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   detonateSticks?: (ownerId: string, weaponType: number) => void;
@@ -1244,10 +1258,17 @@ win.violations += 1;
       speedMult = (cdw.minSpeed + (st.speed - cdw.minSpeed) * frac) / st.speed;
       dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;
     }
+    const biasMs = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+    const paintedOnly = paintedOnlyBirth(player, msg, now, lagMs, biasMs, spawn.wt);
+    if (paintedOnly) {
+      this.hb('shot.paintedOnlyBirth');
+      logger.warn('painted-only shell birth', { playerId, shot: msg.shotId, wt: spawn.wt,
+        lagMs: Number(lagMs.toFixed(1)), debtMs: Number((now - (msg.fireAt ?? now) - biasMs - lagMs).toFixed(1)) });
+    }
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
       ndir,
-      ownerVel, { shotId: msg.shotId, lagS, dmgMult, speedMult, variant: spawn.variant });
+      ownerVel, { shotId: msg.shotId, lagS, dmgMult, speedMult, variant: spawn.variant, paintedOnly });
     // '' = stillborn: the shell died inside its birth fast-forward
     // (point-blank contact in the uplink window). detonate() already
     // emitted the gone edge that reconciles the shooter's predicted

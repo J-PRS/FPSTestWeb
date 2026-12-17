@@ -561,6 +561,7 @@ this.d.ops.joins += 1;
     const out: NonNullable<WebSocketData['clientCaps']> = {};
     if (raw.projspawnDup === 1) {out.projspawnDup = 1;}
     if (raw.projgoneDup === 1) {out.projgoneDup = 1;}
+    if (raw.paintEvidence === 1) {out.paintEvidence = 1;}
     return Object.keys(out).length > 0 ? out : undefined;
   }
 
@@ -633,6 +634,7 @@ this.d.ops.joins += 1;
     // still leave a lopsided room; bots absorb the swap, humans stay put.
     room.balanceTeams();
     applyJoinPrefs(joinedPlayer, handshake, insta, name, ws.data.socketTransport);
+    joinedPlayer.paintEvidence = ws.data.clientCaps?.paintEvidence === 1;
     ws.data.gen = this.d.registry.seat(playerId, false, 'join');
     this.d.playerRoom.set(playerId, room);
     room.connections.register(playerId, ws);
