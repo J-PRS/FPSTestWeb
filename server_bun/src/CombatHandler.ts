@@ -60,15 +60,14 @@ type ShotMsg = Extract<ClientMessage, { type: 'shotFired' }>;
  *  same lead or the server's arc starts behind the painted shell. */
 const MUZZLE_LEAD = 1;
 
-/** Paint-capable browsers own the WYSIWYG contract for direct-only
- *  shells: strict server geometry must never manufacture a hit the
- *  shooter did not paint, even on an ordinary 40ms uplink. Splash-capable
- *  shells stay hybrid because blast damage is legitimately positional;
- *  legacy clients without exact paint evidence keep the old strict lane. */
-function paintedOnlyBirth(player: PlayerState, msg: ShotMsg, weaponType: number): boolean {
-  if (player.paintEvidence !== true || typeof msg.fireAt !== 'number') {return false;}
-  const stats = getWeaponStats(weaponType);
-  return (stats?.aoeDamage ?? 0) <= 0;
+/** Paint-capable browsers own the WYSIWYG contract for victim body
+ *  contact: strict server geometry must never manufacture a hit the
+ *  shooter did not paint, even on an ordinary 40ms uplink. World splash
+ *  remains positional, but a victim cannot trigger or take a body hit
+ *  merely because the server's diverged arc says so. Legacy clients
+ *  without exact paint evidence keep the old strict lane. */
+function paintedOnlyBirth(player: PlayerState, msg: ShotMsg): boolean {
+  return player.paintEvidence === true && typeof msg.fireAt === 'number';
 }
 
 /** Optional room wiring - mirrors the subset of RoomInfo combat needs. */
@@ -1256,7 +1255,7 @@ win.violations += 1;
       dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;
     }
     const biasMs = this.deps.uplinkBiasOf?.(playerId) ?? 0;
-    const paintedOnly = paintedOnlyBirth(player, msg, spawn.wt);
+    const paintedOnly = paintedOnlyBirth(player, msg);
     if (paintedOnly) {
       this.hb('shot.paintedOnlyBirth');
       const debtMs = now - (msg.fireAt ?? now) - biasMs - lagMs;
