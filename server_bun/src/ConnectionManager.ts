@@ -497,7 +497,14 @@ export class ConnectionManager {
     // Journal BEFORE delivery -- a frame aimed at a dead/grace socket is
     // exactly what reclaim replay must find later.
     const f = this.frame(msg, playerId);
-    if (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has((msg as { type: string }).type))) {
+    // Clock probes never join the collect batch: a tick batch that
+    // outgrows one datagram falls to the reliable stream, where the
+    // stamp queues head-of-line behind game state and measures queue
+    // depth into the clock instead of the wire. Direct sends hit the
+    // transport's datagram sniff instead.
+    const t = (msg as { type: string }).type;
+    if (t !== 'ping' && t !== 'pong' && t !== 'srvPing'
+        && (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has(t)))) {
       this.push(playerId, encodeWireJson(f.data));
       wireTx(playerId, f.data.length, f.kind);
       return;

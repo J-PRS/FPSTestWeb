@@ -252,6 +252,19 @@ export class WebTransportGameTransport implements GameTransport {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) { break; }
+        // Clock probes ride this lane as bare JSON text (server-side
+        // sniff in WtServer): the reliable stream backlogs seconds deep
+        // under loss and every ping/pong stamp in it arrives as queue
+        // garbage - a datagram either lands fresh or never lands, which
+        // is the only geometry clock sync can trust.
+        if (value.length > 2 && value[0] === 0x7B) {
+          try {
+            const jm = JSON.parse(new TextDecoder().decode(value)) as { _dg?: number };
+            jm._dg = 1; // lane evidence for the clock forensics
+            this.config.onMessage?.(jm as never);
+            continue;
+          } catch { /* not control JSON - fall through as binary */ }
+        }
         this.config.onBinaryMessage?.(value, undefined, 'dg');
       }
     } catch { /* lane reset */ }
@@ -345,6 +358,13 @@ export class WebTransportGameTransport implements GameTransport {
       return true;
     }
     if (data instanceof Uint8Array && this.sendBinary(data)) {return true;}
+    // ping/pong on the datagram lane - see the inbound sniff below. A
+    // lost probe just skips one sample; a backlogged one poisons the clock.
+    if (typeof data === 'string' && data.charCodeAt(0) === 0x7B && this.dgWriter
+        && (data.startsWith('{"type":"ping"') || data.startsWith('{"type":"pong"'))) {
+      this.dgWriter.write(this.encoder.encode(data)).catch((): void => { return; });
+      return true;
+    }
     // Binary must be enveloped too - decoding arbitrary bytes as UTF-8
     // mangled them before this ever worked.
     const payload = typeof data === 'string' ? data

@@ -251,6 +251,18 @@ export class WtSocketAdapter {
   private async pumpDatagrams(): Promise<void> {
     for await (const dg of this.session.incomingDatagrams()) {
       this.dgIn += 1;
+      // Clock probes (ping/pong) ride datagrams as bare JSON text: the
+      // reliable stream backlogs seconds deep under loss and every stamp
+      // in it arrives as queue garbage - a datagram either lands fresh or
+      // never lands, the only geometry clock sync can trust. Sniffed by
+      // the '{' lead byte; binary wire frames never start with it.
+      if (dg.length > 2 && dg[0] === 0x7B) {
+        const text = Buffer.from(dg).toString('utf8');
+        if (text.startsWith('{"type":"ping"') || text.startsWith('{"type":"pong"')) {
+          this.game.onMessage(this.asSocket(), text);
+          continue;
+        }
+      }
       // Feed the same binary path /ws frames take.
       this.game.onMessage(this.asSocket(), new Uint8Array(dg));
     }
@@ -368,6 +380,15 @@ export class WtSocketAdapter {
     // not actually stronger here. Other binary (ballSeg etc.) must STAY
     // on stream 1 because its order against JSON spawn/roster events is
     // load-bearing.
+    // ping/pong on the datagram lane - see pumpDatagrams. Lossy-ordered
+    // retransmission would deliver probes after they are already stale,
+    // measuring queue depth into the clock instead of the wire.
+    if (typeof msg === 'string' && msg.charCodeAt(0) === 0x7B
+        && (msg.startsWith('{"type":"ping"') || msg.startsWith('{"type":"pong"'))
+        && msg.length < WT_MAX_DATAGRAM) {
+      this.writeDatagram(new Uint8Array(Buffer.from(msg, 'utf8')));
+      return msg.length;
+    }
     if (typeof msg !== 'string' && this.sendVolatileDatagram(msg, false)) {return msg.byteLength;}
     // Stream-2 downlink is deliberately disabled: production/browser
     // resync rows proved the native interop can still tear u16 frames
