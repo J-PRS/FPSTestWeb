@@ -577,6 +577,10 @@ this.statusRepeatCount += 1;
       // isDead is only the non-admission marker, and hashing them makes a
       // normal veil join read as fake kill/respawn edge loss on every client.
       if (p.awaitingReady) {continue;}
+      // Grace seats are retained only for reclaim and tickRecords already
+      // stops replicating them. Hashing them makes the intended invisible
+      // reclaim window read as a server-only zombie on every live client.
+      if (room.sessions?.state(id) === 'grace') {continue;}
       // Cloak visibility is recipient-dependent (enemies hide, teammates
       // ghost, fire briefly reveals), so no single global hash can include
       // the seat without leaking/false-mismatching someone. The comparable

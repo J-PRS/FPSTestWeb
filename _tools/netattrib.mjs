@@ -108,12 +108,17 @@ const events = correlatedEvents();
 console.log(JSON.stringify({ summary, events: events.length, out }, null, 2));
 for (const line of events.slice(0, 20)) {console.log(`event ${line}`);}
 if (events.length > 20) {console.log(`event ... ${events.length - 20} more in ${out}`);}
-if ((summary.gateway.loss > 1 || summary.gateway.p95 > 20) && (summary.internet.loss > 1 || summary.game.loss > 1)) {
-  console.log('attribution: gateway leg degraded together with the Internet path - convicts Wi-Fi/LAN/router first');
-} else if (summary.gateway.loss <= 1 && summary.gateway.p95 <= 20 && (summary.internet.loss > 1 || summary.game.loss > 1)) {
+const gatewayBad = summary.gateway.loss > 1 || summary.gateway.p95 > 20;
+const internetBad = summary.internet.loss > 1 || summary.internet.p95 > 80;
+const gameBad = summary.game.loss > 1 || summary.game.p95 > 180;
+if (gatewayBad && (internetBad || gameBad)) {
+  console.log('attribution: gateway leg latency/loss propagated into the Internet/game paths - convicts Wi-Fi/LAN/router first');
+} else if (gatewayBad) {
+  console.log('attribution: gateway leg itself degraded - convicts Wi-Fi/LAN/router first, even though downstream impact stayed small');
+} else if ((summary.gateway.loss <= 1 && summary.gateway.p95 <= 20) && (internetBad || gameBad)) {
   console.log('attribution: gateway leg stayed clean while Internet/game degraded - convicts broadband/ISP/path beyond the router');
 } else {
-  console.log('attribution: no strong loss event captured - rerun during a bad nethist90s spike');
+  console.log('attribution: no strong loss/latency event captured - rerun during a bad nethist90s spike');
 }
 
 function filePath(url) {

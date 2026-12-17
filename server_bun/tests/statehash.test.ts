@@ -37,6 +37,21 @@ describe('computeStateHash', () => {
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 45, isDead: false }]])).not.toBe(h);
   });
 
+  test('server hash scope excludes grace seats like the tick fanout does', async () => {
+    const { TickLoop } = await import('../src/TickLoop.ts');
+    const rows = new Map([
+      ['live', { position: { x: 1, y: 2, z: 3 }, health: 50, isDead: false, status: 0 }],
+      ['graced', { position: { x: 9, y: 9, z: 9 }, health: 50, isDead: false, status: 0 }],
+    ]);
+    const room = {
+      players: { getAllPlayers: () => rows },
+      sessions: { state: (id: string) => ({ live: 'active', graced: 'grace' } as Record<string, string>)[id] },
+      moveSim: { energyOf: () => 1 },
+    };
+    const fn = (TickLoop.prototype as unknown as { computeStateHash(room: unknown): string }).computeStateHash;
+    expect(fn(room)).toBe(computeStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
+  });
+
   test('distinguishes state changes it claims to watch', () => {
     const base: [string, { x: number; y: number; z: number; health: number; isDead: boolean }][] =
       [['p', { x: 0, y: 0, z: 0, health: 50, isDead: false }]];
