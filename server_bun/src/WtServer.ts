@@ -279,29 +279,7 @@ export class WtSocketAdapter {
     // events on the datagram lane, so the second stream changes nothing
     // about ordering.
     if (this.binWriter && WtSocketAdapter.isTickFrame(msg) && msg.byteLength <= 0xFF_FF) {
-      // One concatenated write: a shared u16 scratch can be overwritten
-      // by the next frame before an earlier write() flushes - a torn
-      // length prefix wedges the peer's carry-parser forever (soak:
-      // tick decode died permanently, 100% seq loss).
-      const frame = new Uint8Array(2 + msg.byteLength);
-      frame[0] = msg.byteLength & 0xFF; frame[1] = msg.byteLength >> 8;
-      frame.set(msg, 2);
-      // A rejecting write = dead stream - drop the writer so the next
-      // frame reroutes to the datagram/JSON fallback instead of silently
-      // eating every tick (the 26s inbound-starvation the dual diff caught).
-      // Serialize explicitly: the native facade corrupts concatenated
-      // u16 frames when write() calls pipeline before the prior native
-      // write completes. Web Streams should queue them itself; in this
-      // interop it observably does not, so the promise chain is the real
-      // write queue. chainedWriteBytes keeps that queue visible to the
-      // socket drown/backlog gates while it is outside desiredSize.
-      const writer = this.binWriter;
-      this.chainedWriteBytes += frame.byteLength;
-      this.binChain = this.binChain.then(async (): Promise<void> => {
-        try { await writer.write(frame); }
-        finally { this.chainedWriteBytes -= frame.byteLength; }
-      }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
-      return msg.byteLength;
+      return this.writeBinFrame(msg) ? msg.byteLength : 0;
     }
     if (!this.writer) {return 0;}
     // The reliable stream is newline-delimited TEXT - raw binary has no
@@ -313,10 +291,42 @@ export class WtSocketAdapter {
     return this.writeReliableLine(line);
   }
 
-  /** Correctness-critical binary on the ordered JSON stream. Stream-2 is
-   *  the volatile tick fast lane, but its native small-write framing has
-   *  already proven corruptible; recovery fulls are rare enough to pay
-   *  base64 for a lane that cannot silently tear. */
+  private writeBinFrame(msg: Uint8Array): boolean {
+    if (!this.binWriter) {return false;}
+    // One concatenated write: a shared u16 scratch can be overwritten
+    // by the next frame before an earlier write() flushes - a torn
+    // length prefix wedges the peer's carry-parser forever (soak:
+    // tick decode died permanently, 100% seq loss).
+    const frame = new Uint8Array(2 + msg.byteLength);
+    frame[0] = msg.byteLength & 0xFF; frame[1] = msg.byteLength >> 8;
+    frame.set(msg, 2);
+    // Serialize explicitly: the native facade corrupts concatenated
+    // u16 frames when write() calls pipeline before the prior native
+    // write completes. Web Streams should queue them itself; in this
+    // interop it observably does not, so the promise chain is the real
+    // write queue. chainedWriteBytes keeps that queue visible to the
+    // socket drown/backlog gates while it is outside desiredSize.
+    const writer = this.binWriter;
+    this.chainedWriteBytes += frame.byteLength;
+    this.binChain = this.binChain.then(async (): Promise<void> => {
+      try { await writer.write(frame); }
+      finally { this.chainedWriteBytes -= frame.byteLength; }
+    }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
+    return true;
+  }
+
+  /** Tick recovery is superseding state, so it has no ordering dependency
+   *  on JSON events. On bin-capable clients use stream-2: reliable enough
+   *  to survive the loss burst but HoL-isolated from gameState/chat. The
+   *  JSON base64 lane remains the legacy fallback. */
+  sendRecoveryBinary(msg: Uint8Array): boolean {
+    if (WtSocketAdapter.isTickFrame(msg) && msg.byteLength <= 0xFF_FF && this.writeBinFrame(msg)) {return true;}
+    return this.sendReliableBinary(msg);
+  }
+
+  /** Correctness-critical binary on the ordered JSON stream. Use only
+   *  when ordering against JSON events is load-bearing or stream-2 is
+   *  unavailable; base64 is the compatibility tax for that ordering. */
   sendReliableBinary(msg: Uint8Array): boolean {
     if (!this.writer) {return false;}
     return this.writeReliableLine(`{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`) > 0;

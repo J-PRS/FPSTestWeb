@@ -576,12 +576,15 @@ export class ConnectionManager {
   }
 
   /** A frame that survived the backlog gates: recovery may choose the
-   *  WT JSON-binary lane, ordinary binary takes collect/direct reliable. */
+   *  WT HoL-isolated recovery lane, ordinary binary takes collect/direct reliable. */
   private sendBinaryAccepted(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable: boolean, forceReliable: boolean): 'sent' {
     this.strained.delete(playerId); // clean sample drains the marker
-    if (forceReliable && (ws as unknown as { sendReliableBinary?(frame: Uint8Array): boolean }).sendReliableBinary?.(data) === true) {
-      wireTxBin(playerId, data.byteLength, data[1]!);
-      return 'sent';
+    if (forceReliable) {
+      const wt = ws as unknown as { sendRecoveryBinary?(frame: Uint8Array): boolean; sendReliableBinary?(frame: Uint8Array): boolean };
+      if ((wt.sendRecoveryBinary?.(data) ?? wt.sendReliableBinary?.(data)) === true) {
+        wireTxBin(playerId, data.byteLength, data[1]!);
+        return 'sent';
+      }
     }
     wireTxBin(playerId, data.byteLength, data[1]!);
     if (this.collecting) {this.push(playerId, data, frameStable); return 'sent';}
