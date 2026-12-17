@@ -1,13 +1,15 @@
 // Production combat probe: one real headless browser client on the live
 // game, autopiloting with an optional pinned weapon. Prints the same
 // parity/network evidence Alt+Q carries, without screenshots or window focus.
-// Usage: bun _tools/prodcombatprobe.ts [seconds] [slotIndex] [extraQuery]
+// Usage: bun _tools/prodcombatprobe.ts [seconds] [slotIndex] [extraQuery] [room]
 import { closeClient, launchClient } from './e2e/browser.ts';
 
 const secs = Number(process.argv[2] ?? 35);
 const pin = process.argv[3] ?? '15';
 const extra = process.argv[4] ?? '';
-const url = `https://anabatic.gg/quickjoin?debug=1&net=wt&autopilot=1&pinweap=${pin}${extra}`;
+const room = process.argv[5] ?? '';
+const path = room ? `/s/${encodeURIComponent(room)}` : '/quickjoin';
+const url = `https://anabatic.gg${path}?debug=1&net=wt&autopilot=1&pinweap=${pin}${extra}`;
 
 const c = await launchClient(url, { preload: `window.__hitvisEvents=[];window.__hitvisEvent=(e)=>{window.__hitvisEvents.push(e);if(window.__hitvisEvents.length>160)window.__hitvisEvents.shift()};` });
 try {
