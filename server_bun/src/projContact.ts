@@ -1,4 +1,4 @@
-import type { Vec3, PlayerState } from './types.ts';
+import type { AimGhostReport, Vec3, PlayerState } from './types.ts';
 import { getWeaponStats } from '../../shared/weapons.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { shellDamage } from './serverAttacks.ts';
@@ -10,6 +10,7 @@ import { segSolidHit } from '../../shared/solidWorld.ts';
 import type { RoomProjectiles, LiveProj } from './RoomProjectiles.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { wallNow } from './wallClock.ts';
+import { aimGhostFresh } from './aimGhostPolicy.ts';
 import { dhypot3 } from '../../shared/dmath.ts';
 import { renderLagOf, renderLagOfTarget, renderLagBoundOf, REWIND_MS } from './rewind.ts';
 import { GRAVITY } from '../../shared/movement.ts';
@@ -20,10 +21,9 @@ type ContactHost = RoomProjectiles;
 
 /** Shell owner as the sweeps need it: ping for transit, isBot for
  *  rewind-free reads, clientStats/aimGhosts for the drawn-ghost lane. */
-type AimGhostRow = { x: number; y: number; z: number; at: number; direct?: boolean; pt?: number; shot?: string };
-type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, AimGhostRow>; aimGhostShots?: Map<string, AimGhostRow> } | null | undefined;
+type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, AimGhostReport>; aimGhostShots?: Map<string, AimGhostReport> } | null | undefined;
 
-function ghostReportFor(owner: OwnerInfo, victimId: string, shot?: string): AimGhostRow | undefined {
+function ghostReportFor(owner: OwnerInfo, victimId: string, shot?: string): AimGhostReport | undefined {
   const exact = shot === undefined ? undefined : owner?.aimGhostShots?.get(`${victimId}|${shot}`);
   const latest = owner?.aimGhosts?.get(victimId);
   return exact ?? (latest !== undefined && (latest.shot === undefined || latest.shot === shot) ? latest : undefined);
@@ -178,7 +178,7 @@ function bodySweep(cx: Sweep): boolean {
     // refuses: shell B must not validate against shell A's painted victim.
     // Exact shot reports win; unlabeled ray picks remain the fallback.
     const g = ghostReportFor(owner, pid, victim.shot);
-    if (g !== undefined && wallNow() - g.at < 300) {
+    if (g !== undefined && aimGhostFresh(g, wallNow())) {
       // Paint-exact validation: a report carrying its paint moment is
       // gated against where the victim was AT THAT INSTANT, not the
       // composite-estimate rewind - the estimate mis-epochs fast movers
@@ -342,6 +342,10 @@ function bodySweep(cx: Sweep): boolean {
     if (stats.pierce) {
       if (proj.pierced?.has(pid)) {return false;}
       (proj.pierced ??= new Set()).add(pid);
+      // Lane census rides only non-strict payments here - strict pierce
+      // connects were never counted historically and starting now would
+      // poison the baseline comparisons, but a rescue must not vanish.
+      if (lanePay) {r.room.health?.set(lanePay, (r.room.health?.get(lanePay) ?? 0) + 1);}
       r.piercePay(proj, pid);
       return false;
     }
@@ -379,9 +383,10 @@ function directVerdict(r: ContactHost, paintedDirect: boolean, pd: number, inner
 
 /** The fresh painted-direct flag for one victim - the entry noteGhost
  *  stamped when the swept-hit report landed. */
-function paintedDirectAt(r: ContactHost, ownerId: string, victimId: string): boolean {
-  const g = r.room.players.getPlayer(ownerId)?.aimGhosts?.get(victimId);
-  return g?.direct === true && wallNow() - g.at < 300;
+function paintedDirectAt(r: ContactHost, ownerId: string, victimId: string, shot?: string): boolean {
+  const owner = r.room.players.getPlayer(ownerId);
+  const g = ghostReportFor(owner, victimId, shot);
+  return g?.direct === true && aimGhostFresh(g, wallNow());
 }
 
 /** The rewind/live slack gate every drawn-ghost path shares: the painted
@@ -409,16 +414,17 @@ function drawnSpotGate(r: ContactHost, owner: { ping: number; isBot?: boolean; c
  *  partial. Forge cost: the blast genuinely happened where the victim
  *  genuinely was splashed - the bit can only upgrade a hit that already
  *  connected as splash, never invent contact. */
-type LedgerEntry = { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 };
+type LedgerEntry = { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3; shot?: string };
 
 /** The freshest un-upgraded splash payment this shooter owes this victim,
  *  inside the 400ms report-transit window. Older entries belong to a
  *  blast the report can no longer be describing. */
-function latestSplashEntry(ledger: LedgerEntry[], shooterId: string, victimId: string): LedgerEntry | undefined {
+function latestSplashEntry(ledger: LedgerEntry[], shooterId: string, victimId: string, shot?: string): LedgerEntry | undefined {
   const now = wallNow();
   let best: LedgerEntry | undefined;
   for (const e of ledger) {
     if (e.shooterId !== shooterId || e.victimId !== victimId || e.upgraded || e.wt === undefined) {continue;}
+    if (shot !== undefined && e.shot !== shot) {continue;}
     if (now - e.at > 400) {continue;}
     if (best === undefined || e.at > best.at) {best = e;}
   }
@@ -491,13 +497,13 @@ export function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightf
   return best;
 }
 
-export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
-  if (!paintedDirectAt(r, shooterId, victimId)) {return false;}
+export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, shot?: string): boolean {
+  if (!paintedDirectAt(r, shooterId, victimId, shot)) {return false;}
   const ledger = r.room.messages?.combat?.payLedger as LedgerEntry[] | undefined;
   if (ledger === undefined) {return false;}
   const owner = r.room.players.getPlayer(shooterId);
   if (!drawnSpotGate(r, owner, shooterId, victimId, victim, pt)) {return false;}
-  const best = latestSplashEntry(ledger, shooterId, victimId);
+  const best = latestSplashEntry(ledger, shooterId, victimId, shot);
   if (best === undefined) {return false;}
   const stats = getWeaponStats(best.wt!);
   if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return false;}
@@ -695,7 +701,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // shell at contact: victim got a stray ~24 blast, nothing ever stuck,
     // and the hornet merge starved for lack of victim-stuck shells.
     if (stats.stick) { r.attach(proj, at, victimId, tp); return true; }
-    r.detonate(proj, at, { directHitId: victimId, bodyDirect: directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius), gd });
+    r.detonate(proj, at, { directHitId: victimId, bodyDirect: directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId, proj.pull), pd, cap.radius + stats.bodyRadius), gd });
     return true;
   }
 

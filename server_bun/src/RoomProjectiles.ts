@@ -793,7 +793,7 @@ export class RoomProjectiles {
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
     // retroactively instead of stranding the partial.
-    ghostTopUpTry(this, shooterId, victimId, victim, pt);
+    ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot);
   }
 
   /** Corpses: the shell that already popped on terrain inside the

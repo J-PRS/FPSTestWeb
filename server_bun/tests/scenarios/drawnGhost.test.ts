@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, step, pin } from './harness.ts';
 import { WeaponType, getWeaponStats } from '../../../shared/weapons.ts';
-import { wallNow } from '../../src/wallClock.ts';
+import { wallNow, wallMs } from '../../src/wallClock.ts';
 import type { Vec3 } from '../../src/types.ts';
 
 // The drawn-ghost uplink: a shooter's position report names the remote
@@ -79,6 +79,26 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     });
     fireAtDrawn(room, drawn, 'shotA');
     expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
+  it('shot-exact evidence stays live through slow long-flight catchup', () => {
+    const { room, vic } = pair();
+    const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };
+    const hp0 = hp(room, 'vic');
+    const row = Object.assign({ at: wallMs(wallNow() - 1000), shot: 'shotA' }, drawn);
+    room.players.getPlayer('sh')!.aimGhosts = new Map([['vic', row]]);
+    room.players.getPlayer('sh')!.aimGhostShots = new Map([['vic|shotA', row]]);
+    fireAtDrawn(room, drawn, 'shotA');
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
+  it('an unlabeled stale report still expires fast', () => {
+    const { room, vic } = pair();
+    const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };
+    const hp0 = hp(room, 'vic');
+    room.players.getPlayer('sh')!.aimGhosts = new Map([['vic', Object.assign({ at: wallMs(wallNow() - 400) }, drawn)]]);
+    fireAtDrawn(room, drawn, 'shotA');
+    expect(hp(room, 'vic')).toBe(hp0);
   });
 
 });
@@ -261,7 +281,7 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
   // The blast ledger carries the splash payment; a direct-bit report
   // whose terminal chord threads the drawn capsule pays the difference.
 
-  function splashThenReport(directBit: boolean): { room: ReturnType<typeof mkRoom>; vic: Vec3; splashDmg: number; finalDmg: number } {
+  function splashThenReport(directBit: boolean, blastShot?: string, reportShot = blastShot): { room: ReturnType<typeof mkRoom>; vic: Vec3; splashDmg: number; finalDmg: number } {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
     room.widToId.set(7, 'vic');
@@ -274,14 +294,14 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
     const vel = { x: 0, y: 0, z: 120 };
     const stats = getWeaponStats(WeaponType.BoltLauncher);
     const { blast } = (room.messages.combat as unknown as { blast: { processAOE(id: string, pos: Vec3, ex: unknown, st: unknown, o: unknown): void } });
-    blast.processAOE('sh', blastPos, null, stats, { weapon: WeaponType.BoltLauncher, trusted: true, air: 0.5, vel });
+    blast.processAOE('sh', blastPos, null, stats, { weapon: WeaponType.BoltLauncher, trusted: true, air: 0.5, vel, ...(blastShot === undefined ? {} : { shotId: blastShot }) });
     const splashDmg = hp0 - hp(room, 'vic');
     // The report lands ~90ms later: drawn spot = the victim's chest,
     // direct bit per the shooter's own sweep verdict.
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
-      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, ...(directBit ? { d: 1 } : {}) },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, ...(directBit ? { d: 1 } : {}), ...(reportShot === undefined ? {} : { shot: reportShot }) },
     });
     return { room, vic, splashDmg, finalDmg: hp0 - hp(room, 'vic') };
   }
@@ -293,6 +313,16 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
     // Top-up: airtime-ramped direct at 0.5s far exceeds the splash partial.
     expect(finalDmg).toBeGreaterThan(splashDmg + 20);
     expect(room.health?.get('ghostTopUp') ?? 0).toBe(1);
+  });
+
+  it('a shot report upgrades only its own splash ledger entry', () => {
+    const own = splashThenReport(true, 'shotA');
+    expect(own.finalDmg).toBeGreaterThan(own.splashDmg + 20);
+    expect(own.room.health?.get('ghostTopUp') ?? 0).toBe(1);
+
+    const other = splashThenReport(true, 'shotB', 'shotA');
+    expect(other.finalDmg).toBe(other.splashDmg);
+    expect(other.room.health?.get('ghostTopUp') ?? 0).toBe(0);
   });
 
   it('the same splash without the bit keeps the partial', () => {
@@ -395,15 +425,15 @@ describe('scenario: timestamped paint verification', () => {
 });
 
 describe('scenario: painted connect inside slack', () => {
-  it('strict-only: a painted report never widens the sweep - a diverged arc refuses and counts paintRefuse', () => {
+  it('strict-only for UNLABELED reports: a report naming no shot never widens the sweep', () => {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
     room.widToId.set(7, 'vic');
-    // STRICT-ONLY validation (JP 2026-12-09): the +2m painted corridor is
-    // dead - a painted report cannot cash a shell that misses the strict
-    // capsule envelope, no matter how honest the paint. Legit-hit survival
-    // rides on arc convergence + the paint-timestamped ghostLateTry chord,
-    // both strict geometry. paintRefuse measures the rejection cost.
+    // Absolute-WYSIWYG (JP 2026-12-17) rescues shot-EXACT painted reports
+    // unconditionally - cross-shot noise is impossible for them. An
+    // unlabeled report carries no such proof: it could describe any shell
+    // in the air, so strict geometry still refuses it and paintRefuse
+    // measures that rejection cost.
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: -30, y: 31, z: 1.5 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
@@ -415,6 +445,48 @@ describe('scenario: painted connect inside slack', () => {
     step(room, 40);
     expect(room.health.get('shot.paintedConnect') ?? 0).toBe(0);
     expect(hp(room, 'vic')).toBe(hp0);
+  });
+
+  it('absolute-WYSIWYG: a shot-exact painted report rescues a diverged live arc', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    // The shell passes 4m lateral of the victim - strict geometry can
+    // never connect. But the shot-exact report paints the victim at
+    // their true position (inside the wire gate trivially): proof the
+    // shooter's screen showed THIS shell connecting, so the divergence
+    // is birth-reconstruction artifact and the hit must pay.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, shot: 'shotR' },
+    });
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotR' });
+    step(room, 40);
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+    expect(room.health.get('shot.paintRescueLive') ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a shot-exact report does not rescue a shell it did not name', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    // Same geometry as the rescue pin, but the shell's pull differs from
+    // the report's shot - cross-shot inheritance stays refused or one
+    // painted report would cash every shell in the air.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, shot: 'shotR' },
+    });
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotX' });
+    step(room, 40);
+    expect(hp(room, 'vic')).toBe(hp0);
+    expect(room.health.get('shot.paintRescueLive') ?? 0).toBe(0);
   });
 
   it('strict sweep still pays a true converged contact - the no-regression pin', () => {

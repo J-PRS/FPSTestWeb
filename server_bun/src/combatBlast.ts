@@ -14,6 +14,7 @@ import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { renderLagOf, renderLagBoundOf } from './rewind.ts';
 import { simNow, simMs } from './simClock.ts';
 import { wallNow, wallMs } from './wallClock.ts';
+import { aimGhostFresh } from './aimGhostPolicy.ts';
 import { encodeKnock } from '../../shared/wire.ts';
 import { dhypot3 } from '../../shared/dmath.ts';
 import { logger } from './logger.ts';
@@ -101,7 +102,7 @@ export interface BlastHost {
   /** Splash payments ledger - every victim a blast pays, so a late
    *  drawn-ghost report can retro-upgrade the tier (WYSIWYG top-up).
    *  Written in splashPay, scanned by ghostTopUpTry, ~1s lifetime. */
-  payLedger?: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 }[];
+  payLedger?: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3; shot?: string }[];
 }
 
 /** Every explosion the server resolves: client-claimed blast sweeps,
@@ -508,7 +509,7 @@ export class BlastRunner {
    *  left to upgrade). */
   private ledgerSplash(ctx: BlastCtx, targetId: string, damage: number): void {
     const led = (this.h.payLedger ??= []);
-    led.push({ shooterId: ctx.shooterId, victimId: targetId, dmg: damage, pos: Object.assign({}, ctx.pos), wt: ctx.weapon, air: ctx.air, at: wallNow(), upgraded: false, vel: ctx.shellVel });
+    led.push({ shooterId: ctx.shooterId, victimId: targetId, dmg: damage, pos: Object.assign({}, ctx.pos), wt: ctx.weapon, air: ctx.air, at: wallNow(), upgraded: false, vel: ctx.shellVel, shot: ctx.shotId });
     while (led.length > 200 || (led.length > 0 && wallNow() - led[0]!.at > 1000)) {led.shift();}
   }
 
@@ -523,6 +524,16 @@ export class BlastRunner {
     return exact ?? (latest !== undefined && (latest.shot === undefined || latest.shot === ctx.shotId) ? latest : undefined);
   }
 
+  private paintedSplashPos(ctx: BlastCtx, targetId: string, target: PlayerState, tpos: Vec3): Vec3 {
+    const g = this.paintedGhost(ctx, targetId);
+    if (g === undefined || !aimGhostFresh(g, wallNow())) {return tpos;}
+    const spd = Math.hypot(target.velocity.x, target.velocity.y, target.velocity.z);
+    const slack = 6 + spd * 0.75;
+    const dR = Math.hypot(g.x - tpos.x, g.y - tpos.y, g.z - tpos.z);
+    const dL = Math.hypot(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
+    return dR <= slack || dL <= slack ? { x: g.x, y: g.y, z: g.z } : tpos;
+  }
+
   private splashPos(ctx: BlastCtx, targetId: string, target: PlayerState): Vec3 {
     // Victim-stuck host: the charge is glued to their body - the stick
     // already IS the hit confirmation, so neither the rewind nor the
@@ -530,20 +541,9 @@ export class BlastRunner {
     if (targetId === ctx.stuckVictim) {
       return { x: target.position.x, y: target.position.y, z: target.position.z };
     }
-    let tpos = targetId === ctx.shooterId
-      ? { x: target.position.x, y: target.position.y, z: target.position.z }
-      : this.rewindTarget(target, targetId, ctx);
-    if (targetId !== ctx.shooterId) {
-      const g = this.paintedGhost(ctx, targetId);
-      if (g !== undefined && wallNow() - g.at < 300) {
-        const spd = Math.hypot(target.velocity.x, target.velocity.y, target.velocity.z);
-        const slack = 6 + spd * 0.75;
-        const dR = Math.hypot(g.x - tpos.x, g.y - tpos.y, g.z - tpos.z);
-        const dL = Math.hypot(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
-        if (dR <= slack || dL <= slack) {tpos = { x: g.x, y: g.y, z: g.z };}
-      }
-    }
-    return tpos;
+    if (targetId === ctx.shooterId) {return { x: target.position.x, y: target.position.y, z: target.position.z };}
+    const tpos = this.rewindTarget(target, targetId, ctx);
+    return this.paintedSplashPos(ctx, targetId, target, tpos);
   }
 
   /** Occlusion gates between blast point and target: walls, then the

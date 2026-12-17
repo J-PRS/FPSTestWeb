@@ -7,6 +7,7 @@ import { pushRewindSample } from './rewind.ts';
 import { wallNow , wallMs, type WallMs } from './wallClock.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
 import { inv } from '../../shared/invariants.ts';
+import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
 
 // Movement-claim family - position reports, declared teleports, and the
 // plausibility judge that guards them. Split from MessageHandler so the
@@ -153,8 +154,14 @@ export class MoveClaims {
     if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
     sg.set(`${victimId}|${row.shot}`, row);
     // Exact reports live for long-flight shells, but they are still
-    // evidence windows, not permanent state. Bound count and age lazily.
-    if (sg.size > 16) {for (const [k, v] of sg) {if (now - v.at > 2500) {sg.delete(k);}}}
+    // evidence windows, not permanent state. Expire age even when the
+    // player stops firing, then bound count if simultaneous shots remain.
+    for (const [k, v] of sg) {if (now - v.at > AIM_GHOST_SHOT_MS) {sg.delete(k);}}
+    while (sg.size > 16) {
+      const oldest = sg.keys().next().value;
+      if (oldest === undefined) {break;}
+      sg.delete(oldest);
+    }
   }
 
   /** Authority mode: the sim owns position - the report only feeds it

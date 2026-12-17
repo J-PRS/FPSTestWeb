@@ -1449,7 +1449,7 @@ function wireGhostClaimProbe(): void {
     (window as unknown as { __gcProbe: unknown }).__gcProbe = { latest: m.ghostClaim, claims: m.ghostClaims };
     // paintedAt is the paint census - entries persist past the active
     // claim queue, so one probe read answers 'did ANY paint ever fire'
-    // without catching the 1200ms re-report window.
+    // without catching the 2500ms re-report window.
     (window as unknown as { __paintCount: () => unknown }).__paintCount =
       (): unknown => ({ n: m.paintedAt.size, ages: [...m.paintedAt.values()].map((v): number => Math.round(performance.now() - v)).slice(0, 10) });
   }).catch((): void => {});

@@ -748,13 +748,13 @@ let ghostClaimCursor = 0;
 
 function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
-  // adjudication epoch, inside rewind slack by construction. 1200ms of
+  // adjudication epoch, inside rewind slack by construction. 2500ms of
   // re-report covers birth-age divergence plus slow server-shell catchup
   // on long-flight projectiles; the server keys the report by shot id.
   // The `d` bit is the shooter's own direct/wake verdict - the server
   // honors it over its diverged reconstruction (WYSIWYG hit tier).
   const now = performance.now();
-  for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 1200) {ghostClaims.splice(i, 1);}}
+  for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 2500) {ghostClaims.splice(i, 1);}}
   for (let i = 0; i < ghostClaims.length; i += 1) {
     const ix = (ghostClaimCursor + i) % ghostClaims.length;
     const claim = ghostClaims[ix]!;

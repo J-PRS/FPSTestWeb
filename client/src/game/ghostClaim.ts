@@ -2,7 +2,7 @@
 // the spot it swept is the best possible drawn-ghost report - the sweep
 // pos is already the wire ghost projected to the server's adjudication
 // epoch, so the report lands inside the rewind slack by construction.
-// aimGhostFor prefers a fresh claim over the ray pick. 1200ms covers
+// aimGhostFor prefers a fresh claim over the ray pick. 2500ms covers
 // spawn-echo divergence plus slow server-shell catchup on long-flight
 // projectiles; exact shot ids prevent one pull inheriting another's paint.
 // Trust model unchanged: this is only a hint - the server still gates
@@ -25,8 +25,11 @@ export const paintCensus = { paints: 0, ownShellPaints: 0 };
 export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean, shot?: string): void {
   paintCensus.paints += 1;
   const row: PaintedGhost = { id, x, y, z, at: performance.now(), direct, ...(shot === undefined ? {} : { shot }) };
-  Object.assign(ghostClaim, row);
-  ghostClaims.push(row);
+  ghostClaim.id = row.id; ghostClaim.x = row.x; ghostClaim.y = row.y; ghostClaim.z = row.z;
+  ghostClaim.at = row.at; ghostClaim.direct = row.direct; ghostClaim.shot = row.shot;
+  const prior = row.shot === undefined ? -1 : ghostClaims.findIndex((c): boolean => c.id === row.id && c.shot === row.shot);
+  if (prior >= 0) {ghostClaims[prior] = row;}
+  else {ghostClaims.push(row);}
   if (ghostClaims.length > 8) {ghostClaims.shift();}
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {

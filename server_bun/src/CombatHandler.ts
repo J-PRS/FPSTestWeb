@@ -305,7 +305,7 @@ export class CombatHandler {
    *  for the shell it describes (the dominant real-ping case: the report
    *  rides a 20Hz position frame plus uplink transit, the shell pops
    *  first). Entries live ~1s; written in combatBlast.splashPay. */
-  payLedger: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 }[] = [];
+  payLedger: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3; shot?: string }[] = [];
 
   /** WYSIWYG retro top-up: a splash payment the shooter proves was a
    *  painted direct (the drawn spot + blast point both inside the direct
