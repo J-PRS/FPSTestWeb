@@ -299,7 +299,8 @@ function connLine(nm: DiagNm): string {
   const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms drain1s: ${Math.round(np.drainMs1s ?? 0)}/${Math.round(np.drainMs1sMax ?? 0)}ms drainEv: ${np.drainTypes || 'none'}` : '';
   const probe = np ? ` lag: ${Math.round(np.lagMs)}ms coal: ${np.coalesced}${drain}` : '';
   const stalls = stallsLast30s();
-  const clk = ` clk=${nm.clockIsSynced ? `1@${Math.round(nm.clockOffsetMs)}` : '0'}`;
+  const cl = nm.clockLane;
+  const clk = ` clk=${nm.clockIsSynced ? `1@${Math.round(nm.clockOffsetMs)}` : '0'} clkdg=${cl.pingDg}/${cl.pingDg + cl.pingStream},${cl.srvDg}/${cl.srvDg + cl.srvStream}${nm.clockStaleDrops > 0 ? ` stale=${nm.clockStaleDrops}` : ''}`;
   const snk = nm.starvationNackCount() > 0 ? ` snk=${nm.starvationNackCount()}` : '';
   const host = serverStamp.url.replace(/^[a-z]+:\/\//, '').replace(/\/.*$/, '');
   return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} v${serverStamp.version}@${host} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym}${clk} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${snk}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;

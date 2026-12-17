@@ -1041,7 +1041,13 @@ this.sendDrops += 1;
    *  server's clock, not ours. Clock estimation and persistence-gated
    *  clk feedback live in shared ServerClock so bot pilots exercise the
    *  exact control loop players do. */
-  pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean): void {
+  /** Clock-probe lane census: datagram arrivals are usable clock evidence;
+   *  reliable-stream arrivals are backlog-suspect even when the estimator
+   *  rejects them. ws has no datagram lane, so absence of dg is expected there. */
+  readonly clockLane = { pingDg: 0, pingStream: 0, srvDg: 0, srvStream: 0 };
+
+  pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean, datagram?: boolean): void {
+    if (datagram === true) {this.clockLane.pingDg += 1;} else {this.clockLane.pingStream += 1;}
     if (workerEchoed !== true) {this.send({ type: 'pong', timestamp });}
     // rxAt is the worker's receipt stamp: measuring against dispatch
     // time would fold the main-thread queue wait (which hit triple
@@ -1067,6 +1073,7 @@ this.sendDrops += 1;
    *  collapsed-lag-window/strict-refuse chain. Exposed for diag dumps. */
   get clockIsSynced(): boolean { return this.serverClock.isSynced; }
   get clockOffsetMs(): number { return this.serverClock.offsetMs; }
+  get clockStaleDrops(): number { return this.serverClock.staleDrops; }
 
   resendInputs(lastSeq: number): void {
     this.inputs.resend(lastSeq, (m): void => this.sendInputMsg(m), this.isConnected());
@@ -1758,7 +1765,8 @@ this.sendDrops += 1;
    *  the Alt+Q dump so the 7ms/61ms reading answers "is it systematic". */
   srvAsymMs = 0;
   srvAsymN = 0;
-  noteSrvPing(rtt: number | null, timestamp?: number): void {
+  noteSrvPing(rtt: number | null, timestamp?: number, datagram?: boolean): void {
+    if (datagram === true) {this.clockLane.srvDg += 1;} else {this.clockLane.srvStream += 1;}
     this.serverPingMs = rtt;
     if (rtt !== null && timestamp !== undefined) {
       const rx = this.pingRxAt.get(timestamp);
