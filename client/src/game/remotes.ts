@@ -744,8 +744,6 @@ export interface RemotesApi {
 // shooter's screen put it - lateral DR drift lives at no rewind epoch.
 // Ray-distance pick + skip hidden/dead; feet because the server's capsule
 // math adds centerOff to a base pos (same as rewindPos output).
-let ghostClaimCursor = 0;
-
 function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
   // adjudication epoch, inside rewind slack by construction. 2500ms of
@@ -755,12 +753,24 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
   // honors it over its diverged reconstruction (WYSIWYG hit tier).
   const now = performance.now();
   for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 2500) {ghostClaims.splice(i, 1);}}
-  for (let i = 0; i < ghostClaims.length; i += 1) {
-    const ix = (ghostClaimCursor + i) % ghostClaims.length;
-    const claim = ghostClaims[ix]!;
-    const wid = nm.widOf(claim.id);
+  let claim: (typeof ghostClaims)[number] | undefined;
+  let claimWid: number | undefined;
+  let claimSent = Infinity;
+  for (const row of ghostClaims) {
+    const wid = nm.widOf(row.id);
     if (wid === undefined) {continue;}
-    ghostClaimCursor = (ix + 1) % ghostClaims.length;
+    const sent = row.sent ?? 0;
+    // First transmission fairness comes before round-robin redundancy:
+    // at chaingun hit rate a fixed cursor plus queue shifts could skip a
+    // pull entirely until expiry. Every zero-send report therefore wins;
+    // ties use age so the oldest evidence is never starved by fresher paint.
+    if (sent < claimSent || (sent === claimSent && claim !== undefined && row.at < claim.at)) {
+      claim = row; claimWid = wid; claimSent = sent;
+    }
+  }
+  if (claim !== undefined && claimWid !== undefined) {
+    claim.sent = (claim.sent ?? 0) + 1;
+    const wid = claimWid;
     // pt stamps the paint moment in server clock (now minus elapsed):
     // the server verifies the shell at exactly this age instead of
     // trusting reconstructed birth aging - immune to clock-bias
