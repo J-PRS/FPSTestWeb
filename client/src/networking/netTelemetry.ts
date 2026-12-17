@@ -4,12 +4,23 @@
  * stays about messages; this is a pure numbers box with no transport.
  */
 
-import { stalledRecently } from '../core/frameHealth.js';
+import { hiddenRecently, stalledRecently } from '../core/frameHealth.js';
 
 const PING_HISTORY_MAX = 10;
 const TICK_WINDOW_MS = 5000;
 const RTT_REJECT_MS = 10_000;
 const QUALITY_HISTORY_MS = 90_000;
+
+interface QualitySample {
+  t: number;
+  loss: number;
+  gap: number;
+  ping: number;
+  jitter: number;
+  pongAge: number;
+  stall: boolean;
+  hidden: boolean;
+}
 
 export class NetTelemetry {
   ping = 0;
@@ -25,8 +36,9 @@ export class NetTelemetry {
   // Distinct from arrival gaps below: TCP can't lose a frame, so an
   // arrival gap is coalescing/jitter - "late", never "gone".
   private seqWindow: { t: number; missed: number }[] = [];
-  private qualityHistory: { t: number; loss: number; gap: number; ping: number; jitter: number; stall: boolean; hidden: boolean }[] = [];
+  private qualityHistory: QualitySample[] = [];
   private lastQualityAt = 0;
+  private lastPongAt = 0;
 
   constructor(private readonly expectedTickMs: number) {}
 
@@ -34,6 +46,7 @@ export class NetTelemetry {
     const rtt = now - sentAt;
     if (rtt < 0 || rtt >= RTT_REJECT_MS) {return;}
     this.ping = Math.round(rtt);
+    this.lastPongAt = now;
     this.pingHistory.push({ t: now, rtt });
     while (this.pingHistory.length > PING_HISTORY_MAX || (this.pingHistory.length > 0 && now - this.pingHistory[0]!.t > TICK_WINDOW_MS)) {this.pingHistory.shift();}
   }
@@ -117,8 +130,9 @@ export class NetTelemetry {
       gap: this.deliveryGap(now),
       ping: this.ping,
       jitter: this.jitter(),
+      pongAge: this.lastPongAt === 0 ? 0 : now - this.lastPongAt,
       stall: stalledRecently(1000),
-      hidden: typeof document !== 'undefined' && document.hidden,
+      hidden: hiddenRecently(2000),
     });
     while (this.qualityHistory.length > 0 && now - this.qualityHistory[0]!.t > QUALITY_HISTORY_MS) {this.qualityHistory.shift();}
   }
@@ -128,16 +142,21 @@ export class NetTelemetry {
     while (this.qualityHistory.length > 0 && now - this.qualityHistory[0]!.t > QUALITY_HISTORY_MS) {this.qualityHistory.shift();}
     if (this.qualityHistory.length === 0) {return 'nethist90s: n=0';}
     const spikes = this.qualityHistory
-      .filter(q => q.loss >= 5 || q.gap >= 5 || q.ping >= 120 || q.jitter >= 80 || q.hidden || q.stall)
-      .toSorted((a, b) => (b.loss * 2 + b.gap + b.jitter / 10) - (a.loss * 2 + a.gap + a.jitter / 10))
+      .filter(q => q.loss >= 5 || q.gap >= 5 || q.ping >= 120 || q.jitter >= 80 || q.pongAge >= 12_000 || q.hidden || q.stall)
+      .toSorted((a, b) => (b.loss * 2 + b.gap + b.jitter / 10 + b.pongAge / 1000) - (a.loss * 2 + a.gap + a.jitter / 10 + a.pongAge / 1000))
       .slice(0, 5);
     const maxLoss = Math.max(...this.qualityHistory.map(q => q.loss));
     const maxGap = Math.max(...this.qualityHistory.map(q => q.gap));
     const maxPing = Math.max(...this.qualityHistory.map(q => q.ping));
     const maxJitter = Math.max(...this.qualityHistory.map(q => q.jitter));
-    const fmt = (q: { t: number; loss: number; gap: number; ping: number; jitter: number; stall: boolean; hidden: boolean }): string =>
-      `-${Math.max(0, Math.round((now - q.t) / 1000))}s L${q.loss}/g${q.gap}/p${q.ping}/j${q.jitter}${q.stall ? '/STALL' : ''}${q.hidden ? '/HID' : ''}`;
-    return `nethist90s: n=${this.qualityHistory.length} maxL=${maxLoss} maxGap=${maxGap} maxPing=${maxPing} maxJitter=${maxJitter}${spikes.length > 0 ? ` spikes=${spikes.map(fmt).join(' ')}` : ' spikes=none'}`;
+    const maxPongAge = Math.max(...this.qualityHistory.map(q => q.pongAge));
+    let maxSilence = 0;
+    for (let i = 1; i < this.qualityHistory.length; i += 1) {
+      maxSilence = Math.max(maxSilence, this.qualityHistory[i]!.t - this.qualityHistory[i - 1]!.t);
+    }
+    const fmt = (q: QualitySample): string =>
+      `-${Math.max(0, Math.round((now - q.t) / 1000))}s L${q.loss}/g${q.gap}/p${q.ping}/j${q.jitter}${q.pongAge >= 12_000 ? `/PO${Math.round(q.pongAge / 1000)}` : ''}${q.stall ? '/STALL' : ''}${q.hidden ? '/HID' : ''}`;
+    return `nethist90s: n=${this.qualityHistory.length} maxL=${maxLoss} maxGap=${maxGap} maxPing=${maxPing} maxJitter=${maxJitter} maxPong=${Math.round(maxPongAge / 1000)}s silence=${Math.round(maxSilence / 1000)}s${spikes.length > 0 ? ` spikes=${spikes.map(fmt).join(' ')}` : ' spikes=none'}`;
   }
 
   // A disconnect leaves lastTickAt stale - the reconnect gap would count
@@ -150,6 +169,7 @@ export class NetTelemetry {
     this.qualityHistory.length = 0;
     this.lastQualityAt = 0;
     this.pingHistory.length = 0;
+    this.lastPongAt = 0;
     this.ping = 0;
   }
 

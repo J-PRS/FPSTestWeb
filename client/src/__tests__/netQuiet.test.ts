@@ -42,6 +42,17 @@ describe('quiet tick protocol semantics', (): void => {
     expect(dump).toMatch(/spikes=-\d+s L/);
   });
 
+  it('quality history exposes pong starvation and sampling silence after a freeze', (): void => {
+    const telemetry = new NetTelemetry(50);
+    telemetry.onPong(0, 1000);
+    telemetry.packetLoss(2000);
+    telemetry.packetLoss(20_000);
+    const dump = telemetry.qualityDump(20_500);
+    expect(dump).toContain('maxPong=19s');
+    expect(dump).toContain('silence=18s');
+    expect(dump).toContain('/PO19');
+  });
+
   it('wire gaps subtract the cumulative quiet-counter delta instead of nacking intentional silence', (): void => {
     const arrivals: number[] = [];
     const inputAcks: number[] = [];

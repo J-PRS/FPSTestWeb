@@ -978,6 +978,7 @@ function victimhitLines(): string[] {
   // terminal-gone ordering artifacts - none are measurements.
   const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
   const quarantined = judgeableAll.filter(v => v.q === true).length;
+  const orderingArtifacts = victimHitProx.filter(v => v.d === -5).length;
   // q rows rode a frame stall: the scan-time victim position sat the
   // stall length past the hit epoch - artifact by construction. They
   // count visibly (q=N) but never poison the divergence numbers.
@@ -1009,7 +1010,7 @@ function victimhitLines(): string[] {
   const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0);
   const split = victimhitSplitSummary(exactRows, fbRows);
   const wts = victimhitWtSummary(judgeable);
-  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
+  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''}${orderingArtifacts > 0 ? ` ord=${orderingArtifacts}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ord = hit-before-gone ordering artifacts, not measurements; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
   const worstLine = victimhitWorstLine(exactRows);
   if (worstLine) {lines.push(worstLine);}
   return lines;

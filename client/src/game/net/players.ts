@@ -445,6 +445,7 @@ function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: n
   // flying nearby. Unknown is honest evidence; a guess is not.
   if (hitShotId === undefined) {return -3;}
   if (scan.best !== Infinity) {return victimhitUnreliableWt(scan.bestWt) ? -4 : scan.best;}
+  if (scan.src === 'exact-pierce') {return -4;} // piercing shells correctly keep flying - no terminal hit geometry exists
   if (scan.src === 'exact-live') {return -5;} // hit outran terminal gone - ordering artifact, not geometry
   return nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
 }
@@ -516,9 +517,13 @@ function exactScanResult(exactLive: { d: number; wt: number | undefined; shell: 
   // usually causal reordering: the volatile hit edge outran that shell's
   // terminal gone edge. Measuring it immediately convicts the network
   // with meters of phantom divergence (the 30-130m victimhit rows).
-  if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos) };}
-  if (exactLive && getWeaponStats(exactLive.wt ?? -1)?.pierce) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount, shell: exactLive.shell };}
-  if (exactLive) {return { best: Infinity, bestWt: exactLive.wt, src: 'exact-live', shellCount, shell: exactLive.shell };}
+  const corpsePierce = corpse !== undefined && getWeaponStats(corpse.wt ?? -1)?.pierce === true;
+  if (exactSrc === 'exact' && corpse && !corpsePierce) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos) };}
+  if (exactLive) {
+    const livePierce = getWeaponStats(exactLive.wt ?? -1)?.pierce === true;
+    return { best: Infinity, bestWt: exactLive.wt, src: livePierce ? 'exact-pierce' : 'exact-live', shellCount, shell: exactLive.shell };
+  }
+  if (corpsePierce) {return { best: Infinity, bestWt: corpse?.wt, src: 'exact-pierce', shellCount };}
   return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
 }
 
@@ -581,7 +586,7 @@ function victimhitWarnable(best: number, src: string, bestWt: number | undefined
 }
 
 function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitShotId?: string): void {
-  if (scan.src === 'exact-live') {return;} // causal ordering artifact - wait for the terminal corpse instead of wolf-crying
+  if (scan.src === 'exact-live' || scan.src === 'exact-pierce') {return;} // ordering/correct-pierce artifact - never hit geometry
   const { best, bestWt } = scan;
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we

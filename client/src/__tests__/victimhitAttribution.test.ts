@@ -31,7 +31,7 @@ describe('victimhit exact attribution', (): void => {
     expect(scan.shell).toContain('live sa0.40 ro1.0 popwire');
   });
 
-  it('a piercing exact live shell remains a legitimate measurement', (): void => {
+  it('a piercing exact live shell is correct behavior, not hit geometry', (): void => {
     const shooter = `vh-pierce-${Date.now()}`;
     const scan = scanNearestShell(
       depsFor([shell(shooter, 'exact', 5, 20)]),
@@ -39,8 +39,8 @@ describe('victimhit exact attribution', (): void => {
       new THREE.Vector3(0, 0, 0),
       'exact',
     );
-    expect(scan.src).toBe('exact');
-    expect(scan.best).toBeCloseTo(5);
+    expect(scan.src).toBe('exact-pierce');
+    expect(scan.best).toBe(Infinity);
   });
 
   it('an exact corpse wins, but an exact miss is unknown rather than nearest-guess noise', (): void => {

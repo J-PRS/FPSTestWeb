@@ -23,6 +23,21 @@ export function stalledRecently(ms = 500): boolean {
   return performance.now() - lastStallAt < ms;
 }
 
+let lastVisibleAt = -Infinity;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', (): void => {
+    if (!document.hidden) {lastVisibleAt = performance.now();}
+  });
+}
+
+/** True while hidden and for a short post-resume window. A frozen tab
+ *  cannot record samples during the freeze itself, so the first sample
+ *  after resume must carry the attribution forward. */
+export function hiddenRecently(ms = 2000): boolean {
+  if (typeof document !== 'undefined' && document.hidden) {return true;}
+  return performance.now() - lastVisibleAt < ms;
+}
+
 /** Stalls in the last 30s - the dump's lane-validity context line. */
 export function stallsLast30s(): number {
   const cutoff = performance.now() - 30_000;
