@@ -900,7 +900,7 @@ function echoLedgerLines(): string[] {
   const ey = echoYouthStats();
   const lanes = serverLaneStats();
   if (lanes) {
-    const keys = ['shot.payStrict', 'shot.paintRefuse', 'shot.latePay', 'shot.bodyRefuse', 'ghostDrawn', 'ghostDirectUpgraded'];
+    const keys = ['shot.payStrict', 'shot.paintRescueLive', 'shot.paintRefuse', 'shot.paintRefuseOwn', 'shot.paintRefuseOtherShot', 'shot.paintRefuseUnlabeled', 'shot.latePay', 'shot.bodyRefuse', 'ghostDrawn', 'ghostDirectUpgraded'];
     const parts = keys.filter((k) => (lanes[k] ?? 0) > 0).map((k) => `${k.replace('shot.', '').replace('ghost', 'gh')}=${lanes[k]}`);
     const lagN = lanes['shot.lagN'] ?? 0;
     if (lagN > 0) {
@@ -911,7 +911,7 @@ function echoLedgerLines(): string[] {
       const bbN = lanes['shot.blastBackN'] ?? 0;
       if (bbN > 0) {parts.push(`blastRewind: backAvg=${((lanes['shot.blastBackSumMs'] ?? 0) / bbN).toFixed(0)}ms lagAvg=${((lanes['shot.blastLagSumMs'] ?? 0) / bbN).toFixed(0)}ms noRep=${lanes['shot.blastNoRep'] ?? 0}/${bbN}`);}
     }
-    if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: payStrict = all sweep payments, paintRefuse = painted hits strict geometry rejected - the legit-rejection metric, latePay = retro paint-epoch conversions; birthAge decomposes shell aging)`);}
+    if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: paintRefuseOwn is the genuine rejected painted shell; OtherShot/Unlabeled are report-persistence noise, paintRescueLive is the absolute-WYSIWYG conversion lane; birthAge decomposes shell aging)`);}
   }
   out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} ord=${parityProbes.hitvisOrd ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;

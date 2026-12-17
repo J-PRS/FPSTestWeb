@@ -1557,6 +1557,7 @@ init().then(async (): Promise<void> => {
       })).toSorted((a, b) => a.dist - b.dist).slice(0, 4);
       const hostiles = [...networkManager.getPlayers().entries()].filter(([, rec]) => !rec.isDead && (!world.localTeam || !rec.team || rec.team !== world.localTeam)).length;
       return {
+        id: networkManager.getLocalPlayerId(),
         room: urlParams.room,
         team: world.localTeam,
         roster,

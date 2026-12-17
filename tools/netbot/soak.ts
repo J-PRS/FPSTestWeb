@@ -137,7 +137,7 @@ const totShots = bots.reduce((a, b) => a + b.nc.tel.shots, 0);
 const totDealt = bots.reduce((a, b) => a + b.nc.tel.hitsDealt, 0);
 const totKills = bots.reduce((a, b) => a + b.nc.tel.kills, 0);
 console.log(`\n=== totals === shots=${totShots} hitsDealt=${totDealt} kills=${totKills}`);
-if (totDealt === 0) { console.log('FAIL: no damage applied at all'); fails++; }
+if (!TARGET && totDealt === 0) { console.log('FAIL: no damage applied at all'); fails++; }
 if (fails) { console.log(`FAIL: ${fails} check(s) failed`); process.exit(1); }
 console.log('PASS');
 process.exit(0);

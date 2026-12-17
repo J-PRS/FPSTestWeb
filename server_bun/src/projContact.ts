@@ -334,6 +334,10 @@ function bodySweep(cx: Sweep): boolean {
           // persistence noise from unrelated shells retesting the report.
           if (gs.shot !== undefined && gs.shot === proj.pull) {
             r.room.health?.set('shot.paintRefuseOwn', (r.room.health?.get('shot.paintRefuseOwn') ?? 0) + 1);
+          } else if (gs.shot === undefined) {
+            r.room.health?.set('shot.paintRefuseUnlabeled', (r.room.health?.get('shot.paintRefuseUnlabeled') ?? 0) + 1);
+          } else {
+            r.room.health?.set('shot.paintRefuseOtherShot', (r.room.health?.get('shot.paintRefuseOtherShot') ?? 0) + 1);
           }
         }
         if (over < 5) {

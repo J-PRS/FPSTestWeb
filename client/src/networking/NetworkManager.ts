@@ -1135,7 +1135,10 @@ this.sendDrops += 1;
 
   confirmClaimHit(targetId: string, shotId?: string, lane?: string): void {
     this.ledger.confirmHit(targetId, shotId);
-    confirmDamageEcho(targetId, shotId, lane);
+    // Self-splash is not a painted-enemy verdict: the shooter never
+    // predicts their own body as a victim stamp, so counting it as a
+    // phantom manufactures impossible noPaint debt.
+    if (targetId !== this.getLocalPlayerId()) {confirmDamageEcho(targetId, shotId, lane);}
   }
 
   ackClaim(msg: Parameters<ClaimLedger['ack']>[0]): void {

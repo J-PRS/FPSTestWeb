@@ -159,6 +159,16 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let kitRot = 0;
   let kitNextAt = performance.now() + 20_000;
   const seekEnemy = urlParams.has('seekenemy');
+  const pinSlot = Number(urlParams.get('pinweap'));
+  const pinnedWeapon = Number.isFinite(pinSlot);
+  if (pinnedWeapon && Player.lockedForClass(player.appliedClass as never, pinSlot)) {
+    const legalCls = COVER_CLASSES.find((cls): boolean => !Player.lockedForClass(cls as never, pinSlot));
+    if (legalCls) {
+      nm.sendClassUpdate(legalCls);
+      player.armory.setArmorClass(legalCls);
+      rotateKit(player, legalCls, 0);
+    }
+  }
 
   const think = (): void => {
     const p = player;
@@ -253,8 +263,13 @@ export function startBotPilot(deps: PilotDeps): () => void {
       p.input.jumpHeld = false; p.input.jetPending = false; p.input.mouseHeld = false;
       if (p.isDead && coverArmed) {
         coverArmed = false;
-        coverRot += 1;
-        rotateCoverage(p, nm, coverRot);
+        // A pinned weapon is a controlled experiment, not content coverage:
+        // class rotation would make the pin illegal and silently fall back
+        // to the full arsenal (the Disc rows inside a Chaingun probe).
+        if (!pinnedWeapon) {
+          coverRot += 1;
+          rotateCoverage(p, nm, coverRot);
+        }
       }
       return;
     }

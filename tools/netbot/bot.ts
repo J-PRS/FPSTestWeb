@@ -481,7 +481,8 @@ export class NetBot {
       this.jetting = this.wantMove.jet && this.energy > 0;
       this.energy = Math.max(0, Math.min(ENERGY.max,
         this.energy + (this.jetting ? -ENERGY.jetDrain : ENERGY.jetCharge) * (1 / POS_HZ)));
-      sim.setInput({ forward: this.wantMove.forward, right: this.wantMove.right, jumpHeld: this.wantMove.jump, skiHeld: true, jetHeld: this.jetting });
+      const skiHeld = !this.forceTarget;
+      sim.setInput({ forward: this.wantMove.forward, right: this.wantMove.right, jumpHeld: this.wantMove.jump, skiHeld, jetHeld: this.jetting });
       // Body contact: the server shadow resolves every live roster body,
       // so the local mirror sees the same shoves or it reads divergence.
       const {bodies} = sim;
@@ -497,7 +498,7 @@ export class NetBot {
     }
     const yaw = sim ? sim.state.yaw : Math.atan2(nc.self.vel.x, nc.self.vel.z);
     this.inSeq++;
-    const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: 1, jet: this.jetting ? 1 : 0 };
+    const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: this.forceTarget ? 0 : 1, jet: this.jetting ? 1 : 0 };
     nc.sendBin(encodeInputMove(this.inSeq, move), true);
     // Movement stays ordered (steady) - jitter lives on the claim channel,
     // matching how the real client keeps movement seq-gated.
