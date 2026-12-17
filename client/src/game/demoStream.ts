@@ -7,6 +7,7 @@
 import type { DemoManager } from '../demo/DemoManager.js';
 import { serializeDemo, serializeDemoSmooth } from '../demo/demoWriter.js';
 import { registerDiag } from '../core/fxDiag.js';
+import { urlParams } from '../core/params.js';
 
 const SLICE_MS = 10_000;
 
@@ -17,11 +18,18 @@ let mark = 0; // recorder-time of the last shipped slice
 let timer: ReturnType<typeof setInterval> | null = null;
 let serializing = false;
 
+function streamOff(): boolean {
+  const off = urlParams.get('demostream');
+  return off === '0' || off === 'off' || off === 'false';
+}
+
 /** Permanent cost/size census: this pump runs every 10s mid-match, so a
  *  synchronous regression reads as a periodic gameplay freeze. */
 export const demoStreamStats = {
   slices: 0, inFlight: 0, lastBytes: 0, totalBytes: 0, lastWireBytes: 0, totalWireBytes: 0,
   lastExtractMs: 0, maxExtractMs: 0, lastSerializeMs: 0, maxSerializeMs: 0, lastCompressMs: 0, maxCompressMs: 0,
+  lastUploadMs: 0, maxUploadMs: 0,
+  recent: [] as { at: number; bytes: number; wire: number; extractMs: number; serializeMs: number; compressMs: number; uploadMs: number; ok: boolean }[],
 };
 registerDiag('demoStream', () => ({ demoStream: { ...demoStreamStats } }));
 
@@ -34,6 +42,7 @@ async function gzipBody(body: ArrayBuffer): Promise<{ wire: ArrayBuffer; gzip: b
 }
 
 function postSlice(endTime: number, keepalive = false): void {
+  if (streamOff()) {return;}
   const m = mgr;
   if (!m || !m.coolShotMgr.serverUrl || endTime - mark < 0.5 || serializing) {return;}
   const x0 = performance.now();
@@ -71,10 +80,24 @@ function postSlice(endTime: number, keepalive = false): void {
     demoStreamStats.totalWireBytes += packed.wire.byteLength;
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
     if (packed.gzip) {headers['Content-Encoding'] = 'gzip';}
+    const up0 = performance.now();
+    const noteUpload = (ok: boolean): void => {
+      const uploadMs = performance.now() - up0;
+      demoStreamStats.lastUploadMs = uploadMs;
+      demoStreamStats.maxUploadMs = Math.max(demoStreamStats.maxUploadMs, uploadMs);
+      demoStreamStats.recent.push({ at: Date.now(), bytes: body.byteLength, wire: packed.wire.byteLength, extractMs, serializeMs, compressMs: packed.ms, uploadMs, ok });
+      if (demoStreamStats.recent.length > 6) {demoStreamStats.recent.shift();}
+    };
     return fetch(`${m.coolShotMgr.serverUrl}/demos/stream?session=${session}&seq=${uploadSeq}`, {
       method: 'POST',
       headers,
       body: packed.wire, keepalive,
+    }).then((resp): Response => {
+      noteUpload(resp.ok);
+      return resp;
+    }, (error: unknown): never => {
+      noteUpload(false);
+      throw error;
     });
   }).catch((): void => undefined).finally((): void => {
     serializing = false;
@@ -87,9 +110,13 @@ function tick(): void {
   postSlice(mgr.recorder.elapsedTime);
 }
 
-/** Arm the pump once demoManager exists; it idles when not recording. */
+/** Arm the pump once demoManager exists; it idles when not recording.
+ *  `?demostream=0` is the diagnostic/control arm for network attribution:
+ *  recording/coolshots still run locally, only the 10s background upload
+ *  pump is off. */
 export function startDemoStream(m: DemoManager): void {
   mgr = m;
+  if (streamOff()) {return;}
   timer ??= setInterval(tick, SLICE_MS);
 }
 
