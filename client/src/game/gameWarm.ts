@@ -25,7 +25,7 @@ import { initBlastLightPool } from '../effects/explosionLayers.js';
 import { makeContouredShield, makeShieldMaterial } from '../effects/shieldBubble.js';
 import { flushDebugPins } from '../effects/debugPins.js';
 import { HeldCrown } from '../entities/heldCrown.js';
-import { impactBurst, fxPuff } from '../effects/vfx.js';
+import { impactBurst, fxPuff, QuarksTrail } from '../effects/vfx.js';
 import { drainVfxBuildQueue } from '../effects/vfxRuntime.js';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
@@ -134,6 +134,23 @@ function kickModelWarm(st: LoopState): void {
   }
 }
 
+/** Projectile trail pools shrink to a four-deep floor, but warming one shot
+ *  at a time only fills depth one. Concurrent constructors are required:
+ *  each active trail holds its checkout until dispose, so four disposals
+ *  afterwards leave the intended warm floor instead of the first live
+ *  firefight cold-building systems in-frame. */
+function warmProjectileTrailPools(): void {
+  for (const cfg of WEAPON_CONFIGS) {
+    if (cfg.trailParticlesPerUnit <= 0) {continue;}
+    const trails: QuarksTrail[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      try { trails.push(new QuarksTrail({ config: cfg, pos: _prewarmPos, vel: _zeroVel, age: (): number => 0 })); }
+      catch { break; }
+    }
+    for (const t of trails) {t.dispose();}
+  }
+}
+
 /** Combat-fx prewarm: projectile shells, blast variants, damage numbers
  *  all compile lazily on first use otherwise - the first firefight of a
  *  session paid +23-program compile batches mid-frame (BootWarmup hitch
@@ -157,6 +174,7 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
       new Projectile(deps.sceneSetup.scene, _prewarmPos, _warmDir, _zeroVel, cfg).dispose();
     } catch { /* a config that can't construct stays lazy */ }
   }
+  warmProjectileTrailPools();
   // Blast variants: each vfx type carries distinct materials - warming
   // only the default blast left 9 families compiling on first combat.
   for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
@@ -183,8 +201,12 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
       try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, front, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
       catch { /* variant stays lazy */ }
     }
-    impactBurst(front, fwd);
-    fxPuff(front, { count: 6, velMin: [-2, 1, -2], velMax: [2, 4, 2], lifeMin: 0.4, lifeMax: 0.9, colA: [1, 0.7, 0.3], colB: [1, 0.4, 0.1] });
+    // One warm burst only fills pool depth one; four live concurrent bursts
+    // leave the same warm floor the pool shrink policy expects in combat.
+    for (let i = 0; i < 4; i += 1) {
+      impactBurst(front, fwd);
+      fxPuff(front, { count: 6, velMin: [-2, 1, -2], velMax: [2, 4, 2], lifeMin: 0.4, lifeMax: 0.9, colA: [1, 0.7, 0.3], colB: [1, 0.4, 0.1] });
+    }
   } catch { /* emission warm stays lazy */ }
   // Held-token crowns are instanced scene-root batches constructed only when
   // the first carrier banks - exactly the post-veil physical/basic pair the
