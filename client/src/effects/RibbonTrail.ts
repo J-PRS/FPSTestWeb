@@ -769,13 +769,14 @@ RibbonTrail.nanPushes += 1;
     // Positions only move when new samples arrive (or a billboard needs
     // re-siding as the camera moves) - the rest of the ribbon is static,
     // only its colors fade.
+    const ringShift = this.count === MAX_SAMPLES && this.pushed > 0;
     const freshFrom = this._forceRewrite ? 0 : this.freshFromIndex(camMoved);
     this._forceRewrite = false;
     this.pushed = 0;
     if (freshFrom <= 0) {RibbonTrail.perfFull += 1;}
     RibbonTrail.perfScans += this.count - this.liveFrom;
     const rw0 = performance.now();
-    const wrote = this.rewriteSamples(base, pos, freshFrom, rebillboard);
+    const wrote = this.rewriteSamples(base, pos, freshFrom, rebillboard, ringShift);
     RibbonTrail.perfRewriteMs += performance.now() - rw0;
     const dirty = this.glueBoundary(base, pos) || wrote;
     if (dirty) {
@@ -844,7 +845,7 @@ RibbonTrail.nanPushes += 1;
     return { camMoved, rebillboard: this.billboard ? camPos : undefined };
   }
 
-  private rewriteSamples(base: number, pos: Float32Array, freshFrom: number, rebillboard?: THREE.Vector3): boolean {
+  private rewriteSamples(base: number, pos: Float32Array, freshFrom: number, rebillboard: THREE.Vector3 | undefined, ringShift: boolean): boolean {
     let dirty = false;
     // Floor at half life, not 2%: the lod compression exists to cull far
     // ribbons fast, but width already shrinks them to nothing - a 7ms
@@ -863,7 +864,11 @@ RibbonTrail.nanPushes += 1;
     // ring until the ramp settles: 48 iterations for a few frames is
     // cheaper than proving no lod interaction per shell.
     const ramping = this.rampDur > 0 && this.time < this.rampDur;
-    const scanFrom = ramping ? 0 : this.liveFrom;
+    // A full-ring push rotates which ring slot each ordered GPU sample
+    // means. Even fully faded samples must rewrite then: they are black,
+    // but they are still vertices bordering lit triangles, and a stale
+    // black endpoint bends that triangle into a cross-map chord.
+    const scanFrom = ramping || ringShift ? 0 : this.liveFrom;
     for (let i = scanFrom; i < this.count; i += 1) {
       // oldest -> newest
       const s = (this.head - this.count + 1 + i + MAX_SAMPLES) % MAX_SAMPLES;

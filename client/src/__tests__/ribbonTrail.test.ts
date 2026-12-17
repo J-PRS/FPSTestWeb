@@ -381,4 +381,18 @@ describe('smear sweep adjacency', (): void => {
     expect((r as unknown as { count: number }).count).toBe(0);
     r.dispose();
   });
+
+  it('full-ring eviction rewrites even faded boundary vertex positions', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
+    for (let i = 0; i < 49; i += 1) {r.push(new THREE.Vector3(i, 0, 0), vel());}
+    const inner = r as unknown as { count: number; slot: number; liveFrom: number; batch: { pos: Float32Array } };
+    expect(inner.count).toBe(48);
+    inner.liveFrom = 10; // faded prefix: the old scan skipped these positions entirely
+    const base = inner.slot * 48 * 2 * 3;
+    inner.batch.pos[base] = 999; inner.batch.pos[base + 3] = 999;
+    r.update(0.016);
+    const centerX = (inner.batch.pos[base]! + inner.batch.pos[base + 3]!) / 2;
+    expect(centerX).toBeCloseTo(1, 4); // x=0 was evicted by the 49th push
+    r.dispose();
+  });
 });
