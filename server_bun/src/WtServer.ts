@@ -380,11 +380,11 @@ export class WtSocketAdapter {
     // not actually stronger here. Other binary (ballSeg etc.) must STAY
     // on stream 1 because its order against JSON spawn/roster events is
     // load-bearing.
-    // ping/pong on the datagram lane - see pumpDatagrams. Lossy-ordered
+    // ping/pong/srvPing on the datagram lane - see pumpDatagrams. Lossy-ordered
     // retransmission would deliver probes after they are already stale,
     // measuring queue depth into the clock instead of the wire.
     if (typeof msg === 'string' && msg.charCodeAt(0) === 0x7B
-        && (msg.startsWith('{"type":"ping"') || msg.startsWith('{"type":"pong"'))
+        && (msg.startsWith('{"type":"ping"') || msg.startsWith('{"type":"pong"') || msg.startsWith('{"type":"srvPing"'))
         && msg.length < WT_MAX_DATAGRAM) {
       this.writeDatagram(new Uint8Array(Buffer.from(msg, 'utf8')));
       return msg.length;
