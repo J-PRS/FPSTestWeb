@@ -74,7 +74,8 @@ type RigLoadCtx = {
 
 // Per-stage CPU sums across every instance load - read via
 // window.__pipeCpu() to attribute the per-spawn cost honestly.
-const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, instances: 0 };
+const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, instances: 0,
+  rigClone: 0, templateSetup: 0, animClips: 0, animAlign: 0, animPose: 0, templateInstances: 0 };
 (globalThis as Record<string, unknown>).__pipeCpu = (): string => JSON.stringify(pipeCpu);
 
 export type { AnimationState } from './playerClips.js';
@@ -293,7 +294,9 @@ export class PlayerModel {
       const tmplFast = processedTemplates.get(this.variant);
       if (!tmplFast?.animations?.length) {return false;}
       if (this._disposed) {return true;}
+      const c0 = performance.now();
       const scene = SkeletonUtils.clone(tmplFast.scene) as THREE.Group;
+      pipeCpu.rigClone += performance.now() - c0;
       performance.mark(`load:rigCloneDone:${this.variant}`);
       await atlasP;
       await this.onTemplateClone({ scene, animations: tmplFast.animations }, mann, knight, tmplFast);
@@ -325,9 +328,11 @@ export class PlayerModel {
     await tmplP;
     const tmpl = processedTemplates.get(this.variant);
     const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
+    const c0 = performance.now();
     const scene = (tmpl && !noTemplate)
       ? (SkeletonUtils.clone(tmpl.scene) as THREE.Group)
       : takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
+    pipeCpu.rigClone += performance.now() - c0;
     performance.mark(`load:rigCloneDone:${this.variant}`);
     await atlasP; // bake file -> atlas cache or null (live-bake fallback)
     const clips = gltf.animations.length > 0 ? gltf.animations : await classAnims(loader);
@@ -513,13 +518,20 @@ export class PlayerModel {
    *  her native states. */
   private async setupAnimationPipeline(animations: THREE.AnimationClip[], mann: boolean, knight: boolean): Promise<void> {
     await yieldFrame();
+    const a0 = performance.now();
     this.anim.attach(this.model!);
     performance.mark(`load:setup:attach:${this.variant}`);
     for (const clip of animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
+    const a1 = performance.now();
+    pipeCpu.animClips += a1 - a0;
     performance.mark(`load:setup:clips:${this.variant}`);
     await yieldFrame();
+    const a2 = performance.now();
     if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
+    const a3 = performance.now();
+    pipeCpu.animAlign += a3 - a2;
     this.pose.buildAimLayer(this.anim.mixer!, this.anim.animations, mann || Boolean(RIG_MANIFEST[this.variant]?.aimMask));
+    pipeCpu.animPose += performance.now() - a3;
     logger.debug('Loaded animations:', Array.from(this.anim.animations.keys()));
     this.snapshotRestPose();
     this.anim.markLoaded();
@@ -564,11 +576,14 @@ export class PlayerModel {
     this.modelScale = tmpl.modelScale;
     this.feetOffsetY = tmpl.feetOffsetY;
     this.lodGeoBuckets = tmpl.lodGeoBuckets;
+    const t0 = performance.now();
     this.captureTemplateMeshes(mann);
     this.registerTemplateRimMaterials();
     this.computeDistalBones();
     const classBody = CLASS_BODY_SPEC[this.variant];
     if (this.handBone || classBody?.gunLocal) {this.attachGun();}
+    pipeCpu.templateSetup += performance.now() - t0;
+    pipeCpu.templateInstances += 1;
     await this.setupAnimationPipeline(gltf.animations, mann, knight);
     if (!this._disposed) {this.finishLoad();}
   }

@@ -18,6 +18,7 @@ import { WeaponType } from '../../../shared/weapons.js';
 import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/projectileVisuals.js';
 import { spawnWarmTransients } from '../effects/swingTrails.js';
 import { BallTrailDots } from '../effects/ballTrails.js';
+import { ballParts } from '../entities/balls.js';
 import { buildWeaponMeshes } from '../entities/viewmodel/weaponsGeo.js';
 import { warmHandWeaponGeos } from '../entities/handWeapons.js';
 import { initBlastLightPool } from '../effects/explosionLayers.js';
@@ -390,6 +391,28 @@ function validateViewmodel(deps: GameLoopDeps, r: THREE.WebGLRenderer): void {
   } catch { /* vm validates lazily */ }
 }
 
+/** Species instancing is material-specific: generic MeshStandard probes
+ *  cannot cover the ball swarm's toon+wear body or basic outline, exactly
+ *  the two programs caught in a 150ms post-veil hitch. One-instance probes
+ *  share the live geometry/material but not the 512-slot buffers. */
+function validateBallSwarmVariants(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, sunT: THREE.Vector3): void {
+  const probes: THREE.InstancedMesh[] = [];
+  try {
+    for (const part of ballParts()) {
+      const im = new THREE.InstancedMesh(part.geometry, part.material, 1);
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3);
+      im.position.copy(sunT);
+      im.frustumCulled = false;
+      scene.add(im);
+      probes.push(im);
+    }
+  } catch { /* ball probe coverage stays lazy */ }
+  validateInstancedVariants(r, scene, cam, sunT);
+  for (const im of probes) {
+    try { scene.remove(im); im.dispose(); } catch { /* warm-only probe */ }
+  }
+}
+
 function validateInstancedVariants(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, sunT: THREE.Vector3): void {
   const probes: THREE.InstancedMesh[] = [];
   for (const colored of [false, true]) {
@@ -460,7 +483,7 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
     // sit at the underground fx pile, outside the sun ortho box, so their
     // instanced depth/color variants otherwise compile on first combat.
     const sunT = deps.sceneSetup.sun.target.position;
-    validateInstancedVariants(r, deps.sceneSetup.scene, warmCam, sunT);
+    validateBallSwarmVariants(r, deps.sceneSetup.scene, warmCam, sunT);
     // The sun-target pass validates the transparent ghost variants. Restore
     // before the force-draw sweep so the SAME existing sweep validates the
     // opaque combat variants too; transparency is a program-key bit, so one
