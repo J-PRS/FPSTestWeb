@@ -31,6 +31,12 @@ export const demoStreamStats = {
   lastUploadMs: 0, maxUploadMs: 0,
   recent: [] as { at: number; bytes: number; wire: number; extractMs: number; serializeMs: number; compressMs: number; uploadMs: number; ok: boolean }[],
 };
+// Autopilot probes are the production-validation surface: resource timing
+// only sees COMPLETED uploads, exactly hiding the still-in-flight slice
+// that matters during a congestion spike. Same read-only data Alt+Q gets.
+if (typeof window !== 'undefined' && urlParams.has('autopilot')) {
+  (window as unknown as { __demoStreamStats: typeof demoStreamStats }).__demoStreamStats = demoStreamStats;
+}
 registerDiag('demoStream', () => ({ demoStream: { ...demoStreamStats } }));
 
 async function gzipBody(body: ArrayBuffer): Promise<{ wire: ArrayBuffer; gzip: boolean; ms: number }> {

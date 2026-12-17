@@ -974,11 +974,14 @@ function victimhitLines(): string[] {
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
   // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design),
   // d=-4 rows are unattributable weapons (multi-stage carriers, burst
-  // fans whose pellets share one shotId), and d=-5 rows are hit-before-
-  // terminal-gone ordering artifacts - none are measurements.
-  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
+  // fans whose pellets share one shotId), d=-5 rows are hit-before-
+  // terminal-gone ordering artifacts, and d=-6 rows are late-gone visual
+  // extrapolation artifacts whose server truth died at the victim - none
+  // are hitreg measurements.
+  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5 && v.d !== -6);
   const quarantined = judgeableAll.filter(v => v.q === true).length;
   const orderingArtifacts = victimHitProx.filter(v => v.d === -5).length;
+  const lateGoneArtifacts = victimHitProx.filter(v => v.d === -6).length;
   // q rows rode a frame stall: the scan-time victim position sat the
   // stall length past the hit epoch - artifact by construction. They
   // count visibly (q=N) but never poison the divergence numbers.
@@ -1010,7 +1013,7 @@ function victimhitLines(): string[] {
   const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0);
   const split = victimhitSplitSummary(exactRows, fbRows);
   const wts = victimhitWtSummary(judgeable);
-  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''}${orderingArtifacts > 0 ? ` ord=${orderingArtifacts}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ord = hit-before-gone ordering artifacts, not measurements; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
+  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''}${orderingArtifacts > 0 ? ` ord=${orderingArtifacts}` : ''}${lateGoneArtifacts > 0 ? ` late=${lateGoneArtifacts}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ord/late = lifecycle/network artifacts, not measurements; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
   const worstLine = victimhitWorstLine(exactRows);
   if (worstLine) {lines.push(worstLine);}
   return lines;
@@ -1057,7 +1060,7 @@ registerDiag('parity', () => ({
   // shotId-less rows excluded, same rule as victimhitLines) - noshell is
   // the replication-gap count, >2m the WYSIWYG-break count.
   vh: (() => {
-    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
+    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5 && v.d !== -6);
     const shellRows = judgeable.filter(v => v.d >= 0);
     const found = shellRows.map(v => v.d);
     const shellXs = shellRows.map(v => victimhitShellExcess(v));

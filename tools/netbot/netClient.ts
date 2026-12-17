@@ -488,13 +488,15 @@ export class NetClient {
     }
     const tick = decodeTickFrame(u8, this.tickPool as never);
     if (!tick) {return;}
+    let quietForArrival = 0;
     if (this.lastTickSeq >= 0 && tick.tickSeq > this.lastTickSeq + 1) {
       const rawGap = tick.tickSeq - this.lastTickSeq - 1;
       // V5 quiet is cumulative empty-tick truth, not loss. Browser wireIn
       // subtracts it before seq accounting; netbots must do the same or
       // intentional sparse cadence masquerades as WT packet loss.
       const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
-      let quietLeft = Math.min(quietDelta, rawGap);
+      quietForArrival = Math.min(quietDelta, rawGap);
+      let quietLeft = quietForArrival;
       let missing = 0;
       for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
         if (quietLeft > 0) {quietLeft -= 1; continue;}
@@ -515,7 +517,7 @@ export class NetClient {
     const acceptAt = Date.now();
     if (this.lastAcceptedTickAt > 0) {
       const arriveGap = acceptAt - this.lastAcceptedTickAt;
-      this.arriveMissedTotal += Math.max(0, Math.round(arriveGap / 50) - 1);
+      this.arriveMissedTotal += Math.max(0, Math.round(arriveGap / 50) - 1 - quietForArrival);
       this.tel.tickArriveGapMax = Math.max(this.tel.tickArriveGapMax, arriveGap);
       const bucket = arriveGap <= 70 ? 0 : arriveGap <= 110 ? 1 : arriveGap <= 210 ? 2 : arriveGap <= 500 ? 3 : arriveGap <= 1500 ? 4 : 5;
       this.tel.tickArriveGaps[bucket] = (this.tel.tickArriveGaps[bucket] ?? 0) + 1;

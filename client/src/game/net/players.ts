@@ -417,7 +417,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   }
 }
 
-interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; shell?: string }
+export interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; shell?: string; truthD?: number; renderOff?: number }
 
 /** Weapons the victimhit scan can never attribute: multi-stage carriers
  *  (MRV airburst, RemoteRailgun mid-flight discharge) detonate their
@@ -437,8 +437,14 @@ function victimhitUnreliableWt(wt: number | undefined): boolean {
  *  -4 unattributable weapon (multi-stage carrier, or a burst fan whose
  *  pellets share one shotId - the exact match can marry any sibling
  *  corpse), -5 exact non-pierce shell still live because the hit edge
- *  outran terminal lifecycle. Positive = shell-vs-victim distance. */
-function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
+ *  outran terminal lifecycle, -6 server truth died at the victim while
+ *  only the late visual shell overshot. Positive = shell-vs-victim distance. */
+export function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
+  // Late terminal truth is not hitreg divergence: when the server's
+  // destroy point was at the victim but the visual shell had extrapolated
+  // meters past it before the gone edge arrived, the mismatch convicts
+  // replication latency/overshoot. Keep it out of the hitreg census.
+  if (scan.truthD !== undefined && scan.truthD <= 4 && scan.renderOff !== undefined && scan.renderOff > 8) {return -6;}
   // Without the killing shotId there is no attribution chain at all;
   // nearest shells are especially meaningless here because melee and
   // hitscan fire correctly mint no shell while projectile spam may be
@@ -505,8 +511,12 @@ function corpseForScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vecto
   return { corpse, src };
 }
 
+function corpseTruthD(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimPos: THREE.Vector3): number | undefined {
+  return c.tx === undefined ? undefined : Math.hypot(c.tx - victimPos.x, (c.ty ?? 0) - victimPos.y, (c.tz ?? 0) - victimPos.z);
+}
+
 function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimPos: THREE.Vector3): string {
-  const td = c.tx === undefined ? Number.NaN : Math.hypot(c.tx - victimPos.x, (c.ty ?? 0) - victimPos.y, (c.tz ?? 0) - victimPos.z);
+  const td = corpseTruthD(c, victimPos) ?? Number.NaN;
   return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'} td${Number.isFinite(td) ? td.toFixed(1) : '-'}`;
 }
 
@@ -518,7 +528,7 @@ function exactScanResult(exactLive: { d: number; wt: number | undefined; shell: 
   // terminal gone edge. Measuring it immediately convicts the network
   // with meters of phantom divergence (the 30-130m victimhit rows).
   const corpsePierce = corpse !== undefined && getWeaponStats(corpse.wt ?? -1)?.pierce === true;
-  if (exactSrc === 'exact' && corpse && !corpsePierce) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos) };}
+  if (exactSrc === 'exact' && corpse && !corpsePierce) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos), truthD: corpseTruthD(corpse, victimPos), renderOff: corpse.renderOff };}
   if (exactLive) {
     const livePierce = getWeaponStats(exactLive.wt ?? -1)?.pierce === true;
     return { best: Infinity, bestWt: exactLive.wt, src: livePierce ? 'exact-pierce' : 'exact-live', shellCount, shell: exactLive.shell };

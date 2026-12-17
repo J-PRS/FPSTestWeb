@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { scanNearestShell } from '../game/net/players.js';
+import { scanCensusD, scanNearestShell } from '../game/net/players.js';
 import { noteShellCorpse } from '../game/parity.js';
 
 type Deps = Parameters<typeof scanNearestShell>[0];
@@ -51,8 +51,18 @@ describe('victimhit exact attribution', (): void => {
     expect(exact.src).toBe('exact');
     expect(exact.best).toBeCloseTo(5);
     expect(exact.shell).toContain('sa0.70 ro2.5 popwire td0.5');
+    expect(exact.truthD).toBeCloseTo(0.5);
+    expect(exact.renderOff).toBeCloseTo(2.5);
     const missing = scanNearestShell(depsFor([]), shooter, new THREE.Vector3(0, 0, 0), 'missing');
     expect(missing.src).toBe('exact-miss');
     expect(missing.best).toBe(Infinity);
+  });
+
+  it('late-gone visual overshoot is a network artifact only when server truth died at the victim', (): void => {
+    const pos = { x: 0, y: 0, z: 0 };
+    const base = { best: 138, bestWt: 3, src: 'exact', shellCount: 1 };
+    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 138 }, 'shot', pos)).toBe(-6);
+    expect(scanCensusD({ ...base, truthD: 5, renderOff: 138 }, 'shot', pos)).toBe(138);
+    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 7 }, 'shot', pos)).toBe(138);
   });
 });
