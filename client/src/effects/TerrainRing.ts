@@ -140,12 +140,16 @@ export class TerrainRing {
       this.drapeBand(r, inner, (1 - t) * this.baseOpacity);
       return true;
     }
-    this.drape(this.maxRadius * t, (1 - t) * this.baseOpacity);
+    // Expanding shockfront: the band THINS as it grows - birth is a fat
+    // flash (inner clamped at 0 reads as a filled disc for the first
+    // frames), death is a hairline evaporating at the edge. The old fixed
+    // 15%-of-radius band did the opposite: thickness grew with the
+    // expansion, so every ring read as a fat blunt blast even for a
+    // precision kinetic hit (user 2026-12-16).
+    const r = this.maxRadius * t;
+    const w = this.maxRadius * 0.3 * (1 - t);
+    this.drapeBand(r, Math.max(0, r - w), (1 - t) * this.baseOpacity);
     return true;
-  }
-
-  private drape(radius: number, opacity: number): void {
-    this.drapeBand(radius, radius * 0.85, opacity);
   }
 
   private drapeBand(radius: number, inner: number, opacity: number): void {
