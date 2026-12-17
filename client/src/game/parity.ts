@@ -83,7 +83,6 @@ export const hitvisRing: { kind: string; victim: string; shotId?: string | null;
 function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number }): void {
   hitvisRing.push({ ...e, t: performance.now() });
   if (hitvisRing.length > 30) {hitvisRing.shift();}
-  (globalThis as { __hitvisEvent?: (event: typeof e) => void }).__hitvisEvent?.(e);
 }
 // Wire hit/kill that landed BEFORE its prediction stamp - the server
 // shell outran the local replica, so handlePlayerHit found no pending

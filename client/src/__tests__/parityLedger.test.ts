@@ -72,9 +72,9 @@ describe('kbMissFields', (): void => {
 });
 
 describe('damage echo ledger', (): void => {
-  it('mirrors hitvis ring events to a preload hook for production probes', (): void => {
+  it('mirrors detailed hitvis events to a preload hook for production probes', (): void => {
     const events: { kind?: string }[] = [];
-    const g = globalThis as { __hitvisEvent?: (event: { kind: string }) => void };
+    const g = window as unknown as { __hitvisEvent?: (event: { kind: string }) => void };
     g.__hitvisEvent = (event): void => { events.push(event); };
     try {
       expectDamageEcho(vid(), 20, { wt: 1, shotId: 'hook1' });
