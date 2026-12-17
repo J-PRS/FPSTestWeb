@@ -1317,7 +1317,13 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   if (shadow.enabled) {
     const period = st.gpuLevel >= 4 ? 3 : 2;
     shadow.autoUpdate = false;
-    if ((st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; shadowedThisFrame = true; }
+    // The veil hides every boot frame, and the compile storm already
+    // owns them - re-rastering the shadow map inside the same frames
+    // stacks a full scene render on top of the compile cost (convicted
+    // by the SHAD flags in the renderStalls line). Defer shadow updates
+    // until the veil lifts; the first visible frame pays one raster
+    // instead of every compile frame paying one.
+    if (!st.veilLive && (st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; shadowedThisFrame = true; }
   } else {
     shadow.autoUpdate = true;
     st.shadowAcc = 0;
