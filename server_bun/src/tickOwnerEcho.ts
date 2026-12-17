@@ -83,7 +83,7 @@ export function tickAmmoEcho(room: Room, playerId: string, p: PlayerState, now: 
   }
   if (!belowCap) {return;}
   p.ammoEchoAt = wallMs(now);
-  room.connections.sendToPlayer(playerId, { type: 'yourAmmo', ammo: rows });
+  room.connections.sendToPlayer(playerId, { type: 'yourAmmo', ammo: rows, at: now });
 }
 
 /** The carrier is the one client that can't see the CHARGED status bit

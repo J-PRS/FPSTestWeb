@@ -165,7 +165,7 @@ export class NetworkManager {
   public onYourCharge: ((charge: number) => void) | null = null;
   /** Server pool-ammo echo ([weaponType, rounds]) - snaps the predicted
    *  pool back to truth after rejects/accrual drift, ~2Hz while below cap. */
-  public onYourAmmo: ((ammo: [number, number, number?][]) => void) | null = null;
+  public onYourAmmo: ((ammo: [number, number, number?][], at?: number) => void) | null = null;
   public onGunRung: ((rung: number, wt?: number) => void) | null = null;
   public onPickupGone: ((id: number, by: string | null) => void) | null = null;
   public onFfaScore: ((scores: Record<string, number> | undefined, winAt: number, deltaId?: string, deltaScore?: number, rm?: boolean) => void) | null = null;

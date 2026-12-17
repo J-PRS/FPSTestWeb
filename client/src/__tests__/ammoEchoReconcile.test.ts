@@ -34,6 +34,13 @@ describe('pool ammo echo reconciliation', (): void => {
     });
   };
 
+  it('ages the echo by wire transit instead of inventing regen at arrival', (): void => {
+    (h.nm as unknown as { serverNowMs(): number }).serverNowMs = (): number => 100_000;
+    feed(h.nm, { type: 'yourAmmo', ammo: [[WeaponType.PlasmaGun, 10]], at: 99_500 } as ServerMessage);
+    const cell = (h.player as unknown as { ammoPool: Map<number, { t: number }> }).ammoPool.get(WeaponType.PlasmaGun)!;
+    expect(cell.t).toBeCloseTo(performance.now() / 1000 - 0.5, 2);
+  });
+
   it('holds unresolved predicted debits out of the server count', (): void => {
     echo();
     expect(banked()).toBe(10);

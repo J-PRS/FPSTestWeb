@@ -549,7 +549,7 @@ this.handlerThrows += 1;
       this.h.onYourHealth?.(data.health, data.armor, data.dead, data.pos);
     },
     yourCharge: (data): void | undefined => this.h.onYourCharge?.(data.charge),
-    yourAmmo: (data): void | undefined => this.h.onYourAmmo?.(data.ammo),
+    yourAmmo: (data): void | undefined => this.h.onYourAmmo?.(data.ammo, data.at),
     // Gun-game ladder edge (owner-only): swap the locked band to the
     // rung weapon. Prediction only - the server gate is the law.
     gunRung: (data): void | undefined => this.h.onGunRung?.(data.rung, data.wt),

@@ -558,7 +558,7 @@ export type ServerMessage =
   // truth. The third element is ms until a magazine reload completes
   // (omitted when no reload is running) - remaining-time, not a stamp,
   // because the client's perf clock shares no epoch with the server wall.
-  | { type: 'yourAmmo'; ammo: [number, number, number?][] }
+  | { type: 'yourAmmo'; ammo: [number, number, number?][]; at?: number }
   // Combat claim refused - the shooter's predicted damage never happened.
   // Sent ONLY to the shooter so the client can log why a landed shot did
   // nothing (stale projectile, dead/friendly target, implausible claim).

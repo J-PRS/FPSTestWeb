@@ -870,11 +870,17 @@ function wirePlayerCombat(ctx: NetCtx): void {
   };
 
   // Pool ammo echo - the server owns the debit ledger, so its count is
-  // truth: stamp each cell at arrival and let the shared accrual resume.
-  networkManager.onYourAmmo = (rows): void => {
+  // truth AT THE ECHO'S GENERATION INSTANT. Aging it by the measured wire
+  // transit matters: plasma regen is fast enough that a congested 500ms+
+  // echo otherwise manufactures multiple phantom rounds at arrival.
+  networkManager.onYourAmmo = (rows, at): void => {
     if (deps.world.playbackMode) {return;}
     const player = deps.lazyPlayer();
     const t = performance.now() / 1000;
+    const serverNow = networkManager.serverNowMs();
+    const echoAgeS = at !== undefined && serverNow !== undefined ? Math.max(0, (serverNow - at) / 1000) : 0;
+    ammoEchoCensus.maxAgeMs = Math.max(ammoEchoCensus.maxAgeMs, Math.round(echoAgeS * 1000));
+    const ammoT = t - echoAgeS;
     for (const [wt, n, rlMs] of rows) {
       // Preserve shotAt: the correction reset it to -Infinity, which
       // deleted the post-shot regen cooldown - the client then regened
@@ -900,11 +906,11 @@ function wirePlayerCombat(ctx: NetCtx): void {
         ammoEchoCensus.pendingRows += 1;
         ammoEchoCensus.pendingHeld += pending;
       }
-      const cell: { ammo: number; t: number; shotAt: number; reloadEnd?: number } = { ammo: adopted, t, shotAt: prev?.shotAt ?? -Infinity };
-      // Mag reload state rides the echo as ms-remaining (clock epochs
-      // differ): present = adopt the server's end, absent = the server's
-      // truth is no-reload, so a phantom local one dies here.
-      if (rlMs !== undefined) {cell.reloadEnd = t + rlMs / 1000;}
+      const cell: { ammo: number; t: number; shotAt: number; reloadEnd?: number } = { ammo: adopted, t: ammoT, shotAt: prev?.shotAt ?? -Infinity };
+      // Reload remaining-time is also measured at generation, so the same
+      // transit age must come out of the countdown before re-anchoring it
+      // on the local performance clock.
+      if (rlMs !== undefined) {cell.reloadEnd = t + Math.max(0, rlMs / 1000 - echoAgeS);}
       player.ammoPool.set(wt, cell);
     }
   };
