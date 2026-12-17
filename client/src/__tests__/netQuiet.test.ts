@@ -30,6 +30,18 @@ describe('quiet tick protocol semantics', (): void => {
     expect(telemetry.packetLoss(7000)).toBe(0);
   });
 
+  it('keeps a per-second 90s quality history for post-spike dumps', (): void => {
+    const telemetry = new NetTelemetry(50);
+    telemetry.onTickArrival(1000, 0);
+    telemetry.onSeqGap(1000, 10);
+    telemetry.onTickArrival(1050, 0);
+    telemetry.onTickArrival(2000, 0);
+    const dump = telemetry.qualityDump(2500);
+    expect(dump).toContain('nethist90s: n=2');
+    expect(dump).toMatch(/maxL=[1-9]/);
+    expect(dump).toMatch(/spikes=-\d+s L/);
+  });
+
   it('wire gaps subtract the cumulative quiet-counter delta instead of nacking intentional silence', (): void => {
     const arrivals: number[] = [];
     const inputAcks: number[] = [];

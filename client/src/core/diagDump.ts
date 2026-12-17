@@ -537,6 +537,7 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   const lines: string[] = [
     `localId: ${nm.getLocalPlayerId()}`,
     connLine(nm),
+    (nm as unknown as { telemetry?: { qualityDump?: (now: number) => string } }).telemetry?.qualityDump?.(Date.now()) ?? 'nethist90s: unavailable',
     `net: up ${(nm.bandwidth().up / 1024).toFixed(1)}KB/s down ${(nm.bandwidth().down / 1024).toFixed(1)}KB/s${nm.handlerThrows ? ` throws:${nm.handlerThrows}` : ''}${heapLine()}`,
     `local: dead=${p.isDead} hp=${p.health} pos=${fmt(p.pos)} vel=${fmt(p.vel)} yaw=${p.yaw.toFixed(2)} pitch=${p.pitch.toFixed(2)} onGround=${p.onGround}`,
     `lastSentPos: ${fmt(ctx.getLastSentPos())}`,

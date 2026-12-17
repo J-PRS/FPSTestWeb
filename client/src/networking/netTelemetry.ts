@@ -4,9 +4,12 @@
  * stays about messages; this is a pure numbers box with no transport.
  */
 
+import { stalledRecently } from '../core/frameHealth.js';
+
 const PING_HISTORY_MAX = 10;
 const TICK_WINDOW_MS = 5000;
 const RTT_REJECT_MS = 10_000;
+const QUALITY_HISTORY_MS = 90_000;
 
 export class NetTelemetry {
   ping = 0;
@@ -22,6 +25,8 @@ export class NetTelemetry {
   // Distinct from arrival gaps below: TCP can't lose a frame, so an
   // arrival gap is coalescing/jitter - "late", never "gone".
   private seqWindow: { t: number; missed: number }[] = [];
+  private qualityHistory: { t: number; loss: number; gap: number; ping: number; jitter: number; stall: boolean; hidden: boolean }[] = [];
+  private lastQualityAt = 0;
 
   constructor(private readonly expectedTickMs: number) {}
 
@@ -68,6 +73,7 @@ export class NetTelemetry {
     }
     this.lastTickAt = now;
     if (this.firstTickAt === 0) {this.firstTickAt = now;}
+    this.noteQuality(now);
   }
 
   private windowLoss(now: number, window: { t: number; missed: number }[]): number {
@@ -85,13 +91,53 @@ export class NetTelemetry {
   /** True loss - seq holes. ~0 on WS; nonzero on WT datagrams or when
    *  the server sheds frames under backpressure. */
   packetLoss(now: number): number {
-    return this.windowLoss(now, this.seqWindow);
+    const loss = this.windowLoss(now, this.seqWindow);
+    // HUD/clientStats poll this even when ticks have stopped entirely, so
+    // a total blackout still leaves a quality sample instead of a hole in
+    // the very spike history meant to convict it.
+    this.noteQuality(now);
+    return loss;
   }
 
   /** Arrival-cadence gaps - late/coalesced delivery. This is what used
    *  to masquerade as "packet loss" on TCP loopback. */
   deliveryGap(now: number): number {
     return this.windowLoss(now, this.tickWindow);
+  }
+
+  /** One quality sample per second for the dump. The instantaneous loss
+   *  percentage is otherwise only a rolling 5s window, so a spike that
+   *  ended ten seconds before Alt+Q was invisible forever. */
+  private noteQuality(now: number): void {
+    if (now - this.lastQualityAt < 1000) {return;}
+    this.lastQualityAt = now;
+    this.qualityHistory.push({
+      t: now,
+      loss: this.windowLoss(now, this.seqWindow),
+      gap: this.deliveryGap(now),
+      ping: this.ping,
+      jitter: this.jitter(),
+      stall: stalledRecently(1000),
+      hidden: typeof document !== 'undefined' && document.hidden,
+    });
+    while (this.qualityHistory.length > 0 && now - this.qualityHistory[0]!.t > QUALITY_HISTORY_MS) {this.qualityHistory.shift();}
+  }
+
+  /** Compact worst-spike line for Alt+Q; ages are seconds before dump. */
+  qualityDump(now: number): string {
+    while (this.qualityHistory.length > 0 && now - this.qualityHistory[0]!.t > QUALITY_HISTORY_MS) {this.qualityHistory.shift();}
+    if (this.qualityHistory.length === 0) {return 'nethist90s: n=0';}
+    const spikes = this.qualityHistory
+      .filter(q => q.loss >= 5 || q.gap >= 5 || q.ping >= 120 || q.jitter >= 80 || q.hidden || q.stall)
+      .toSorted((a, b) => (b.loss * 2 + b.gap + b.jitter / 10) - (a.loss * 2 + a.gap + a.jitter / 10))
+      .slice(0, 5);
+    const maxLoss = Math.max(...this.qualityHistory.map(q => q.loss));
+    const maxGap = Math.max(...this.qualityHistory.map(q => q.gap));
+    const maxPing = Math.max(...this.qualityHistory.map(q => q.ping));
+    const maxJitter = Math.max(...this.qualityHistory.map(q => q.jitter));
+    const fmt = (q: { t: number; loss: number; gap: number; ping: number; jitter: number; stall: boolean; hidden: boolean }): string =>
+      `-${Math.max(0, Math.round((now - q.t) / 1000))}s L${q.loss}/g${q.gap}/p${q.ping}/j${q.jitter}${q.stall ? '/STALL' : ''}${q.hidden ? '/HID' : ''}`;
+    return `nethist90s: n=${this.qualityHistory.length} maxL=${maxLoss} maxGap=${maxGap} maxPing=${maxPing} maxJitter=${maxJitter}${spikes.length > 0 ? ` spikes=${spikes.map(fmt).join(' ')}` : ' spikes=none'}`;
   }
 
   // A disconnect leaves lastTickAt stale - the reconnect gap would count
@@ -101,6 +147,8 @@ export class NetTelemetry {
     this.firstTickAt = 0;
     this.tickWindow.length = 0;
     this.seqWindow.length = 0;
+    this.qualityHistory.length = 0;
+    this.lastQualityAt = 0;
     this.pingHistory.length = 0;
     this.ping = 0;
   }
