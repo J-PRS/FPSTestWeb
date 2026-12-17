@@ -14,11 +14,13 @@ import { classCapsule } from '../../shared/botClasses.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 import { dhypot3 } from '../../shared/dmath.ts';
 import { HEALBEAM_SNAP, HEALBEAM_ATTACH_COS2 } from '../../shared/weapons.ts';
-import type { Vec3 } from './types.ts';
+import type { Vec3, PlayerState } from './types.ts';
 import type { BeamContact } from './CombatHandler.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { renderLagOf, renderLagOfTarget, renderLagBoundOf } from './rewind.ts';
+import { AIM_GHOST_UNLABELED_MS } from './aimGhostPolicy.ts';
+import { wallNow } from './wallClock.ts';
 import { CONFIG } from './config.ts';
 
 /** The sweep only reads positions/ids off the sims - structural slices
@@ -37,6 +39,9 @@ export interface BeamSweepWorld {
   transitOf?: (playerId: string) => number;
   /** Link jitter EMA - bounds the shooter's claimed render lag. */
   transitVarOf?: (playerId: string) => number;
+  /** Health-counter bump - beam.ghostAnchor census rides it when the
+   *  host exposes one. */
+  hb?: (key: string) => void;
 }
 
 /** Chain-fork pick - the nearest OTHER live creature within range of
@@ -108,6 +113,35 @@ function outsideCone(c: Vec3, a: Vec3, beamDir: Vec3, coneCos2: number): boolean
   return fwd <= 0 || fwd * fwd < coneCos2 * (fx * fx + fy * fy + fz * fz);
 }
 
+/** Absolute-WYSIWYG anchor (JP 2026-12-17): a fresh crosshair report
+ *  naming this victim is the RENDERED spot the shooter actually aims
+ *  the beam at - the rewind reconstruction mis-epochs fast movers by
+ *  its composite estimation error times their speed, which for a
+ *  continuous beam reads as flickering connect/disconnect exactly on
+ *  tracking shots. The report is weapon-independent render-truth
+ *  (a projectile paint's spot is equally where the victim drew), but
+ *  beam anchoring caps freshness at the unlabeled window: 2.5s-old
+ *  shot evidence is no longer what the screen shows. Reachability
+ *  gate is the same wire slack the projectile lane uses - a forged
+ *  spot can't score bodies the wire never visited. Null = no fresh
+ *  report or gate refused; caller keeps the rewind capsule. */
+function beamAnchorSpot(world: BeamSweepWorld, lag: LagCtx, pid: string, t: PlayerState, tp: Vec3, back: number): Vec3 | null {
+  const g = lag.shooter?.aimGhosts?.get(pid);
+  if (g === undefined || wallNow() - g.at >= AIM_GHOST_UNLABELED_MS) {return null;}
+  const speed = dhypot3(t.velocity.x, t.velocity.y, t.velocity.z);
+  const ptBack = g.pt === undefined ? -1 : wallNow() - g.pt;
+  const vt = ptBack >= 0 && ptBack <= 2000 ? rewindPos(t, ptBack, world.field) : tp;
+  const slack = 6 + speed * (back + 250) / 1000;
+  const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
+  const dL = dhypot3(g.x - t.position.x, g.y - t.position.y, g.z - t.position.z);
+  if (dR > slack && dL > slack) {return null;}
+  // Same epoch correction as the projectile ghostSpot: the victim
+  // kept moving since the paint/render instant - the rewind delta
+  // is honest even where absolute rewind positions drift.
+  world.hb?.('beam.ghostAnchor');
+  return { x: g.x + tp.x - vt.x, y: g.y + tp.y - vt.y, z: g.z + tp.z - vt.z };
+}
+
 /** Nearest player capsule along the leg, ghost-rewound to the shooter's
  *  rendered epoch. Teammates aren't cover - friendly damage is refused
  *  anyway, so a body-block just eats the ray (and its chain) for
@@ -128,7 +162,9 @@ function sweepPlayers(world: BeamSweepWorld, lag: LagCtx, shape: { includeTeamma
     // extrapolation-aware client-side) - the literal rendered ghost.
     const back = Math.max(0, lag.shooterTransit + renderLagOfTarget(lag.shooter, pid, lag.shooterBound) - targetTransit);
     const tp = rewindPos(t, back, world.field);
-    const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
+    const anchor = beamAnchorSpot(world, lag, pid, t, tp, back);
+    const base = anchor ?? tp;
+    const c = { x: base.x, y: base.y + cap.centerOff, z: base.z };
     // Heal intents magnetize: the snap pad widens the capsule so a
     // near-miss on a patient still connects (client pads identically;
     // a latched beam sweeps with the wider detach pad).

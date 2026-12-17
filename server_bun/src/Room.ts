@@ -1210,6 +1210,7 @@ export class Room {
       ballSim: this.ballSim, creatureSim: this.creatureSim,
       transitOf: (pid): number => this.moveSim.transitOf(pid),
       transitVarOf: (pid): number => this.moveSim.transitVarOf(pid),
+      hb: (key): void => this.healthBump(key),
     }, shooterId, muzzle, dir, range, { includeTeammates, snapPad, coneCos2 });
   }
 

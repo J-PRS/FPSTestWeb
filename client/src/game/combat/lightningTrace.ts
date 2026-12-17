@@ -70,13 +70,16 @@ function tracePlayerHit(deps: CombatDeps, hitT: number, traceT: { t: number }, o
     const team = (rp as { team?: string }).team ?? wirePlayers?.get(pid)?.team;
     if (beamSkipsTeam(opts.includeTeammates, team, deps.world.localTeam)) {continue;}
     // Ray vs the class capsule (shared/botClasses - the same shape the
-    // server validates) at the GHOST epoch - the server judges the victim
-    // ~0.7·renderDelay behind live; the rendered body is ~150ms stale
-    // (pins on the stale visual read as hits the authority never saw).
-    // Heal intents test the RENDERED body, not the ghost: the lagged
-    // epoch trails a fast teammate by meters, so aiming at what you see
-    // missed what it tested - the beam felt less sticky than a thin ray.
-    const eye = opts.includeTeammates ? rp.position : (rp.ghostPosition?.(_lgGhost, _lgTransit) ?? rp.position);
+    // server validates) at the RENDERED position - absolute WYSIWYG
+    // (JP 2026-12-17): the beam must connect exactly where the screen
+    // shows the body. The server anchors validation to the painted
+    // crosshair report (same rendered spot, uplinked at 20Hz) inside
+    // the wire reachability gate, so testing the rendered victim here
+    // IS testing what the authority validates. The pre-doctrine ghost
+    // epoch survives only in the bounce pick below, whose server half
+    // still rewinds - and the paint/report machinery never covered a
+    // proximity arc anyway.
+    const eye = rp.position;
     const entry = rayCapsuleEntry(eye, traceT.t, rp.armorClass, o, d, opts);
     if (entry !== null) { traceT.t = entry; hitId = pid; }
   }
