@@ -140,12 +140,20 @@ export class MoveClaims {
     if (g === undefined) {g = new Map(); player.aimGhosts = g;}
     const pt = aim.pt === undefined ? {} : { pt: aim.pt };
     const shot = aim.shot === undefined ? {} : { shot: aim.shot };
-    const row = { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1, ...pt, ...shot };
+    const viewLag = aim.viewLagMs === undefined ? {} : { viewLagMs: aim.viewLagMs };
+    this.noteViewLagCensus(aim);
+    const row = { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1, ...pt, ...shot, ...viewLag };
     g.set(aimId, row);
     this.noteShotGhost(player, aimId, row, now);
     // Reports past the read window credit nothing - prune lazily.
     if (g.size > 8) {for (const [k, v] of g) {if (now - v.at > 2000) {g.delete(k);}}}
     this.h.ghostSweep?.(playerId, aimId, aim);
+  }
+
+  private noteViewLagCensus(aim: NonNullable<Extract<ClientMessage, { type: 'position' }>['aim']>): void {
+    if (aim.shot === undefined) {return;}
+    if (aim.viewLagMs === undefined) {this.h.hb('shot.viewLagMissing');}
+    else {this.h.hb('shot.viewLagSumMs', aim.viewLagMs); this.h.hb('shot.viewLagN');}
   }
 
   private noteShotGhost(player: PlayerState, victimId: string, row: AimGhostReport, now: WallMs): void {

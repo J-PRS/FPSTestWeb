@@ -73,6 +73,18 @@ export function renderLagBoundOf(
   return Math.min(RENDER_LAG_MS + 2 * transit + 3 * jit, RENDER_LAG_BOUND_MAX);
 }
 
+/** Victim-render epoch behind a stamped paint. pt is the paint's wall
+ *  instant; viewLagMs is how far behind the newest victim wire epoch the
+ *  shooter was rendering at that instant. The pair, not either scalar
+ *  alone, names what the shooter actually saw. */
+export function paintVictimBackMs(paintAt: number | undefined, viewLagMs: number | undefined, fallbackMs: number): number {
+  if (paintAt === undefined) {return fallbackMs;}
+  const paintBack = wallNow() - paintAt;
+  if (paintBack < 0 || paintBack > 2000) {return fallbackMs;}
+  const lag = viewLagMs === undefined || !Number.isFinite(viewLagMs) ? 0 : Math.max(0, Math.min(1200, viewLagMs));
+  return paintBack + lag;
+}
+
 /** Per-victim render delay: the shooter's ghost lag for THIS target.
  *  A single max-across-remotes rewinds a fast victim ~500ms behind the
  *  ghost the shooter actually saw - the "damage numbers, no damage"

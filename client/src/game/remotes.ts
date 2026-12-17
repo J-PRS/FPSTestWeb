@@ -746,7 +746,7 @@ export interface RemotesApi {
 // math adds centerOff to a base pos (same as rewindPos output).
 let ghostClaimCursor = 0;
 
-function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } | undefined {
+function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
   // adjudication epoch, inside rewind slack by construction. 2500ms of
   // re-report covers birth-age divergence plus slow server-shell catchup
@@ -767,7 +767,7 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
     const pt = sn === undefined ? undefined : Math.round(sn - (now - claim.at));
-    return { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }) };
+    return { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }), ...(claim.viewLagMs === undefined ? {} : { viewLagMs: claim.viewLagMs }) };
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);

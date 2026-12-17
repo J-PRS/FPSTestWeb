@@ -1212,7 +1212,7 @@ this.sendDrops += 1;
     this.send({ type: 'teleport', position, rotation, velocity });
   }
 
-  sendPosition(position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, velocity: { x: number; y: number; z: number }, aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string }): void {
+  sendPosition(position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, velocity: { x: number; y: number; z: number }, aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number }): void {
     if (!this.isConnected()) {return;}
 
     const now = Date.now();

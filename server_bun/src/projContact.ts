@@ -12,7 +12,7 @@ import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { wallNow } from './wallClock.ts';
 import { aimGhostFresh } from './aimGhostPolicy.ts';
 import { dhypot3 } from '../../shared/dmath.ts';
-import { renderLagOf, renderLagOfTarget, renderLagBoundOf, REWIND_MS } from './rewind.ts';
+import { renderLagOf, renderLagOfTarget, renderLagBoundOf, paintVictimBackMs, REWIND_MS } from './rewind.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { logger } from './logger.ts';
 import { CONFIG } from './config.ts';
@@ -185,8 +185,8 @@ function bodySweep(cx: Sweep): boolean {
       // by its error times their speed and the report dies in the gate,
       // leaving the sweep to test a wrong-epoch capsule (the live-swept
       // half of the fast-target refuse class).
-      const ptBack = g.pt === undefined ? -1 : wallNow() - g.pt;
-      const vt = ptBack >= 0 && ptBack <= 2000 ? rewindPos(target, ptBack, r.field) : tp;
+      const vtBack = paintVictimBackMs(g.pt, g.viewLagMs, back);
+      const vt = rewindPos(target, vtBack, r.field);
       const slack = 6 + speed * (back + 250) / 1000;
       const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
       const dL = dhypot3(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
@@ -424,7 +424,9 @@ function paintedDirectAt(r: ContactHost, ownerId: string, victimId: string, shot
  *  uncertainty the rewind already tolerates. */
 function drawnSpotGate(r: ContactHost, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined, ownerId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
   const speed = dhypot3(victim.velocity.x, victim.velocity.y, victim.velocity.z);
-  const back = ghostBack(r, owner, ownerId, victimId);
+  const compositeBack = ghostBack(r, owner, ownerId, victimId);
+  const meta = pt as { pt?: number; viewLagMs?: number };
+  const back = paintVictimBackMs(meta.pt, meta.viewLagMs, compositeBack);
   const tp = rewindPos(victim, back, r.field);
   const slack = 6 + speed * (back + 250) / 1000;
   const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
@@ -581,17 +583,15 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const owner = r.room.players.getPlayer(proj.ownerId);
     const speed = dhypot3(victim.velocity.x, victim.velocity.y, victim.velocity.z);
     // Timestamped paint fixes the victim epoch exactly: the victim test
-    // position is where the victim was AT THE PAINT INSTANT, full stop -
-    // the ghostBack composite (uplink EMA + render-lag report - victim
-    // transit) mis-epochs fast movers by its own estimation error times
-    // their speed, the residual painted-refuse class. Only a report whose
-    // stamp fails the same validity window latePay applies falls back to
-    // the estimate.
+    // position is where the victim was AT THE RENDERED EPOCH THE PAINT
+    // SHOWED, not merely when the paint happened. pt supplies the paint
+    // instant; viewLagMs supplies how stale the drawn victim was inside
+    // that instant. The ghostBack composite is only the fallback.
     const paintAt = (pt as { pt?: number }).pt;
     const exactBack = paintAt === undefined ? -1 : wallNow() - paintAt;
-    const back = exactBack >= 0 && exactBack <= 2000 && exactBack / 1000 <= p.age + 0.001
-      ? exactBack
-      : ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs);
+    const paintValid = exactBack >= 0 && exactBack <= 2000 && exactBack / 1000 <= p.age + 0.001;
+    const back = paintVictimBackMs(paintValid ? paintAt : undefined, (pt as { viewLagMs?: number }).viewLagMs,
+      ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs));
     const tp = rewindPos(victim, back, r.field);
     const slack = 6 + speed * (back + 250) / 1000;
     const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
