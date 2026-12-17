@@ -976,9 +976,9 @@ function mergeGeometries(meshes: THREE.Mesh[]): THREE.BufferGeometry {
  *  transforms are final (add to a parent first or updateWorldMatrix). */
 /** Serializable result of the weapon AO bake: vertex attributes plus the
  *  deterministic inputs the wear atlas needs (unit scale + flagged edge
- *  segments). The atlas TEXTURE is regenerated on apply, never stored -
- *  same inputs, same bakeWearTexture output, so the look is identical by
- *  construction. */
+ *  segments). The atlas texture is regenerated on apply so it follows the
+ *  live world scale; regeneration is mesh-time-sliced rather than stored
+ *  as megabytes of compressed textures. */
 export interface BakedAOData {
   meshes: {
     attrs: Record<string, { n: number; data: number[] }>;
@@ -1013,21 +1013,21 @@ export function serializeBakedAO(group: THREE.Group): BakedAOData {
  *  from the stored edge refs, and redo the material bookkeeping bakeVertexAO
  *  does. Mesh order must match the build that produced the dump (the
  *  procedural builders are deterministic). */
-export function applyBakedAO(group: THREE.Group, data: BakedAOData): void {
-  let i = 0;
+export async function applyBakedAO(group: THREE.Group, data: BakedAOData): Promise<void> {
   // Sibling meshes can share one geometry (disc rails, mag discs); the live
   // bake detaches repeats so each keeps its own attributes. Same here.
   const baked = new Set<THREE.BufferGeometry>();
+  const meshes: THREE.Mesh[] = [];
   group.updateWorldMatrix(true, true);
-  group.traverse((o): void => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) {return;}
+  group.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {meshes.push(o as THREE.Mesh);} });
+  let sliceStart = performance.now();
+  for (let i = 0; i < meshes.length; i += 1) {
+    const m = meshes[i]!;
     const md = data.meshes[i];
-    i += 1;
-    if (!md) {return;}
+    if (!md) {continue;}
     // The live bake skips glow parts (Basic materials) entirely - no
     // vertex colors, no wear shader, no bookkeeping.
-    if ((m.material as THREE.Material).type === 'MeshBasicMaterial') {return;}
+    if ((m.material as THREE.Material).type === 'MeshBasicMaterial') {continue;}
     // The live bake runs non-indexed (per-vertex raycasts); the dump's
     // triangle refs and attribute sizes assume that. A fresh build may
     // still be indexed, so mirror the bake's first step.
@@ -1048,7 +1048,7 @@ export function applyBakedAO(group: THREE.Group, data: BakedAOData): void {
       bakeWearTexture(geo, us);
     }
     const mat = m.material as THREE.Material & { vertexColors?: boolean; userData: Record<string, unknown> };
-    if (!mat) {return;}
+    if (!mat) {continue;}
     const flip = mat.vertexColors !== true;
     mat.vertexColors = true;
     mat.userData.__wearTex = geo.userData.__wearTex ?? null;
@@ -1056,7 +1056,11 @@ export function applyBakedAO(group: THREE.Group, data: BakedAOData): void {
     mat.userData.__unitScale = geo.userData.__unitScale;
     enhanceWeaponMaterial(mat);
     if (flip) {mat.needsUpdate = true;}
-  });
+    if (performance.now() - sliceStart > 6) {
+      await yieldNow();
+      sliceStart = performance.now();
+    }
+  }
 }
 
 export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBoost?: number; edgeAngle?: number } = {}): Promise<void> {

@@ -27,6 +27,6 @@ export async function applyCachedAO(wt: number, group: THREE.Group): Promise<boo
     cache.set(wt, d);
   }
   if (!d) { return false; }
-  applyBakedAO(group, d);
+  await applyBakedAO(group, d);
   return true;
 }

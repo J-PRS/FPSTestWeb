@@ -126,7 +126,7 @@ async function pixelDiff(ref: THREE.Group, app: THREE.Group): Promise<{ max: num
     const ref = build(wt);
     await bakeVertexAO(ref, { grime: true });
     const app = build(wt);
-    applyBakedAO(app, d);
+    await applyBakedAO(app, d);
     return { data: compare(ref, app), pixels: await pixelDiff(ref, app) };
   } catch (error) { return { error: error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error) }; }
 };
