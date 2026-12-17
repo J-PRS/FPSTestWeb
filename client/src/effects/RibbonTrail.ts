@@ -639,7 +639,15 @@ RibbonTrail.nanPushes += 1;
     if (this.count === 0 || this.head < 0) {return { count: 0 };}
     const oldest = (this.head - this.count + 1 + MAX_SAMPLES) % MAX_SAMPLES;
     const r3 = (i: number): number[] => [Math.round(this.px[i]! * 10) / 10, Math.round(this.py[i]! * 10) / 10, Math.round(this.pz[i]! * 10) / 10];
-    return { count: this.count, stopped: this.stopped, oldest: r3(oldest), head: r3(this.head), pushed: this.pushed };
+    let ringGap = 0, ringAt = -1, ringA: number[] | undefined, ringB: number[] | undefined;
+    for (let i = 1; i < this.count; i += 1) {
+      const a = (oldest + i - 1) % MAX_SAMPLES;
+      const b = (oldest + i) % MAX_SAMPLES;
+      const gap = Math.hypot(this.px[b]! - this.px[a]!, this.py[b]! - this.py[a]!, this.pz[b]! - this.pz[a]!);
+      if (gap > ringGap) { ringGap = gap; ringAt = i; ringA = r3(a); ringB = r3(b); }
+    }
+    return { count: this.count, stopped: this.stopped, oldest: r3(oldest), head: r3(this.head), pushed: this.pushed,
+      ringGapM: Math.round(ringGap * 10) / 10, ringAt, ringA, ringB };
   }
 
   /** Drop all samples - call after a position discontinuity (teleport/respawn)
