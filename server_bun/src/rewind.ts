@@ -6,12 +6,13 @@
  */
 import { wallNow, type WallMs } from './wallClock.ts';
 
-// Depth covers the worst rewind envelope: clampPing(~400) + adaptive
-// render lag (bound 500) - a shorter buffer would clamp deep rewinds to
-// the oldest sample and validate arbitrarily far behind the real ghost.
-// Was 1700: 6x the best-practice cap (Riot/Valve tune ~200-300ms) - the
-// excess was pure shot-behind-cover budget nobody earned.
-export const REWIND_MS = 1000;
+// Depth covers exact painted-hit evidence through congestion blackholes:
+// up to ~3.5s of delayed paint transit plus ~1.2s of victim render lag.
+// This is journal capacity, not a legacy lag-comp entitlement - unlabeled
+// validation remains bounded separately, while shot-exact WYSIWYG evidence
+// may name the deep epoch it actually painted. Memory stays trivial
+// (~100 small samples/player at normal report rates).
+export const REWIND_MS = 5000;
 
 /** Hard ceiling on any render-lag claim. Shooter-first doctrine: this
  *  rejects FRAUDULENT lag (claimed staleness the link never had), not
@@ -80,7 +81,7 @@ export function renderLagBoundOf(
 export function paintVictimBackMs(paintAt: number | undefined, viewLagMs: number | undefined, fallbackMs: number): number {
   if (paintAt === undefined) {return fallbackMs;}
   const paintBack = wallNow() - paintAt;
-  if (paintBack < 0 || paintBack > 2000) {return fallbackMs;}
+  if (paintBack < 0 || paintBack > 3500) {return fallbackMs;}
   const lag = viewLagMs === undefined || !Number.isFinite(viewLagMs) ? 0 : Math.max(0, Math.min(1200, viewLagMs));
   return paintBack + lag;
 }

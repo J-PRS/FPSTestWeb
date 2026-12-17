@@ -251,7 +251,7 @@ export interface RoomInfo {
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Returns
    *  the LiveProj id or null when the weapon has no body. Only
    *  server-simmed weapons route here. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean }) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; fireAt?: number; fireWallAt?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   detonateSticks?: (ownerId: string, weaponType: number) => void;

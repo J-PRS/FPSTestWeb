@@ -68,6 +68,35 @@ function ghostBack(r: ContactHost, owner: { ping: number; isBot?: boolean; clien
   return Math.max(0, shooterUp + renderLagOfTarget(owner, targetId, bound) - targetTransit);
 }
 
+/** Clock-independent paint age: paintAt and fireAt share the shooter's
+ *  server-clock estimate, so their difference cancels clock offset error.
+ *  Absolute wallNow comparisons cannot do that and future-wrap the u32 tail
+ *  whenever the residual error exceeds the paint's age. */
+function exactPaintAgeS(proj: LiveProj, paintAt: number | undefined): number | undefined {
+  if (paintAt === undefined || proj.fireAtMs === undefined) {return undefined;}
+  const age = (paintAt - proj.fireAtMs) / 1000;
+  // The claim's physical shell age is bounded by the shell's fuse, not by
+  // the server reconstruction age. Under an uplink blackhole the server
+  // admits the shell late and caps fast-forward independently, so p.age
+  // can be much younger than the client-painted shell that produced the
+  // evidence. Victim anchoring still needs the physical age.
+  if (!Number.isFinite(age) || age < -0.05 || age > proj.ttl + 0.05) {return undefined;}
+  return Math.max(0, age);
+}
+
+/** Victim rewind depth for exact paint evidence. The physical victim epoch
+ *  is reconstructed-fire-wall-time + clock-independent paint age - the
+ *  victim's own render staleness. This avoids using the client stamp as an
+ *  absolute server time while still naming the exact epoch pair. */
+function exactVictimBackMs(proj: LiveProj, paintAt: number | undefined, viewLagMs: number | undefined): number | undefined {
+  const ageS = exactPaintAgeS(proj, paintAt);
+  if (ageS === undefined || proj.fireWallAtMs === undefined) {return undefined;}
+  const lag = viewLagMs === undefined || !Number.isFinite(viewLagMs) ? 0 : Math.max(0, Math.min(1200, viewLagMs));
+  const back = wallNow() - (proj.fireWallAtMs + ageS * 1000 - lag);
+  if (back < -100 || back > REWIND_MS + 250) {return undefined;}
+  return Math.max(0, back);
+}
+
 /** The body sweep tests distance to the capsule's axis MIDPOINT, so the
  *  reach must cover the cylinder half-height or a heavy's helmet/knees
  *  slip past a legal body shot. */
@@ -603,15 +632,29 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // instant; viewLagMs supplies how stale the drawn victim was inside
     // that instant. The ghostBack composite is only the fallback.
     const paintAt = (pt as { pt?: number }).pt;
-    const exactBack = paintAt === undefined ? -1 : wallNow() - paintAt;
-    const paintValid = exactBack >= 0 && exactBack <= 2000 && exactBack / 1000 <= p.age + 0.001;
-    const back = paintVictimBackMs(paintValid ? paintAt : undefined, (pt as { viewLagMs?: number }).viewLagMs,
+    const exactBack = exactVictimBackMs(proj, paintAt, (pt as { viewLagMs?: number }).viewLagMs);
+    if (exactBack !== undefined) {r.room.health?.set('shot.victimEpochExact', (r.room.health?.get('shot.victimEpochExact') ?? 0) + 1);}
+    const legacyBack = paintAt === undefined ? -1 : wallNow() - paintAt;
+    const paintValid = exactBack !== undefined || (legacyBack >= 0 && legacyBack <= 3500 && legacyBack / 1000 <= p.age + 0.001);
+    const back = exactBack ?? paintVictimBackMs(paintValid ? paintAt : undefined, (pt as { viewLagMs?: number }).viewLagMs,
       ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs));
     const tp = rewindPos(victim, back, r.field);
     const slack = 6 + speed * (back + 250) / 1000;
     const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
     const dL = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
-    if (dR > slack && dL > slack) {r.room.health?.set('shot.lateGateDrop', (r.room.health?.get('shot.lateGateDrop') ?? 0) + 1); return false;}
+    if (dR > slack && dL > slack) {
+      r.room.health?.set('shot.lateGateDrop', (r.room.health?.get('shot.lateGateDrop') ?? 0) + 1);
+      if ((pt as { shot?: string }).shot !== undefined && (pt as { shot?: string }).shot === proj.pull) {
+        // Exact painted evidence is the population that must convert; sums
+        // make pasted /metrics rows actionable without one log per stale pellet.
+        r.room.health?.set('shot.lateGateExactN', (r.room.health?.get('shot.lateGateExactN') ?? 0) + 1);
+        r.room.health?.set('shot.lateGateDrSum', (r.room.health?.get('shot.lateGateDrSum') ?? 0) + dR);
+        r.room.health?.set('shot.lateGateDlSum', (r.room.health?.get('shot.lateGateDlSum') ?? 0) + dL);
+        r.room.health?.set('shot.lateGateBackSumMs', (r.room.health?.get('shot.lateGateBackSumMs') ?? 0) + back);
+        if (exactBack !== undefined) {r.room.health?.set('shot.lateGateExactEpochN', (r.room.health?.get('shot.lateGateExactEpochN') ?? 0) + 1);}
+      }
+      return false;
+    }
     return latePay(r, proj, victimId, victim, { pt, tp, back });
   }
 
@@ -636,12 +679,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
       // chord starts mid-air beyond the corpse and the posthumous test
       // the graveyard exists for can never pass.
       const asOf = proj.diedAt ?? wallNow();
-      const sincePaint = (asOf - paintAt) / 1000;
-      if (sincePaint >= 0 && sincePaint <= 2 && sincePaint <= p.age + 0.001) {
+      const paintAgeS = exactPaintAgeS(proj, paintAt);
+      const sincePaint = paintAgeS === undefined ? (asOf - paintAt) / 1000 : p.age - paintAgeS;
+      if (sincePaint >= 0 && sincePaint <= 3.5 && sincePaint <= p.age + 0.001) {
         // Fleet audit: paint-stamped verification actually exercised -
         // the counter that distinguishes pt-driven payments from legacy
         // chord luck in /metrics.
         r.room.health?.set('ghostPaintEpoch', (r.room.health?.get('ghostPaintEpoch') ?? 0) + 1);
+        if (paintAgeS !== undefined) {r.room.health?.set('ghostPaintEpochExact', (r.room.health?.get('ghostPaintEpochExact') ?? 0) + 1);}
         // Ballistic rewind the live shell to the paint epoch - gravity
         // is deterministic, so this is exact for unbounced flight and
         // bounded by bounce noise otherwise.

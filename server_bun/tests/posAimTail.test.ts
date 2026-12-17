@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { encodePosition, decodePosition } from '../../shared/wire.ts';
+import { expandPaintStamp } from '../src/paintStamp.ts';
 
 // The drawn-ghost paint stamp rides the position tail as u32 low bits of
 // the epoch-ms paint moment (20B aim shape). Epoch ms needs more than 32
@@ -25,9 +26,19 @@ describe('position aim tail: paint stamp', () => {
     expect(d?.aim?.d).toBe(1);
     expect(d?.inputSeq).toBe(99);
     // noteGhost's re-expansion: modular delta against the receive epoch.
-    const low = EPOCH % 4_294_967_296;
-    const diff = (low - d!.aim!.pt! + 4_294_967_296) % 4_294_967_296;
-    expect(EPOCH - diff).toBe(pt);
+    expect(expandPaintStamp(d!.aim!.pt!, EPOCH)).toBe(pt);
+  });
+
+  it('keeps a slightly future paint stamp future instead of wrapping it 49 days into the past', () => {
+    // Residual clock error can make an honest paint stamp land a few
+    // hundred ms ahead of the server's receive epoch. The u32 expansion
+    // must choose the nearest epoch, not the always-past one.
+    const pt = EPOCH + 220;
+    const f = encodePosition(POS, ROT, VEL, 7, 40, {
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 1, pt },
+    });
+    const d = decodePosition(f);
+    expect(expandPaintStamp(d!.aim!.pt!, EPOCH)).toBe(pt);
   });
 
   it('carries pt without the direct byte', () => {

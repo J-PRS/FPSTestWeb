@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 import { mkRoom, step, pin } from './harness.ts';
 import { WeaponType } from '../../../shared/weapons.ts';
-import { wallNow, setWallNow } from '../../src/wallClock.ts';
+import { wallNow, wallMs, setWallNow } from '../../src/wallClock.ts';
 
 // The birth lag-window chain, pinned by the 2026-12-05 prod autopsy:
 // echo births were perfect (rewind origin exact) but srvAge read 0.00 -
@@ -13,13 +13,13 @@ import { wallNow, setWallNow } from '../../src/wallClock.ts';
 // composition order: raw uplink stays SIGNED until the bias comes out.
 
 function lagOf(room: ReturnType<typeof mkRoom>): number {
-  const projs = (room.projectiles as unknown as { projs: Map<string, { birthLagMs?: number }> }).projs;
+  const {projs} = (room.projectiles as unknown as { projs: Map<string, { birthLagMs?: number }> });
   const rec = [...projs.values()].pop();
   return rec?.birthLagMs ?? 0;
 }
 
 function lastProj(room: ReturnType<typeof mkRoom>): { paintedOnly?: boolean } | undefined {
-  const projs = (room.projectiles as unknown as { projs: Map<string, { paintedOnly?: boolean }> }).projs;
+  const {projs} = (room.projectiles as unknown as { projs: Map<string, { paintedOnly?: boolean }> });
   return [...projs.values()].pop();
 }
 
@@ -130,7 +130,7 @@ describe('scenario: lag window composition', () => {
     room.messages.handleMessage('sh', {
       type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
       weaponType: WeaponType.BoltLauncher,
-      fireAt: wallNow() - 30000,
+      fireAt: wallNow() - 30_000,
     } as never);
     step(room, 2);
     expect(lagOf(room)).toBeLessThanOrEqual(500);
@@ -164,5 +164,51 @@ describe('scenario: lag window composition', () => {
       seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0, shot: 'blackhole-shot' },
     });
     expect(room.players.getPlayer('vic')!.health).toBeLessThan(hp0);
+  });
+
+  it('blackhole exact evidence anchors the victim at the physical paint epoch, not the capped server shell age', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    room.players.addPlayer('vic');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    pin(room, 'vic', { x: 30, y: 61.1, z: 10 });
+    room.players.getPlayer('sh')!.paintEvidence = true;
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    // Clock 60ms ahead on an ordinary 40ms uplink reads -20ms; the pong
+    // floor converges bias to -60. The later blackhole claim can then be
+    // converted back to the physical fire wall time exactly.
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', -20);}
+    const victim = room.players.getPlayer('vic')!;
+    const now = wallNow();
+    const fireWall = now - 2500;
+    const paintWall = fireWall + 1200;
+    const movedAt = fireWall + 1230;
+    victim.position = { x: 30, y: 61.1, z: 10 };
+    victim.velocity = { x: 0, y: 0, z: 0 };
+    victim.history.length = 0;
+    victim.history.push(
+      { t: wallMs(fireWall), x: 30, y: 61.1, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(paintWall - 10), x: 30, y: 61.1, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(movedAt), x: 30, y: 61.1, z: 10, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now), x: 30, y: 61.1, z: 10, vx: 0, vy: 0, vz: 0 },
+    );
+    const hp0 = victim.health;
+    room.messages.handleMessage('sh', {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+      weaponType: WeaponType.Chaingun, shotId: 'blackhole-deep',
+      fireAt: fireWall + 60,
+    } as never);
+    step(room, 3);
+    expect(victim.health).toBe(hp0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: 0, y: 61.1, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: paintWall + 60, viewLagMs: 0, shot: 'blackhole-deep' },
+    });
+    expect(victim.health).toBeLessThan(hp0);
+    expect(room.health.get('shot.victimEpochExact') ?? 0).toBeGreaterThan(0);
   });
 });
