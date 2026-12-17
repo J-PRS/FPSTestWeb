@@ -199,7 +199,7 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number; ffExtraBackMs?: number; shot?: string }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; shot?: string; rep?: { dR: number; dL: number; slack: number } } {
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number; ffExtraBackMs?: number; shot?: string; proj: LiveProj }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; shot?: string; rep?: { dR: number; dL: number; slack: number } } {
     const { ownerId, pid, target, speed, birthLagMs } = victim;
     const back = ghostBack(r, owner, ownerId, pid, birthLagMs) + (victim.ffExtraBackMs ?? 0);
     const tp = rewindPos(target, back, r.field);
@@ -214,7 +214,8 @@ function bodySweep(cx: Sweep): boolean {
       // by its error times their speed and the report dies in the gate,
       // leaving the sweep to test a wrong-epoch capsule (the live-swept
       // half of the fast-target refuse class).
-      const vtBack = paintVictimBackMs(g.pt, g.viewLagMs, back);
+      const exactVtBack = exactVictimBackMs(victim.proj, g.pt, g.viewLagMs);
+      const vtBack = exactVtBack ?? paintVictimBackMs(g.pt, g.viewLagMs, back);
       const vt = rewindPos(target, vtBack, r.field);
       const slack = 6 + speed * (back + 250) / 1000;
       const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
@@ -276,7 +277,7 @@ function bodySweep(cx: Sweep): boolean {
   function bodyTry(cx: Sweep, pid: string, target: PlayerState, speed: number): boolean {
     const {r, proj, stats, from, reach, owner} = cx;
     const {p} = proj;
-    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0, shot: proj.pull });
+    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0, shot: proj.pull, proj });
     const {back, drawn: ghostDrawn} = gs;
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
@@ -1018,7 +1019,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       beam: { end: Vec3; reach: number; midX: number; midY: number; midZ: number; margin: number },
       owner: OwnerInfo, pid: string, target: PlayerState): number | null {
     const {p} = proj;
-    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed: dhypot3(target.velocity.x, target.velocity.y, target.velocity.z), birthLagMs: proj.birthLagMs, shot: proj.pull });
+    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed: dhypot3(target.velocity.x, target.velocity.y, target.velocity.z), birthLagMs: proj.birthLagMs, shot: proj.pull, proj });
     const center = { x: gs.x, y: gs.y + classCapsule(target.armorClass).centerOff, z: gs.z };
     const dx = center.x - beam.midX, dy = center.y - beam.midY, dz = center.z - beam.midZ;
     if (dx * dx + dy * dy + dz * dz > beam.margin * beam.margin) {return null;}
