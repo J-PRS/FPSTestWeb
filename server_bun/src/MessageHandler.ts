@@ -7,7 +7,6 @@ import type { KillFeed } from './killFeed.ts';
 import type { InfluenceMap } from './influenceMap.ts';
 import { logger } from './logger.ts';
 import { PROTOCOL_VERSION, type RoomMods } from '../../shared/protocol.ts';
-import { WeaponType } from '../../shared/weapons.ts';
 import { SERVER_VERSION, SERVER_BUILD } from './version.ts';
 import { CONFIG } from './config.ts';
 import { WIRE } from './wire.ts';
@@ -410,13 +409,13 @@ export class MessageHandler {
    *  never trusts a claim: fall damage can't be faked upward or dodged
    *  downward by what a client chooses to report. */
   fallDamage(targetId: string, damage: number): void {
-    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall', weapon: WeaponType.Cratered });
+    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall' });
   }
 
   /** Kill zone - the shadow measured the body below the map's floor.
    *  Server-authoritative like the fall path: the client has no say. */
   killZone(targetId: string, damage: number): void {
-    this.combat.serverHit('environment', targetId, damage, 'fell out of the arena', { hb: 'dmg.killzone', weapon: WeaponType.Cratered });
+    this.combat.serverHit('environment', targetId, damage, 'fell out of the arena', { hb: 'dmg.killzone' });
   }
 
   /** Admin hot-reload - re-point the map echo fields so the next gameState
