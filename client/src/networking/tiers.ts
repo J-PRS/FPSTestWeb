@@ -36,7 +36,7 @@ function muteable(config: ConnectionConfig): { config: ConnectionConfig; arm(): 
     onDisconnect: (c, r): void => { if (armed) {config.onDisconnect?.(c, r);} },
     onError: (e): void => { if (armed) {config.onError?.(e);} },
     onMessage: (m): void => { if (armed) {config.onMessage?.(m);} },
-    onBinaryMessage: (b): void => { if (armed) {config.onBinaryMessage?.(b);} },
+    onBinaryMessage: (b, rxAt, lane): void => { if (armed) {config.onBinaryMessage?.(b, rxAt, lane);} },
   };
   return {
     arm(): void { armed = true; },
@@ -209,7 +209,7 @@ this.attempts += 1;
         this.attempts = 0;
         this.connectedAt = Date.now();
         this.config.onConnect?.();
-      },onMessage: (data: ServerMessage): void => { if (data.type === 'sessionRejected') {rejected = true;} if (gen === this.gen) {this.config.onMessage?.(data);} },onBinaryMessage: (data: Uint8Array): void => { if (gen === this.gen) {this.config.onBinaryMessage?.(data);} }});
+      },onMessage: (data: ServerMessage): void => { if (data.type === 'sessionRejected') {rejected = true;} if (gen === this.gen) {this.config.onMessage?.(data);} },onBinaryMessage: (data: Uint8Array, rxAt?: number, lane?: 'dg' | 'rel'): void => { if (gen === this.gen) {this.config.onBinaryMessage?.(data, rxAt, lane);} }});
     connectGameTransport(innerConfig, this.opts).then((t): void => {
       if (this.closed || gen !== this.gen) { t.disconnect(); return; }
       this.inner = t;

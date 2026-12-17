@@ -19,6 +19,7 @@ import type { GameTransport } from './transport.js';
 import { TieredTransport, benchTier, unbenchTiers } from './tiers.js';
 import { setNetLogSink, type NetLogLevel } from './netLog.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
+import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../../shared/wire.js';
 
 // Worker context - the DOM lib types `self` as Window, so cast to the
 // dedicated-worker scope for the worker global APIs.
@@ -117,17 +118,20 @@ const resolveWaiters = new Map<number, (url: string | null) => void>();
 // (drainMsMax). Batching every ready event into a single post collapses the
 // IPC cost; a 0ms flush lands at the end of the current worker turn, so a
 // trickle adds ~0 latency while a burst rides one post.
-type EvItem = { j?: ServerMessage; b?: Uint8Array; at: number };
+type EvItem = { j?: ServerMessage; b?: Uint8Array; at: number; lane?: 'dg' | 'rel' };
 const evBatch: EvItem[] = [];
 let evFlushQueued = false;
+function lossyTick(item: EvItem): boolean {
+  if (!item.b || item.b.length < 2) {return false;}
+  const tag = item.b[1] ?? -1;
+  return item.lane === 'dg' && (tag === WIRE_TICK || tag === WIRE_TICK_V3 || tag === WIRE_TICK_V4 || tag === WIRE_TICK_V5);
+}
 function postEv(item: EvItem): void {
-  // Lane-faithful loss: only tick-family binary frames (0x04-0x07) and
-  // their batch wrapper (0x0D) are datagram-lossy in production - spawn
-  // echoes, gone edges and JSON all ride the reliable lane and never
-  // drop in the field. Text/json events pass through untouched.
+  // Lane-faithful loss: only datagram tick frames drop. Reliable copies of
+  // the same bytes (tick recovery, spawn echo fallback) survive because the
+  // transport now stamps which lane delivered them.
   if (lossRate > 0 && item.b && item.b.length > 0) {
-    const tag = item.b[0]!;
-    const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0D;
+    const lossy = lossyTick(item);
     // Reorder mode (losssim=reorder): WT datagrams deliver UNORDERED -
     // the production tier JP plays on. Every lab test on the ws tier
     // silently eliminated reordering. Here: 30% of tick frames are
@@ -228,14 +232,14 @@ function makeConfig(url: string, hasResolver: boolean): ConnectionConfig {
       }
       postEv({ j: m, at: Date.now() });
     },
-    onBinaryMessage: (b): void => {
+    onBinaryMessage: (b, _rxAt, lane): void => {
       // Transfer, don't clone - tick frames arrive at 20Hz and run tens
       // of KB, so a per-frame structured clone was the new dominant copy.
       // Only transferable when the view owns its whole buffer; a subarray
       // view falls back to a slice so we don't detach a pooled parent.
       const buf = b.byteOffset === 0 && b.byteLength === b.buffer.byteLength
         ? b.buffer : b.slice().buffer;
-      postEv({ b: new Uint8Array(buf), at: Date.now() });
+      postEv({ b: new Uint8Array(buf), at: Date.now(), lane });
     },
   };
 }

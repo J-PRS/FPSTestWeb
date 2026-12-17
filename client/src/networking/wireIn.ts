@@ -460,13 +460,15 @@ this.handlerThrows += 1;
   }
 
   private tickFrame(data: Uint8Array): void {
-    this.lastTickRxAt = Date.now();
     if (this.isStaleTick(data)) {return;}
     // ?dropticks=N - drop every Nth tick frame before decode to exercise
     // the tickNack recovery loop (localhost can't produce real loss).
     if (WireIn.dropEvery > 0 && (WireIn.dropCounter += 1) >= WireIn.dropEvery) { WireIn.dropCounter = 0; return; }
     const tick = decodeTickFrame(data, this.tickPool);
     if (!tick) {return;}
+    // Starvation recovery keys on FRESH truth, not merely bytes on the
+    // lane: a reordered stale tick must not reset the blackout clock.
+    this.lastTickRxAt = Date.now();
     const quietForArrival = this.tickGap(tick);
     this.lastTickSeq = tick.tickSeq;
     this.lastTickQuiet = tick.quiet;

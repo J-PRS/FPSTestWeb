@@ -159,6 +159,21 @@ describe('WebTransport lane-death contract', (): void => {
     expect(config.onDisconnect).not.toHaveBeenCalled();
   });
 
+  it('stamps reliable and datagram binary delivery lanes for losssim fidelity', async (): Promise<void> => {
+    const { config, stream, dgrams } = await connectWt();
+    const frame = new Uint8Array([MAGIC, 27, 0]);
+    dgrams.ctrl.enqueue(frame);
+    await flush();
+    expect(config.onBinaryMessage).toHaveBeenCalledWith(frame, undefined, 'dg');
+    const b64 = btoa(String.fromCharCode(...frame));
+    stream.ctrl.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: 'bin', d: b64 })}\n`));
+    await flush();
+    expect(config.onBinaryMessage).toHaveBeenCalledWith(expect.any(Uint8Array), undefined, 'rel');
+  });
+
+});
+
+describe('WebTransport binary routing', (): void => {
   it('shot claims stay reliable while volatile movement prefers datagrams', (): void => {
     const { wt } = fakeWt();
     const t = new WebTransportGameTransport(makeConfig(), wt);

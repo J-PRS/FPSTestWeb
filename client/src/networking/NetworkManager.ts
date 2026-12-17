@@ -731,6 +731,8 @@ export class NetworkManager {
       // We own a session veil - hold the body off-spawn until the
       // veil-drop sends 'ready' (or the 8s force timer).
       spawnHold: true,
+      // wireIn dedupes identical redundant spawn edges by projId+stamp.
+      caps: { projspawnDup: 1 },
       ...joinCreationHints(),
       // Instagib defaults ride the server's seat() when the joiner never
       // persisted a skill/perk pick - settings.get can't tell unset from
@@ -871,12 +873,12 @@ this.sendDrops += 1;
     // the server drops it on the datagram lane, so it must stay on ws.
     if (data[1] !== WIRE_JSON && this.udpLane.send(data)) {
       this.txBytes += data.length;
-      recWireOut(`bin:${data[0] ?? -1}`);
+      recWireOut(`bin:${data[1] ?? -1}`);
       return;
     }
     if (!this.ws?.connected()) { this.noteDrop('bin'); return; }
     this.txBytes += data.length;
-    recWireOut(`bin:${data[0] ?? -1}`);
+    recWireOut(`bin:${data[1] ?? -1}`);
     this.ws.send(data);
   }
 

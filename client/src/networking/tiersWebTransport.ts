@@ -166,7 +166,7 @@ export class WebTransportGameTransport implements GameTransport {
       this.openBinLane().catch((): void => { /* openBinLane catches internally */ });
     }
     if (m.type === 'bin' && typeof (m as { d?: string }).d === 'string') {
-      this.config.onBinaryMessage?.(Uint8Array.from(atob((m as { d: string }).d), (c): number => c.charCodeAt(0)));
+      this.config.onBinaryMessage?.(Uint8Array.from(atob((m as { d: string }).d), (c): number => c.charCodeAt(0)), undefined, 'rel');
     } else {
       this.config.onMessage?.(m as ServerMessage);
     }
@@ -212,7 +212,7 @@ export class WebTransportGameTransport implements GameTransport {
         const merged = new Uint8Array(carry.length + value.length);
         merged.set(carry); merged.set(value);
         carry = merged;
-        const drained = drainU16WireFrames(carry, (frame): void => this.config.onBinaryMessage?.(frame));
+        const drained = drainU16WireFrames(carry, (frame): void => this.config.onBinaryMessage?.(frame, undefined, 'rel'));
         carry = drained.rest;
         if (drained.dropped > 0 && performance.now() - lastResyncLog > 1000) {
           lastResyncLog = performance.now();
@@ -250,7 +250,7 @@ export class WebTransportGameTransport implements GameTransport {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) { break; }
-        this.config.onBinaryMessage?.(value);
+        this.config.onBinaryMessage?.(value, undefined, 'dg');
       }
     } catch { /* lane reset */ }
     // The datagram lane is an optimization - its death degrades the
