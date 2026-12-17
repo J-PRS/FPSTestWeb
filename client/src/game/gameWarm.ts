@@ -25,6 +25,7 @@ import { makeContouredShield, makeShieldMaterial } from '../effects/shieldBubble
 import { flushDebugPins } from '../effects/debugPins.js';
 import { HeldCrown } from '../entities/heldCrown.js';
 import { impactBurst, fxPuff } from '../effects/vfx.js';
+import { drainVfxBuildQueue } from '../effects/vfxRuntime.js';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
@@ -438,6 +439,11 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
     // first carrier walks into view otherwise. Keys dedupe across instances.
     warmWeaponGroup = buildWeaponCatalogWarm(deps);
     try { validateWorldShield(deps, r, warmCam); } catch { /* shield sphere compile stays lazy */ }
+    // Cold VFX construction is frame-staggered for live combat, but here
+    // that defeats the validation render: queued systems do not exist yet,
+    // so their ParticleEmitter/material programs are born post-veil anyway.
+    // Behind the veil the queue must pay its construction cost up front.
+    drainVfxBuildQueue();
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Viewmodel pass: the vm is a SEPARATE scene the main sweep never
     // touches - and it is guaranteed center-screen in the player's first

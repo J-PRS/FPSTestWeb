@@ -32,7 +32,7 @@ function fxSnapshot(): string {
   const st = vfxStats();
   const now = performance.now();
   const spike = vfxSpikes.toReversed().find((s): boolean => typeof s.t === 'number' && now - (s.t as number) < 300);
-  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p/trk${st.tracked}/tr${st.trails}/pl${st.pooled}${spikePart(spike)}`;
+  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p/trk${st.tracked}/tr${st.trails}/pl${st.pooled}/qd${st.warmDrained}${spikePart(spike)}`;
 }
 
 function netSnapshot(net: { drainMs100?: number; drainMs1s?: number; drainTypes?: string } | undefined): string | undefined {

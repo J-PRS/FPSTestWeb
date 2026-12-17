@@ -196,10 +196,11 @@ export function vfxReady(): boolean { return Boolean(batcher) && Boolean(scene);
 /** Perf-dump visibility: live one-shots in `live`, systems the batcher
  *  still holds, particles across them. A growing `systems` count under
  *  steady fire = a leak; growth only under explosions = honest load. */
-export function vfxStats(): { systems: number; tracked: number; particles: number; pooled: number; trails: number } {
+let warmBuildsDrained = 0;
+export function vfxStats(): { systems: number; tracked: number; particles: number; pooled: number; trails: number; queue: number; warmDrained: number } {
   let pooledN = 0;
   for (const pool of pools.values()) {pooledN += pool.length;}
-  return { systems: batcher?.systemToBatchIndex.size ?? 0, tracked: live.size, particles: _liveParticles, pooled: pooledN, trails: activeTrailPs.size };
+  return { systems: batcher?.systemToBatchIndex.size ?? 0, tracked: live.size, particles: _liveParticles, pooled: pooledN, trails: activeTrailPs.size, queue: buildQueue.length, warmDrained: warmBuildsDrained };
 }
 
 let _liveParticles = 0;
@@ -569,6 +570,21 @@ export const buildQueue: (() => void)[] = [];
 export function queueIfCold(key: string): boolean {
   if ((pools.get(key)?.length ?? 0) > 0) {return false;}
   return buildQueue.length < 12;
+}
+
+/** Boot-warm validation cannot validate systems still parked in the cold-
+ *  build queue. Draining is correct only behind the veil: construction cost
+ *  is exactly what warmup exists to pay, while live play keeps the one-per-
+ *  frame stagger. Returns the drained count for warm diagnostics. */
+export function drainVfxBuildQueue(max = 200): number {
+  let n = 0;
+  while (buildQueue.length > 0 && n < max) {
+    const job = buildQueue.shift()!;
+    job();
+    n += 1;
+  }
+  warmBuildsDrained += n;
+  return n;
 }
 // Pause/prune bookkeeping runs at 15Hz - a ~66ms lag on distance-pause or
 // one-shot teardown is invisible, and rescanning every system every frame

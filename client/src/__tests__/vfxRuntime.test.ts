@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { ParticleSystem, ConstantValue } from 'three.quarks';
-import { activateSystem, attachSystem, initVfx, resyncEmission, TrailDriver, live, quarksReap, noteBurstAdmission, vfxBatcher, vfxPressure, setVfxQualityScale } from '../effects/vfxRuntime.js';
+import { activateSystem, attachSystem, buildQueue, drainVfxBuildQueue, initVfx, resyncEmission, TrailDriver, live, quarksReap, noteBurstAdmission, vfxBatcher, vfxPressure, setVfxQualityScale } from '../effects/vfxRuntime.js';
 import { wallClockSweepAll } from '../effects/arena.js';
 
 interface EmissionState {
@@ -92,6 +92,16 @@ describe('attachSystem recovery', (): void => {
     attachSystem(ps);
     expect(vfxBatcher()!.systemToBatchIndex.has(ps)).toBe(true);
     expect(ps.emitter.parent).toBe(scene);
+  });
+});
+
+describe('drainVfxBuildQueue', (): void => {
+  it('drains deferred construction completely behind warmup validation', (): void => {
+    let ran = 0;
+    buildQueue.push((): void => { ran += 1; }, (): void => { ran += 1; });
+    expect(drainVfxBuildQueue()).toBe(2);
+    expect(ran).toBe(2);
+    expect(buildQueue.length).toBe(0);
   });
 });
 
