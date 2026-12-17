@@ -1434,7 +1434,13 @@ function wireDeadAuditProbe(): void {
 
 function wireParityProbe(): void {
   void import('./game/parity.js').then((m): void => {
-    (window as unknown as { __parityDump: unknown }).__parityDump = (): unknown => m.parityLines();
+    (window as unknown as { __parityDump: unknown }).__parityDump = (): unknown => {
+      // Production probes cannot read the Alt+Q overlay itself. Lead with
+      // the same network-history line so a headless pull can attribute a
+      // spike instead of seeing only its downstream victimhit/render rows.
+      const nm = networkManager as unknown as { telemetry?: { qualityDump?: (now: number) => string } };
+      return [nm.telemetry?.qualityDump?.(Date.now()) ?? 'nethist90s: unavailable', ...m.parityLines()];
+    };
   }).catch((): void => {});
 }
 

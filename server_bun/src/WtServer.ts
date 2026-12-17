@@ -12,6 +12,17 @@ import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 // exactly this size cliff). Only volatile seq'd frames below the cap may
 // ride the datagram lane; anything else takes the reliable stream.
 export const WT_MAX_DATAGRAM = 1200;
+// Bursty wireless/ISP loss is correlated for seconds, while one isolated
+// tick hole is already hidden by interpolation. Native QUIC loss is the
+// fastest server-side signal we have; once a window proves a burst,
+// duplicate superseding ticks briefly on a sub-tick timer. Exact copies
+// are stale-dropped client-side, so this costs bandwidth only during the
+// burst class it is meant to erase.
+const TICK_DUP_MIN_LOSS_DELTA = 2;
+const TICK_DUP_LOSS_PCT = 4;
+const TICK_DUP_WINDOW_MS = 1000;
+const TICK_DUP_HOLD_MS = 1500;
+const TICK_DUP_SPACING_MS = 20;
 
 // @webtransport-bun/webtransport is a native (napi-rs/wtransport) module.
 // Loaded lazily like node-datachannel - if the native addon fails, WT is
@@ -84,6 +95,12 @@ export class WtSocketAdapter {
   private dgOut = 0;
   private dgSendErr = 0;
   private lastDgErrLog = 0;
+  private quicSampleAt = 0;
+  private quicSampleSent = 0;
+  private quicSampleLost = 0;
+  private tickDupUntil = 0;
+  private tickDups = 0;
+  private tickDupLossPct = 0;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -126,6 +143,9 @@ export class WtSocketAdapter {
       packetsSent: s.packetsSent,
       packetsLost: s.packetsLost,
       lossPct: s.packetsSent ? Number((((s.packetsLost ?? 0) / s.packetsSent) * 100).toFixed(2)) : undefined,
+      tickDups: this.tickDups,
+      tickDupActive: wallNow() < this.tickDupUntil || undefined,
+      tickDupLossPct: this.tickDupLossPct || undefined,
     };
   }
 
@@ -262,9 +282,7 @@ export class WtSocketAdapter {
     return this.open && this.sendVolatileDatagram(msg, true);
   }
 
-  private sendVolatileDatagram(msg: string | Uint8Array, redundantLifecycleOK: boolean): boolean {
-    const redundantCombat = redundantLifecycleOK && msg instanceof Uint8Array && (msg[1] === WIRE_PROJSPAWN || msg[1] === WIRE_PROJGONE || msg[1] === WIRE_HIT);
-    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantCombat) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+  private writeDatagram(msg: Uint8Array): void {
     this.dgOut += 1;
     this.session.sendDatagram(msg).catch((): void => {
       this.dgSendErr += 1;
@@ -274,6 +292,54 @@ export class WtSocketAdapter {
         logger.warn('wt datagram send rejected', { pid: this.data.playerId || undefined, n: this.dgSendErr });
       }
     });
+  }
+
+  /** Interval QUIC loss, sampled at most once/sec. Cumulative loss alone
+   *  never recovers from early join noise; the delta window is the burst
+   *  signal. Require two lost packets too so one isolated hole does not
+   *  double tick bandwidth for no benefit. */
+  private tickLossBurst(now: number): boolean {
+    if (now < this.tickDupUntil) {return true;}
+    if (now - this.quicSampleAt < TICK_DUP_WINDOW_MS) {return false;}
+    const s = this.session._connectionStats?.();
+    if (!s?.packetsSent) {return false;}
+    const sent = s.packetsSent;
+    const lost = s.packetsLost ?? 0;
+    if (this.quicSampleAt === 0 || sent < this.quicSampleSent || lost < this.quicSampleLost) {
+      this.quicSampleAt = now; this.quicSampleSent = sent; this.quicSampleLost = lost;
+      return false;
+    }
+    const sentDelta = sent - this.quicSampleSent;
+    const lostDelta = lost - this.quicSampleLost;
+    this.quicSampleAt = now; this.quicSampleSent = sent; this.quicSampleLost = lost;
+    if (sentDelta <= 0) {return false;}
+    const pct = (lostDelta / sentDelta) * 100;
+    this.tickDupLossPct = Number(pct.toFixed(1));
+    if (lostDelta >= TICK_DUP_MIN_LOSS_DELTA && pct >= TICK_DUP_LOSS_PCT) {
+      this.tickDupUntil = now + TICK_DUP_HOLD_MS;
+      return true;
+    }
+    return false;
+  }
+
+  /** Copy bytes before the timer: tick frames encode into a per-conn arena
+   *  that the next tick reuses, so retaining the original view could send
+   *  tomorrow's frame with yesterday's seq. */
+  private queueTickDuplicate(msg: Uint8Array): void {
+    const copy = msg.slice();
+    setTimeout((): void => {
+      if (!this.open) {return;}
+      this.tickDups += 1;
+      this.writeDatagram(copy);
+    }, TICK_DUP_SPACING_MS).unref?.();
+  }
+
+  private sendVolatileDatagram(msg: string | Uint8Array, redundantLifecycleOK: boolean): boolean {
+    const redundantCombat = redundantLifecycleOK && msg instanceof Uint8Array && (msg[1] === WIRE_PROJSPAWN || msg[1] === WIRE_PROJGONE || msg[1] === WIRE_HIT);
+    const tick = WtSocketAdapter.isTickFrame(msg);
+    if ((!tick && !redundantCombat) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+    this.writeDatagram(msg);
+    if (tick && this.tickLossBurst(wallNow())) {this.queueTickDuplicate(msg);}
     return true;
   }
 

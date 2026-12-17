@@ -28,6 +28,7 @@ export function totalPlayers(g: GameServer): number {
 }
 function clientStatsRollup(players: Iterable<PlayerState>, now: number): Record<string, number> | undefined {
   let n = 0, fpsSum = 0, fpsMin = Infinity, lossMax = 0, pingMax = 0, gapMax = 0, starveMax = 0, starveMsMax = 0, drainMsMax = 0;
+  let wtN = 0, wtLossMax = 0, wtGapMax = 0, wsN = 0, wsLossMax = 0, wsGapMax = 0;
   for (const p of players) {
     const s = p.clientStats;
     if (!s || now - s.at > 30_000) {continue;}
@@ -35,8 +36,13 @@ function clientStatsRollup(players: Iterable<PlayerState>, now: number): Record<
     lossMax = Math.max(lossMax, s.loss); pingMax = Math.max(pingMax, s.ping);
     gapMax = Math.max(gapMax, s.gap ?? 0); starveMax = Math.max(starveMax, s.starve ?? 0);
     starveMsMax = Math.max(starveMsMax, s.starveMs ?? 0); drainMsMax = Math.max(drainMsMax, s.drainMsMax ?? 0);
+    // Transport split is the attribution experiment: simultaneous WT+WS
+    // degradation convicts the shared network path; WT-only degradation
+    // points at UDP/QUIC treatment rather than general connectivity.
+    if (p.transport === 'wt') {wtN += 1; wtLossMax = Math.max(wtLossMax, s.loss); wtGapMax = Math.max(wtGapMax, s.gap ?? 0);}
+    if (p.transport === 'ws') {wsN += 1; wsLossMax = Math.max(wsLossMax, s.loss); wsGapMax = Math.max(wsGapMax, s.gap ?? 0);}
   }
-  return n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax, gapMax, starveMax, starveMsMax, drainMsMax } : undefined;
+  return n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax, gapMax, starveMax, starveMsMax, drainMsMax, wtN, wtLossMax, wtGapMax, wsN, wsLossMax, wsGapMax } : undefined;
 }
 
   /** Server-browser card: what a master list / LAN browser displays per
