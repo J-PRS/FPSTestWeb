@@ -73,6 +73,12 @@ function clipYawDelta(measured: number | null, canonical: number, fixRad: number
   return delta;
 }
 
+// Clip objects are shared by every same-variant instance and yaw correction
+// mutates those shared clips in place. Once one instance has aligned an exact
+// clip set, later instances must not even re-measure it (~5ms/instance live).
+// A changed retarget pack gets a new fingerprint and is aligned once again.
+const alignedClipSets = new Set<string>();
+
 // Death: play once, clamp the corpse. Oneshots clamp the tail too - a
 // finished unclamped action gets deactivated by the mixer, and a
 // deactivated binding restores the bone's ORIGINAL transform (the
@@ -237,6 +243,10 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
   alignHipYaw(): void {
     const {model} = this.host;
     if (!model) {return;}
+    const clips = [...new Set([...this.animations.values()].map((a): THREE.AnimationClip => a.getClip()))];
+    if (clips.length === 0) {return;}
+    const setKey = `${this.host.variant}:${clips.map((c): string => c.uuid).toSorted().join('|')}`;
+    if (alignedClipSets.has(setKey)) {return;}
     const q = new THREE.Quaternion();
     // Track names may carry loader dedup suffixes (Hips_1) and rigs can
     // contain more than one 'Hips' node, so resolve each quaternion
@@ -311,6 +321,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       rewindHipTracks(model, clip, hit.node, delta, q);
       fixed.push(clip.name);
     }
+    alignedClipSets.add(setKey);
     if (fixed.length > 0) {logger.debug(`Hip-yaw outliers corrected: ${fixed.join(', ')}`);}
   }
 
