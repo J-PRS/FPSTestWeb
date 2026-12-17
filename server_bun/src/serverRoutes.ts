@@ -10,6 +10,7 @@ import { parse as parseToml } from 'smol-toml';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { openSync, fstatSync, readSync, closeSync, existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { CONFIG } from './config.ts';
 import { LOGS_DIR } from './clientLogs.ts';
 import { windowAllow } from './windowLimit.ts';
@@ -40,7 +41,7 @@ export interface HttpCtx {
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': CONFIG.corsOrigin,
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Content-Encoding, Authorization',
 };
 
 // Ops surfaces (tick-lag meters, client tails, weapon telemetry) give a
@@ -430,9 +431,18 @@ async function demoStreamPost(ctx: HttpCtx, req: Request, url: URL): Promise<Res
   if (!demoUploadAllowed(ctx, req, DEMO_IP_LIMIT * 10)) {
     return json({ success: false, error: 'Too many uploads' }, { status: 429 });
   }
-  const body = await req.arrayBuffer();
+  let body = await req.arrayBuffer();
   if (body.byteLength > 16 * 1024 * 1024) {
     return json({ success: false, error: 'Chunk too large' }, { status: 413 });
+  }
+  if (req.headers.get('content-encoding') === 'gzip') {
+    try {
+      const plain = gunzipSync(new Uint8Array(body));
+      body = plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength) as ArrayBuffer;
+    } catch { return json({ success: false, error: 'Malformed gzip chunk' }, { status: 400 }); }
+    if (body.byteLength > 16 * 1024 * 1024) {
+      return json({ success: false, error: 'Chunk too large' }, { status: 413 });
+    }
   }
   try {
     const meta = await ctx.demoStorage.saveStream(body, url.searchParams.get('session') ?? '', Number(url.searchParams.get('seq') ?? 0));

@@ -2,7 +2,7 @@
 // silent field-layout break makes every clip unreadable. float32 fields
 // compare by closeness (they're quantized on write by design).
 import { describe, it, expect } from 'vitest';
-import { serializeDemo } from '../demo/demoWriter.js';
+import { serializeDemo, serializeDemoSmooth } from '../demo/demoWriter.js';
 import { deserializeDemo } from '../demo/demoReader.js';
 import {
   createHeader, createFrame, DEMO_FORMAT_VERSION,
@@ -111,6 +111,13 @@ describe('demo round-trip', (): void => {
     expect(rf.rosterIdx).toBe(0);
     expect(rf.posZ).toBeCloseTo(15, 3);
     expect(rf.flags).toBe(0b11);
+  });
+
+  it('smooth serialization emits byte-identical demo files', async (): Promise<void> => {
+    const src = mkFile();
+    const sync = new Uint8Array(serializeDemo(src));
+    const smooth = new Uint8Array(await serializeDemoSmooth(src));
+    expect(smooth).toEqual(sync);
   });
 
   it('seek checkpoints survive the trip as a versionless trailer section', (): void => {

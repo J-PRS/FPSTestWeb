@@ -5,7 +5,8 @@
  *  stream_<session>_<seq>.demo. */
 
 import type { DemoManager } from '../demo/DemoManager.js';
-import { DemoSerializer } from '../demo/DemoSerializer.js';
+import { serializeDemo, serializeDemoSmooth } from '../demo/demoWriter.js';
+import { registerDiag } from '../core/fxDiag.js';
 
 const SLICE_MS = 10_000;
 
@@ -14,20 +15,71 @@ let session = `g${Date.now().toString(36)}`;
 let seq = 0;
 let mark = 0; // recorder-time of the last shipped slice
 let timer: ReturnType<typeof setInterval> | null = null;
+let serializing = false;
+
+/** Permanent cost/size census: this pump runs every 10s mid-match, so a
+ *  synchronous regression reads as a periodic gameplay freeze. */
+export const demoStreamStats = {
+  slices: 0, inFlight: 0, lastBytes: 0, totalBytes: 0, lastWireBytes: 0, totalWireBytes: 0,
+  lastExtractMs: 0, maxExtractMs: 0, lastSerializeMs: 0, maxSerializeMs: 0, lastCompressMs: 0, maxCompressMs: 0,
+};
+registerDiag('demoStream', () => ({ demoStream: { ...demoStreamStats } }));
+
+async function gzipBody(body: ArrayBuffer): Promise<{ wire: ArrayBuffer; gzip: boolean; ms: number }> {
+  if (typeof CompressionStream === 'undefined') {return { wire: body, gzip: false, ms: 0 };}
+  const c0 = performance.now();
+  const stream = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'));
+  const wire = await new Response(stream).arrayBuffer();
+  return { wire, gzip: true, ms: performance.now() - c0 };
+}
 
 function postSlice(endTime: number, keepalive = false): void {
   const m = mgr;
-  if (!m || !m.coolShotMgr.serverUrl || endTime - mark < 0.5) {return;}
+  if (!m || !m.coolShotMgr.serverUrl || endTime - mark < 0.5 || serializing) {return;}
+  const x0 = performance.now();
   const clip = m.recorder.extractClip(mark, endTime, `stream:${session}`);
+  const extractMs = performance.now() - x0;
   if (!clip) {return;}
-  const body = DemoSerializer.serialize(clip);
-  void fetch(`${m.coolShotMgr.serverUrl}/demos/stream?session=${session}&seq=${seq}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body, keepalive,
-  }).catch((): void => undefined);
+  const uploadSeq = seq;
   seq += 1;
   mark = endTime;
+  if (keepalive) {
+    // Unload cannot wait for the sliced checksum - pay the sync write here
+    // or the keepalive fetch may never be minted at all.
+    const body = serializeDemo(clip);
+    void fetch(`${m.coolShotMgr.serverUrl}/demos/stream?session=${session}&seq=${uploadSeq}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body, keepalive: true,
+    }).catch((): void => undefined);
+    return;
+  }
+  serializing = true;
+  demoStreamStats.inFlight += 1;
+  demoStreamStats.lastExtractMs = extractMs;
+  demoStreamStats.maxExtractMs = Math.max(demoStreamStats.maxExtractMs, extractMs);
+  const s0 = performance.now();
+  void serializeDemoSmooth(clip).then(async (body): Promise<Response> => {
+    const serializeMs = performance.now() - s0;
+    demoStreamStats.lastSerializeMs = serializeMs;
+    demoStreamStats.maxSerializeMs = Math.max(demoStreamStats.maxSerializeMs, serializeMs);
+    demoStreamStats.slices += 1;
+    demoStreamStats.lastBytes = body.byteLength;
+    demoStreamStats.totalBytes += body.byteLength;
+    const packed = await gzipBody(body);
+    demoStreamStats.lastCompressMs = packed.ms;
+    demoStreamStats.maxCompressMs = Math.max(demoStreamStats.maxCompressMs, packed.ms);
+    demoStreamStats.lastWireBytes = packed.wire.byteLength;
+    demoStreamStats.totalWireBytes += packed.wire.byteLength;
+    const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+    if (packed.gzip) {headers['Content-Encoding'] = 'gzip';}
+    return fetch(`${m.coolShotMgr.serverUrl}/demos/stream?session=${session}&seq=${uploadSeq}`, {
+      method: 'POST',
+      headers,
+      body: packed.wire, keepalive,
+    });
+  }).catch((): void => undefined).finally((): void => {
+    serializing = false;
+    demoStreamStats.inFlight -= 1;
+  });
 }
 
 function tick(): void {
@@ -61,7 +113,7 @@ export function postDemoSave(dm: DemoManager): void {
   void fetch(`${dm.coolShotMgr.serverUrl}/demos/upload`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
-    body: DemoSerializer.serialize(file),
+    body: serializeDemo(file),
     keepalive: true,
   }).catch((): void => undefined);
 }
