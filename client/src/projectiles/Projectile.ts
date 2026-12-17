@@ -745,7 +745,12 @@ export class Projectile {
       // the body. hitPoint, not pos: pos sits at end-of-cell up to a
       // 50ms step PAST the contact - snapping to it would teleport
       // the shell through the victim instead.
-      if (this.hitPointValid) {
+      if (this.hitPointValid && !this.glue.embedded) {
+        // Embedded shells are the exception: tryEmbed already seats pos at
+        // hitPoint before sliding the shaft EMBED_DEPTH along the flight
+        // line (and solveBurial refines it) - reseating here used to
+        // clobber the plant back to the bare surface contact in the same
+        // frame, which is why planted arrows never buried consistently.
         this.pos.copy(this.hitPoint);
         this.prevPos.copy(this.hitPoint);
       }

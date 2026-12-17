@@ -12,6 +12,7 @@ import type { Targetable } from '../entities/balls.js';
  */
 
 const _velDir = new THREE.Vector3();
+const _shaftPt = new THREE.Vector3();
 const _FORWARD = new THREE.Vector3(0, 0, 1);
 export const EMBED_DEPTH = 0.4;
 const EMBED_SHRINK_TIME = 0.25;
@@ -54,6 +55,61 @@ export interface StuckHost {
   /** Flight-corpse artifact cleanup - frees the blob-shadow slot so the
    *  planted shell stops casting the frozen last-flight-frame shadow. */
   releaseShadow?(): void;
+}
+
+
+/** Constant buried length at ANY impact angle, any terrain - see the
+ *  inline notes. Mutates h.pos along dir; no-op without a terrain channel. */
+function solveBurial(h: StuckHost, dir: THREE.Vector3): void {
+  // Constant buried length at ANY impact angle: on flat ground the
+  // flight-line slide already exposes the same shaft length for every
+  // angle (tip depth and crossing distance both scale with sin of the
+  // impact angle) - the inconsistency is terrain height VARYING along
+  // the shaft's horizontal span, worst for grazing hits that span
+  // meters of dirt. Solve the plant so the surface crossing sits
+  // exactly EMBED_DEPTH behind the tip: scan the shaft for the
+  // buried-to-exposed transition, shift along the flight line by the
+  // error, iterate. Fixed-point converges in 2-3 passes on smooth
+  // terrain; the 0.8m total-shift cap keeps wall hits (structures
+  // share the hitPoint channel) from sliding to nonsense.
+  let shifted = 0;
+  for (let iter = 0; iter < 6; iter += 1) {
+    let xCross = -1;
+    let noTerrain = false;
+    let tipBuried = false;
+    for (let x = 0; x <= 1.21; x += 0.1) {
+      _shaftPt.copy(h.pos).addScaledVector(dir, -x);
+      const g = h.terrainHeightAt(_shaftPt.x, _shaftPt.z);
+      if (g === null) {noTerrain = true; break;} // no terrain channel - leave the flight-line plant as-is
+      const buried = _shaftPt.y < g;
+      if (x === 0) {tipBuried = buried;}
+      else if (tipBuried && !buried) {xCross = x - 0.05; break;} // transition midpoint - 5cm accuracy is plenty for dirt
+    }
+    if (noTerrain) {break;}
+    if (!tipBuried) {
+      // Graze-hover: the slide carried the tip off downhill dirt and
+      // NOTHING is buried - the flat-lying-arrow artifact. Drive the
+      // shaft deeper along its own line until the tip is underground,
+      // then the crossing solve below takes over.
+      // 0.4 cap, not more: over a crest/dropoff forward NEVER buries
+      // (the dirt ends along the flight line) - driving on just slides
+      // the corpse off the contact it actually hit. Beyond the cap the
+      // shallow crest stick is the honest read.
+      if (shifted >= 0.4) {break;}
+      h.pos.addScaledVector(dir, 0.2);
+      shifted += 0.2;
+      continue;
+    }
+    if (xCross < 0) {xCross = 1.2;} // buried past the scan window (terrain rises along the span) - over-sunk, pull back
+    // xCross IS the buried shaft length - positive error means
+    // under-buried, push deeper along the flight line (into the dirt).
+    const err = EMBED_DEPTH - xCross;
+    if (Math.abs(err) < 0.03) {break;}
+    const step = Math.max(-0.4, Math.min(0.4, err));
+    if (Math.abs(shifted + step) > 1) {break;}
+    h.pos.addScaledVector(dir, step);
+    shifted += step;
+  }
 }
 
 export class ProjStuck {
@@ -216,15 +272,7 @@ export class ProjStuck {
       _velDir.copy(h.vel).normalize();
       h.pos.addScaledVector(_velDir, EMBED_DEPTH);
       h.mesh.quaternion.setFromUnitVectors(_FORWARD, _velDir);
-    }
-    // Grazing hits slide the tip forward off downhill dirt and the whole
-    // corpse ends up hovering. Drop it back onto the surface - small
-    // drops only, or arrows stuck in low walls would snap to the ground
-    // (structure hits share the hitPoint channel with terrain).
-    const groundY = h.terrainHeightAt(h.pos.x, h.pos.z);
-    if (groundY !== null) {
-      const drop = h.pos.y - groundY;
-      if (drop > 0 && drop < 0.6) {h.pos.y = groundY - 0.14 * (h.config.meshScale ?? 1);} // bodkin (0.1 x scale) under the crust - a tip exactly AT the surface reads lying on top
+      solveBurial(h, _velDir);
     }
     h.prevPos.copy(h.pos);
     // vel kept: the impact effect reads it this same frame to orient
