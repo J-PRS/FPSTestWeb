@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { consolidateGeometryByMaterial } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
-import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
+import { isLeakRetained, markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
 import { mkAutocannon } from './viewmodel/weaponsGeoAutocannon.js';
@@ -39,6 +39,17 @@ export interface HandWeaponModel {
 
 const cache = new Map<number, HandWeaponModel>();
 
+function visibleInsideBuilder(root: THREE.Object3D, o: THREE.Object3D): boolean {
+  // Builders are born with the weapon root hidden as a swap-envelope
+  // convention, so the root itself is not a visibility vote. Intermediate
+  // hidden groups are: the longbow's nocked arrow is draw-cycle decor and
+  // must take its whole subtree out of the third-person silhouette.
+  for (let cur: THREE.Object3D | null = o; cur && cur !== root; cur = cur.parent) {
+    if (!cur.visible) {return false;}
+  }
+  return true;
+}
+
 /** Merged hand-prop geometry + materials for a weapon, or undefined when
  *  the type has no authored model (the caller's generic prop covers it). */
 export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
@@ -52,10 +63,16 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   group.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
+  const sourceMats = new Set<THREE.Material>();
+  const hiddenGeos = new Set<THREE.BufferGeometry>();
   group.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) {return;}
-    if (!mesh.visible) {return;} // rest-hidden parts (the longbow's nocked arrow) are draw-cycle decor, not silhouette
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {sourceMats.add(m);}
+    if (!visibleInsideBuilder(group, mesh)) {
+      hiddenGeos.add(mesh.geometry);
+      return;
+    }
     // Mixed indexed/non-indexed sources won't merge - flatten first.
     const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
     // mergeGeometries is all-or-nothing on attribute sets: one uv-less
@@ -115,6 +132,18 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   // contiguous run; the weapon drops to its real material count.
   const con = consolidateGeometryByMaterial(merged, mats);
   const out = con ? { geo: con.geometry, mats: con.materials } : { geo: merged, mats };
+  // The builder group is temporary. Any source material excluded from the
+  // baked silhouette - hidden draw-cycle decor or a duplicate dropped by
+  // consolidation - has no owner left when this function returns. Dispose
+  // it unless it is an explicitly retained shared asset; retained cache
+  // resources are the ownership boundary, not scene reachability.
+  const keptMats = new Set(out.mats);
+  for (const m of sourceMats) {
+    if (!keptMats.has(m) && !isLeakRetained(m)) {m.dispose();}
+  }
+  for (const g of hiddenGeos) {
+    if (!isLeakRetained(g)) {g.dispose();}
+  }
   // Weapon-keyed cache entries are permanent shared silhouettes. Mark the
   // exact resources, not the carrier meshes, so instance use/disposal stays
   // visible while the intentional cache originals stop reading as orphans.

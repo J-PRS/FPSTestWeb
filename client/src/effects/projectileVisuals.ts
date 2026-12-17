@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { registerDiag, markProbe } from '../core/fxDiag.js';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
 import { settings } from '../core/settings.js';
+import { markLeakRetained } from '../core/leakWatch.js';
 
 const MESH_GEO_CACHE = new Map<string, THREE.BufferGeometry>();
 // Projectile materials are never mutated after construction - share per color
@@ -261,6 +262,7 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       geo = new THREE.CylinderGeometry(0.08, bodyRadius, 0.7, 6);
       geo.rotateX(Math.PI / 2);
     }
+    markLeakRetained(geo, true);
     MESH_GEO_CACHE.set(key, geo);
   }
   return geo;
