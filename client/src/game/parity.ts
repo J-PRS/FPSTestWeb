@@ -93,6 +93,10 @@ function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; l
 const preConfirmed = new Map<string, number>();
 const PRECONFIRM_MS = 3000;
 
+function expirePreconfirms(now = performance.now()): void {
+  for (const [k, t] of preConfirmed) {if (now - t > PRECONFIRM_MS) {preConfirmed.delete(k); parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;}}
+}
+
 // Victim-state probe at hit-confirm time: is the victim's interp starved
 // (atCap - extrapolating beyond feed), how stale is their render, and how
 // far the rendered body sits from the validation ghost AT THE MOMENT the
@@ -378,7 +382,7 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // The victim-only key must not let shot B's confirm pre-satisfy shot
   // A's later stamp - only an unlabeled confirm is shot-agnostic.
   if (shotId == null) {preConfirmed.set(`${victim}|`, now);}
-  for (const [k, t] of preConfirmed) {if (now - t > PRECONFIRM_MS) {preConfirmed.delete(k); parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;}}
+  expirePreconfirms(now);
 }
 
 /** Telemetry audit: did a prediction stamp precede this wire hit? */
@@ -862,6 +866,10 @@ function trajLines(): string[] {
 }
 
 function echoLedgerLines(): string[] {
+  // Confirm-triggered expiry alone hides phantoms in low-hit sessions:
+  // a stampless hit can stay inside the ordering grace forever when no
+  // later confirm arrives. The dump itself is the final evidence deadline.
+  expirePreconfirms();
   const out: string[] = [];
   if (parityProbes.echoesStamped > 0) {
     out.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);

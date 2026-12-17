@@ -119,10 +119,10 @@ async function wifiMeta() {
   if (process.platform !== 'win32') {return;}
   for (;;) {
     const started = Date.now();
-    const text = await runCommand('powershell', ['-NoProfile', '-Command', "Get-NetAdapter -Name WiFi | Select-Object LinkSpeed,MediaConnectionState,InterfaceDescription | ConvertTo-Json -Compress"], 5000);
+    const text = await runCommand('powershell', ['-NoProfile', '-Command', "$a=Get-NetAdapter -Name WiFi; $s=Get-NetAdapterStatistics -Name WiFi -ErrorAction SilentlyContinue; [pscustomobject]@{LinkSpeed=$a.LinkSpeed; MediaConnectionState=$a.MediaConnectionState; InterfaceDescription=$a.InterfaceDescription; rxBytes=$s.ReceivedBytes; txBytes=$s.SentBytes; rxDiscard=$s.ReceivedDiscardedPackets; rxErr=$s.ReceivedPacketErrors} | ConvertTo-Json -Compress"], 5000);
     try {
       const j = JSON.parse(text.trim());
-      record({ t: started, target: 'wifi', host: j.InterfaceDescription ?? 'WiFi', linkSpeed: j.LinkSpeed ?? '', state: j.MediaConnectionState ?? '' });
+      record({ t: started, target: 'wifi', host: j.InterfaceDescription ?? 'WiFi', linkSpeed: j.LinkSpeed ?? '', state: j.MediaConnectionState ?? '', rxBytes: j.rxBytes, txBytes: j.txBytes, rxDiscard: j.rxDiscard, rxErr: j.rxErr });
     } catch { /* adapter metadata is optional evidence */ }
     const left = 10000 - (Date.now() - started);
     if (seconds > 0 && Date.now() - startAt > seconds * 1000) {return;}

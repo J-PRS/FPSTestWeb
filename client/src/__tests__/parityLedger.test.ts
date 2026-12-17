@@ -178,6 +178,9 @@ describe('damage echo ledger', (): void => {
     expect(dump).toContain('"fates":2');
   });
 
+});
+
+describe('damage echo preconfirm ordering', (): void => {
   it('a wire confirm landing BEFORE the stamp satisfies it (ordering inversion)', (): void => {
     const v = vid();
     const confirmedBefore = parityProbes.echoesConfirmed;
@@ -188,6 +191,22 @@ describe('damage echo ledger', (): void => {
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(1);
     expect(hasPendingEcho(v)).toBe(false);
     sweepDamageEchoes(performance.now() + 15_000, 0); // nothing left to expire
+  });
+
+  it('the dump itself expires an unmatched pre-confirm instead of hiding a phantom forever', (): void => {
+    voidPendingEchoes(); // isolate exact phantom delta from prior ledger tests
+    const v = vid();
+    const phantomBefore = parityProbes.hitvisPhantom ?? 0;
+    confirmDamageEcho(v, 'orphan-dump');
+    const baseNow = performance.now();
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => baseNow + 3100);
+    try {
+      parityLines();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore + 1);
+    voidPendingEchoes();
   });
 
   it('a stale pre-confirm cannot satisfy a fresh-session stamp', (): void => {
