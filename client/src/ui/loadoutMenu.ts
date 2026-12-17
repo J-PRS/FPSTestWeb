@@ -64,7 +64,8 @@ interface BarUi {
   armorBox: HTMLElement | null; weaponBox: HTMLElement | null; kitBoxA: HTMLElement | null;
 }
 
-type MkDrop = (options: DropOpt[], onPick: (v: string) => void, faceOpts?: DropOpt[], cols2?: boolean) => Drop;
+type MkDropOpts = { faceOpts?: DropOpt[]; cols2?: boolean; clearV?: string };
+type MkDrop = (options: DropOpt[], onPick: (v: string) => void, opts?: MkDropOpts) => Drop;
 
 // Panel construction - three labeled groups (ARMOR / WEAPONS / KIT) inside
 // one bottom sheet. Class is a tile picker because its tradeoff (speed vs
@@ -149,7 +150,7 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
   for (let i = 0; i < Player.LOADOUT_SLOTS; i += 1) {
     const { cell, cap } = mkCellDom(weaponCells);
     cap.textContent = `WEAPON (${i + 1})`; // panel grammar is ROLE (KEY) - matches SIDEARM (F), BELT (C)
-    const drop = mkDropFn(weaponOpts, (v): void => deps.lazyPlayer().setLoadoutSlot(i, Number(v)), allWeaponOpts);
+    const drop = mkDropFn(weaponOpts, (v): void => deps.lazyPlayer().setLoadoutSlot(i, Number(v)), { faceOpts: allWeaponOpts });
     cell.append(drop.el);
     ui.slotDrops.push(drop);
   }
@@ -212,13 +213,11 @@ ui.skillDrop = mkDropFn(
 );
 skill.cell.append(ui.skillDrop.el);
 
-const perkOpts = PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; } => ({ v: p, label: PERKS[p].name, desc: PERKS[p].blurb }))
-  // 'none' stays on top - it banners full-width as the absence pick.
-  .toSorted((a, b): number => {
-    if (a.v === 'none') {return -1;}
-    if (b.v === 'none') {return 1;}
-    return byLabel(a, b);
-  });
+const perkAll = PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; } => ({ v: p, label: PERKS[p].name, desc: PERKS[p].blurb }))
+  .toSorted(byLabel);
+// 'none' is not a menu row - right-clicking the slot chip clears it.
+// It survives in the face union so the emptied slot still reads "No Perk".
+const perkOpts = perkAll.filter((o): boolean => o.v !== 'none');
 // Both slots announce together: the pair banks/applies server-side as
 // one, and picking the OTHER slot's perk swaps the two (weapon-slot
 // precedent) - reordering is one click, never a dead pick.
@@ -232,7 +231,7 @@ ui.perkDrop = mkDropFn(
     deps.lazyPlayer().setPerk(v as PerkId, 1);
     announcePerks();
   },
-  undefined, true, // grid cols - 20 perks stack taller than the menu otherwise
+  { faceOpts: perkAll, cols2: true, clearV: 'none' }, // grid cols - 20 perks stack taller than the menu otherwise
 );
 perk.cell.append(ui.perkDrop.el);
 const perk2 = mkCellDom(kitRowB);
@@ -244,7 +243,7 @@ ui.perk2Drop = mkDropFn(
     deps.lazyPlayer().setPerk(v as PerkId, 2);
     announcePerks();
   },
-  undefined, true,
+  { faceOpts: perkAll, cols2: true, clearV: 'none' },
 );
 perk2.cell.append(ui.perk2Drop.el);
 }
@@ -309,9 +308,9 @@ deps: LoadoutDeps,
 refresh: () => void,
 initialOptions: DropOpt[],
 onPick: (v: string) => void,
-faceOpts?: DropOpt[],
-cols2 = false,
+opts: MkDropOpts = {},
 ): Drop {
+  const {faceOpts, cols2 = false, clearV} = opts;
   const el = document.createElement('div');
   el.className = 'lo-chip lo-drop';
   const face = document.createElement('span');
@@ -377,6 +376,18 @@ cols2 = false,
     el.classList.toggle('open', !was);
     openDrop = was ? null : el;
   });
+  // Hidden clear: right-click empties a slot without spending a visible
+  // menu row on the absence pick. Generic but opt-in per slot - only
+  // perks pass a clearV, everything else has no legal empty state.
+  el.addEventListener('contextmenu', (e): void => {
+    if (clearV === undefined) {return;}
+    e.preventDefault();
+    e.stopPropagation();
+    onPick(clearV);
+    openDrop?.classList.remove('open');
+    openDrop = null;
+    refresh();
+  });
   return {
     el,
     setValue(v): void {
@@ -414,7 +425,7 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     openDrop = null;
   });
 
-  const ui = loadoutBar ? buildRows(loadoutBar, deps, (o, p, f, c): Drop => mkDrop(deps, refreshLoadout, o, p, f, c)) : null;
+  const ui = loadoutBar ? buildRows(loadoutBar, deps, (o, p, w): Drop => mkDrop(deps, refreshLoadout, o, p, w)) : null;
 
   function refreshLoadout(): void {
     if (!ui) {return;}
