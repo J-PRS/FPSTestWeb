@@ -112,6 +112,19 @@ function solveBurial(h: StuckHost, dir: THREE.Vector3): void {
   }
 }
 
+
+/** Finite-difference terrain normal at (x,z) - null without a terrain
+ *  channel (structure hits never cut off: solids get the plant). */
+function groundNormalAt(h: StuckHost, x: number, z: number): THREE.Vector3 | null {
+  const e = 0.4;
+  const hx0 = h.terrainHeightAt(x - e, z);
+  const hx1 = h.terrainHeightAt(x + e, z);
+  const hz0 = h.terrainHeightAt(x, z - e);
+  const hz1 = h.terrainHeightAt(x, z + e);
+  if (hx0 === null || hx1 === null || hz0 === null || hz1 === null) {return null;}
+  return new THREE.Vector3(-(hx1 - hx0) / (2 * e), 1, -(hz1 - hz0) / (2 * e)).normalize();
+}
+
 export class ProjStuck {
   // Embed (javelin): world hit planted the shell - it holds at the
   // contact point for config.embeds seconds, then shrinks away. Combat
@@ -270,6 +283,17 @@ export class ProjStuck {
     h.pos.copy(h.hitPoint);
     if (h.vel.lengthSq() > 0.01) {
       _velDir.copy(h.vel).normalize();
+      // Grazing-angle cutoff: below ~27deg off the surface the burial
+      // geometry has no honest answer - the shaft can only lie flat on
+      // the dirt, which reads as a dropped prop, not a hit. Real arrows
+      // skip or shatter at those angles; the impact sparks/decal already
+      // fired, so the corpse simply never plants. (dot with the surface
+      // normal: -1 is perpendicular, 0 is parallel.)
+      const gn = groundNormalAt(h, h.hitPoint.x, h.hitPoint.z);
+      if (gn !== null) {
+        const cosImpact = -(_velDir.x * gn.x + _velDir.y * gn.y + _velDir.z * gn.z);
+        if (cosImpact < 0.45) {this.embedded = false; return false;}
+      }
       h.pos.addScaledVector(_velDir, EMBED_DEPTH);
       h.mesh.quaternion.setFromUnitVectors(_FORWARD, _velDir);
       solveBurial(h, _velDir);

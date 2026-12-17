@@ -15,7 +15,7 @@ function fireGrazingArrow(): Projectile {
   const scene = new THREE.Scene();
   // dir (-12/60 vertical ratio) descends faster than the shallow slope
   // (-0.1) but far slower than the kinked drop (-1.0) beyond x=1.1.
-  const p = new Projectile(scene, new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(60, -12, 0), new THREE.Vector3(), LONGBOW_CONFIG);
+  const p = new Projectile(scene, new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(55, -35, 0), new THREE.Vector3(), LONGBOW_CONFIG);
   p.spawnedThisFrame = false;
   for (let i = 0; i < 30 && !p.exploded; i += 1) {p.update(1 / 60, kinkedTerrain);}
   return p;
@@ -78,7 +78,7 @@ describe('embed burial angle-invariance', (): void => {
   it.each([
     ['steep', new THREE.Vector3(4, -60, 0)],
     ['45deg', new THREE.Vector3(40, -40, 0)],
-    ['grazing', new THREE.Vector3(60, -10, 0)],
+    ['moderate', new THREE.Vector3(50, -30, 0)],
   ])('flat terrain, %s impact: crossing sits at EMBED_DEPTH', (_label, dir): void => {
     const p = fireAt(dir, flat);
     expect(p.exploded).toBe(true);
@@ -88,9 +88,27 @@ describe('embed burial angle-invariance', (): void => {
     p.dispose();
   });
 
+  it('flat terrain, shallow graze: no plant at all - skips read as skips', (): void => {
+    const p = fireAt(new THREE.Vector3(60, -10, 0), flat);
+    expect(p.exploded).toBe(true);
+    // cosImpact 0.16 at this angle - below the 0.45 cutoff. A graze that
+    // cannot bury honestly must not leave a flat-lying corpse.
+    expect(p.glue.embedded).toBe(false);
+    p.dispose();
+  });
+
+  it('flat terrain, cutoff edge: 30deg plants, 20deg does not', (): void => {
+    const plant = fireAt(new THREE.Vector3(85.5, -50, 0), flat); // 30.4deg off surface
+    expect(plant.glue.embedded).toBe(true);
+    plant.dispose();
+    const skip = fireAt(new THREE.Vector3(94, -34.2, 0), flat); // 20deg off surface
+    expect(skip.glue.embedded).toBe(false);
+    skip.dispose();
+  });
+
   it('curved terrain: steep and grazing bury the same length', (): void => {
     const heightAt = (x: number, z: number): number => 0.35 * Math.sin(x * 0.9) * Math.cos(z * 0.7);
-    for (const dir of [new THREE.Vector3(4, -60, 0), new THREE.Vector3(60, -10, 0)]) {
+    for (const dir of [new THREE.Vector3(4, -60, 0), new THREE.Vector3(50, -30, 0)]) {
       const p = fireAt(dir, bumpy, new THREE.Vector3(0, 4, 0));
       expect(p.exploded).toBe(true);
       const x = crossingAlongShaft(p, heightAt);
