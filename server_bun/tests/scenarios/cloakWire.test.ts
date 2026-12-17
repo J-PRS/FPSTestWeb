@@ -39,11 +39,13 @@ describe('scenario: cloak wire secrecy', () => {
     const roster = new Map<number, string>();
     const pool: TickDecodePool = { slots: [] as WireTickPlayer[], byId: new Map(), resolveId: (w) => roster.get(w) };
     const seen = new Map<string, Set<string>>();
+    const cloaks: { playerId: string; cloaked: boolean }[] = [];
     const prevBroadcast = room.connections.broadcast;
     room.connections.broadcast = (m: ServerMessage, exclude?: string) => {
       if (m.type === 'wireIds') {
         for (const [wid, id] of Object.entries((m as { add?: Record<number, string> }).add ?? {})) {roster.set(Number(wid), id);}
       }
+      if (m.type === 'playerCloak') {cloaks.push({ playerId: m.playerId, cloaked: m.cloaked });}
       return prevBroadcast.call(room.connections, m, exclude);
     };
     room.connections.sendBinaryToPlayer = (pid: string, data: Uint8Array) => {
@@ -71,6 +73,11 @@ describe('scenario: cloak wire secrecy', () => {
     b.lastFireSim = simMs(simNow());
     tick();
     expect(seen.get(a.id)?.has(b.id)).toBe(true);
+    expect(cloaks).toEqual([{ playerId: b.id, cloaked: true }]);
+
+    b.status = 0;
+    tick();
+    expect(cloaks).toEqual([{ playerId: b.id, cloaked: true }, { playerId: b.id, cloaked: false }]);
   });
 
   it('statehash and snapshot healing use a global scope that excludes cloak claims for everyone', () => {

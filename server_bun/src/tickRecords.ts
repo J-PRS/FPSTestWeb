@@ -404,6 +404,15 @@ export class TickFanout {
     // means the record itself must not reach non-teammates - a hide
     // done only client-side still ships the position on the wire.
     const hidden = (claimed & STATUS.CLOAK) !== 0 && simT - p.lastFireSim >= SHOOT_REVEAL_S * 1000;
+    // Cloak state is recipient-scoped on position records, but the visual
+    // disappearance itself is public knowledge and must not wait for the
+    // 4s phantom reap. Send one reliable non-positional transition edge;
+    // the hash scope reads the same masked bit client-side.
+    const cloakWas = ((lastSent?.status ?? 0) & STATUS.CLOAK) !== 0;
+    const cloakNow = (wireStatus & STATUS.CLOAK) !== 0;
+    if (cloakNow !== cloakWas) {
+      room.broadcast({ type: 'playerCloak', playerId, cloaked: cloakNow, status: wireStatus });
+    }
     if (lastSent && !forceSend && recordSuppressed(p, lastSent, now, sheep, wireStatus)) {
 this.metrics.recordsSuppressed += 1;
       return null; // Skip -- within extrapolation tolerance

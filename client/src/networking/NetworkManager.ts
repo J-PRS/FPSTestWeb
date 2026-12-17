@@ -127,6 +127,9 @@ export class NetworkManager {
   /** playerStale edge - roster patch already landed; this ghosts/unghosts
    *  the remote's body. Server owns the verdict - never a hide. */
   public onPlayerStale: ((playerId: string, stale: boolean) => void) | null = null;
+  /** playerCloak edge - roster patch already landed; this hides/ghosts the
+   *  body immediately instead of waiting for feed starvation. */
+  public onPlayerCloak: ((playerId: string, cloaked: boolean) => void) | null = null;
   public onKnockback: ((position: { x: number; y: number; z: number }, force: number, pull?: boolean, yank?: boolean) => void) | null = null;
   public onChat: ((playerId: string, text: string, team: boolean, vgs: string | undefined, muted: boolean) => void) | null = null;
   public onPlayerUpdate: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, timestamp: number, velocity?: { x: number; y: number; z: number }) => void) | null = null;

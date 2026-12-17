@@ -341,6 +341,11 @@ export type ServerMessage =
   // Server-declared feed staleness (position claims stopped while the
   // socket lives) - remotes render the body ghosted, still hittable.
   | { type: 'playerStale'; playerId: string; stale: boolean }
+  // Cloak channel transition without position truth. Position records are
+  // recipient-scoped while cloak hides, but the hidden/ghost visual edge and
+  // the global hash scope still need one reliable, non-positional signal.
+  // `status` is the full masked wire-status word, not just the cloak bit.
+  | { type: 'playerCloak'; playerId: string; cloaked: boolean; status: number }
   // Server system line - renders unstyled (no "name:" prefix) in chat.
   // multi/actor/ann tag announced kills so the client's booth voice
   // can fire without parsing text - ann is a semantic key ('firstblood',

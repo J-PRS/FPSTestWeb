@@ -181,6 +181,21 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
     if (rp) {deps.world.remotePlayers.setStale(rp, stale);}
   };
 
+  // Cloak edge - position records stop by design, so the visual transition
+  // cannot wait for ordinary tick status (which enemies never receive).
+  networkManager.onPlayerCloak = (playerId: string, cloaked: boolean): void => {
+    const rp = deps.world.remotePlayers.get(playerId);
+    if (!rp) {return;}
+    const theirTeam = nm().getPlayers().get(playerId)?.team;
+    const friendly = cloaked && Boolean(theirTeam) && theirTeam === deps.world.localTeam;
+    rp.setCloakHidden(cloaked && !friendly);
+    rp.setCloakGhosted(cloaked && friendly);
+    if (cloaked && !friendly && rp.ghostT <= 0) {
+      deps.lazyHud().removePlayerIndicator(playerId);
+      deps.lazyHealthBarSystem().removeBar(playerId);
+    }
+  };
+
   networkManager.onPlayerLeft = (playerId: string): void => {
     if (deps.world.remotePlayers.remove(playerId)) {
       logger.info(`Remote player removed (playerLeft): ${playerId}`);
