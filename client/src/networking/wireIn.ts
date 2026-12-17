@@ -199,14 +199,18 @@ export class WireIn {
     // bounded by entity count, not time). Capping JSON dropped the join
     // roster → frozen bots for ~53s until resync; binary under cap is
     // stale on arrival anyway.
-    if (!(data instanceof Uint8Array)) {this.early.push(data);}
+    // WIRE_JSON is a reliable edge in binary clothing; WIRE_BATCH may carry
+    // those same edges as subframes. Dropping them through the binary cap
+    // silently loses kills/respawns before the handlers even exist.
+    const mustDeliver = !(data instanceof Uint8Array) || data[1] === WIRE_BATCH || data[1] === WIRE_JSON;
+    if (mustDeliver) {this.early.push(data);}
     else if (this.early.length < 512) {this.early.push(data);}
     else {
       // At cap the OLDEST binary is the stalest - evict it, not the new
       // delta (old behavior buffered 512 stale ticks and dropped fresh
       // state, so post-flush entities replayed a dead epoch). JSON edges
       // never evict - they're must-deliver by design.
-      const idx = this.early.findIndex((m) => m instanceof Uint8Array);
+      const idx = this.early.findIndex((m) => m instanceof Uint8Array && m[1] !== WIRE_BATCH && m[1] !== WIRE_JSON);
       if (idx !== -1) {this.early.splice(idx, 1); this.early.push(data);}
       this.earlyDrops += 1;
     }

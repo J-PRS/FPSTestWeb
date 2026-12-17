@@ -4,7 +4,7 @@ import { NetworkManager } from '../networking/NetworkManager.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
 import type { Player } from '../entities/Player.js';
 import type { SnapshotPlayer } from '../../../shared/protocol.js';
-import { replicaHash } from '../../../shared/stateHash.js';
+import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
 import { WORLD_MODEL } from '../../../shared/worldModel.js';
 
 // The snapshot-heal path inside wireStateDebug is the roster's last-line
@@ -58,6 +58,28 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
   expect(requested).toBe(true);
   nm.onSnapshot?.(serverPlayers, Date.now());
 }
+
+describe('stateDebug admission hash scope', (): void => {
+  beforeEach((): void => { vi.clearAllMocks(); });
+
+  it('unadmitted local seats are omitted from the player hash', (): void => {
+    const { ctx, nm } = mk();
+    ctx.localAdmitted = (): boolean => false;
+    let requested = false;
+    nm.sendSnapshotRequest = (): void => { requested = true; };
+    nm.onStateHash?.(computeStateHash(new Map()), 1, 0, Date.now());
+    expect(requested).toBe(false);
+  });
+
+  it('young admission membership gaps stay transient instead of desync warnings', (): void => {
+    const { ctx, nm } = mk();
+    ctx.localAdmitted = (): boolean => true;
+    driveSnapshot(ctx, []);
+    const desyncs = log.warn.mock.calls.filter((c) => String(c[0]).includes('DESYNC DETECTED'));
+    expect(desyncs).toHaveLength(0);
+    expect(nm.getLocalPlayerId()).toBeTruthy();
+  });
+});
 
 describe('stateDebug snapshot heal', (): void => {
   beforeEach((): void => { vi.clearAllMocks(); });

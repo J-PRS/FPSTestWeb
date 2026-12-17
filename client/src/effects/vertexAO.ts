@@ -424,7 +424,14 @@ function whiteTex(): THREE.Texture {
  *  `us` = object-units→world scale: rigs authored at ×100 (FBX cm units,
  *  armature scale 0.01) measure edges in the thousands of units and the
  *  subdivision below explodes - scale wlen to world before counting. */
-function bakeWearTexture(geo: THREE.BufferGeometry, us = 1): void {
+function* wearSlice(slice: { t: number }, due = true): Generator<void> {
+  if (!due || performance.now() - slice.t <= 6) {return;}
+  yield;
+  slice.t = performance.now();
+}
+
+function* bakeWearTextureSteps(geo: THREE.BufferGeometry, us = 1): Generator<void> {
+  const slice = { t: performance.now() };
   // Baked GLBs carry a real unwrap shared with their ao.png + the
   // blend's exported edge bake - the atlas would clobber that uv.
   if (geo.userData.__keepUv) {return;}
@@ -470,6 +477,7 @@ function bakeWearTexture(geo: THREE.BufferGeometry, us = 1): void {
       uvs[i * 2] = (triOrg[t * 2] + lx * scale) / size;
       uvs[i * 2 + 1] = (triOrg[t * 2 + 1] + ly * scale) / size;
     }
+    yield* wearSlice(slice, (t & 31) === 31);
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 
@@ -521,7 +529,9 @@ function bakeWearTexture(geo: THREE.BufferGeometry, us = 1): void {
       ctx.globalAlpha = amp;
       ctx.lineWidth = lwCore;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      yield* wearSlice(slice, (k & 7) === 7);
     }
+    yield* wearSlice(slice);
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(canvas);
@@ -531,6 +541,14 @@ function bakeWearTexture(geo: THREE.BufferGeometry, us = 1): void {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.anisotropy = 4;
   geo.userData.__wearTex = tex;
+}
+
+function bakeWearTexture(geo: THREE.BufferGeometry, us = 1): void {
+  for (const _ of bakeWearTextureSteps(geo, us)) { /* synchronous callers run the whole raster */ }
+}
+
+async function bakeWearTextureSmooth(geo: THREE.BufferGeometry, us = 1): Promise<void> {
+  for (const _ of bakeWearTextureSteps(geo, us)) {await yieldNow();}
 }
 
 /** Backwards-compat shim: kept name so existing call sites stay - now
@@ -1045,7 +1063,7 @@ export async function applyBakedAO(group: THREE.Group, data: BakedAOData): Promi
     geo.userData.__unitScale = us;
     if (md.sharpRefs && md.sharpRefs.length > 0) {
       geo.userData.__sharpEdgeRefs = md.sharpRefs;
-      bakeWearTexture(geo, us);
+      await bakeWearTextureSmooth(geo, us);
     }
     const mat = m.material as THREE.Material & { vertexColors?: boolean; userData: Record<string, unknown> };
     if (!mat) {continue;}

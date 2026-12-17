@@ -21,6 +21,7 @@ import type { PlayerModelVariant } from '../../entities/PlayerModel.js';
 import { mkGltfLoader, loadGltfCached } from '../../gltfLoad.js';
 import { dropVolatileWorldFx } from './resync.js';
 import { voidPendingEchoes } from '../parity.js';
+import { resetVitalsAdmission } from './vitals.js';
 import { applyTerrain, applyInteriors, applyMapFog, applyWeather, applyAtmosphere, applyWater, applyKillZone, firstTerrain, type MapSnapshot } from './mapAssets.js';
 import type { PickupKind } from '../../../../shared/pickups.js';
 import type { WorldState } from '../worldState.js';
@@ -287,6 +288,16 @@ function applyPickupRoster(ctx: NetCtx, roomInfo: NonNullable<RoomInfo>): void {
 
 
 
+function seedScoreboard(world: WorldState, players: GameStatePlayer[]): void {
+  if (!players.some(p => p.kills !== undefined || p.deaths !== undefined)) {return;}
+  world.killCounts.clear();
+  world.deathCounts.clear();
+  for (const p of players) {
+    if (p.kills) {world.killCounts.set(p.id, p.kills);}
+    if (p.deaths) {world.deathCounts.set(p.id, p.deaths);}
+  }
+}
+
 export function wireWorld(ctx: NetCtx): void {
   const { deps, networkManager, chat } = ctx;
   const {logger} = deps;
@@ -366,6 +377,7 @@ export function wireWorld(ctx: NetCtx): void {
   // Initial connection and reconnection - full roster + local restore.
   networkManager.onGameState = (players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number; vel?: { x: number; y: number; z: number } }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] } }): void => {
     logger.info(`gameState room=${roomInfo?.room} mapKeys=${roomInfo?.map ? Object.keys(roomInfo.map).join(',') : 'none'}`);
+    resetVitalsAdmission(); // every join/reclaim re-pends server spawn admission
     // The snapshot replaces the world - any volatile layer still alive
     // pre-reconnect is stale fast-forward, not truth. Purge before
     // re-seeding (the hidden-tab regain path can't cover a socket that
@@ -385,20 +397,9 @@ export function wireWorld(ctx: NetCtx): void {
     // either way the buffer clears and the next push re-anchors.
     const wire = new Map(players.map(p => [p.id, p.position]));
     purgeStaleRemotes(deps.world, wire);
-    // Scoreboard seed: the kill/death maps otherwise count only kill
-    // events witnessed since join - a mid-match joiner read zeros for
-    // everyone. The roster tallies are authoritative cumulative state,
-    // so reseed wholesale (a room hop is a new tally space). Guarded on
-    // the field existing: an old server without it keeps the witness
-    // counts instead of wiping them.
-    if (players.some(p => p.kills !== undefined || p.deaths !== undefined)) {
-      deps.world.killCounts.clear();
-      deps.world.deathCounts.clear();
-      for (const p of players) {
-        if (p.kills) {deps.world.killCounts.set(p.id, p.kills);}
-        if (p.deaths) {deps.world.deathCounts.set(p.id, p.deaths);}
-      }
-    }
+    // Scoreboard tallies are authoritative cumulative state; reseed wholesale
+    // when the roster carries them (a room hop is a new tally space).
+    seedScoreboard(deps.world, players);
     applyRoomInfo(ctx, players.length, roomInfo, localPlayerState !== undefined);
     if (localPlayerState) {restoreLocalPlayer(ctx, localPlayerState);}
     // Warm every class-body rig parse - remote ctors fire on paced spawn

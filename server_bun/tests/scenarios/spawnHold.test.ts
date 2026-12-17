@@ -53,6 +53,28 @@ describe('scenario: spawn hold - the body waits for client-ready', () => {
     expect(p.health).toBe(p.maxHealth);
   });
 
+  it('snapshot admission omits a held seat until ready releases it', () => {
+    const room = mkRoom({ bots: 0 });
+    const p = room.players.addPlayer('heldsnap', undefined, 'none', 'medium');
+    const frames: unknown[] = [];
+    room.connections.register(p.id, {
+      readyState: 1,
+      send: (data: string | Uint8Array) => { frames.push(typeof data === 'string' ? JSON.parse(data) : data); return 1; },
+      getBufferedAmount: () => 0,
+      data: {},
+    } as never);
+    p.spawnHold = true;
+    room.players.holdSpawn(p.id);
+    room.messages.handleSnapshotRequest(p.id);
+    const heldSnap = frames.find((m): m is { type: 'snapshot'; players: { id: string }[] } => (m as { type?: string }).type === 'snapshot');
+    expect(heldSnap?.players.some((row) => row.id === p.id) ?? false).toBe(false);
+    frames.length = 0;
+    room.messages.handleMessage(p.id, { type: 'ready' });
+    room.messages.handleSnapshotRequest(p.id);
+    const liveSnap = frames.find((m): m is { type: 'snapshot'; players: { id: string }[] } => (m as { type?: string }).type === 'snapshot');
+    expect(liveSnap?.players.some((row) => row.id === p.id) ?? false).toBe(true);
+  });
+
   it('ready on an unheld seat is a no-op', () => {
     const room = mkRoom({ bots: 0 });
     const p = room.players.addPlayer('plain', undefined, 'none', 'medium');

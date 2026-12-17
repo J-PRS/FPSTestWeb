@@ -19,6 +19,12 @@ import { inv } from '../../../../shared/invariants.js';
 let vitalsKillSuppressed = 0;
 let vitalsReviveSuppressed = 0;
 let lastRespawnEchoAt = -Infinity;
+let vitalsAdmitted = false;
+
+/** The owner vitals echo only exists after the server releases the spawn
+ *  hold, so it is the client's exact admission edge for player-hash scope. */
+export function resetVitalsAdmission(): void { vitalsAdmitted = false; }
+export function vitalsAdmission(): boolean { return vitalsAdmitted; }
 
 /** The respawn edge handler shares the suppression window via this stamp -
  *  an echo generated before a real respawn must not re-kill the seat. */
@@ -110,6 +116,9 @@ export function wireVitals(ctx: NetCtx): void {
   // these sources so its value can only ever be right.
   networkManager.onYourHealth = (health, armor, dead, pos): void => {
     if (deps.world.playbackMode) {return;}
+    // Only the continuous post-release echo carries pos; direct pickup/heal
+    // echoes do not, so they cannot impersonate spawn admission.
+    if (pos) {vitalsAdmitted = true;}
     const player = deps.lazyPlayer();
     convergeVitalsLiveness(dead, pos, ctx);
     // A NaN echo would silently poison HUD + regen math - the

@@ -62,8 +62,9 @@ function stateDebugCtx(c: DevToolsCtx): Parameters<typeof wireDiagHeader>[0] {
 export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   if (wired) {return;}
   wired = true;
-  const { wireStateDebug } = await import('../core/stateDebug.js');
-  wireStateDebug(stateDebugCtx(c));
+  // stateDebug lanes are already wired by main.ts in every build. Rebinding
+  // them here with a partial dev context used to overwrite production-grade
+  // callbacks (notably local spawn-admission scoping) on dev hosts.
   // Headless/probe hook - the puppeteer scripts in headless-test drive off
   // this (spawn PlayerModels, read player.pos, aim the camera).
   window.__test = {

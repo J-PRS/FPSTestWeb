@@ -54,6 +54,10 @@ export interface StateDebugContext {
 
   getLastSentPos(): { x: number; y: number; z: number };
 
+  /** False while the spawn veil means the local seat is not admitted to
+   *  the shared world yet; server hash/snapshot omit it in the same window. */
+  localAdmitted?: () => boolean;
+
   /** HUD death overlay/visibility - the local liveness heal mirrors the
    *  respawn edge's HUD writes. Optional: devTools ctx has no HUD. */
   hud?: { hide(): void; show(): void; setDeathOverlay(on: boolean): void };
@@ -413,19 +417,21 @@ function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number
 
 
 
-  allPlayers.set(ctx.networkManager.getLocalPlayerId(), {
+  if (ctx.localAdmitted?.() !== false) {
+    allPlayers.set(ctx.networkManager.getLocalPlayerId(), {
 
-    x: lastSentPos.x,
+      x: lastSentPos.x,
 
-    y: lastSentPos.y,
+      y: lastSentPos.y,
 
-    z: lastSentPos.z,
+      z: lastSentPos.z,
 
-    health: player.health,
+      health: player.health,
 
-    isDead: player.isDead,
+      isDead: player.isDead,
 
-  });
+    });
+  }
 
 
 
@@ -638,11 +644,7 @@ function diffServerSnapshot(
     }
 
     // A just-joined remote diffs its default record against a mutated
-
-    // server state - the join race, not desync. Roster-level mismatches
-
-    // (missing on one end) still count; those have no grace story.
-
+    // server state - the join race, not desync.
     if (youngId(id)) {continue;}
 
 
@@ -1384,7 +1386,12 @@ function significantSnapshotDiffs(
 
     const m = /^Player (\S+) on (?:server but not client|client but not server)/.exec(d);
 
-    if (m) {return persistentMemberIds.has(m[1]!);}
+    // Spawn admission is a timed edge too: server hash scope flips at
+    // release while client scope flips on the vitals echo, so young roster
+    // gaps are reorder/staleness noise even when a streak counter sees the
+    // same transition twice. The heal below still runs; persistence after
+    // the join window is what earns a warning.
+    if (m) {return !youngId(m[1]!) && persistentMemberIds.has(m[1]!);}
 
     // [sim] position diffs get the same streak gate - a fast mover
     // on a tier-delayed record legitimately exceeds 50m for one
@@ -1407,7 +1414,7 @@ function significantSnapshotDiffs(
  *  alone could not separate a dead uplink, a hidden-tab freeze, packet loss,
  *  or a genuinely diverged sim; these fields make the next dump causal
  *  without needing the reader to correlate five distant log lines. */
-function localNetObservability(networkManager: NetworkManager, player: Player): Record<string, unknown> {
+function localNetObservability(networkManager: NetworkManager, player: Player, admitted?: boolean, admissionYoung?: boolean): Record<string, unknown> {
   const now = Date.now();
   return {
     tier: networkManager.getTransportTier(),
@@ -1418,6 +1425,8 @@ function localNetObservability(networkManager: NetworkManager, player: Player): 
     posSendAgeMs: networkManager.lastPositionSendTime === 0 ? null : now - networkManager.lastPositionSendTime,
     hpEventAgeMs: networkManager.lastHealthEventAt === 0 ? null : now - networkManager.lastHealthEventAt,
     hidden: typeof document === 'undefined' ? undefined : document.hidden,
+    admitted,
+    admissionYoung,
     dead: player.isDead,
     speed: player.vel ? Number(Math.hypot(player.vel.x, player.vel.y, player.vel.z).toFixed(1)) : undefined,
   };
@@ -1769,7 +1778,7 @@ hashMismatchCount += 1;
 
             recentEvents: networkManager.recentEvents().slice(-8),
 
-            localNet: localNetObservability(networkManager, ctx.getPlayer()),
+            localNet: localNetObservability(networkManager, ctx.getPlayer(), ctx.localAdmitted?.(), youngId(networkManager.getLocalPlayerId())),
 
           });
 

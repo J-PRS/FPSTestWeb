@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeKill, encodeProjSpawn } from '../../../shared/wire.js';
+import { encodeBatch, encodeKill, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
 function makeWire(): { wire: WireIn; kills: any[][]; created: any[][] } {
@@ -55,6 +55,19 @@ describe('wire-id event/gameState race', (): void => {
     wire.binary(encodeKill({ shooterWid: 8, targetWid: 9, weapon: 1 }));
     wire.message(gameState(2, { 7: 'shooter', 8: 'new-owner', 9: 'target' }));
     expect(kills).toHaveLength(1);
+  });
+
+  it('never early-drops reliable JSON edges hidden inside binary batches', (): void => {
+    const { wire, kills } = makeWire();
+    wire.armEarlyQueue();
+    const edge = encodeBatch([encodeWireJson(JSON.stringify({ type: 'playerKill', shooterId: 'shooter', targetId: 'target', weapon: 1 }))]);
+    wire.binary(edge);
+    const filler = encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.1, t: 999, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' });
+    for (let i = 0; i < 530; i += 1) {wire.binary(filler);}
+    wire.markReady();
+    expect(kills).toHaveLength(1);
+    expect(kills[0][0]).toBe('shooter');
+    expect(kills[0][1]).toBe('target');
   });
 
   it('dedupes exact redundant spawn relays without suppressing a fresh replay stamp', (): void => {

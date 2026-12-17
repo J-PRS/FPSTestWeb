@@ -572,6 +572,10 @@ this.statusRepeatCount += 1;
     // same hash from its view, so both ends must stay on one definition.
     const flat = new Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }>();
     for (const [id, p] of room.players.getAllPlayers()) {
+      // Spawn-held seats are not admitted world replicas yet. Their forced
+      // isDead is only the non-admission marker, and hashing them makes a
+      // normal veil join read as fake kill/respawn edge loss on every client.
+      if (p.awaitingReady) {continue;}
       flat.set(id, { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead });
     }
     return computeStateHash(flat);

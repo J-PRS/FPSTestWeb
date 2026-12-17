@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeDeps, feed } from './netHarness.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
+import { resetVitalsAdmission, vitalsAdmission } from '../game/net/vitals.js';
 
 vi.mock('../game/sfx.js', () => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
 vi.mock('../player/PlayerModel.js', () => ({ PlayerModel: class { readonly stub = true; } }));
@@ -15,7 +16,7 @@ function vitalsMsg(dead: boolean | undefined, health = 100, pos = { x: 50, y: 5,
 }
 
 describe('vitals echo liveness convergence', (): void => {
-  beforeEach((): void => { vi.useFakeTimers(); });
+  beforeEach((): void => { vi.useFakeTimers(); resetVitalsAdmission(); });
   afterEach((): void => { vi.useRealTimers(); });
 
   it('server dead + client alive latches dead once the respawn-edge window lapses', (): void => {
@@ -58,6 +59,14 @@ describe('vitals echo liveness convergence', (): void => {
     feed(h.nm, vitalsMsg(false)); // escalation: force-converge
     expect(player.resetLifeState).toHaveBeenCalled();
     expect(player.isDead).toBe(false);
+  });
+
+  it('only pos-bearing continuous echoes mark spawn admission', (): void => {
+    const h = makeDeps();
+    feed(h.nm, { type: 'yourHealth', health: 100, armor: 0 } as unknown as ServerMessage);
+    expect(vitalsAdmission()).toBe(false);
+    feed(h.nm, vitalsMsg(undefined));
+    expect(vitalsAdmission()).toBe(true);
   });
 
   it('converged state resets the escalation streak (no cross-episode bleed)', (): void => {

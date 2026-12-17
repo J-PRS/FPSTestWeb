@@ -7,6 +7,7 @@ import type { KillFeed } from './killFeed.ts';
 import type { InfluenceMap } from './influenceMap.ts';
 import { logger } from './logger.ts';
 import { PROTOCOL_VERSION, type RoomMods } from '../../shared/protocol.ts';
+import { WeaponType } from '../../shared/weapons.ts';
 import { SERVER_VERSION, SERVER_BUILD } from './version.ts';
 import { CONFIG } from './config.ts';
 import { WIRE } from './wire.ts';
@@ -408,13 +409,13 @@ export class MessageHandler {
    *  never trusts a claim: fall damage can't be faked upward or dodged
    *  downward by what a client chooses to report. */
   fallDamage(targetId: string, damage: number): void {
-    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall' });
+    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall', weapon: WeaponType.Cratered });
   }
 
   /** Kill zone - the shadow measured the body below the map's floor.
    *  Server-authoritative like the fall path: the client has no say. */
   killZone(targetId: string, damage: number): void {
-    this.combat.serverHit('environment', targetId, damage, 'fell out of the arena', { hb: 'dmg.killzone' });
+    this.combat.serverHit('environment', targetId, damage, 'fell out of the arena', { hb: 'dmg.killzone', weapon: WeaponType.Cratered });
   }
 
   /** Admin hot-reload - re-point the map echo fields so the next gameState
@@ -866,6 +867,10 @@ export class MessageHandler {
     const requester = this.playerManager.getPlayer(playerId);
     const players: SnapshotPlayer[] = [];
     for (const [, p] of this.playerManager.getAllPlayers()) {
+      // Spawn-held seats are not admitted world replicas yet: physical
+      // death is only their non-admission marker, and seeding them here
+      // would mint phantom remote rows on every client.
+      if (p.awaitingReady) {continue;}
       if (p.id !== playerId && this.roomInfo.cloakHidden?.(p.id)
           && (requester === undefined || requester.team === undefined || requester.team !== p.team)) {continue;}
       players.push({
