@@ -497,15 +497,34 @@ function simCohortOf(ps: IParticleSystem): number {
   return c;
 }
 
+function startLifeMax(ps: IParticleSystem): number {
+  const life = (ps as ParticleSystem).startLife as unknown as { a?: number; b?: number; value?: number };
+  if (typeof life.b === 'number') {return life.b;}
+  if (typeof life.value === 'number') {return life.value;}
+  if (typeof life.a === 'number') {return life.a;}
+  return Infinity;
+}
+
+function simStrideFor(ps: IParticleSystem, baseStride: number): number {
+  // Newborn particles are aged by the whole cohort quantum before their
+  // first render. At high load that quantum reaches the 0.1s clamp, so a
+  // 0.08-0.35s tracer can die without ever being visible (the zero-
+  // particle longbow/flak rows). Short-lived continuous trails carry few
+  // live particles by definition; keep their cadence exact instead of
+  // thinning them into nonexistence.
+  return activeTrailPs.has(ps as ParticleSystem) && startLifeMax(ps) <= 0.35 ? 1 : baseStride;
+}
+
 function simulateCohort(b: BatchedRenderer, dt: number): void {
-  const stride = vfxSimStride(b.systemToBatchIndex.size);
-  const phase = simFrame % stride;
+  const baseStride = vfxSimStride(b.systemToBatchIndex.size);
+  const phase = simFrame % baseStride;
   // Snapshot keys into a reusable scratch first: a system's first update
   // can re-add itself to the batcher, and live Map iteration would then
   // visit it a second time in the same frame.
   for (const ps of b.systemToBatchIndex.keys()) {simSystemScratch.push(ps);}
   for (const ps of simSystemScratch) {
-    if (simCohortOf(ps) % stride !== phase) {continue;}
+    const stride = simStrideFor(ps, baseStride);
+    if (simCohortOf(ps) % stride !== phase % stride) {continue;}
     const st = (ps as ParticleSystem).emissionState as { previousWorldPos?: THREE.Vector3 };
     const prev = st.previousWorldPos;
     if (prev) {
