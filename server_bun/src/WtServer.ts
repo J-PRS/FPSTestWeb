@@ -30,6 +30,8 @@ type WtSession = {
   incomingBidirectionalStreams: ReadableStream<WtDuplex>;
   createBidirectionalStream(): Promise<WtDuplex>;
   metricsSnapshot?(): { datagramsIn: number; datagramsOut: number; streamsActive: number; queuedBytes: number };
+  /** Unstable native diagnostic boundary: live QUIC connection counters. */
+  _connectionStats?(): { packetsSent?: number; packetsLost?: number; rttMs?: number; bytesSent?: number; bytesReceived?: number } | null;
 };
 type WtServerHandle = {
   address: { host: string; port: number };
@@ -72,10 +74,9 @@ export class WtSocketAdapter {
   private open = true;
   private sawRotationClose = false;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
-  /** Stream-2 reliable-binary lane: length-prefixed u16 frames, no
-   *  base64/newline tax, and HoL-isolated from the JSON stream - a big
-   *  oversized tick frame can't stall an event behind it. Set when the
-   *  client's second bidi stream arrives (caps.binLane handshake). */
+  /** Stream-2 writer handle. Downlink writes are disabled while the
+   *  native writer is unproven; retaining the handle keeps backpressure
+   *  visible and the lane lifecycle explicit. */
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private reliableChain: Promise<void> = Promise.resolve();
   private chainedWriteBytes = 0;
@@ -110,6 +111,22 @@ export class WtSocketAdapter {
 
   private asSocket(): ServerWebSocket<WebSocketData> {
     return this as unknown as ServerWebSocket<WebSocketData>;
+  }
+
+  /** Live per-connection QUIC counters for /metrics diagnostics. Null
+   *  once closed or when the native boundary does not expose them. */
+  liveQuicStats(): Record<string, unknown> | null {
+    if (!this.open) {return null;}
+    const s = this.session._connectionStats?.();
+    if (!s) {return null;}
+    return {
+      pid: this.data.playerId ? this.data.playerId.slice(-6) : undefined,
+      peer: this.remoteAddress,
+      rttMs: s.rttMs,
+      packetsSent: s.packetsSent,
+      packetsLost: s.packetsLost,
+      lossPct: s.packetsSent ? Number((((s.packetsLost ?? 0) / s.packetsSent) * 100).toFixed(2)) : undefined,
+    };
   }
 
   private die(reason = 'unspecified'): void {
@@ -348,6 +365,7 @@ export class WtServer {
   private server: WtServerHandle | null = null;
   private mod: WtModule | null = null;
   private metricsTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly adapters = new Set<WtSocketAdapter>();
 
   constructor(private game: GameServer) {}
 
@@ -433,6 +451,13 @@ export class WtServer {
   metricsSnapshot(): Record<string, unknown> | undefined {
     const pub = this.server?.metricsSnapshot?.() as Record<string, unknown> | undefined;
     if (!pub || !this.server) {return pub;}
+    const perConnection: Record<string, unknown>[] = [];
+    for (const adapter of this.adapters) {
+      const row = adapter.liveQuicStats();
+      if (!row) {this.adapters.delete(adapter); continue;}
+      perConnection.push(row);
+    }
+    if (perConnection.length > 0) {pub.quicConnections = perConnection;}
     // quinn's live-connection counters are the only server-side proof of
     // downlink loss: client seq holes alone cannot separate WiFi/ISP loss
     // from native datagram queueing. They are behind the addon's unstable
@@ -493,6 +518,7 @@ export class WtServer {
 
   private onSession(session: WtSession): void {
     const adapter = new WtSocketAdapter(session, this.game);
+    this.adapters.add(adapter);
     // Mirror onOpen semantics - the handshake still happens over the
     // reliable lane as the first JSON message, same as /ws.
     this.game.onOpen(adapter as unknown as ServerWebSocket<WebSocketData>);
