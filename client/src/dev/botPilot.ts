@@ -89,6 +89,19 @@ function pilotSkill(pos: THREE.Vector3): ReturnType<typeof rollSkill> {
   return rollSkill({ x: pos.x, y: pos.y, z: pos.z }, 'medium');
 }
 
+function nearestWireEnemy(nm: NetworkManager, world: WorldState, player: Player): { pos: { x: number; y: number; z: number }; dist: number } | null {
+  let best: { x: number; y: number; z: number } | null = null;
+  let bestD = Infinity;
+  for (const [id, rec] of nm.getPlayers()) {
+    if (rec.isDead || (world.localTeam && rec.team && rec.team === world.localTeam)) {continue;}
+    const rp = world.remotePlayers.get(id);
+    const pos = rp ? rp.position : rec.position;
+    const dist = Math.hypot(pos.x - player.pos.x, pos.y - player.pos.y, pos.z - player.pos.z);
+    if (dist < bestD) {bestD = dist; best = pos;}
+  }
+  return best ? { pos: best, dist: bestD } : null;
+}
+
 function brainContext(deps: PilotDeps, nm: NetworkManager, world: WorldState, terrain: Terrain, player: Player, skill: ReturnType<typeof rollSkill>): BrainCtx {
   const p = player;
   // Enemies from the wire roster - same truth the senses render. Aim where
@@ -145,11 +158,22 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let coverArmed = true;
   let kitRot = 0;
   let kitNextAt = performance.now() + 20_000;
+  const seekEnemy = urlParams.has('seekenemy');
 
   const think = (): void => {
     const p = player;
     const out = brain.think(0.1, brainContext(deps, nm, world, terrain, p, skill));
     ({ dest, move } = out);
+    if (seekEnemy) {
+      // Harness lane: production hitreg probes must close even when spawn
+      // terrain hides a passive victim. Gameplay senses still own firing;
+      // this only keeps the feet pointed at the nearest wire enemy.
+      const nearest = nearestWireEnemy(nm, world, p);
+      if (nearest) {
+        dest = { x: nearest.pos.x, y: nearest.pos.y, z: nearest.pos.z };
+        move = { ...move, ski: true, jet: nearest.dist > 35 };
+      }
+    }
     firing = Boolean(out.fire);
     // Wander the slots like a human scroll - the brain always fires the
     // selection, so slow cycling spreads shots across the simmed weapon

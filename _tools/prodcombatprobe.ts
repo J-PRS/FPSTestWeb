@@ -9,7 +9,7 @@ const pin = process.argv[3] ?? '15';
 const extra = process.argv[4] ?? '';
 const room = process.argv[5] ?? '';
 const path = room ? `/s/${encodeURIComponent(room)}` : '/quickjoin';
-const url = `https://anabatic.gg${path}?debug=1&net=wt&autopilot=1&pinweap=${pin}${extra}`;
+const url = `https://anabatic.gg${path}?debug=1&net=wt&autopilot=1&seekenemy=1&pinweap=${pin}${extra}`;
 
 const c = await launchClient(url, { preload: `window.__hitvisEvents=[];window.__hitvisEvent=(e)=>{window.__hitvisEvents.push(e);if(window.__hitvisEvents.length>160)window.__hitvisEvents.shift()};` });
 try {

@@ -1549,7 +1549,18 @@ init().then(async (): Promise<void> => {
     wireParityProbe();
     (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => {
       const gc = (window as unknown as { __gcProbe?: { id: string; shot?: string; at: number } }).__gcProbe;
+      const roster = [...networkManager.getPlayers().entries()].map(([id, rec]) => ({
+        id,
+        team: rec.team,
+        dead: rec.isDead === true,
+        dist: Math.round(Math.hypot(rec.position.x - player.pos.x, rec.position.y - player.pos.y, rec.position.z - player.pos.z)),
+      })).toSorted((a, b) => a.dist - b.dist).slice(0, 4);
+      const hostiles = [...networkManager.getPlayers().entries()].filter(([, rec]) => !rec.isDead && (!world.localTeam || !rec.team || rec.team !== world.localTeam)).length;
       return {
+        room: urlParams.room,
+        team: world.localTeam,
+        roster,
+        hostiles,
         pos: [player.pos.x, player.pos.y, player.pos.z],
         vel: player.vel.length(),
         keys: Object.entries(player.input.keys).filter(([, v]) => v).map(([k]) => k),
