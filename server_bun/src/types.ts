@@ -50,7 +50,7 @@ export interface WebSocketData {
    *  adapters; caps like wt binLane must key off this truth. */
   socketTransport?: TransportKind;
   /** Sanitized client capability bits from the join handshake. */
-  clientCaps?: { projspawnDup?: 1; projgoneDup?: 1 };
+  clientCaps?: { projspawnDup?: 1; projgoneDup?: 1; paintEvidence?: 1 };
 }
 
 export interface AimGhostReport { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string; viewLagMs?: number }
@@ -203,6 +203,10 @@ export interface PlayerState {
   /** Join-declared spawn hold - reclaim re-arms the hold only for seats
    *  that asked at join (browser veil clients; bots/probes never set it). */
   spawnHold?: boolean;
+  /** Renderer capability: the client emits exact painted-hit evidence for
+   *  its own shells. Raw netbots/probes omit it, so their server arcs stay
+   *  strict-validated instead of waiting for evidence they cannot produce. */
+  paintEvidence?: boolean;
   // Heal credit: team-mode rooms only accept heal claims backed by a
   // server-observed gem touch (+25 per gem). Without it the self-heal
   // claim (clamped 25/call) is a free-invincibility lever.

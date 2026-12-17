@@ -18,6 +18,11 @@ function lagOf(room: ReturnType<typeof mkRoom>): number {
   return rec?.birthLagMs ?? 0;
 }
 
+function lastProj(room: ReturnType<typeof mkRoom>): { paintedOnly?: boolean } | undefined {
+  const projs = (room.projectiles as unknown as { projs: Map<string, { paintedOnly?: boolean }> }).projs;
+  return [...projs.values()].pop();
+}
+
 function fireAheadClock(room: ReturnType<typeof mkRoom>, id: string, aheadMs: number): void {
   // True uplink 40ms, client clock ahead by aheadMs: the stamp reads
   // (processing - 40) + ahead. At processing time that is fireAt =
@@ -129,5 +134,35 @@ describe('scenario: lag window composition', () => {
     } as never);
     step(room, 2);
     expect(lagOf(room)).toBeLessThanOrEqual(500);
+  });
+
+  it('catastrophic birth debt withholds strict direct hits but exact paint still pays', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    room.players.addPlayer('vic');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    pin(room, 'vic', { x: 30, y: 61.1, z: 0 });
+    room.players.getPlayer('sh')!.paintEvidence = true;
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', 40);}
+    const hp0 = room.players.getPlayer('vic')!.health;
+    room.messages.handleMessage('sh', {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+      weaponType: WeaponType.Chaingun, shotId: 'blackhole-shot',
+      fireAt: wallNow() - 2500,
+    } as never);
+    step(room, 3);
+    expect(lastProj(room)?.paintedOnly).toBe(true);
+    expect(room.players.getPlayer('vic')!.health).toBe(hp0);
+    expect(room.health.get('shot.strictWithheld') ?? 0).toBeGreaterThan(0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: 0, y: 61.1, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0, shot: 'blackhole-shot' },
+    });
+    expect(room.players.getPlayer('vic')!.health).toBeLessThan(hp0);
   });
 });

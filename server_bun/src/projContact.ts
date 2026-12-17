@@ -228,6 +228,20 @@ function bodySweep(cx: Sweep): boolean {
       ...(b ? { bo: b.o.map(r1), bv: b.v.map(r1), owv: b.owv.map(r1), lag: Number(b.lag.toFixed(3)) } : {}) });
   }
 
+  /** Severe birth-reconstruction debt: strict contact on the server's
+   *  time-shifted shell is not evidence the shooter saw that hit. Exact
+   *  painted evidence still pays; strict-only contact passes through and
+   *  is counted once per victim instead of becoming phantom damage. */
+  function paintedOnlyWithhold(r: ContactHost, proj: LiveProj, pid: string, gs: { drawn: boolean; shot?: string }, wouldPay: boolean): boolean {
+    if (!proj.paintedOnly) {return false;}
+    if (gs.drawn && gs.shot !== undefined && gs.shot === proj.pull) {return false;}
+    if (wouldPay && !(proj.paintWithheld ??= new Set()).has(pid)) {
+      proj.paintWithheld.add(pid);
+      r.room.health?.set('shot.strictWithheld', (r.room.health?.get('shot.strictWithheld') ?? 0) + 1);
+    }
+    return true;
+  }
+
   /** One candidate body: rewind/ghost the capsule, test the segment,
    *  pay pierce or detonate. true = shell consumed. */
   function bodyTry(cx: Sweep, pid: string, target: PlayerState, speed: number): boolean {
@@ -319,6 +333,7 @@ function bodySweep(cx: Sweep): boolean {
         }
       }
     }
+    if (paintedOnlyWithhold(r, proj, pid, gs, pd <= treach + cap.radius || lanePay !== null)) {return false;}
     if (!(pd <= treach + cap.radius) && !lanePay) {
       if (gs.rep) {
         // Legit-rejection census: only near-envelope refusals count. A
