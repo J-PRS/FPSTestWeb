@@ -70,4 +70,37 @@ describe('server clock feedback control', (): void => {
     c.pingReceived(3000, 20, 3020);
     expect(c.offsetMs).toBeGreaterThan(250);
   });
+  it('freezes the clock against stream-backlog stamps instead of chasing them', (): void => {
+    // Prod WT-loss trace shape: honest probes converge, then the reliable
+    // stream backlogs under loss - echo RTTs freeze at seconds while ping
+    // stamps arrive later and later (sample plunging at wall-clock rate).
+    // Every one of those samples is queue garbage; the converged offset
+    // must hold within a few ms of truth through the whole storm.
+    const c = new ServerClock();
+    for (let i = 0; i < 4; i += 1) {ping(c, undefined, 200);}
+    expect(Math.abs(c.offsetMs)).toBeLessThan(2);
+    // Backlog epoch: stamps genuinely sent at t=1000..1300 but arriving
+    // seconds late; the echo channel reports the starved RTT. Geometry of
+    // each sample is (1000+3250) - rxAt, sliding negative as rx advances.
+    for (let k = 0; k < 10; k += 1) {
+      c.pingReceived(1000, 6500, 5000 + k * 3000);
+    }
+    expect(Math.abs(c.offsetMs)).toBeLessThan(50);
+    expect(c.staleDrops).toBeGreaterThan(0);
+    // Recovery: fresh honest probes resume steering immediately.
+    ping(c, undefined, 200);
+    expect(Math.abs(c.offsetMs)).toBeLessThan(2);
+  });
+
+  it('still accepts legitimately fat RTTs when no better floor is proven', (): void => {
+    // A session that boots straight onto a degraded link must still sync:
+    // the floor starts unbounded, so high-but-consistent RTTs pass.
+    const c = new ServerClock();
+    ping(c, undefined, 800);
+    expect(c.isSynced).toBe(true);
+    expect(Math.abs(c.offsetMs)).toBeLessThan(2);
+    ping(c, undefined, 1200);
+    expect(Math.abs(c.offsetMs)).toBeLessThan(2);
+  });
 });
+
