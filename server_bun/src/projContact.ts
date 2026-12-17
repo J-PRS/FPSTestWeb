@@ -293,6 +293,31 @@ function bodySweep(cx: Sweep): boolean {
         const st = spacetimeMin(proj, target, r.field, 0);
         if (st >= 0 && st <= treach + cap.radius) {lanePay = 'shot.payArcTube';}
       }
+      // Absolute-WYSIWYG rescue (JP 2026-12-17: full shooter advantage,
+      // victim cover constraint dropped): a shot-EXACT paint report that
+      // passed the victim-wire reachability gate is proof the shooter's
+      // screen showed this shell connecting - the strict arc test is the
+      // worse witness whenever client/server birth reconstruction
+      // diverges, and unlike the report-first retro lane this sweep is
+      // the shell's last chance (nothing retests a live refusal). The
+      // 6m cap the retro lane carries exists only to filter stale-report
+      // cross-shell noise - shot-exact binding kills that class by
+      // construction, so the rescue here is unconditional. Victim-side
+      // containment is unchanged: ghostSpot's drawn gate already proved
+      // the painted spot inside wire-supported positions. Shell-distance
+      // stays measured (paintRescueLiveOver census + warn) so the cost
+      // of the doctrine is visible instead of argued.
+      if (!lanePay && gs.drawn && gs.shot !== undefined && gs.shot === proj.pull) {
+        lanePay = 'shot.paintRescueLive';
+        const over = pd - treach - cap.radius;
+        r.room.health?.set('shot.paintRescueLiveOverSum', (r.room.health?.get('shot.paintRescueLiveOverSum') ?? 0) + over);
+        r.room.health?.set('shot.paintRescueLiveOverN', (r.room.health?.get('shot.paintRescueLiveOverN') ?? 0) + 1);
+        if (over > 3) {
+          logger.warn('paint rescue wide', { shooter: proj.ownerId, victim: pid,
+            over: Number(over.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)),
+            backMs: Number(back.toFixed(1)), vSpd: Number(speed.toFixed(1)) });
+        }
+      }
     }
     if (!(pd <= treach + cap.radius) && !lanePay) {
       if (gs.rep) {
@@ -652,7 +677,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
       // hit anyone saw). So: rescue unconditionally inside a generous
       // 6m sanity bound that no genuine paint can exceed; beyond it the
       // test never represented a painted hit and stays unpaid.
-      if (paintAt !== undefined && over0 < 6 - paintSlack) {
+      // Absolute-WYSIWYG upgrade (JP 2026-12-17): a shot-EXACT report
+      // provably belongs to the shell under test - the stale-report
+      // noise the 6m bound filtered is impossible by construction, so
+      // the rescue is unconditional and shell arc divergence can no
+      // longer refuse a hit the screen painted. Unlabeled legacy
+      // reports keep the 6m bound.
+      const shotExactRescue = (pt as { shot?: string }).shot !== undefined && (pt as { shot?: string }).shot === proj.pull;
+      if (paintAt !== undefined && (shotExactRescue || over0 < 6 - paintSlack)) {
         r.room.health?.set('shot.paintRescue', (r.room.health?.get('shot.paintRescue') ?? 0) + 1);
       } else {
       // Strict retro refusal census: pd-over-envelope distribution tells
