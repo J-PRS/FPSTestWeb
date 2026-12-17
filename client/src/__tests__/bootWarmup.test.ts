@@ -58,6 +58,7 @@ describe('boot warmup', (): void => {
     gate.tick(1 / 60, undefined, undefined, undefined, true);
     gate.tick(1 / 60, undefined, undefined, undefined, false);
     expect(gate.released).toBe(false);
+    expect(gate.observing).toBe(true);
     expect((gate as unknown as { observeS: number }).observeS).toBeGreaterThan(0);
   });
 

@@ -101,13 +101,14 @@ export class BootWarmup {
   private seenProgs = new Set<object>();
   private prevGpu: { programs: number; textures: number; geometries: number } | null = null;
   private sessionVeilSeen = false;
+  private liveObservation = false;
 
   get released(): boolean { return this.ready; }
 
   /** True while the post-veil observation window runs - the only span
    *  where per-hitch program attribution matters, so callers can skip
    *  the names-array allocation outside it. */
-  get observing(): boolean { return this.ready && this.observeS < OBSERVE_SECONDS; }
+  get observing(): boolean { return (this.ready || this.liveObservation) && this.observeS < OBSERVE_SECONDS; }
 
   /** Post-release observation: rolling pacing budget + per-hitch GPU
    *  counters. A jump in programs/textures/geometries across the hitchy
@@ -207,7 +208,7 @@ export class BootWarmup {
     // session veil drops; online boots can also drop that veil before boot
     // warmup's offline gate releases. Either way the visible clock starts
     // only once the session veil is gone.
-    if (this.ready || this.sessionVeilSeen) {this.observe(frameSeconds, gpu, phases, net);}
+    if (this.ready || this.sessionVeilSeen) {this.liveObservation = true; this.observe(frameSeconds, gpu, phases, net);}
   }
 
   tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>, net?: { drainMs100?: number; drainMs1s?: number; drainTypes?: string }, sessionVeiled = false): void {

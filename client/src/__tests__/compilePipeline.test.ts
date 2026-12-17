@@ -6,6 +6,7 @@ interface FakeRenderer {
   renderer: THREE.WebGLRenderer;
   compile: ReturnType<typeof vi.fn>;
   initTexture: ReturnType<typeof vi.fn>;
+  render: ReturnType<typeof vi.fn>;
   targets: unknown[];
 }
 
@@ -13,14 +14,17 @@ function fakeRenderer(programs: unknown[] = [], khr = false, compileImpl?: () =>
   const targets: unknown[] = [];
   const compile = vi.fn(compileImpl ?? ((): void => undefined));
   const initTexture = vi.fn();
+  const render = vi.fn();
   const renderer = {
     info: { programs },
     getContext: (): { getExtension: () => object | null } => ({ getExtension: (): object | null => khr ? {} : null }),
     setRenderTarget: (target: unknown): void => { targets.push(target); },
     compile,
     initTexture,
+    render,
+    shadowMap: { enabled: false, needsUpdate: false },
   } as unknown as THREE.WebGLRenderer;
-  return { renderer, compile, initTexture, targets };
+  return { renderer, compile, initTexture, render, targets };
 }
 
 const tick = (): Promise<void> => new Promise((resolve): void => { setTimeout(resolve, 0); });
@@ -145,5 +149,20 @@ describe('compilePipeline', (): void => {
     await first;
     await second;
     expect(rig.compile).toHaveBeenCalledTimes(4);
+  });
+
+  it('validates a hidden skinned spawn before compile resolves', async (): Promise<void> => {
+    const rig = fakeRenderer();
+    const scene = new THREE.Scene();
+    const pipe = makeCompilePipeline(rig.renderer, scene, new THREE.PerspectiveCamera());
+    const skinned = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    skinned.visible = false;
+    scene.add(skinned);
+
+    await pipe.compileParallel(skinned, scene);
+
+    expect(rig.render).toHaveBeenCalledTimes(1);
+    expect(rig.render).toHaveBeenCalledWith(scene, expect.any(THREE.PerspectiveCamera));
+    expect(skinned.visible).toBe(false);
   });
 });

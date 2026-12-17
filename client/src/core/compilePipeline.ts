@@ -130,10 +130,54 @@ async function waitForProgramLinks(fresh: unknown[]): Promise<void> {
  *  dimension: live main-scene rendering goes through the composer's HalfFloat
  *  target (linear keys), while direct-to-canvas consumers key srgb+toneMapped.
  *  Both keyspaces are compiled here so neither first draw pays the storm. */
+function containsSkinnedMesh(obj: THREE.Object3D): boolean {
+  let found = false;
+  obj.traverse((o): void => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) {found = true;} });
+  return found;
+}
+
+function insideScene(obj: THREE.Object3D, scene: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = obj; o; o = o.parent) {
+    if (o === scene) {return true;}
+  }
+  return false;
+}
+
+/** Compile/link warming is not first-draw validation. A late skinned rig
+ *  otherwise compiles invisibly, reveals, and still pays uniform/bone-texture/
+ *  geometry first-use cost in the player's live frame. Validate it into a tiny
+ *  HDR target before the compile promise resolves; serialized so a join wave
+ *  cannot stack several validation renders into one frame. */
 export function makeCompilePipeline(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): CompilePipeline {
   let compileInflight = false;
   let compileChain: Promise<void> | null = null;
+  let validateChain: Promise<void> | null = null;
   let compileRT: THREE.WebGLRenderTarget | null = null;
+  let validateRT: THREE.WebGLRenderTarget | null = null;
+
+  const validateSpawn = async (obj: THREE.Object3D, targetScene?: THREE.Object3D): Promise<void> => {
+    const host = targetScene ?? scene;
+    if (!containsSkinnedMesh(obj) || !insideScene(obj, host)) {return;}
+    const prev = validateChain;
+    validateChain = (async (): Promise<void> => {
+      if (prev) {await prev.catch((): void => {});}
+      const forced: THREE.Object3D[] = [];
+      const force = (o: THREE.Object3D): void => {
+        if (!o.visible) {o.visible = true; forced.push(o);}
+      };
+      try {
+        force(obj);
+        obj.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {force(o);} });
+        validateRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+        if (renderer.shadowMap.enabled) {renderer.shadowMap.needsUpdate = true;}
+        renderer.setRenderTarget(validateRT);
+        try { renderer.render(host as THREE.Scene, camera); }
+        finally { renderer.setRenderTarget(null); }
+      } catch { /* first draw falls back to live validation */ }
+      finally { for (const o of forced) {o.visible = false;} }
+    })().then((): void => undefined, (): void => undefined);
+    await validateChain;
+  };
 
   const warmup = (): void => {
     if (compileInflight) {return;}
@@ -177,8 +221,8 @@ export function makeCompilePipeline(renderer: THREE.WebGLRenderer, scene: THREE.
     })();
     compileChain = critical.then((): void => undefined, (): void => undefined);
     return critical.then(async (pass): Promise<void> => {
-      if (!pass || !pass.khr || pass.fresh.length === 0) {return;}
-      await waitForProgramLinks(pass.fresh);
+      if (pass?.khr === true && pass.fresh.length > 0) {await waitForProgramLinks(pass.fresh);}
+      await validateSpawn(obj, targetScene);
     });
   };
 
