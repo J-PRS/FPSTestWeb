@@ -7,7 +7,7 @@
 # The server PID is file-pinned because `bun src/server.ts` is
 # indistinguishable from the dev-watch child by regex - and the dev
 # child must NEVER be taskkilled.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 case "$1" in
 up)
   bash _tools/e2e/isowan.sh down >/dev/null 2>&1
