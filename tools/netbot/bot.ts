@@ -43,10 +43,11 @@ export class NetBot {
   private holdFireUntil = 0;
   private rand: () => number;
 
-  constructor(private nc: NetClient, opts: { hopEveryMs?: number; dropEveryMs?: number; seed?: () => number; loadout?: BotLoadout; capper?: boolean; skier?: boolean } = {}) {
+  constructor(private nc: NetClient, opts: { hopEveryMs?: number; dropEveryMs?: number; seed?: () => number; loadout?: BotLoadout; capper?: boolean; skier?: boolean; target?: boolean } = {}) {
     if (opts.loadout) {this.loadout = opts.loadout;}
     this.forceCapper = Boolean(opts.capper);
     this.forceSkier = Boolean(opts.skier);
+    this.forceTarget = Boolean(opts.target);
     this.brain = new BotBrain({ x: 0, y: 60, z: 0 });
     this.rand = opts.seed ?? Math.random;
     // Blast shoves hit the server shadow via applyImpulse - the local
@@ -180,6 +181,9 @@ export class NetBot {
    *  think-steering - a straight-line fast mover to prove remote
    *  interpolation is smooth when the input stream isn't jerky. */
   private forceSkier = false;
+  /** Passive wire victim: real position/input/reporting lanes stay live,
+   *  but the brain neither dodges nor shoots - controlled hitreg truth. */
+  private forceTarget = false;
   private skiDest: { x: number; y: number; z: number } | null = null;
 
   private squadRole(): BotRole {
@@ -312,6 +316,10 @@ export class NetBot {
           && !(d < 45 && out.dest.y < nc.self.pos.y + 4)),
       jump: Boolean(out.move?.jump),
     };
+    if (this.forceTarget) {
+      this.wantMove = { yaw: this.wantMove.yaw, forward: 0, right: 0, jet: false, jump: false };
+      return;
+    }
     if (this.forceSkier) {
       // Long straight fast legs: pick a far anchor, ski to it, pick
       // another on arrival - minimal turns, full throttle.
