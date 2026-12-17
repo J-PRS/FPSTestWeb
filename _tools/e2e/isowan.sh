@@ -20,11 +20,16 @@ up)
   node -e "fetch('http://127.0.0.1:8100/wthash').then(r=>r.text()).then(t=>console.log('iso stack up:', t.slice(0,60))).catch(e=>console.log('FAILED:', e.message))"
   ;;
 down)
-  if [ -f _scratch/isoserver.pid ]; then
-    pid=$(cat _scratch/isoserver.pid)
-    cmd //c "taskkill /F /PID $pid" >/dev/null 2>&1
-    rm -f _scratch/isoserver.pid
-  fi
+  # Kill by LISTENING port, not the pidfile: $! in the spawn subshell is
+  # the shell wrapper, not bun - pidfile kills silently missed and the
+  # next spawn then died to takeover protection (isows1/isows2 measured
+  # a dying stack because of this). netstat+taskkill is what e2e env.ts
+  # uses for the same reason.
+  for port in 8200 9643; do
+    pid=$(netstat -ano 2>/dev/null | grep -E "[:.]$port " | grep LISTEN | awk '{print $NF}' | head -1)
+    if [ -n "$pid" ] && [ "$pid" != "0" ]; then cmd //c "taskkill /F /PID $pid" >/dev/null 2>&1; fi
+  done
+  rm -f _scratch/isoserver.pid
   node _tools/procs.mjs --kill "wanproxy|udpproxy" >/dev/null 2>&1
   echo "iso down"
   ;;
