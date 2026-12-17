@@ -35,7 +35,7 @@ const strD = new THREE.Vector3();
     } else if (vm.bowCharge >= 0) {
       vm.lbChargeVis = vm.bowCharge; // cancel too weak to theater - just track the probe reverse
     } else {
-      vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 22);
+      vm.lbChargeVis = Math.max(0, vm.lbChargeVis - dt * 30);
     }
   }
 
@@ -65,9 +65,17 @@ const strD = new THREE.Vector3();
     vm.lbPrevProbe = vm.bowCharge;
     if (vm.lbSnapT > 0) {
       vm.lbSnapT += dt;
-      if (vm.lbSnapT > 0.4) {vm.lbSnapT = 0;}
+      if (vm.lbSnapT > 0.5) {vm.lbSnapT = 0;}
     }
-    // Snap speed: 22/s collapses a full draw in ~45ms (2-3 frames) - a
+    // Whole-bow sway (the 'bow sways back and forth' every archery juice
+    // reference describes): heavier than the limb buzz, so slower - ~5Hz
+    // against the limbs' 9Hz. First rock is forward-down (negative x):
+    // the limbs were pulling the bow back into the grip, the loose
+    // releases that tension and the bow falls forward before rebounding.
+    vm.lbSway = vm.lbSnapT > 0
+      ? -Math.sin(vm.lbSnapT * 30) * Math.exp(-vm.lbSnapT * 9) * vm.lbSnapAmp
+      : 0;
+    // Snap speed: 30/s collapses a full draw in ~33ms (2 frames) - a
     // real string is gone in 15-20ms and the old 11/s read as a glide.
     // Constant rate = constant string travel speed, physically honest:
     // partial draws snap proportionally faster.
@@ -186,7 +194,10 @@ const strD = new THREE.Vector3();
     // describes. The string legs ride the same tips through the solver,
     // so the string visibly shivers too. Scaled by the loosed charge.
     let flex = c * 0.55; // tip curl at full draw - distributed reads smaller than hinge, so more than the old rigid 0.3
-    if (vm.lbSnapT > 0) {flex += Math.sin(vm.lbSnapT * 55) * Math.exp(-vm.lbSnapT * 13) * 0.06 * vm.lbSnapAmp;}
+    // Limb buzz: decay slowed 13 -> 7 so the snap rings through 2-3 visible
+    // back-and-forths instead of dying after one (user 2026-12-16: more
+    // rebound at the end), amplitude up half again for the same reason.
+    if (vm.lbSnapT > 0) {flex += Math.sin(vm.lbSnapT * 55) * Math.exp(-vm.lbSnapT * 7) * 0.09 * vm.lbSnapAmp;}
     const nockZ = g.nockZ0 + g.drawMax * c;
     if (p.string) {p.string.position.z = nockZ;}
     tickArrow(vm, p, g, nockZ);

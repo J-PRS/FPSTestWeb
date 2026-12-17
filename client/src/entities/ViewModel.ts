@@ -58,6 +58,7 @@ const LB_CANT_Y = -0.1; // undrawn bow rides low, out of the ski sightline
 const LB_DRAW_Y = 0.12;  // drawn bow rises so the nock/arrow line sits in frame - watching the arrow come back IS the draw feedback
 const LB_DRAW_X = -0.09; // and slides toward center, same reason
 const LB_CANT_ROLL = -0.27; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean. ~15.5deg idle, ~29deg at full draw (the 1+raise*0.9 commitment deepening)
+const LB_SNAP_ROCK = 0.05; // rad of bow-body rock per unit sway - ~3deg first rock at full draw, reads as the bow jumping loose not a camera event
 
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil
@@ -503,6 +504,7 @@ export class ViewModel {
   lbPrevProbe = -1;  // last frame's bowCharge - loose-edge detection in vmLongbowTick
   lbSnapT = 0;       // seconds since the loose edge, 0 = not snapping - drives the limb buzz
   lbSnapAmp = 0;     // charge the loose happened at - scales the buzz
+  lbSway = 0;        // whole-bow rock computed in vmLongbowTick - the release throws the bow forward then it rebounds, slower than the limb buzz
   lbUncockVis = -1;  // uncock theater: captured charge level while the lower-then-hide-then-undraw sequence runs, -1 = no theater
   lbHold = 0; // post-loose pose hold: the bow stays up through the string snap, THEN lowers - lowering concurrent with the snap read as the whole shot deflating
 
@@ -616,7 +618,7 @@ export class ViewModel {
     this.bowTrailY += (lbLift * LB_CANT_Y + lbDrawM * LB_DRAW_Y - this.bowTrailY) * posK;
     // Muzzle rise is the readable half of a kick - pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
-    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
+    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT + (isLb ? this.lbSway * LB_SNAP_ROCK : 0);
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
       + this.kickRoll * this.kickAmount + lbCant * LB_CANT_ROLL;
     // Post-write truth: lerped position and instant rotations resolve to
