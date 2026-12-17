@@ -101,7 +101,7 @@ export interface PlayerState {
   ping: number; // self-reported client RTT in ms
   /** Latest clientStats uplink - self-reported fps/jsMs + link quality.
    *  Stamped at receive so /metrics can drop stale reporters. */
-  clientStats?: { fps: number; jsMs: number; ping: number; loss: number; jitter: number; renderLagMs?: number; renderLag?: Record<string, number>; gap?: number; starve?: number; starveMs?: number; drainMsMax?: number; at: WallMs };
+  clientStats?: { fps: number; jsMs: number; ping: number; loss: number; jitter: number; renderLagMs?: number; renderLag?: Record<string, number>; gap?: number; starve?: number; starveMs?: number; drainMsMax?: number; at: WallMs; hist?: { at: WallMs; ping: number; loss: number; gap: number; starveMs: number }[] };
   /** Drawn-ghost reports: the shooter's rendered position of remotes,
    *  keyed by victim id, refreshed on every position frame carrying an
    *  aim tail. Per-victim - a single slot self-evicted the previous

@@ -769,8 +769,13 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const p = h.playerManager.getPlayer(id);
       if (!p) {h.hb('clientStats.noPlayer'); return;}
       h.hb('clientStats.rx');
-      p.lastSeen = wallNow();
-      p.clientStats = { fps: m.fps, jsMs: m.jsMs, ping: m.ping, loss: m.loss, jitter: m.jitter, renderLagMs: m.renderLagMs, renderLag: m.renderLag, gap: m.gap, starve: m.starve, starveMs: m.starveMs, drainMsMax: m.drainMsMax, at: wallNow() };
+      const now = wallNow();
+      p.lastSeen = now;
+      const hist = p.clientStats?.hist ?? [];
+      hist.push({ at: now, ping: m.ping, loss: m.loss, gap: m.gap ?? 0, starveMs: m.starveMs ?? 0 });
+      while (hist.length > 0 && now - hist[0]!.at > 90_000) {hist.shift();}
+      while (hist.length > 64) {hist.shift();}
+      p.clientStats = { fps: m.fps, jsMs: m.jsMs, ping: m.ping, loss: m.loss, jitter: m.jitter, renderLagMs: m.renderLagMs, renderLag: m.renderLag, gap: m.gap, starve: m.starve, starveMs: m.starveMs, drainMsMax: m.drainMsMax, at: now, hist };
     },
   },
 
