@@ -12,7 +12,7 @@ describe('noteRenderSpike', (): void => {
       noteRenderSpike(30, {
         programs: [oldProgram, { cacheKey: 'lambert,new,rim' }],
         memory: { geometries: 0, textures: 0 },
-        render: { calls: 0 },
+        render: { calls: 0, triangles: 0 },
       }, new Set([oldProgram, droppedProgram]), 0, 0);
 
       expect(w.__renderCompileKeys?.map((row): string => row.key)).toEqual(['lambert,new,rim']);

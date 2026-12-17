@@ -53,7 +53,7 @@ function noteRenderCompileKeys(programs: unknown[]): void {
 /** Single-frame render stall attribution: program/geometry/texture count
  *  deltas across the span separate shader-compile/first-upload stalls
  *  (counts grow) from driver/GC pauses (counts untouched). */
-export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number } }, prePrograms: ReadonlySet<unknown>, preGeo: number, preTex: number): void {
+export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number; triangles: number } }, prePrograms: ReadonlySet<unknown>, preGeo: number, preTex: number, shadowed = false): void {
   if (ms <= 25) {return;}
   // Name the NEW programs - counts say "9 compiled", names say what.
   // Identity diff, not count-tail slicing: three's releaseProgram
@@ -81,6 +81,8 @@ export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null;
     dGeo: info.memory.geometries - preGeo,
     dTex: info.memory.textures - preTex,
     calls: info.render.calls,
+    tris: Math.round(info.render.triangles / 1000),
+    shad: shadowed ? 1 : undefined,
     at: Math.round(performance.now() / 1000) });
   if (renderSpikes.length > 6) {renderSpikes.shift();}
 }

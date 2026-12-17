@@ -1313,10 +1313,11 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   // the map only re-renders every 2nd frame (≥4 every 3rd) - casters move
   // fast enough for a frame or two of lag to be invisible.
   const shadow = renderer.shadowMap;
+  let shadowedThisFrame = false;
   if (shadow.enabled) {
     const period = st.gpuLevel >= 4 ? 3 : 2;
     shadow.autoUpdate = false;
-    if ((st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; }
+    if ((st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; shadowedThisFrame = true; }
   } else {
     shadow.autoUpdate = true;
     st.shadowAcc = 0;
@@ -1342,7 +1343,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   // full-res over a chunky frame.
   if (!rendererSetup.isFloyd() && !rendererSetup.needsComposer()) {drawViewmodel();}
   gpuEnd();
-  noteRenderSpike(performance.now() - r0, preInfo, prePrograms, preGeo, preTex);
+  noteRenderSpike(performance.now() - r0, preInfo, prePrograms, preGeo, preTex, shadowedThisFrame);
 
   // Staged video export: captureStream reads a blank GL buffer unless
   // preserveDrawingBuffer is on - the blit must ride this same rAF.
