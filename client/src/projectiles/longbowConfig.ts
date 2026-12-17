@@ -65,7 +65,7 @@ export const LONGBOW_CONFIG: ProjectileConfig = {
   // glow point is what the eye tracks.
   meshColor: 0x2E_2A_26, // dark steel-and-ash - embedded arrows are evidence, not beacons: subdued, you are not meant to pick them up
   meshType: 'arrow',
-  meshScale: 2.4, // war-dart, not target arrow: realistic 1m proportions read minuscule against hundred-meter sightlines - 2.6m of shaft carries the vast-house scale (javelin-class silhouette)
+  meshScale: 1.6, // war-dart, not target arrow: realistic 1m proportions read minuscule against hundred-meter sightlines - 1.7m of shaft carries the vast-house scale (javelin-class silhouette)
   embeds: 12, // stuck arrows ride the terrain for seconds before shrinking out - a hit hillside should carry the evidence
   glowShell: false, // no shine - dark steel, embedded arrows are evidence not beacons
   glowColor: 0x8A_94_9E, // inert while glowShell is false - the type requires the fields
