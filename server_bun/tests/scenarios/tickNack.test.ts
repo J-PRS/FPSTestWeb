@@ -55,10 +55,19 @@ describe('scenario: tickNack recovery', (): void => {
     forced.length = 0;
     buildRoomInfo(room, 'test').nackFor?.(a.id);
     expect(room.tickRecovery.get(a.id)).toBe(106);
+    expect(room.tickReliableUntil.get(a.id)).toBe(180);
     room.tickSeq += 1;
     players.get(a.id)!.position.x += 1;
     fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
     expect(forced[0]).toBe(true);
     expect(metrics.recoveryReliable).toBe(3);
+
+    // The reseed alone is not enough during a continuing burst: following
+    // deltas stay on the reliable lane inside the bounded degradation window.
+    room.tickSeq += 1;
+    players.get(a.id)!.position.x += 1;
+    fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
+    expect(forced[1]).toBe(true);
+    expect(metrics.recoveryDegraded).toBe(1);
   });
 });
