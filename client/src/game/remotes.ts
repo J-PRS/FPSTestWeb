@@ -20,7 +20,7 @@ import { FLAG_STAND_TOP } from '../structures/structures.js';
 import { settings } from '../core/settings.js';
 import { MAX_HEALTH } from '../core/config.js';
 import { isBotId, botRosterName } from '../../../shared/botNames.js';
-import { ghostClaim } from './ghostClaim.js';
+import { ghostClaims } from './ghostClaim.js';
 import * as sfxWorld from '../core/sfx/world.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { gibRemoteBody } from './net/playerKill.js';
@@ -744,22 +744,30 @@ export interface RemotesApi {
 // shooter's screen put it - lateral DR drift lives at no rewind epoch.
 // Ray-distance pick + skip hidden/dead; feet because the server's capsule
 // math adds centerOff to a base pos (same as rewindPos output).
+let ghostClaimCursor = 0;
+
 function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
-  // adjudication epoch, inside rewind slack by construction. 350ms of
-  // re-report covers the shell's transit to the server verdict.
+  // adjudication epoch, inside rewind slack by construction. 1200ms of
+  // re-report covers birth-age divergence plus slow server-shell catchup
+  // on long-flight projectiles; the server keys the report by shot id.
   // The `d` bit is the shooter's own direct/wake verdict - the server
   // honors it over its diverged reconstruction (WYSIWYG hit tier).
-  if (ghostClaim.id && performance.now() - ghostClaim.at < 350) {
-    const wid = nm.widOf(ghostClaim.id);
+  const now = performance.now();
+  for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 1200) {ghostClaims.splice(i, 1);}}
+  for (let i = 0; i < ghostClaims.length; i += 1) {
+    const ix = (ghostClaimCursor + i) % ghostClaims.length;
+    const claim = ghostClaims[ix]!;
+    const wid = nm.widOf(claim.id);
+    if (wid === undefined) {continue;}
+    ghostClaimCursor = (ix + 1) % ghostClaims.length;
     // pt stamps the paint moment in server clock (now minus elapsed):
     // the server verifies the shell at exactly this age instead of
     // trusting reconstructed birth aging - immune to clock-bias
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
-    const pt = sn === undefined ? undefined : Math.round(sn - (performance.now() - ghostClaim.at));
-    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(ghostClaim.shot === undefined ? {} : { shot: ghostClaim.shot }) };}
-    ghostClaim.id = ''; ghostClaim.shot = undefined;
+    const pt = sn === undefined ? undefined : Math.round(sn - (now - claim.at));
+    return { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }) };
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);

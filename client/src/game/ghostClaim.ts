@@ -2,10 +2,15 @@
 // the spot it swept is the best possible drawn-ghost report - the sweep
 // pos is already the wire ghost projected to the server's adjudication
 // epoch, so the report lands inside the rewind slack by construction.
-// aimGhostFor prefers a fresh claim (<~shell transit) over the ray pick.
+// aimGhostFor prefers a fresh claim over the ray pick. 1200ms covers
+// spawn-echo divergence plus slow server-shell catchup on long-flight
+// projectiles; exact shot ids prevent one pull inheriting another's paint.
 // Trust model unchanged: this is only a hint - the server still gates
 // the spot against rewind/live slack, so a forged claim buys nothing.
-export const ghostClaim = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false, shot: undefined as string | undefined };
+export interface PaintedGhost { id: string; x: number; y: number; z: number; at: number; direct: boolean; shot?: string }
+
+export const ghostClaim: PaintedGhost = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
+export const ghostClaims: PaintedGhost[] = [];
 
 /** victimId -> performance.now() of the last time a local shell visibly
  *  swept them. The hitvis verdict reads this: a server-confirmed hit on
@@ -19,10 +24,10 @@ export const paintCensus = { paints: 0, ownShellPaints: 0 };
 
 export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean, shot?: string): void {
   paintCensus.paints += 1;
-  ghostClaim.id = id; ghostClaim.x = x; ghostClaim.y = y; ghostClaim.z = z;
-  ghostClaim.direct = direct;
-  ghostClaim.shot = shot;
-  ghostClaim.at = performance.now();
+  const row: PaintedGhost = { id, x, y, z, at: performance.now(), direct, ...(shot === undefined ? {} : { shot }) };
+  Object.assign(ghostClaim, row);
+  ghostClaims.push(row);
+  if (ghostClaims.length > 8) {ghostClaims.shift();}
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {
     const [oldest] = [...paintedAt.entries()].toSorted(([, atA], [, atB]) => atA - atB);

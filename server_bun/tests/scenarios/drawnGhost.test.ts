@@ -25,11 +25,11 @@ function pair(): { room: ReturnType<typeof mkRoom>; sh: Vec3; vic: Vec3 } {
   return { room, sh, vic };
 }
 
-function fireAtDrawn(room: ReturnType<typeof mkRoom>, drawn: Vec3): void {
+function fireAtDrawn(room: ReturnType<typeof mkRoom>, drawn: Vec3, shot = 'shotA'): void {
   // The shell flies along z=drawn.z - it threads the DRAWN capsule dead
   // center while passing ~4m lateral of every wire-epoch capsule.
   room.projectiles.spawn('sh', WeaponType.BoltLauncher,
-    { x: -30, y: 31.4, z: drawn.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    { x: -30, y: 31.4, z: drawn.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: shot });
   step(room, 40);
 }
 
@@ -46,6 +46,44 @@ describe('scenario: drawn-ghost aim report', () => {
     expect(room.players.getPlayer('sh')?.aimGhosts?.get('vic')?.z).toBe(4);
   });
 
+});
+
+describe('scenario: shot-exact drawn-ghost reports', () => {
+  it('keys a shot report exactly instead of lending it to another shell', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };
+    const hp0 = hp(room, 'vic');
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: drawn.x, y: drawn.y, z: drawn.z, shot: 'shotB' },
+    });
+    const shooter = room.players.getPlayer('sh');
+    expect(shooter?.aimGhostShots?.get('vic|shotB')?.z).toBe(4);
+    fireAtDrawn(room, drawn, 'shotA');
+    expect(hp(room, 'vic')).toBe(hp0);
+  });
+
+  it('a report for the shell\'s own pull still pays the drawn body', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };
+    const hp0 = hp(room, 'vic');
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: drawn.x, y: drawn.y, z: drawn.z, shot: 'shotA' },
+    });
+    fireAtDrawn(room, drawn, 'shotA');
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
+});
+
+describe('scenario: drawn-ghost aim report', () => {
   it('a second victim\'s report does not evict the first\'s ghost', () => {
     const { room, vic } = pair();
     room.players.addPlayer('vic2');

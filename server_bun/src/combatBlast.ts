@@ -1,4 +1,4 @@
-import type { ServerMessage, Vec3, PlayerState } from './types.ts';
+import type { AimGhostReport, ServerMessage, Vec3, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
 import { MELEE_ARC_DOT,type WeaponStats, getWeaponStats, WeaponType, ARMORNADE_ARMOR, HEALNADE_HEAL, CONC_JET_DRAIN, IGUN_AOE_MULT} from '../../shared/weapons.ts';
@@ -516,6 +516,13 @@ export class BlastRunner {
    *  everyone but the shooter, then the drawn-ghost override - a fresh
    *  aim report naming this target puts the capsule where the shooter's
    *  screen drew it, same contract as bodySweep. */
+  private paintedGhost(ctx: BlastCtx, targetId: string): AimGhostReport | undefined {
+    const owner = this.h.playerManager.getPlayer(ctx.shooterId);
+    const exact = ctx.shotId === undefined ? undefined : owner?.aimGhostShots?.get(`${targetId}|${ctx.shotId}`);
+    const latest = owner?.aimGhosts?.get(targetId);
+    return exact ?? (latest !== undefined && (latest.shot === undefined || latest.shot === ctx.shotId) ? latest : undefined);
+  }
+
   private splashPos(ctx: BlastCtx, targetId: string, target: PlayerState): Vec3 {
     // Victim-stuck host: the charge is glued to their body - the stick
     // already IS the hit confirmation, so neither the rewind nor the
@@ -527,7 +534,7 @@ export class BlastRunner {
       ? { x: target.position.x, y: target.position.y, z: target.position.z }
       : this.rewindTarget(target, targetId, ctx);
     if (targetId !== ctx.shooterId) {
-      const g = this.h.playerManager.getPlayer(ctx.shooterId)?.aimGhosts?.get(targetId);
+      const g = this.paintedGhost(ctx, targetId);
       if (g !== undefined && wallNow() - g.at < 300) {
         const spd = Math.hypot(target.velocity.x, target.velocity.y, target.velocity.z);
         const slack = 6 + spd * 0.75;

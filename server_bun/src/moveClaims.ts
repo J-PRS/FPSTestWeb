@@ -1,4 +1,4 @@
-import type { ClientMessage, ServerMessage, Vec3, PlayerState } from './types.ts';
+import type { AimGhostReport, ClientMessage, ServerMessage, Vec3, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
@@ -137,10 +137,24 @@ export class MoveClaims {
     }
     let g = player.aimGhosts;
     if (g === undefined) {g = new Map(); player.aimGhosts = g;}
-    g.set(aimId, { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1, ...(aim.pt !== undefined ? { pt: aim.pt } : {}), ...(aim.shot !== undefined ? { shot: aim.shot } : {}) });
+    const pt = aim.pt === undefined ? {} : { pt: aim.pt };
+    const shot = aim.shot === undefined ? {} : { shot: aim.shot };
+    const row = { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1, ...pt, ...shot };
+    g.set(aimId, row);
+    this.noteShotGhost(player, aimId, row, now);
     // Reports past the read window credit nothing - prune lazily.
     if (g.size > 8) {for (const [k, v] of g) {if (now - v.at > 2000) {g.delete(k);}}}
     this.h.ghostSweep?.(playerId, aimId, aim);
+  }
+
+  private noteShotGhost(player: PlayerState, victimId: string, row: AimGhostReport, now: WallMs): void {
+    if (row.shot === undefined) {return;}
+    let sg = player.aimGhostShots;
+    if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
+    sg.set(`${victimId}|${row.shot}`, row);
+    // Exact reports live for long-flight shells, but they are still
+    // evidence windows, not permanent state. Bound count and age lazily.
+    if (sg.size > 16) {for (const [k, v] of sg) {if (now - v.at > 2500) {sg.delete(k);}}}
   }
 
   /** Authority mode: the sim owns position - the report only feeds it

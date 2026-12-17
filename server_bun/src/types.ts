@@ -53,6 +53,8 @@ export interface WebSocketData {
   clientCaps?: { projspawnDup?: 1; projgoneDup?: 1 };
 }
 
+export interface AimGhostReport { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string }
+
 export interface PlayerState {
   id: string;
   /** Chosen display name from the join handshake - cosmetic only;
@@ -109,7 +111,11 @@ export interface PlayerState {
    *  ghost vanished before its server shell's sweep read it. Hit
    *  validation may test a spot (rewind-gated) because lateral DR drift
    *  lives at no wire epoch. */
-  aimGhosts?: Map<string, { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string }>;
+  aimGhosts?: Map<string, AimGhostReport>;
+  /** Exact paint reports keyed victim|shot. The per-victim latest slot is
+   *  enough for crosshair rays, but two shells in flight against the same
+   *  victim must never inherit each other's painted ghost. */
+  aimGhostShots?: Map<string, AimGhostReport>;
   /** Netcode-v2 tier the join negotiated - surfaced to the scoreboard. */
   transport?: TransportKind;
   /** Clock-drift probe window (ping handler): s0/a0 anchor the window in
