@@ -245,6 +245,20 @@ describe('damage echo preconfirm ordering', (): void => {
     expect(hasPendingEcho(v)).toBe(false);
     sweepDamageEchoes(performance.now() + 15_000, 0); // nothing left to expire
   });
+
+  it('a delayed server hit still settles an echo that expired during congestion', (): void => {
+    const unpaidNow = (): number => Number((parityLines().find((l): boolean => l.includes('hitvis:')) ?? '').match(/unpaid=(\d+)/)?.[1] ?? -1);
+    voidPendingEchoes();
+    const v = vid();
+    const unpaid0 = unpaidNow();
+    const late0 = parityProbes.hitvisLateConfirm ?? 0;
+    expectDamageEcho(v, 8, { wt: 3, shotId: 'late-confirm-a' });
+    sweepDamageEchoes(performance.now() + 4000, 0); // Chaingun horizon is 2.4s without wire stall
+    expect(unpaidNow()).toBe(unpaid0 + 1);
+    confirmDamageEcho(v, 'late-confirm-a');
+    expect(unpaidNow()).toBe(unpaid0);
+    expect(parityProbes.hitvisLateConfirm ?? 0).toBe(late0 + 1);
+  });
 });
 
 // ---- The adjudicated ghost epoch ----

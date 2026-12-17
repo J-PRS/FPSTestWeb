@@ -318,6 +318,9 @@ export class ProjCollide {
 
   private checkPlayers(remotePlayers?: Map<string, THREE.Vector3>, playerClasses?: Map<string, string>, terrain?: Terrain): boolean {
     const {h} = this;
+    // Player-authored shells deliberately leave shooterId null; bot shells
+    // stamp theirs. tagged= is exact own-shot paint attribution, not botness.
+    const exactOwnPaint = ((h as { shooterId?: string | null }).shooterId == null || (h as { shooterId?: string | null }).shooterId === 'local') && h.shotId !== undefined;
     if (this.checkLocalPlayer(remotePlayers, terrain)) {return true;}
     if (!remotePlayers) {return false;}
     for (const [playerId, playerPos] of remotePlayers) {
@@ -343,7 +346,7 @@ export class ProjCollide {
           // Same contract as the terminal hit below - a pierced victim
           // was still predicted; last stamper wins the single slot.
           noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
-          if ((h as { shooterId?: string }).shooterId) {paintCensus.ownShellPaints += 1;}
+          if (exactOwnPaint) {paintCensus.ownShellPaints += 1;}
           continue;
         }
         h.hitPlayerId = playerId;
@@ -351,7 +354,7 @@ export class ProjCollide {
         // shell's adjudication window (see ghostClaim.ts contract).
         // playerPos.y is eye height; the report contract wants feet.
         noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
-        if ((h as { shooterId?: string }).shooterId) {paintCensus.ownShellPaints += 1;}
+        if (exactOwnPaint) {paintCensus.ownShellPaints += 1;}
         if (h.config.sticks) {
           h.stickAt(h.hitPoint, undefined, playerId, remotePlayers);
           return true;
