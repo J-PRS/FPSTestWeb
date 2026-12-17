@@ -124,6 +124,67 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(hp(room, 'vic')).toBeLessThan(hp0);
   });
 
+  it('shot-exact corpse evidence survives blackout-scale report transit', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    const id = room.projectiles.spawn('sh', WeaponType.Javelin,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotA' });
+    expect(id).not.toBeNull();
+    const proj = [...(room.projectiles as unknown as { projs: Map<string, { pull: string; p: { pos: Vec3; age: number } }> }).projs.values()]
+      .find((p) => p.pull === 'shotA');
+    expect(proj).toBeDefined();
+    (proj as { p: { age: number } }).p.age = 0.8; // death happens after the paint, before the report arrives.
+    room.projectiles.detonate(proj as never, (proj as { p: { pos: Vec3 } }).p.pos);
+    const deadAt = wallNow() - 900;
+    const gy = (room.projectiles as unknown as { graveyard: { diedAt: number; proj: { diedAt?: number } }[] }).graveyard;
+    expect(gy.length).toBe(1);
+    gy[0]!.diedAt = deadAt;
+    gy[0]!.proj.diedAt = deadAt;
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, pt: wallNow() - 800, viewLagMs: 0, shot: 'shotA' },
+    });
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
+  it('exact victim epochs use paintAt-fireAt so clock offset error cancels', () => {
+    const { room, vic } = pair();
+    const victim = room.players.getPlayer('vic')!;
+    const now = wallNow();
+    const fireWall = now - 300;
+    const clockError = 600;
+    // The victim was at z=0 at the rendered epoch, then moved to z=10.
+    // Zero velocity keeps the legacy slack too small to accidentally pay.
+    victim.position = { x: vic.x, y: vic.y, z: 10 };
+    victim.velocity = { x: 0, y: 0, z: 0 };
+    victim.history.length = 0;
+    victim.history.push(
+      { t: wallMs(fireWall), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(fireWall + 150), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(fireWall + 250), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 0 },
+    );
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.Javelin,
+      { x: -30, y: 31.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
+      { shotId: 'shotA', lagS: 0.3, fireAt: fireWall + clockError });
+    step(room, 1);
+    // True paint was fire+200ms with the victim rendered 100ms stale.
+    // The client clock is 600ms ahead, so the absolute stamp is in the
+    // server future; only paintAt-fireAt names the physical epoch.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: 0, pt: fireWall + 200 + clockError, viewLagMs: 100, shot: 'shotA' },
+    });
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
   it('an unlabeled stale report still expires fast', () => {
     const { room, vic } = pair();
     const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };

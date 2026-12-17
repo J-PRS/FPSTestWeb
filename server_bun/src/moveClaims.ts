@@ -8,6 +8,7 @@ import { wallNow , wallMs, type WallMs } from './wallClock.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
 import { inv } from '../../shared/invariants.ts';
 import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
+import { expandPaintStamp } from './paintStamp.ts';
 
 // Movement-claim family - position reports, declared teleports, and the
 // plausibility judge that guards them. Split from MessageHandler so the
@@ -132,9 +133,7 @@ export class MoveClaims {
     // delta picks the right epoch exactly. JSON-lane full stamps (dev)
     // are already epoch-sized and pass through untouched.
     if (aim.pt !== undefined && aim.pt < 4_294_967_296) {
-      const low = now % 4_294_967_296;
-      const diff = (low - aim.pt + 4_294_967_296) % 4_294_967_296;
-      aim.pt = now - diff;
+      aim.pt = expandPaintStamp(aim.pt, now);
     }
     let g = player.aimGhosts;
     if (g === undefined) {g = new Map(); player.aimGhosts = g;}

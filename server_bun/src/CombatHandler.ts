@@ -149,7 +149,7 @@ export interface CombatDeps {
   rng?: () => number;
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Only
    *  SERVER_SIMMED_WEAPONS route here; returns the LiveProj id. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean }) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; fireAt?: number; fireWallAt?: number; dmgMult?: number; speedMult?: number; variant?: number; paintedOnly?: boolean }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   detonateSticks?: (ownerId: string, weaponType: number) => void;
@@ -1268,7 +1268,7 @@ win.violations += 1;
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
       ndir,
-      ownerVel, { shotId: msg.shotId, lagS, dmgMult, speedMult, variant: spawn.variant, paintedOnly });
+      ownerVel, { shotId: msg.shotId, lagS, fireAt: msg.fireAt, fireWallAt: typeof msg.fireAt === 'number' ? msg.fireAt + biasMs : undefined, dmgMult, speedMult, variant: spawn.variant, paintedOnly });
     // '' = stillborn: the shell died inside its birth fast-forward
     // (point-blank contact in the uplink window). detonate() already
     // emitted the gone edge that reconciles the shooter's predicted
