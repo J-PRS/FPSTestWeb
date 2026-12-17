@@ -4,6 +4,8 @@ import { NetworkManager } from '../networking/NetworkManager.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
 import type { Player } from '../entities/Player.js';
 import type { SnapshotPlayer } from '../../../shared/protocol.js';
+import { replicaHash } from '../../../shared/stateHash.js';
+import { WORLD_MODEL } from '../../../shared/worldModel.js';
 
 // The snapshot-heal path inside wireStateDebug is the roster's last-line
 // recovery: hash mismatch → snapshot request → membership/health/liveness
@@ -170,5 +172,21 @@ describe('stateDebug snapshot heal', (): void => {
     expect(player.resetLifeState, 'starved gate must escalate, not starve forever').toHaveBeenCalled();
     expect(player.isDead).toBe(false);
     expect(player.pos.set).toHaveBeenCalledWith(50, 5, 50);
+  });
+
+  it('pickup rest-position hash diffs self-heal from server truth', (): void => {
+    const { nm, ctx } = mk();
+    const serverPos = { x: 10, y: 2, z: 3 };
+    const nug = {
+      atRest: true,
+      vel: { x: 0, y: 0, z: 0 },
+      pos: { x: 8, y: 2, z: 3 },
+      serverRest(p: { x: number; y: number; z: number }): void { this.pos = { x: p.x, y: p.y, z: p.z }; this.atRest = true; },
+    };
+    (ctx.world as { netPickups?: Map<number, { kind: string; nugget: unknown }> }).netPickups = new Map([[7, { kind: 'gem', nugget: nug }]]);
+    const serverRows = new Map([[7, { kind: 'gem', pos: serverPos }]]);
+    const hash = replicaHash(WORLD_MODEL.pickup!, serverRows);
+    nm.onStateHash?.('zz', 1, 0, Date.now(), { pickup: { hash, fields: [[7, 'gem', serverPos]] } });
+    expect(nug.pos).toEqual(serverPos);
   });
 });

@@ -1066,6 +1066,8 @@ function flagSpec(ctx: StateDebugContext): LaneSpec {
   };
 }
 
+type PickupHashNug = { atRest: boolean; vel?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; serverRest(pos: { x: number; y: number; z: number }): void };
+
 function pickupSpec(ctx: StateDebugContext): LaneSpec {
   return {
 
@@ -1098,6 +1100,20 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
     perKey: true,
 
     perKeyFrom: 'values',
+
+    // Hash truth is itself the last-line heal: a nonnull server pos means
+    // the authority considers the nugget settled, so a missed settle edge
+    // must converge here instead of warning forever. Null means tumbling;
+    // two latency-offset mirror sims must not snap mid-flight.
+    onDiff: (local, fields, d): void => {
+      for (const row of fields) {
+        const id = row[0] as number;
+        const pos = row[2] as { x: number; y: number; z: number } | null;
+        if (!pos || !d.keys.has(`${id}:pos`)) {continue;}
+        const nug = (local.get(id) as { __nug?: PickupHashNug } | undefined)?.__nug;
+        nug?.serverRest(pos);
+      }
+    },
 
     // Persistent pickup desyncs never converged for minutes with no
     // evidence of WHY (the hash sees pos/null, not the physics under
