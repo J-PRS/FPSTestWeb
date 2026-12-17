@@ -1,5 +1,29 @@
 # Closing the client-server hit discrepancy (2026-12-17)
 
+> CLOCK-ROOT POSTSCRIPT (2026-12-17 late, degraded-network measurement):
+> under 150ms+60jitter+1% loss on WT (udpproxy faithful-loss harness,
+> `_tools/e2e/udpproxy.ts` + `_scratch/wanwtprobe.ts` against preview
+> :5500), the entire shooter-side noise surface traced to ONE root: the
+> server-clock estimate. Clock probes rode the tick collect batch, which
+> falls to the reliable stream whenever it outgrows one datagram - the
+> stamps then queued head-of-line seconds deep while the echo RTT still
+> measured fresh (one-way queueing is RTT-invisible), and the estimator
+> measured queue depth into the clock: clk walked to -48s, spliceAvg was
+> 21.6m, every downstream birth-reconstruction number was garbage.
+> Fix (commit 86417a43): ping/pong/srvPing bypass the collect batch and
+> ride standalone QUIC datagrams end-to-end; estimator rejects stale-RTT
+> samples behind a persistent floor. Post-fix census on the same shaped
+> link: clk holds +/-25ms, spliceAvg 6.2m then 3.1-4.6m with recent rows
+> sub-meter, uplink-bias feedback live (asym n=94), zero prediction
+> corrections, zero lane-collapse events, unpaid=0 with every stamped
+> echo confirming. The lane collapse/reject-snap class (corr err=126m
+> iseq=none journal=0) has not reproduced since the clock fix - it was
+> downstream. Residual open class: phantom/noPaint (hit edges whose
+> local replica never painted) - forensics split corpse/inflight/noshell
+> at `_scratch/wanwt*.log`; own-shot-dominated, explosive weapons
+> overrepresented. Tooling provenance: `_scratch/clktrace.ts` for the
+> estimator conviction, census logs `_scratch/wanwt3-8.log`.
+
 > VERIFICATION POSTSCRIPT (2026-12-17 evening, live measurement): both
 > lanes are now proven in real combat, not just scenario tests.
 > Projectile lane: two 90-120s autopilot soaks in live headhunt-1 bot
