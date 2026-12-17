@@ -38,6 +38,7 @@ export const LONGBOW_CONFIG: ProjectileConfig = {
   ribbonLanes: 2,
   ribbonCoreColor: 0x66_AA_FF, // ice-blue heart inside the white-cold body band
   ribbonWidth: 0.35,
+  ribbonNoLod: true, // same class as autocannon: at 160m/s the streak IS the read - lod compression fades it to nothing within a second of flight
   ribbonKeepWidth: true, // the killer: billboard ribbons crush width by sin(view angle) and your own arrow flies straight down your sightline - sin 0 zeroed every width bump. Kinetic tracers keep full width at any angle. // full-draw streak - the width scale-by-draw means only committed shots pay this presence
   ribbonLife: 0.5,
   ribbonColor: 0x8A_94_9E,
@@ -64,7 +65,7 @@ export const LONGBOW_CONFIG: ProjectileConfig = {
   // glow point is what the eye tracks.
   meshColor: 0x2E_2A_26, // dark steel-and-ash - embedded arrows are evidence, not beacons: subdued, you are not meant to pick them up
   meshType: 'arrow',
-  meshScale: 1.1,
+  meshScale: 2.4, // war-dart, not target arrow: realistic 1m proportions read minuscule against hundred-meter sightlines - 2.6m of shaft carries the vast-house scale (javelin-class silhouette)
   embeds: 12, // stuck arrows ride the terrain for seconds before shrinking out - a hit hillside should carry the evidence
   glowShell: false, // no shine - dark steel, embedded arrows are evidence not beacons
   glowColor: 0x8A_94_9E, // inert while glowShell is false - the type requires the fields

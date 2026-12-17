@@ -224,7 +224,7 @@ export class ProjStuck {
     const groundY = h.terrainHeightAt(h.pos.x, h.pos.z);
     if (groundY !== null) {
       const drop = h.pos.y - groundY;
-      if (drop > 0 && drop < 0.6) {h.pos.y = groundY - 0.15;} // bodkin under the crust - a tip exactly AT the surface reads lying on top
+      if (drop > 0 && drop < 0.6) {h.pos.y = groundY - 0.14 * (h.config.meshScale ?? 1);} // bodkin (0.1 x scale) under the crust - a tip exactly AT the surface reads lying on top
     }
     h.prevPos.copy(h.pos);
     // vel kept: the impact effect reads it this same frame to orient
