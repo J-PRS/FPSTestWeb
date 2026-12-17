@@ -174,8 +174,6 @@ export interface FanoutMetrics {
   /** Recovery full frames deliberately carried by the ordered reliable
    *  lane because the volatile datagram lane is the one being healed. */
   recoveryReliable?: number;
-  /** Ordinary delta ticks inside a nack-armed reliable degradation window. */
-  recoveryDegraded?: number;
 }
 
 export class TickFanout {
@@ -368,9 +366,6 @@ export class TickFanout {
     }
     for (const [pid, at] of room.tickRecovery) {
       if (room.tickSeq - at >= 20 || gone(pid)) {room.tickRecovery.delete(pid);}
-    }
-    for (const [pid, until] of room.tickReliableUntil) {
-      if (room.tickSeq > until || gone(pid)) {room.tickReliableUntil.delete(pid);}
     }
   }
 
@@ -1032,16 +1027,6 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     return backup;
   }
 
-  /** Nack-armed degradation window: every tick, not only the full reseed,
-   *  rides the reliable stream so the delta chain cannot be re-broken by
-   *  the same burst. Stale seqs are deliberately dropped client-side. */
-  private reliableDegraded(room: Room, recipientId: string, seq: number): boolean {
-    const until = room.tickReliableUntil.get(recipientId);
-    if (until === undefined || seq > until) {return false;}
-    this.metrics.recoveryDegraded = (this.metrics.recoveryDegraded ?? 0) + 1;
-    return true;
-  }
-
   /** Scored cap + frame encode + send for one recipient. Empty frames
    *  heartbeat at ~4Hz; the cumulative quiet counter on every frame proves
    *  which missing tickSeqs were intentional silence rather than loss. */
@@ -1087,11 +1072,11 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // Not sim code, so Math.random is fine; soaks set it on the spawn.
     if (DROP_PCT > 0 && Math.random() * 100 < DROP_PCT) {return;}
     // Join/nack recovery fulls are the frames that must survive the loss
-    // they were sent to heal. Intro seats pay only a bounded first-frame
-    // backup; a nack additionally arms a short per-seat reliable window so
-    // the post-reseed delta chain cannot be re-broken by the same burst.
-    const reliableBackup = this.recoveryBackup(c.room, c.recipientId, c.seq, c.intro) || this.reliableDegraded(c.room, c.recipientId, c.seq);
-    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true, reliableBackup);
+    // they were sent to heal. They get path diversity, while ordinary
+    // deltas stay volatile-only: superseding state must not pay ordered
+    // head-of-line latency for truth a newer tick replaces anyway.
+    const recoveryFull = this.recoveryBackup(c.room, c.recipientId, c.seq, c.intro);
+    const st = c.room.connections.sendBinaryToPlayer(c.recipientId, frame, true, recoveryFull, recoveryFull);
     // Count only frames that actually left. 'held' is the intro gate
     // (reported separately, never sent), 'backlogged' is a shed, and a
     // 'gone' recipient must not pad the egress metric.
@@ -1132,8 +1117,8 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
       const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
-      const reliableBackup = this.recoveryBackup(room, id, seq, intro) || this.reliableDegraded(room, id, seq);
-      const st = room.connections.sendBinaryToPlayer(id, frame, true, reliableBackup);
+      const recoveryFull = this.recoveryBackup(room, id, seq, intro);
+      const st = room.connections.sendBinaryToPlayer(id, frame, true, recoveryFull, recoveryFull);
       if (st === 'sent' || st === 'sparse') {
         this.quiet.sent(room, id);
         this.metrics.bytesSent += frame.byteLength;

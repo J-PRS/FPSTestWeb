@@ -34,33 +34,4 @@ describe('scenario: WT socket teardown', () => {
     expect(closed).toBe(1);
   });
 
-  it('serializes pipelined stream-2 writes before they reach the native writer', async () => {
-    const { session } = mockSession();
-    const game = { onClose: () => {}, onMessage: () => {} };
-    const adapter = new WtSocketAdapter(session as never, game as never);
-    const gates: (() => void)[] = [];
-    let activeWrites = 0;
-    let maxActiveWrites = 0;
-    (adapter as unknown as { binWriter: unknown }).binWriter = {
-      desiredSize: 0,
-      async write() {
-        activeWrites += 1;
-        maxActiveWrites = Math.max(maxActiveWrites, activeWrites);
-        await new Promise<void>((resolve): void => { gates.push(resolve); });
-        activeWrites -= 1;
-      },
-    };
-    const tick = new Uint8Array(1300);
-    tick[0] = 0x54; tick[1] = 0x1B;
-    adapter.send(tick);
-    adapter.send(tick);
-    await new Promise((resolve): void => { setTimeout(resolve, 0); });
-    expect(gates.length).toBe(1);
-    gates.shift()?.();
-    await new Promise((resolve): void => { setTimeout(resolve, 0); });
-    expect(gates.length).toBe(1);
-    gates.shift()?.();
-    await new Promise((resolve): void => { setTimeout(resolve, 0); });
-    expect(maxActiveWrites).toBe(1);
-  });
 });

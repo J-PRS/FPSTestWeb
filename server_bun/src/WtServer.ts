@@ -78,7 +78,6 @@ export class WtSocketAdapter {
    *  client's second bidi stream arrives (caps.binLane handshake). */
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private reliableChain: Promise<void> = Promise.resolve();
-  private binChain: Promise<void> = Promise.resolve();
   private chainedWriteBytes = 0;
   private dgIn = 0;
   private dgOut = 0;
@@ -147,8 +146,8 @@ export class WtSocketAdapter {
     }
   }
 
-  /** Stream-2+: u16-length-prefixed binary both ways. Uplink feeds the
-   *  same binary path as datagrams; downlink is this.binWriter. */
+  /** Stream-2+: u16-length-prefixed client binary uplink. Downlink is
+   *  deliberately disabled until the native writer proves byte-exact. */
   private async pumpBin(stream: WtDuplex): Promise<void> {
     this.binWriter = stream.writable.getWriter();
     const rr = stream.readable.getReader();
@@ -269,18 +268,14 @@ export class WtSocketAdapter {
     // blocking fresher truth. The native stream interop also corrupts
     // pipelined small writes even when application-level writes are
     // serialized (prod stream-2 resync bursts), so the ordered lane is
-    // not actually stronger here. Stream-2 remains for rare oversized
-    // ticks; other binary (ballSeg etc.) must STAY on stream 1 because
-    // its order against JSON spawn/roster events is load-bearing.
+    // not actually stronger here. Other binary (ballSeg etc.) must STAY
+    // on stream 1 because its order against JSON spawn/roster events is
+    // load-bearing.
     if (typeof msg !== 'string' && this.sendVolatileDatagram(msg, false)) {return msg.byteLength;}
-    // Stream-2 (caps.binLane opt-in): oversized TICK frames only - raw
-    // u16-framed, no base64 tax, and HoL-isolated so a 1300B tick can't
-    // stall an event behind it. Tick frames were already unordered vs
-    // events on the datagram lane, so the second stream changes nothing
-    // about ordering.
-    if (this.binWriter && WtSocketAdapter.isTickFrame(msg) && msg.byteLength <= 0xFF_FF) {
-      return this.writeBinFrame(msg) ? msg.byteLength : 0;
-    }
+    // Stream-2 downlink is deliberately disabled: production/browser
+    // resync rows proved the native interop can still tear u16 frames
+    // under backpressure. Rare oversized ticks pay the base64/HoL tax on
+    // the ordered lane rather than risking a poisoned tick decode.
     if (!this.writer) {return 0;}
     // The reliable stream is newline-delimited TEXT - raw binary has no
     // '\n' and corrupts the framing (it glued onto the next JSON line and
@@ -291,36 +286,10 @@ export class WtSocketAdapter {
     return this.writeReliableLine(line);
   }
 
-  private writeBinFrame(msg: Uint8Array): boolean {
-    if (!this.binWriter) {return false;}
-    // One concatenated write: a shared u16 scratch can be overwritten
-    // by the next frame before an earlier write() flushes - a torn
-    // length prefix wedges the peer's carry-parser forever (soak:
-    // tick decode died permanently, 100% seq loss).
-    const frame = new Uint8Array(2 + msg.byteLength);
-    frame[0] = msg.byteLength & 0xFF; frame[1] = msg.byteLength >> 8;
-    frame.set(msg, 2);
-    // Serialize explicitly: the native facade corrupts concatenated
-    // u16 frames when write() calls pipeline before the prior native
-    // write completes. Web Streams should queue them itself; in this
-    // interop it observably does not, so the promise chain is the real
-    // write queue. chainedWriteBytes keeps that queue visible to the
-    // socket drown/backlog gates while it is outside desiredSize.
-    const writer = this.binWriter;
-    this.chainedWriteBytes += frame.byteLength;
-    this.binChain = this.binChain.then(async (): Promise<void> => {
-      try { await writer.write(frame); }
-      finally { this.chainedWriteBytes -= frame.byteLength; }
-    }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
-    return true;
-  }
-
-  /** Tick recovery is superseding state, so it has no ordering dependency
-   *  on JSON events. On bin-capable clients use stream-2: reliable enough
-   *  to survive the loss burst but HoL-isolated from gameState/chat. The
-   *  JSON base64 lane remains the legacy fallback. */
+  /** Recovery fulls already carry one volatile copy for freshness, so
+   *  their backup belongs on the ordered JSON lane whose byte order is
+   *  already load-bearing for every event. */
   sendRecoveryBinary(msg: Uint8Array): boolean {
-    if (WtSocketAdapter.isTickFrame(msg) && msg.byteLength <= 0xFF_FF && this.writeBinFrame(msg)) {return true;}
     return this.sendReliableBinary(msg);
   }
 

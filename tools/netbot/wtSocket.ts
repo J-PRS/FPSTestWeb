@@ -148,11 +148,12 @@ export class WtBotSocket {
         const merged = new Uint8Array(carry.length + value.length);
         merged.set(carry); merged.set(value);
         carry = merged;
+        const before = Array.from(carry.subarray(0, 64), (b): string => b.toString(16).padStart(2, '0')).join('');
         const drained = drainU16WireFrames(carry, (frame): void => {
           this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
         });
         carry = drained.rest;
-        if (drained.dropped > 0) {console.log(`[wt-bin-resync] dropped=${drained.dropped}`);}
+        if (drained.dropped > 0) {console.log(`[wt-bin-resync] dropped=${drained.dropped} carry64=${before} rest64=${Array.from(carry.subarray(0, 64), (b): string => b.toString(16).padStart(2, '0')).join('')}`);}
       }
     } catch { /* bin lane loss degrades; reliable lane owns session death */ }
   }

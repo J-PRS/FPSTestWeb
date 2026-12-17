@@ -536,7 +536,7 @@ export class ConnectionManager {
     });
   }
 
-  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false, forceReliable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
+  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false, forceReliable = false, volatileCopy = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
     const buffered = this.bufferedOf(playerId, ws);
@@ -553,7 +553,7 @@ export class ConnectionManager {
       if (gated !== 'open') {return gated;}
     }
     if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data, frameStable);}
-    return this.sendBinaryAccepted(playerId, ws, data, frameStable, forceReliable);
+    return this.sendBinaryAccepted(playerId, ws, data, frameStable, forceReliable, volatileCopy);
   }
 
   /** Intro drain gate. 'open' means this sample also opened the gate. */
@@ -575,16 +575,15 @@ export class ConnectionManager {
     return 'open';
   }
 
-  /** A frame that survived the backlog gates: recovery may choose the
-   *  WT HoL-isolated recovery lane, ordinary binary takes collect/direct reliable. */
-  private sendBinaryAccepted(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable: boolean, forceReliable: boolean): 'sent' {
+  /** A frame that survived the backlog gates: recovery may choose its
+   *  transport-specific backup lane, ordinary binary takes collect/direct reliable. */
+  private sendBinaryAccepted(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable: boolean, forceReliable: boolean, volatileCopy: boolean): 'sent' {
     this.strained.delete(playerId); // clean sample drains the marker
     if (forceReliable) {
-      // Recovery is reliable AND volatile during the degradation window:
-      // the datagram preserves fresh-first latency when it survives, the
-      // stream guarantees the delta chain when it does not, and monotone
-      // tickSeqs make the duplicate harmless.
-      if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
+      // Only full reseeds may carry a volatile copy. Copying later deltas
+      // too would let a fresh datagram overtake the still-unseen reliable
+      // reseed and make the client drop that reseed as stale.
+      if (volatileCopy && this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
       const wt = ws as unknown as { sendRecoveryBinary?(frame: Uint8Array): boolean; sendReliableBinary?(frame: Uint8Array): boolean };
       if ((wt.sendRecoveryBinary?.(data) ?? wt.sendReliableBinary?.(data)) === true) {
         wireTxBin(playerId, data.byteLength, data[1]!);

@@ -158,13 +158,6 @@ export class Room {
    *  must be a reliable full reseed. Join windows reseed by cadence;
    *  a loss burst needs the next reseed to survive the same loss. */
   readonly tickRecovery = new Map<string, number>();
-  /** Short per-seat reliable degradation window after a nack. One full
-   *  reseed alone still leaves the following delta chain on the same lossy
-   *  lane; keeping the window ordered/reliable lets the client drop stale
-   *  seqs while retransmission does the survival work. Renewed nacks extend
-   *  it, so persistent loss degrades instead of starving. */
-  readonly tickReliableUntil = new Map<string, number>();
-
   /** Stamp a fresh/reclaimed/spectator seat's per-recipient intro window.
    *  Also clears lastSentPositions so every live player emits at least
    *  one record inside the window  -  otherwise a suppressed/idle player
@@ -189,7 +182,6 @@ export class Room {
   /** Arm the next fanout as one reliable full reseed for this seat. */
   markTickRecovery(pid: string): void {
     this.tickRecovery.set(pid, this.tickSeq + 1);
-    this.tickReliableUntil.set(pid, this.tickSeq + 75);
     this.lastSentPositions.clear();
   }
 

@@ -24,7 +24,7 @@ describe('scenario: tickNack recovery', (): void => {
     expect(room.introPlayers.get(a.id)).toBe(121);
   });
 
-  it('keeps intro backup bounded while nacks arm reliable degradation', (): void => {
+  it('keeps recovery backup bounded to full keyframes', (): void => {
     const room = mkRoom({ bots: 2 });
     const [a] = twoPlayers(room);
     seat(room, a.id);
@@ -37,8 +37,10 @@ describe('scenario: tickNack recovery', (): void => {
     };
     const fanout = new TickFanout(metrics, (r, pid, reason) => r.removePlayerCompletely(pid, reason, () => undefined));
     const forced: boolean[] = [];
-    room.connections.sendBinaryToPlayer = (_pid: string, _data: Uint8Array, _frameStable = false, forceReliable = false): 'sent' => {
+    const volatileCopied: boolean[] = [];
+    room.connections.sendBinaryToPlayer = (_pid: string, _data: Uint8Array, _frameStable = false, forceReliable = false, volatileCopy = false): 'sent' => {
       forced.push(forceReliable);
+      volatileCopied.push(volatileCopy);
       return 'sent';
     };
     const players = room.players.getAllPlayers();
@@ -53,21 +55,23 @@ describe('scenario: tickNack recovery', (): void => {
     // A repeat nack inside the same intro window must not wait out the
     // loss burst on datagrams: its next full frame gets one reliable ride.
     forced.length = 0;
+    volatileCopied.length = 0;
     buildRoomInfo(room, 'test').nackFor?.(a.id);
     expect(room.tickRecovery.get(a.id)).toBe(106);
-    expect(room.tickReliableUntil.get(a.id)).toBe(180);
     room.tickSeq += 1;
     players.get(a.id)!.position.x += 1;
     fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
     expect(forced[0]).toBe(true);
+    expect(volatileCopied[0]).toBe(true);
     expect(metrics.recoveryReliable).toBe(3);
 
-    // The reseed alone is not enough during a continuing burst: following
-    // deltas stay on the reliable lane inside the bounded degradation window.
+    // Ordinary following deltas must stay volatile-only: copying them
+    // beside the reliable lane doubles egress and can overtake the reseed
+    // whose basis they need.
     room.tickSeq += 1;
     players.get(a.id)!.position.x += 1;
     fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));
-    expect(forced[1]).toBe(true);
-    expect(metrics.recoveryDegraded).toBe(1);
+    expect(forced[1]).toBe(false);
+    expect(volatileCopied[1]).toBe(false);
   });
 });

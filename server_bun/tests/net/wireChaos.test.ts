@@ -171,7 +171,23 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(0);
   });
 
-  it('forced recovery frames pair the reliable lane with one volatile copy', () => {
+  it('ordinary degraded deltas stay reliable-only so they cannot overtake the reseed', () => {
+    const cm = new ConnectionManager();
+    class VolatileWs extends FakeWs {
+      volatile: Uint8Array[] = [];
+      reliableBin: Uint8Array[] = [];
+      sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
+      sendReliableBinary(frame: Uint8Array): boolean { this.reliableBin.push(frame); return true; }
+    }
+    const ws = new VolatileWs('a');
+    cm.register('a', asWs(ws));
+    const frame = new Uint8Array([0x54, 0x1B, 1, 2, 3]);
+    expect(cm.sendBinaryToPlayer('a', frame, true, true)).toBe('sent');
+    expect(ws.volatile.length).toBe(0);
+    expect(ws.reliableBin).toEqual([frame]);
+  });
+
+  it('full recovery reseeds pair the reliable lane with one volatile copy', () => {
     const cm = new ConnectionManager();
     class VolatileWs extends FakeWs {
       volatile: Uint8Array[] = [];
@@ -183,7 +199,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     cm.register('a', asWs(ws));
     cm.beginCollect();
     const frame = new Uint8Array([0x54, 0x1B, 1, 2, 3]);
-    expect(cm.sendBinaryToPlayer('a', frame, true, true)).toBe('sent');
+    expect(cm.sendBinaryToPlayer('a', frame, true, true, true)).toBe('sent');
     cm.flushOutboxes();
     expect(ws.volatile).toEqual([frame]);
     expect(ws.reliableBin).toEqual([frame]);
