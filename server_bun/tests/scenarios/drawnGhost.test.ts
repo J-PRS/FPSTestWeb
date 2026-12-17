@@ -562,6 +562,36 @@ describe('scenario: painted connect inside slack', () => {
     expect(room.health.get('shot.paintRescueLive') ?? 0).toBeGreaterThan(0);
   });
 
+  it('live validation anchors exact paints at the clock-independent victim epoch', () => {
+    const { room, vic } = pair();
+    const victim = room.players.getPlayer('vic')!;
+    const start = wallNow();
+    const fireWall = start - 300;
+    const paintWall = fireWall + 200;
+    const clockError = 60;
+    // Correct epoch: paintWall, z=0. Legacy absolute-stamp epoch reads
+    // 60ms newer, after the z=10 move, and must fail the victim gate.
+    victim.position = { x: vic.x, y: vic.y, z: 10 };
+    victim.velocity = { x: 0, y: 0, z: 3 };
+    victim.history.length = 0;
+    victim.history.push(
+      { t: wallMs(fireWall), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 3 },
+      { t: wallMs(paintWall - 10), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 3 },
+      { t: wallMs(paintWall + 30), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 3 },
+      { t: wallMs(start), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 3 },
+    );
+    const row = { at: wallMs(start), pt: paintWall + clockError, viewLagMs: 0, shot: 'shotC', direct: true, x: vic.x, y: vic.y, z: 0 };
+    room.players.getPlayer('sh')!.aimGhosts = new Map([['vic', row]]);
+    room.players.getPlayer('sh')!.aimGhostShots = new Map([['vic|shotC', row]]);
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
+      { shotId: 'shotC', lagS: 0.3, fireAt: fireWall + clockError });
+    step(room, 40);
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+    expect(room.health.get('shot.paintRescueLive') ?? 0).toBeGreaterThan(0);
+  });
+
   it('a shot-exact report does not rescue a shell it did not name', () => {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
