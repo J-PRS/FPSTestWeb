@@ -29,5 +29,9 @@ export function createProjectileRegistry(): ProjectileRegistry {
 /** Per-session nonce - `s${seq}` alone collides across clients: B's shell
  *  s5 gone would bind to A's own s5 via the shotId fallback (the
  *  traj-epoch bind:-1 9s-vs-1s false kills). Prefix every minted id. */
-const SHOT_NONCE = `x${Math.random().toString(36).slice(2, 7)}`;
-export const nextShotId = (registry: { seq: number }): string => `s${SHOT_NONCE}${(registry.seq += 1)}`;
+// Prefix length is protocol-bound: position paint reports carry exactly
+// 10 shot bytes. Five random base36 chars plus a base36 sequence keeps
+// every id intact through 1.67m pulls/session; decimal digits outgrew
+// the tail at pull 1000 and silently disabled exact attribution.
+const SHOT_NONCE = Math.random().toString(36).slice(2, 7);
+export const nextShotId = (registry: { seq: number }): string => `s${SHOT_NONCE}${(registry.seq += 1).toString(36)}`;

@@ -90,6 +90,13 @@ describe('position frame round-trip', (): void => {
     const reused = decodePosition(encodePosition(pos, rot, vel, 9, 12), scratch)!;
     expect(reused.aim).toBeUndefined();
   });
+
+  it('round-trips a full 10-byte shot id without truncation', (): void => {
+    const aim = { wid: 42, x: 10.5, y: 60.25, z: -7.75, pt: 123_456, shot: 'sabcdezzzz' };
+    const d = decodePosition(encodePosition({ x: 1, y: 2, z: 3 }, { yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0 }, 7, 12, { aim }))!;
+    expect(d.aim?.shot).toBe(aim.shot);
+    expect(d.aim?.pt).toBe(aim.pt);
+  });
 });
 
 describe('inputMove binary round-trip', (): void => {
