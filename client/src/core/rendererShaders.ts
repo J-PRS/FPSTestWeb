@@ -195,6 +195,172 @@ export const XBR_GLSL = /* glsl */ `
     }
   `;
 
+// AMD FidelityFX FSR1 EASU - fp32 port of AMD's MIT-licensed reference
+// (GPUOpen-Effects/FidelityFX-FSR, ffx_fsr1.h, (c) 2021 AMD), structure
+// follows the Babylon.js WebGL2 port (textureGather emulated via
+// texelFetch). Perf adaptation vs both references: the three
+// channel-split gathers per position collapse into ONE vec4 gather -
+// 16 texelFetch calls per output pixel instead of 48 scalar ones.
+// Directionally-anisotropic lanczos2-ish kernel shaped by local edge
+// direction, clamped to the central 2x2 min/max so it cannot ring.
+// con0..con3 are the FsrEasuCon constants, computed CPU-side per resize.
+export const EASU_GLSL = /* glsl */ `
+    uniform vec4 con0;
+    uniform vec4 con1;
+    uniform vec4 con2;
+    uniform vec4 con3;
+    uniform float rcasSharp; // linear lobe scale, 0 = sharpening off
+
+    float easuRcp(float a) { return 1.0 / max(a, 1.0e-5); }
+    float easuLum(vec3 c) { return c.b * 0.5 + (c.r * 0.5 + c.g); }
+
+    // One vec4 fetch per footprint texel, GLSL textureGather ordering:
+    //   [0]=(0,1) [1]=(1,1) [2]=(1,0) [3]=(0,0), base = floor(p*size - 0.5).
+    mat4 easuGather(vec2 p) {
+      ivec2 ts = textureSize(inputBuffer, 0);
+      ivec2 mx = ts - ivec2(1);
+      ivec2 base = ivec2(floor(p * vec2(ts) - 0.5));
+      return mat4(
+        texelFetch(inputBuffer, clamp(base + ivec2(0, 1), ivec2(0), mx), 0),
+        texelFetch(inputBuffer, clamp(base + ivec2(1, 1), ivec2(0), mx), 0),
+        texelFetch(inputBuffer, clamp(base + ivec2(1, 0), ivec2(0), mx), 0),
+        texelFetch(inputBuffer, clamp(base + ivec2(0, 0), ivec2(0), mx), 0));
+    }
+
+    void easuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len,
+        float lob, float clp, vec3 c) {
+      vec2 v;
+      v.x = (off.x * dir.x) + (off.y * dir.y);
+      v.y = (off.x * (-dir.y)) + (off.y * dir.x);
+      v *= len;
+      float d2 = min(v.x * v.x + v.y * v.y, clp);
+      // Lanczos2 approximation without sin/rcp/sqrt (AMD's polynomial).
+      float wB = 2.0 / 5.0 * d2 - 1.0;
+      float wA = lob * d2 - 1.0;
+      wB *= wB;
+      wA *= wA;
+      wB = 25.0 / 16.0 * wB - (25.0 / 16.0 - 1.0);
+      float w = wB * wA;
+      aC += c * w;
+      aW += w;
+    }
+
+    void easuSet(inout vec2 dir, inout float len, float w,
+        float lA, float lB, float lC, float lD, float lE) {
+      // Direction is the '+' diff; magnitude from both sides of 'c'.
+      float dc = lD - lC;
+      float cb = lC - lB;
+      float lenX = easuRcp(max(abs(dc), abs(cb)));
+      float dirX = lD - lB;
+      dir.x += dirX * w;
+      lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
+      lenX *= lenX;
+      len += lenX * w;
+      float ec = lE - lC;
+      float ca = lC - lA;
+      float lenY = easuRcp(max(abs(ec), abs(ca)));
+      float dirY = lE - lA;
+      dir.y += dirY * w;
+      lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
+      lenY *= lenY;
+      len += lenY * w;
+    }
+
+    // EASU resolve for the current OUTPUT pixel; also emits the 4 ring
+    // neighborhoods (bilinear blends at the N/W/E/S sub-positions around
+    // the resolve point) for the source-domain RCAS sharpen.
+    vec3 easuResolve(vec2 ip, out vec3 rA, out vec3 rB, out vec3 rD, out vec3 rE) {
+      vec2 pp = ip * con0.xy + con0.zw;
+      vec2 fp = floor(pp);
+      pp -= fp;
+      // 12-tap kernel footprint:
+      //    b c
+      //  e f g h
+      //  i j k l
+      //    n o
+      vec2 p0 = fp * con1.xy + con1.zw;
+      vec2 p1 = p0 + con2.xy;
+      vec2 p2 = p0 + con2.zw;
+      vec2 p3 = p0 + con3.xy;
+      mat4 bc = easuGather(p0);
+      mat4 ij = easuGather(p1);
+      mat4 kl = easuGather(p2);
+      mat4 zo = easuGather(p3);
+      // Bilinear weights of the resolve point inside the central 2x2.
+      float wS = (1.0 - pp.x) * (1.0 - pp.y);
+      float wT = pp.x * (1.0 - pp.y);
+      float wU = (1.0 - pp.x) * pp.y;
+      float wV = pp.x * pp.y;
+      vec2 dir = vec2(0.0);
+      float len = 0.0;
+      easuSet(dir, len, wS, easuLum(bc[0].rgb), easuLum(ij[3].rgb), easuLum(ij[2].rgb), easuLum(kl[3].rgb), easuLum(ij[1].rgb));
+      easuSet(dir, len, wT, easuLum(bc[1].rgb), easuLum(ij[2].rgb), easuLum(kl[3].rgb), easuLum(kl[2].rgb), easuLum(kl[0].rgb));
+      easuSet(dir, len, wU, easuLum(ij[2].rgb), easuLum(ij[0].rgb), easuLum(ij[1].rgb), easuLum(kl[0].rgb), easuLum(zo[3].rgb));
+      easuSet(dir, len, wV, easuLum(kl[3].rgb), easuLum(ij[1].rgb), easuLum(kl[0].rgb), easuLum(kl[1].rgb), easuLum(zo[2].rgb));
+      vec2 dir2 = dir * dir;
+      float dirR = dir2.x + dir2.y;
+      bool zro = dirR < (1.0 / 32768.0);
+      dirR = inversesqrt(max(dirR, 1.0e-5));
+      dirR = zro ? 1.0 : dirR;
+      dir.x = zro ? 1.0 : dir.x;
+      dir *= dirR;
+      len = len * 0.5;
+      len *= len;
+      float stretch = (dir.x * dir.x + dir.y * dir.y) * easuRcp(max(abs(dir.x), abs(dir.y)));
+      vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+      float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+      float clp = easuRcp(lob);
+      vec3 min4 = min(min(ij[2].rgb, kl[3].rgb), min(ij[1].rgb, kl[0].rgb));
+      vec3 max4 = max(max(ij[2].rgb, kl[3].rgb), max(ij[1].rgb, kl[0].rgb));
+      vec3 aC = vec3(0.0);
+      float aW = 0.0;
+      easuTap(aC, aW, vec2( 0.0, -1.0) - pp, dir, len2, lob, clp, bc[0].rgb); // b
+      easuTap(aC, aW, vec2( 1.0, -1.0) - pp, dir, len2, lob, clp, bc[1].rgb); // c
+      easuTap(aC, aW, vec2(-1.0,  1.0) - pp, dir, len2, lob, clp, ij[0].rgb); // i
+      easuTap(aC, aW, vec2( 0.0,  1.0) - pp, dir, len2, lob, clp, ij[1].rgb); // j
+      easuTap(aC, aW, vec2( 0.0,  0.0) - pp, dir, len2, lob, clp, ij[2].rgb); // f
+      easuTap(aC, aW, vec2(-1.0,  0.0) - pp, dir, len2, lob, clp, ij[3].rgb); // e
+      easuTap(aC, aW, vec2( 1.0,  1.0) - pp, dir, len2, lob, clp, kl[0].rgb); // k
+      easuTap(aC, aW, vec2( 2.0,  1.0) - pp, dir, len2, lob, clp, kl[1].rgb); // l
+      easuTap(aC, aW, vec2( 2.0,  0.0) - pp, dir, len2, lob, clp, kl[2].rgb); // h
+      easuTap(aC, aW, vec2( 1.0,  0.0) - pp, dir, len2, lob, clp, kl[3].rgb); // g
+      easuTap(aC, aW, vec2( 1.0,  2.0) - pp, dir, len2, lob, clp, zo[2].rgb); // o
+      easuTap(aC, aW, vec2( 0.0,  2.0) - pp, dir, len2, lob, clp, zo[3].rgb); // n
+      // RCAS ring: bilinear blends at the cross sub-positions (FSR-Lite /
+      // atyuwen tap grouping) - pure ALU over taps already in registers.
+      rA = wS * bc[0].rgb + wT * bc[1].rgb + wU * ij[2].rgb + wV * kl[3].rgb; // (b,c,f,g) top
+      rB = wS * ij[3].rgb + wT * ij[2].rgb + wU * ij[0].rgb + wV * ij[1].rgb; // (e,f,i,j) left
+      rD = wS * kl[3].rgb + wT * kl[2].rgb + wU * kl[0].rgb + wV * kl[1].rgb; // (g,h,k,l) right
+      rE = wS * ij[1].rgb + wT * kl[0].rgb + wU * zo[3].rgb + wV * zo[2].rgb; // (j,k,n,o) bottom
+      return min(max4, max(min4, aC / aW));
+    }
+
+    // Source-domain RCAS (FSR-Lite/atyuwen single-pass design): the ring
+    // neighborhoods are bilinear blends of the taps EASU already fetched -
+    // zero extra texture work versus ~5x cost of recomputing the exact
+    // post-EASU cross. Deviation from reference RCAS: sharpening acts at
+    // source-texel spacing (wider unsharp mask) instead of output-pixel
+    // spacing; visually near-identical and arguably matched to crunchy input.
+    // Canonical fp32 limiter math from ffx_fsr1.h FsrRcasF; lobe scale
+    // arrives as the rcasSharp uniform (linear, exp2(-stops) units).
+    void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+      vec2 ip = floor(gl_FragCoord.xy);
+      vec3 b, d, f, h;
+      vec3 e = easuResolve(ip, b, d, f, h);
+      float sharp = rcasSharp;
+      const float RCAS_LIMIT = 0.25 - (1.0 / 16.0);
+      vec3 mn4 = min(min(b, d), min(f, h));
+      vec3 mx4 = max(max(b, d), max(f, h));
+      vec3 hitMin = min(mn4, e) / (4.0 * mx4 + 1e-6);
+      vec3 hitMax = (1.0 - max(mx4, e)) / (4.0 * mn4 - 4.0 - 1e-6);
+      vec3 lobe3 = max(-hitMin, hitMax);
+      float lobe = max(-RCAS_LIMIT, min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * sharp;
+      float rcpL = 1.0 / (4.0 * lobe + 1.0);
+      vec3 rgb = (lobe * (b + d + h + f) + e) * rcpL;
+      outputColor = vec4(rgb, inputColor.a);
+    }
+  `;
+
 // Tone-map pass - renders to a composer target DON'T apply tone mapping
 // (three only applies ACES when rendering straight to canvas), so without
 // this the whole composer path outputs a brighter, desaturated grade:

@@ -21,7 +21,7 @@ import {
 } from './config.js';
 import { registerCompileHook } from './compileHook.js';
 import { makeCompilePipeline } from './compilePipeline.js';
-import { UPSCALE_GLSL, XBR_GLSL, ACES_GLSL, LENS_DIRT_GLSL, SANITIZE_GLSL, BLOOM_MERGE_GLSL, RETRO_GLSL, VIBRANCE_GLSL, VIGNETTE_GLSL } from './rendererShaders.js';
+import { UPSCALE_GLSL, XBR_GLSL, EASU_GLSL, ACES_GLSL, LENS_DIRT_GLSL, SANITIZE_GLSL, BLOOM_MERGE_GLSL, RETRO_GLSL, VIBRANCE_GLSL, VIGNETTE_GLSL } from './rendererShaders.js';
 import { setFxBufferHeight } from './fxViewport.js';
 
 export interface RendererSetup {
@@ -125,7 +125,7 @@ function resolveModes(): RenderModes {
   const ps = urlParams.get('pscale');
   if (ps !== null) {pscale = Math.min(8, Math.max(0.5, Number.parseFloat(ps) || 1));}
   const pm = urlParams.get('pmode');
-  if (pm !== null) {pmode = Math.min(3, Math.max(0, Number.parseInt(pm, 10) || 0));}
+  if (pm !== null) {pmode = Math.min(4, Math.max(0, Number.parseInt(pm, 10) || 0));}
   const pp = urlParams.get('postpro');
   if (pp !== null) {postproEnabled = pp === 'on';}
   const bm = urlParams.get('bloom');
@@ -284,6 +284,28 @@ class VmRenderPass extends RenderPass {
   }
 }
 
+/** FSR1 EASU - the upscaler actually designed for live 3D content
+ *  (edge-adaptive anisotropic lanczos, dering-clamped). Same chain-end
+ *  upscale slot as xBR: exactly one of upscale/xbr/easu is ever enabled. */
+function makeEasuPass(camera: THREE.Camera): { easuPass: EffectPass; easuEffect: Effect } {
+  const easuEffect = new Effect('EASU', EASU_GLSL, {
+    blendFunction: BlendFunction.NORMAL,
+    uniforms: new Map<string, THREE.Uniform>([
+      ['con0', new THREE.Uniform(new THREE.Vector4())],
+      ['con1', new THREE.Uniform(new THREE.Vector4())],
+      ['con2', new THREE.Uniform(new THREE.Vector4())],
+      ['con3', new THREE.Uniform(new THREE.Vector4())],
+      // ?rcas=0..1 linear lobe scale for live tuning; 0 = pure EASU.
+      // 0.3 (~1.7 stops) default: 0.5 stops read overcooked on this input.
+      ['rcasSharp', new THREE.Uniform(((): number => {
+        const r = urlParams.get('rcas');
+        return r === null ? 0.3 : Math.min(1, Math.max(0, Number.parseFloat(r) || 0));
+      })())],
+    ]),
+  });
+  return { easuPass: new EffectPass(camera, easuEffect), easuEffect };
+}
+
 function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
     camera: THREE.PerspectiveCamera, modes: RenderModes) {
   const { bloomEnabled, postproEnabled, pmode, dirtOff } = modes;
@@ -386,6 +408,8 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   });
   const xbrPass = new EffectPass(camera, xbrEffect);
 
+  const { easuPass, easuEffect } = makeEasuPass(camera);
+
   // AA runs LAST - on the display-res frame after the upscale passes, so
   // it smooths real output edges (post-tonemap LDR is what FXAA/SMAA are
   // designed for). MSAA isn't a pass at all: it multisamples the composer
@@ -432,6 +456,7 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   // nothing downstream needed the low-res input.
   composer.addPass(upscalePass);
   composer.addPass(xbrPass);
+  composer.addPass(easuPass);
   /** lv>0 = color steps per channel (256/64/16/8 presets). */
   function applyRetro(lv: number): void {
     retroEffect.uniforms.get('levels')!.value = lv;
@@ -443,6 +468,7 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   upscalePass.enabled = pmode === 2; // dithered; upscalePass is Bayer-only now - smooth runs the xBR pass
   upscaleEffect.uniforms.get('mode')!.value = 2;
   xbrPass.enabled = false;
+  easuPass.enabled = false;
 
   // postprocessing's autoRenderToScreen only flags the LAST pass in the
   // array - upscalePass - so disabling it (every non-pixelated mode)
@@ -478,10 +504,10 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   const dumpPasses = (): string[] => ([
     ['scene', scenePass], ['sanitize', sanitizePass], ['bloom', bloomMergePass],
     ['grade', gradePass], ['fxaa', fxaaPass], ['smaa', smaaPass],
-    ['retro', retroPass], ['upscale', upscalePass], ['xbr', xbrPass],
+    ['retro', retroPass], ['upscale', upscalePass], ['xbr', xbrPass], ['easu', easuPass],
   ] as [string, Pass][]).map(([n, p]): string => `${n}${p.enabled ? '' : ':off'}${p.renderToScreen ? '>SCR' : ''}`);
 
-  return { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses };
+  return { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses };
 }
 
 // Canvas sizing for every pixel/res path - hard modes render into a
@@ -658,7 +684,8 @@ function pmodeEff(pix: PixState): number {
  *  multisamples the low-res buffer itself (pre-upscale AA), which is a
  *  legitimate look in every mode, so only FXAA/SMAA get forced off. */
 function aaEff(pix: PixState): number {
-  return pmodeEff(pix) === 1 && (pix.aaMode === 1 || pix.aaMode === 2) ? 0 : pix.aaMode;
+  const pm = pmodeEff(pix);
+  return (pm === 1 || pm === 4) && (pix.aaMode === 1 || pix.aaMode === 2) ? 0 : pix.aaMode;
 }
 
 // At 1x the non-RAW buttons are dead options (no low-res buffer to
@@ -680,7 +707,7 @@ function syncPmodeLocks(pix: PixState): void {
 // mid-chain pass). Locked reads as OFF so an armed-but-dead pick
 // doesn't display as active.
 function syncAALocks(pix: PixState): void {
-  const locked = pmodeEff(pix) === 1;
+  const locked = pmodeEff(pix) === 1 || pmodeEff(pix) === 4;
   const row = document.getElementById('aa-row');
   row?.querySelectorAll('button').forEach((b): void => {
     const v = Number((b as HTMLElement).dataset['v'] ?? 0);
@@ -696,6 +723,9 @@ interface PixDeps {
   xbrEffect: Effect;
   upscalePass: EffectPass;
   xbrPass: EffectPass;
+  easuEffect: Effect;
+  easuPass: EffectPass;
+  canvas: HTMLCanvasElement;
   settings: typeof settings;
   syncRenderToScreen: () => void;
   updateRendererSize: () => void;
@@ -732,14 +762,28 @@ function applyBufferSizes(pix: PixState, pd: PixDeps): void {
   pd.upscalePass.enabled = pix.pscale > 1 && pmodeEff(pix) === 2;
   pd.xbrPass.enabled = (pix.pscale > 1 && pmodeEff(pix) === 1) ||
     (pix.resScale < 1 && pix.pscale === 1 && pd.settings.get('fps-filter') === 2);
+  pd.easuPass.enabled = pix.pscale > 1 && pmodeEff(pix) === 4;
   pd.syncRenderToScreen();
   // composer.setSize() also resizes the canvas - restore whichever canvas
   // sizing the active pixel mode wants.
   pd.updateRendererSize();
+  // EASU constants (FsrEasuCon, inputViewport == full input buffer).
+  // AFTER updateRendererSize: the canvas must carry its final size, since
+  // the output half of the ratio is the renderToScreen pass's device-px
+  // target. Input half truth-sourced from the live buffer, so the math is
+  // correct regardless of how postprocessing applies pixelRatio internally.
+  const iw = pd.composer.inputBuffer.width, ih = pd.composer.inputBuffer.height;
+  const cw = pd.canvas.width, ch = pd.canvas.height;
+  if (iw > 0 && ih > 0 && cw > 0 && ch > 0) {
+    pd.easuEffect.uniforms.get('con0')!.value.set(iw / cw, ih / ch, 0.5 * iw / cw - 0.5, 0.5 * ih / ch - 0.5);
+    pd.easuEffect.uniforms.get('con1')!.value.set(1 / iw, 1 / ih, 1 / iw, -1 / ih);
+    pd.easuEffect.uniforms.get('con2')!.value.set(-1 / iw, 2 / ih, 1 / iw, 2 / ih);
+    pd.easuEffect.uniforms.get('con3')!.value.set(0, 4 / ih, 0, 0);
+  }
 }
 function setPixel(pix: PixState, pd: PixDeps, scale: number, mode: number, persist = true): void {
   pix.pscale = Math.min(8, Math.max(0.5, scale)); // 0.5 = 2× supersample (dev probe)
-  pix.pmode = Math.min(3, Math.max(0, mode));
+  pix.pmode = Math.min(4, Math.max(0, mode));
   if (persist) { pd.settings.set('fps-pscale', pix.pscale); pd.settings.set('fps-pmode', pix.pmode); }
   pd.syncRenderToScreen();
   // ATKINSON bypasses the pd.composer entirely - the passes can't run
@@ -806,7 +850,7 @@ pd.marks.pmode = wireSegRow('pmode-row', (): number => pix.pmode,
 syncPmodeLocks(pix); // boot: 1× scale starts with non-RAW locked
 // applyAA wrapper takes the picked v (wireAARow calls it before onChange
 // updates our pix.aaMode) - clamps to 0 whenever a non-RAW mode is live.
-wireAARow((v): void => pd.applyAA(pmodeEff(pix) === 1 && (v === 1 || v === 2) ? 0 : v), (v): void => { pix.aaMode = v; });
+wireAARow((v): void => pd.applyAA((pmodeEff(pix) === 1 || pmodeEff(pix) === 4) && (v === 1 || v === 2) ? 0 : v), (v): void => { pix.aaMode = v; });
 syncAALocks(pix); // boot: non-RAW pixel mode starts with AA locked
 
 // COLORS row: palette-level presets, persisted like the AA pick.
@@ -913,7 +957,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   document.body.append(fsCanvas); // after gl: DOM order = the z-order
 
   const cc = makeComposer(renderer, scene, camera, modes);
-  const { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses } = cc;
+  const { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses } = cc;
 
   // composer.setSize() also resizes the canvas - set buffers first, then
   // restore whichever canvas sizing the pixel mode wants (it never shrinks).
@@ -921,7 +965,8 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   // Toggle buttons patch in below after wireToggleButtons - they are
   // only read inside click callbacks, never during boot.
   const pd = {
-    composer, upscaleEffect, xbrEffect, upscalePass, xbrPass, settings,
+    composer, upscaleEffect, xbrEffect, easuEffect, upscalePass, xbrPass, easuPass, settings,
+    canvas: renderer.domElement,
     syncRenderToScreen, updateRendererSize, overscanSize, setFxBufferHeight,
     applyAA, gradePass, bloomMergePass, dirtEffect, modes, marks,
   } as unknown as PixDeps;
@@ -1005,7 +1050,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   // Residual: SMOOTH/xBR upscale + postpro-off still lacks a terminal
   // encode - a debug-tier combo, not a user tier.
   const needsComposerNow = (): boolean => pix.postproEnabled || pix.retroPick > 0 ||
-    (pix.pscale > 1 && (pix.pmode === 1 || pix.pmode === 2)) ||
+    (pix.pscale > 1 && (pix.pmode === 1 || pix.pmode === 2 || pix.pmode === 4)) ||
     (pix.resScale < 1 && pix.pscale === 1 && settings.get('fps-filter') === 2);
 
   // Alt+Q render census - the pipeline state that produced the frame:
