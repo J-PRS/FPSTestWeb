@@ -74,6 +74,7 @@ export interface CollideHost extends SweepHost {
   readonly config: ProjectileConfig;
   readonly shotOrigin: THREE.Vector3;
   readonly shotId: string | null;
+  readonly pullShotId: string | null;
   readonly hitPoint: THREE.Vector3;
   hitPointValid: boolean;
   hitX: number; hitY: number; hitZ: number; hitT: number;
@@ -320,7 +321,7 @@ export class ProjCollide {
     const {h} = this;
     // Player-authored shells deliberately leave shooterId null; bot shells
     // stamp theirs. tagged= is exact own-shot paint attribution, not botness.
-    const exactOwnPaint = ((h as { shooterId?: string | null }).shooterId == null || (h as { shooterId?: string | null }).shooterId === 'local') && h.shotId !== undefined;
+    const exactOwnPaint = ((h as { shooterId?: string | null }).shooterId == null || (h as { shooterId?: string | null }).shooterId === 'local') && (h.pullShotId ?? h.shotId) != null;
     if (this.checkLocalPlayer(remotePlayers, terrain)) {return true;}
     if (!remotePlayers) {return false;}
     for (const [playerId, playerPos] of remotePlayers) {
@@ -345,7 +346,7 @@ export class ProjCollide {
           h.pierceQueue.push({ playerId });
           // Same contract as the terminal hit below - a pierced victim
           // was still predicted; last stamper wins the single slot.
-          noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
+          noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.pullShotId ?? h.shotId ?? undefined);
           if (exactOwnPaint) {paintCensus.ownShellPaints += 1;}
           continue;
         }
@@ -353,7 +354,7 @@ export class ProjCollide {
         // Stamp the swept ghost spot - the uplink re-reports it for the
         // shell's adjudication window (see ghostClaim.ts contract).
         // playerPos.y is eye height; the report contract wants feet.
-        noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
+        noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.pullShotId ?? h.shotId ?? undefined);
         if (exactOwnPaint) {paintCensus.ownShellPaints += 1;}
         if (h.config.sticks) {
           h.stickAt(h.hitPoint, undefined, playerId, remotePlayers);
