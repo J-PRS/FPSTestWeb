@@ -732,13 +732,32 @@ export function trailDriverCount(): number { return drivers.size; }
 
 export class TrailDriver {
   private readonly last = new THREE.Vector3(Number.NaN, 0, 0);
+  private readonly ribbonEpochs = new WeakMap<object, number>();
   constructor(
     private readonly host: TrailDriverHost,
     private readonly emitters: DriveLayer[],
     private readonly ribbons: DriveRibbon[] = [],
   ) {
-    for (const r of this.ribbons) {r.follow = host.pos; r.followManaged = true;}
+    for (const r of this.ribbons) {this.bindRibbon(r);}
     drivers.add(this);
+  }
+
+  private bindRibbon(r: DriveRibbon): void {
+    r.follow = this.host.pos;
+    r.followManaged = true;
+    const epoch = (r as { acquireEpoch?: number }).acquireEpoch;
+    if (epoch !== undefined) {this.ribbonEpochs.set(r, epoch);}
+  }
+
+  /** A probe can revive when the SAME pooled object is reissued before the
+   *  leaked driver's next tick. The acquisition epoch still names the old
+   *  checkout, so reuse never adopts the new owner's slot. */
+  private deadRibbon(r: DriveRibbon): boolean {
+    const probe = (r as { slotAlive?: () => boolean }).slotAlive;
+    if (probe !== undefined && !probe.call(r)) {return true;}
+    const epoch = (r as { acquireEpoch?: number }).acquireEpoch;
+    const bound = this.ribbonEpochs.get(r);
+    return epoch !== undefined && bound !== undefined && epoch !== bound;
   }
   release(): void { drivers.delete(this); }
 
@@ -768,8 +787,7 @@ export class TrailDriver {
   /** Late-acquired ribbon joins the managed list - same follow bind and
    *  same worldpos push/jump-clear the ctor ribbons get. */
   add(r: DriveRibbon): void {
-    r.follow = this.host.pos;
-    r.followManaged = true;
+    this.bindRibbon(r);
     this.ribbons.push(r);
   }
 
@@ -821,10 +839,9 @@ export class TrailDriver {
     // drivers always carry [trail]: they leaked forever (zombiesoak
     // 2026-12-14: pushes into pooled slots from live updateVfx ticks).
     return this.ribbons.length > 0 && this.ribbons.every((r) => {
-      const probe = (r as { slotAlive?: () => boolean }).slotAlive;
       // No liveness probe = death unprovable - default alive: a wrong
       // eject kills live emission, a wrong keep only leaks a tick.
-      return probe !== undefined && !probe.call(r);
+      return (r as { slotAlive?: () => boolean }).slotAlive !== undefined && this.deadRibbon(r);
     });
   }
 
@@ -850,8 +867,7 @@ export class TrailDriver {
         // 2026-12-14: proj:plasmagun/disc over the wire). No splice -
         // driver.ribbons IS the owner's array by design (driver.add
         // relies on the sharing); an unprobeable handle defaults alive.
-        const probe = (r as { slotAlive?: () => boolean }).slotAlive;
-        if (probe !== undefined && !probe.call(r)) {continue;}
+        if ((r as { slotAlive?: () => boolean }).slotAlive !== undefined && this.deadRibbon(r)) {continue;}
         r.push(pos, vel);
       }
     }

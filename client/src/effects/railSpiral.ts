@@ -112,6 +112,7 @@ export class RailSpiral implements DriveRibbon {
   // the delegation a coil reads as a dead slot and the self-eject would
   // kill live railgun drivers on their first tick.
   slotAlive(): boolean { return this.ribbon.alive; }
+  get acquireEpoch(): number { return this.ribbon.acquireEpoch; }
   get done(): boolean { return this.ribbon.done; }
   dbg(): ReturnType<RibbonTrail['dbg']> { return this.ribbon.dbg(); }
 }

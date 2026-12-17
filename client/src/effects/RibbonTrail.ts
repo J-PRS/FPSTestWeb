@@ -378,9 +378,15 @@ RibbonTrail.reapedStale += 1;
   // to two owners). The stale-owner reaper in sweepStale makes a second
   // dispose possible, so the guard lives here, not at the call sites.
   private inPool = false;
+  /** Pooled-object acquisition epoch. Slot generation cannot distinguish
+   *  reuse of THIS object: a leaked driver holding the same instance would
+   *  otherwise adopt the new owner's slot as its own. */
+  private epoch = 0;
+  get acquireEpoch(): number { return this.epoch; }
 
   private claimSlot(scene: THREE.Scene): void {
     this.inPool = false;
+    this.epoch += 1;
     // Ownership resumes NOW - a pooled ribbon kept its previous owner's
     // lastUpdateAt, so sweepStale read it as a stale done corpse and
     // disposed it out from under the new owner: the still-referenced

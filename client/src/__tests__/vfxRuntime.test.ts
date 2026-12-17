@@ -221,6 +221,20 @@ describe('TrailDriver', (): void => {
     expect(rib.pushes).toBe(pushesAtEject); // ejected - no more ticks, no zombie pushes
   });
 
+  it('a reissued pooled ribbon object does not revive a leaked driver', (): void => {
+    const host = { pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(10, 0, 0) };
+    const layer = fakeLayer();
+    const rib = { pushes: 0, acquireEpoch: 1,
+      push(): void {this.pushes += 1; }, clear(): void { return; },
+      slotAlive: (): boolean => true };
+    const d = new TrailDriver(host, [layer], [rib]);
+    host.pos.x += 1; d.tick(0.016);
+    expect(rib.pushes).toBe(1);
+    rib.acquireEpoch = 2; // same object checked out by a new owner before this driver's next tick
+    host.pos.x += 1; d.tick(0.016);
+    expect(rib.pushes).toBe(1);
+  });
+
   it('release() unregisters - updateVfx no longer ticks it', (): void => {
     const host = { pos: new THREE.Vector3(), vel: new THREE.Vector3(1, 0, 0) };
     const layer = fakeLayer();
