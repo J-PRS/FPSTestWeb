@@ -974,8 +974,9 @@ function victimhitLines(): string[] {
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
   // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design),
   // d=-4 rows are unattributable weapons (multi-stage carriers, burst
-  // fans whose pellets share one shotId) - none are measurements.
-  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
+  // fans whose pellets share one shotId), and d=-5 rows are hit-before-
+  // terminal-gone ordering artifacts - none are measurements.
+  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
   const quarantined = judgeableAll.filter(v => v.q === true).length;
   // q rows rode a frame stall: the scan-time victim position sat the
   // stall length past the hit epoch - artifact by construction. They
@@ -1055,7 +1056,7 @@ registerDiag('parity', () => ({
   // shotId-less rows excluded, same rule as victimhitLines) - noshell is
   // the replication-gap count, >2m the WYSIWYG-break count.
   vh: (() => {
-    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
+    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
     const shellRows = judgeable.filter(v => v.d >= 0);
     const found = shellRows.map(v => v.d);
     const shellXs = shellRows.map(v => victimhitShellExcess(v));

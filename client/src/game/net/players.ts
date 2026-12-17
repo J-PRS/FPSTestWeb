@@ -436,7 +436,8 @@ function victimhitUnreliableWt(wt: number | undefined): boolean {
  *  trips), -3 no shotId on the hit edge (melee/hitscan mint no shell),
  *  -4 unattributable weapon (multi-stage carrier, or a burst fan whose
  *  pellets share one shotId - the exact match can marry any sibling
- *  corpse). Positive = shell-vs-victim distance, the measurement. */
+ *  corpse), -5 exact non-pierce shell still live because the hit edge
+ *  outran terminal lifecycle. Positive = shell-vs-victim distance. */
 function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
   // Without the killing shotId there is no attribution chain at all;
   // nearest shells are especially meaningless here because melee and
@@ -444,6 +445,7 @@ function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: n
   // flying nearby. Unknown is honest evidence; a guess is not.
   if (hitShotId === undefined) {return -3;}
   if (scan.best !== Infinity) {return victimhitUnreliableWt(scan.bestWt) ? -4 : scan.best;}
+  if (scan.src === 'exact-live') {return -5;} // hit outran terminal gone - ordering artifact, not geometry
   return nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
 }
 
@@ -509,8 +511,14 @@ function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimPos:
 
 function exactScanResult(exactLive: { d: number; wt: number | undefined; shell: string } | undefined,
   exactSrc: string, corpse: NonNullable<ReturnType<typeof corpseByShotId>> | undefined, shellCount: number, victimPos: THREE.Vector3): ShellScan {
-  if (exactLive) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount, shell: exactLive.shell };}
+  // Terminal truth wins over a still-flying replica. For non-pierce
+  // shells an exact LIVE match after the server already paid the hit is
+  // usually causal reordering: the volatile hit edge outran that shell's
+  // terminal gone edge. Measuring it immediately convicts the network
+  // with meters of phantom divergence (the 30-130m victimhit rows).
   if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos) };}
+  if (exactLive && getWeaponStats(exactLive.wt ?? -1)?.pierce) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount, shell: exactLive.shell };}
+  if (exactLive) {return { best: Infinity, bestWt: exactLive.wt, src: 'exact-live', shellCount, shell: exactLive.shell };}
   return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
 }
 
@@ -573,6 +581,7 @@ function victimhitWarnable(best: number, src: string, bestWt: number | undefined
 }
 
 function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitShotId?: string): void {
+  if (scan.src === 'exact-live') {return;} // causal ordering artifact - wait for the terminal corpse instead of wolf-crying
   const { best, bestWt } = scan;
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we

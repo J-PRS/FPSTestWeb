@@ -18,7 +18,7 @@ function depsFor(projectiles: unknown[]): Deps {
 }
 
 describe('victimhit exact attribution', (): void => {
-  it('a shotId hit measures the exact live shell, not a nearer sibling', (): void => {
+  it('a non-pierce exact live shell is ordering-pending, not hit geometry', (): void => {
     const shooter = `vh-live-${Date.now()}`;
     const scan = scanNearestShell(
       depsFor([shell(shooter, 'wrong', 1), shell(shooter, 'exact', 5)]),
@@ -26,16 +26,28 @@ describe('victimhit exact attribution', (): void => {
       new THREE.Vector3(0, 0, 0),
       'exact',
     );
+    expect(scan.src).toBe('exact-live');
+    expect(scan.best).toBe(Infinity);
+    expect(scan.shell).toContain('live sa0.40 ro1.0 popwire');
+  });
+
+  it('a piercing exact live shell remains a legitimate measurement', (): void => {
+    const shooter = `vh-pierce-${Date.now()}`;
+    const scan = scanNearestShell(
+      depsFor([shell(shooter, 'exact', 5, 20)]),
+      shooter,
+      new THREE.Vector3(0, 0, 0),
+      'exact',
+    );
     expect(scan.src).toBe('exact');
     expect(scan.best).toBeCloseTo(5);
-    expect(scan.shell).toContain('live sa0.40 ro1.0 popwire');
   });
 
   it('an exact corpse wins, but an exact miss is unknown rather than nearest-guess noise', (): void => {
     const shooter = `vh-corpse-${Date.now()}`;
     noteShellCorpse(shooter, 1, { x: 1, y: 0, z: 0 }, 'wrong');
     noteShellCorpse(shooter, 1, { x: 5, y: 0, z: 0 }, 'exact', null, { shellAge: 0.7, renderOff: 2.5, pop: 'wire', truth: { x: 0.5, y: 0, z: 0 } });
-    const exact = scanNearestShell(depsFor([]), shooter, new THREE.Vector3(0, 0, 0), 'exact');
+    const exact = scanNearestShell(depsFor([shell(shooter, 'exact', 1)]), shooter, new THREE.Vector3(0, 0, 0), 'exact');
     expect(exact.src).toBe('exact');
     expect(exact.best).toBeCloseTo(5);
     expect(exact.shell).toContain('sa0.70 ro2.5 popwire td0.5');

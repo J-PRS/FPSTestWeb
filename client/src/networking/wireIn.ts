@@ -932,8 +932,10 @@ dropCensus.total += 1;
   private hitSeqGate(seq: number | undefined): boolean {
     if (seq === undefined) {return true;}
     if (seq <= this.lastHitSeq) {
+      // Expected redundancy traffic: three copies of every hit make exact
+      // duplicates the normal case, so the census carries the count and
+      // per-frame rows would drown the forensic log.
       dedupCensus.hitSeqDrops += 1;
-      logger.info(`playerHit duplicate/stale seq ${seq} <= ${this.lastHitSeq}`);
       return false;
     }
     // Volatile copies can overtake one another. Accepting a future seq
