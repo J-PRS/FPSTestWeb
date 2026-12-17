@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { ParticleSystem, ConstantValue } from 'three.quarks';
-import { activateSystem, resyncEmission, TrailDriver, live, quarksReap, noteBurstAdmission, vfxPressure, setVfxQualityScale } from '../effects/vfxRuntime.js';
+import { activateSystem, attachSystem, initVfx, resyncEmission, TrailDriver, live, quarksReap, noteBurstAdmission, vfxBatcher, vfxPressure, setVfxQualityScale } from '../effects/vfxRuntime.js';
 import { wallClockSweepAll } from '../effects/arena.js';
 
 interface EmissionState {
@@ -77,6 +77,21 @@ describe('activateSystem (pooled-emitter checkout)', (): void => {
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
     activateSystem(ps, new THREE.Vector3(), q);
     expect(ps.emitter.quaternion.angleTo(q)).toBeLessThan(1e-6);
+  });
+});
+
+describe('attachSystem recovery', (): void => {
+  it('reattaches a system whose batcher/scene ownership was externally torn down', (): void => {
+    const scene = new THREE.Scene();
+    initVfx(scene);
+    const ps = makeSystem();
+    attachSystem(ps);
+    expect(vfxBatcher()!.systemToBatchIndex.has(ps)).toBe(true);
+    vfxBatcher()!.deleteSystem(ps);
+    ps.emitter.removeFromParent();
+    attachSystem(ps);
+    expect(vfxBatcher()!.systemToBatchIndex.has(ps)).toBe(true);
+    expect(ps.emitter.parent).toBe(scene);
   });
 });
 

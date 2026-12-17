@@ -366,7 +366,11 @@ function preexpandBatch(ps: ParticleSystem): void {
 }
 
 export function attachSystem(ps: ParticleSystem): void {
-  if (attached.has(ps)) {return;}
+  // `attached` is only a fast path, not ownership truth: quarks can
+  // self-dispose a system whose emitter loses its Scene root, and early
+  // calls before initVfx used to mark the WeakSet without attaching at
+  // all. Reattach whenever either half of the live attachment is missing.
+  if (attached.has(ps) && batcher?.systemToBatchIndex.has(ps) && ps.emitter.parent === scene) {return;}
   batcher?.addSystem(ps);
   if (batcher?.systemToBatchIndex.has(ps)) {preexpandBatch(ps);}
   scene?.add(ps.emitter);
