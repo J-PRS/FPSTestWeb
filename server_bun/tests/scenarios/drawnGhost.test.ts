@@ -92,6 +92,38 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(hp(room, 'vic')).toBeLessThan(hp0);
   });
 
+  it('viewLag rewinds the painted victim to the rendered wire epoch, not the paint wall instant', () => {
+    const { room, vic } = pair();
+    const victim = room.players.getPlayer('vic')!;
+    // Rendered truth was z=0 around the paint's view epoch, then the
+    // wire moved to z=10. A paint-only timestamp gates the report against
+    // z=10 and refuses; pt+viewLag gates it against z=0, exactly what the
+    // shooter saw. Velocity stays zero so the base slack cannot save it.
+    const now = wallNow();
+    victim.position = { x: vic.x, y: vic.y, z: 10 };
+    victim.velocity = { x: 0, y: 0, z: 0 };
+    victim.history.length = 0;
+    victim.history.push(
+      { t: wallMs(now - 200), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 100), x: vic.x, y: vic.y, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 50), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now), x: vic.x, y: vic.y, z: 10, vx: 0, vy: 0, vz: 0 },
+    );
+    const drawn = { x: vic.x, y: vic.y, z: 0 };
+    const hp0 = hp(room, 'vic');
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: drawn.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotA' });
+    step(room, 6);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: drawn.x, y: drawn.y, z: drawn.z, pt: wallNow() - 20, viewLagMs: 100, shot: 'shotA' },
+    });
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
   it('an unlabeled stale report still expires fast', () => {
     const { room, vic } = pair();
     const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };

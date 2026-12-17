@@ -53,7 +53,7 @@ export interface WebSocketData {
   clientCaps?: { projspawnDup?: 1; projgoneDup?: 1 };
 }
 
-export interface AimGhostReport { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string }
+export interface AimGhostReport { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string; viewLagMs?: number }
 
 export interface PlayerState {
   id: string;

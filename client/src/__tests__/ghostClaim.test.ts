@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { ghostClaim, ghostClaims, noteGhostClaim } from '../game/ghostClaim.js';
+import { notePaintVictimState } from '../game/paintVictimState.js';
 
 describe('painted ghost claim queue', () => {
   beforeEach(() => {
@@ -20,5 +21,11 @@ describe('painted ghost claim queue', () => {
     noteGhostClaim('vic', 1, 2, 3, true, 'shotA');
     noteGhostClaim('vic', 4, 2, 3, true);
     expect(ghostClaim.shot).toBeUndefined();
+  });
+
+  it('pins the victim render staleness onto the exact paint evidence', () => {
+    notePaintVictimState('vicLag', { viewLagMs: 96, simulating: false });
+    noteGhostClaim('vicLag', 1, 2, 3, true, 'shotL');
+    expect(ghostClaims[0]?.viewLagMs).toBe(96);
   });
 });

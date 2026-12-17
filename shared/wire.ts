@@ -61,8 +61,10 @@ export interface WirePosition {
    *  `d` is the shooter's own sweep verdict (1 = painted a direct body
    *  hit) - it rides as a 15th tail byte, so frames carrying it are
    *  15B at the tail. WYSIWYG: the server can't reconstruct what the
-   *  shooter's screen showed better than the shooter. */
-  aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string };
+   *  shooter's screen showed better than the shooter. In the 20/30B
+   *  paint tails the final spare byte carries victim render staleness
+   *  quantized to 4ms, so pt+viewLag names the exact wire epoch drawn. */
+  aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number };
   ping: number;
 }
 
@@ -135,7 +137,7 @@ function packInputFlags(input: { jump: number; ski: number; jet?: number; sprint
 
 // ---- C→S position ----
 
-export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number; sprint?: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } }): Uint8Array {
+export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number; sprint?: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number } }): Uint8Array {
   const { inputSeq, input, aim } = ext ?? {};
   let aimLen = 0;
   if (aim !== undefined) {
@@ -176,7 +178,7 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
  *  stamp truncates to u32 ms - safe because consumers diff it against
  *  wallNow inside a 2s window, where modular arithmetic on the low 32
  *  bits is exact; noteGhost re-expands to full epoch at receive time. */
-function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string }): number {
+function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number }): number {
   let o = oIn;
   d.setUint16(o, aim.wid & 0xFF_FF, true); o += 2;
   d.setFloat32(o, aim.x, true); o += 4;
@@ -194,7 +196,11 @@ function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y:
       }
       o += 10;
     }
-    d.setUint8(((o += 1) - 1), 0);
+    // Spare tail byte, quantized to 4ms: the victim-render staleness at
+    // the paint instant. pt says WHEN the paint happened; this says WHICH
+    // wire epoch the shooter was looking at, so validation need not infer
+    // render time from ping/jitter estimates.
+    d.setUint8(((o += 1) - 1), Math.max(0, Math.min(255, Math.round((aim.viewLagMs ?? 0) / 4))));
   } else if (aim.d === 1) { d.setUint8(((o += 1) - 1), 1); }
   return o;
 }
@@ -278,7 +284,9 @@ function decodeAimTail(d: DataView, o: number, aimLen: number): WirePosition['ai
       }
       if (chars.length > 0) {shot = chars;}
     }
-    const base = db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 as const, pt } : { wid, x: ax, y: ay, z: az, pt };
+    const viewLagMs = d.getUint8(o + (aimLen === 30 ? 29 : 19)) * 4;
+    const lag = viewLagMs > 0 ? { viewLagMs } : {};
+    const base = db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 as const, pt, ...lag } : { wid, x: ax, y: ay, z: az, pt, ...lag };
     return shot === undefined ? base : { ...base, shot };
   }
   const db = aimLen === 15 ? d.getUint8(o + 14) : 0;

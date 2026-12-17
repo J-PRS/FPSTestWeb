@@ -18,7 +18,7 @@ import type { Vec3, PlayerState } from './types.ts';
 import type { BeamContact } from './CombatHandler.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
-import { renderLagOf, renderLagOfTarget, renderLagBoundOf } from './rewind.ts';
+import { renderLagOf, renderLagOfTarget, renderLagBoundOf, paintVictimBackMs } from './rewind.ts';
 import { AIM_GHOST_UNLABELED_MS } from './aimGhostPolicy.ts';
 import { wallNow } from './wallClock.ts';
 import { CONFIG } from './config.ts';
@@ -129,8 +129,7 @@ function beamAnchorSpot(world: BeamSweepWorld, lag: LagCtx, pid: string, t: Play
   const g = lag.shooter?.aimGhosts?.get(pid);
   if (g === undefined || wallNow() - g.at >= AIM_GHOST_UNLABELED_MS) {return null;}
   const speed = dhypot3(t.velocity.x, t.velocity.y, t.velocity.z);
-  const ptBack = g.pt === undefined ? -1 : wallNow() - g.pt;
-  const vt = ptBack >= 0 && ptBack <= 2000 ? rewindPos(t, ptBack, world.field) : tp;
+  const vt = rewindPos(t, paintVictimBackMs(g.pt, g.viewLagMs, back), world.field);
   const slack = 6 + speed * (back + 250) / 1000;
   const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
   const dL = dhypot3(g.x - t.position.x, g.y - t.position.y, g.z - t.position.z);

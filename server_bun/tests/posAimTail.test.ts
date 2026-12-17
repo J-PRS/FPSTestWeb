@@ -38,6 +38,17 @@ describe('position aim tail: paint stamp', () => {
     expect(d?.aim?.d).toBeUndefined();
   });
 
+  it('carries exact shot attribution plus quantized victim render lag in the 30B tail', () => {
+    const pt = EPOCH - 100;
+    const f = encodePosition(POS, ROT, VEL, 7, 40, {
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 1, pt, shot: 'sabczz', viewLagMs: 132 },
+    });
+    const d = decodePosition(f);
+    expect(d?.aim?.shot).toBe('sabczz');
+    expect(d?.aim?.viewLagMs).toBe(132);
+    expect(d?.aim?.d).toBe(1);
+  });
+
   it('legacy 14/15B shapes still decode with no pt', () => {
     const legacy = encodePosition(POS, ROT, VEL, 7, 40, {
       inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },
