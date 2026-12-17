@@ -149,16 +149,16 @@ describe('renderLag bound', () => {
 
   it('clean link: a claimed 800ms binds to the casual floor, not the claim', () => {
     const bound = renderLagBoundOf(() => 0, () => 0, 'p1'); // perfect link - base RENDER_LAG_MS is the minimum
-    expect(bound).toBe(200);
+    expect(bound).toBe(100);
     // The exploit: claim 800 on a clean path - earns the honest base, not 800.
-    expect(renderLagOf(statsP(800), bound)).toBe(200);
-    expect(renderLagOfTarget(statsP(800, { t1: 800 }), 't1', bound)).toBe(200);
+    expect(renderLagOf(statsP(800), bound)).toBe(100);
+    expect(renderLagOfTarget(statsP(800, { t1: 800 }), 't1', bound)).toBe(100);
   });
 
   it('honest claims under the bound pass through', () => {
     const bound = renderLagBoundOf(() => 10, () => 3, 'p1');
     expect(renderLagOf(statsP(100), bound)).toBe(100);
-    expect(renderLagOfTarget(statsP(0, { t1: 150 }), 't1', bound)).toBe(150);
+    expect(renderLagOfTarget(statsP(0, { t1: 120 }), 't1', bound)).toBe(120);
   });
 
   it('bad link: bound still opens to the buffer ceiling', () => {
@@ -166,7 +166,7 @@ describe('renderLag bound', () => {
     // window the measured path justifies, clamped to the 500 ceiling
     // (best-practice cap territory: Riot/Valve tune 200-300ms).
     expect(renderLagBoundOf(() => 400, () => 150, 'p1')).toBe(300);
-    const bound = renderLagBoundOf(() => 100, () => 20, 'p1'); // 200+200+60=460, clamped to the 300 cap
+    const bound = renderLagBoundOf(() => 100, () => 20, 'p1'); // 100+200+60=360, clamped to the 300 cap
     expect(bound).toBe(300);
   });
 

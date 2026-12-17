@@ -322,16 +322,30 @@ export class WtSocketAdapter {
     return false;
   }
 
+  /** Application-layer loss proof: the client only nacks after a real
+   *  tickSeq hole, which is seconds ahead of native QUIC loss inference
+   *  on a burst edge. Arm the same short redundancy window immediately;
+   *  native interval loss still decides whether severe bursts need a
+   *  second spare copy. */
+  noteTickNack(): void {
+    this.tickDupUntil = Math.max(this.tickDupUntil, wallNow() + TICK_DUP_HOLD_MS);
+  }
+
   /** Copy bytes before the timer: tick frames encode into a per-conn arena
    *  that the next tick reuses, so retaining the original view could send
-   *  tomorrow's frame with yesterday's seq. */
+   *  tomorrow's frame with yesterday's seq. Severe bursts get two spares;
+   *  at 60% correlated loss one spare still leaves a large double-loss
+   *  class, while normal single-digit loss pays only one. */
   private queueTickDuplicate(msg: Uint8Array): void {
-    const copy = msg.slice();
-    setTimeout((): void => {
-      if (!this.open) {return;}
-      this.tickDups += 1;
-      this.writeDatagram(copy);
-    }, TICK_DUP_SPACING_MS).unref?.();
+    const copies = this.tickDupLossPct >= 15 ? 2 : 1;
+    for (let n = 1; n <= copies; n += 1) {
+      const copy = msg.slice();
+      setTimeout((): void => {
+        if (!this.open) {return;}
+        this.tickDups += 1;
+        this.writeDatagram(copy);
+      }, TICK_DUP_SPACING_MS * n).unref?.();
+    }
   }
 
   private sendVolatileDatagram(msg: string | Uint8Array, redundantLifecycleOK: boolean): boolean {

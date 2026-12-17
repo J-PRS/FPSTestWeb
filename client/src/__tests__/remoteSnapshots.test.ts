@@ -57,6 +57,23 @@ describe('SnapshotBuffer', (): void => {
     expect(pos.x).toBeLessThan(60);
   });
 
+  it('stable 20Hz streams settle near measured coverage instead of triple-cadence lag', (): void => {
+    const buf = new SnapshotBuffer();
+    let serverT = 1_000_000;
+    let arrive = 1_000_000;
+    for (let i = 0; i < 42; i += 1) {
+      serverT += 50;
+      arrive += 50;
+      buf.push(serverT, { x: i, y: 0, z: 0 }, { yaw: 0, pitch: 0 }, { x: 20, y: 0, z: 0 }, arrive);
+    }
+    // 50ms coverage + bounded uncertainty is enough: the next packet is
+    // due before renderTime crosses the newest snapshot. The old law
+    // added another cadence and then BASE+p90 again, settling ~150ms and
+    // manufacturing 3-5m ghost-hit epochs at ski speed on a clean LAN.
+    expect(buf.interpDelay).toBeGreaterThan(55);
+    expect(buf.interpDelay).toBeLessThan(90);
+  });
+
   it('loss bursts do not masquerade as a slower send cadence', (): void => {
     const buf = new SnapshotBuffer();
     let serverT = 1_000_000;

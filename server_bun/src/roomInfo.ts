@@ -92,7 +92,11 @@ function infoPing(room: Room): Partial<RoomInfo> {
     nackFor: (pid): boolean => {
       // The intro cadence still reseeds the loss window; the pulse makes
       // its next frame reliable so the recovery itself does not depend on
-      // the datagram lane already proving itself lossy.
+      // the datagram lane already proving itself lossy. A nack is also
+      // application-level proof of a tick hole, so WT arms brief tick
+      // redundancy immediately instead of waiting for native QUIC loss
+      // inference to catch up a second later.
+      (room.connections.getConnection(pid) as { noteTickNack?: () => void } | undefined)?.noteTickNack?.();
       room.markTickRecovery(pid);
       if (room.tickSeq - (room.introPlayers.get(pid) ?? -100) < 20) {return true;}
       room.markIntro(pid);

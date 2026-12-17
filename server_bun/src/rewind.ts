@@ -24,18 +24,19 @@ export const REWIND_MS = 1000;
 // Riot/Valve practice; past it players lead, by design.
 const RENDER_LAG_BOUND_MAX = 300;
 
-/** Client remote-render delay: SnapshotBuffer holds ~BASE(100) +
- *  arrival interval (~50 at 20Hz) + jitter headroom (~50) behind the
- *  newest snapshot before interpolating - every visible ghost rides
- *  ~200ms of simulation behind what the broadcast emitted. Anything
+/** Fallback remote-render delay when the shooter has not reported its
+ *  measured view lag. SnapshotBuffer starts at 100ms and then adapts to
+ *  measured arrival coverage (~70ms on a clean 20Hz stream, higher only
+ *  when the link proves it). Do not invent the old triple-cadence 200ms
+ *  ghost window for a client that supplied no evidence. Anything
  *  validating against what the shooter SAW (blast sweeps, beam rays)
  *  must rewind ping + this, minus the broadcast lead. */
-export const RENDER_LAG_MS = 200;
+export const RENDER_LAG_MS = 100;
 
 /** The client's remote-render delay adapts to the observed link - the
- *  snapshot buffer stretches to ~800ms under heavy jitter/suppression,
- *  so a fixed 200ms understates the ghost lag exactly where links are
- *  bad. The client reports its worst-case delay via clientStats; this
+ *  snapshot buffer stretches under jitter/suppression, so a fixed
+ *  fallback understates the ghost lag exactly where links are bad.
+ *  The client reports its worst-case delay via clientStats; this
  *  clamps it to RENDER_LAG_BOUND_MAX (the client's starve cap is
  *  dynamic - interpDelay can legitimately outgrow the base buffer). */
 export function renderLagOf(p: { clientStats?: { renderLagMs?: number; at?: number } } | null | undefined, bound = RENDER_LAG_BOUND_MAX): number {
@@ -66,15 +67,9 @@ export function renderLagBoundOf(
   const jit = transitVarOf?.(playerId) ?? 0;
   // Casual-floor: every player gets a fair hit-what-you-see window even on
   // a perfect link - the exploit case is the ceiling, not the floor. The
-  // floor covers the honest staleness a perfect link still carries (interp
-  // base 100 + snapshot cadence ~50). The 240 floor granted ~100ms of
-  // unearned ghost on every shot - a 3-7m tube of recent victim positions
-  // at ski speeds, the core of the hitting-is-trivial regression.
-  // No floor below RENDER_LAG_MS: the base term itself is the honest
-  // minimum (interp base 100 + snapshot cadence ~50 + margin) - a numeric
-  // floor under it could never bind. The 240 floor that used to sit here
-  // granted ~100ms of unearned ghost per shot, a 3-7m tube of victim
-  // positions at ski speeds.
+  // floor is the honest base interpolation buffer before measured coverage
+  // adapts. The old 240 floor granted unearned ghost on every shot, a
+  // multi-meter tube of victim positions at ski speeds.
   return Math.min(RENDER_LAG_MS + 2 * transit + 3 * jit, RENDER_LAG_BOUND_MAX);
 }
 

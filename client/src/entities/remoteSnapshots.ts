@@ -405,15 +405,17 @@ export class SnapshotBuffer {
     // the server never produced). Honest lag beats forward fiction.
     // Speed-scaled cap as before: delay × speed = rendered meters.
     const spd = Math.hypot(vel.x, vel.y, vel.z);
-    // Edge-vs-middle: delay = p90gap parks renderTime AT the newest
-    // snapshot's edge - one jittered arrival and it's past the buffer
-    // (the atCap flap driving the per-push adj storms). The margin is
-    // a FULL measured interval: coalesced/burst delivery (~300-400ms
-    // spacing) needs renderTime deep enough inside history that the
-    // inter-burst coast never reaches newest.t - half an interval was
-    // still crossing it on every cycle = the adj oscillation.
-    const cadenceFloor = Math.max(this.arrivalInterval, p90gap)
-      + Math.max(80, this.arrivalInterval);
+    // Coverage, not double-counted cadence: renderTime extrapolates
+    // only when the next arrival gap exceeds interpDelay. The measured
+    // p90/cadence gap is therefore the coverage term; adding another
+    // full cadence interval merely parks every remote 100-500ms behind
+    // truth and manufactures multi-meter lag-comp ghosts on a clean
+    // stream. Keep a bounded uncertainty margin instead - 25% of the
+    // measured spacing, clamped - so occasional lateness rides bounded
+    // extrapolation while the normal path stays inside real history.
+    const coverageGap = Math.max(this.arrivalInterval, p90gap);
+    const coverageMargin = clampNum(coverageGap * 0.25, 20, 100);
+    const cadenceFloor = coverageGap + coverageMargin;
     // Ceiling is derived, not static: on a pathological stream whose
     // proven starvation bound (starveMs) exceeds 600ms, a flat cap
     // guarantees renderTime NEVER reaches the buffer - permanent
@@ -424,7 +426,7 @@ export class SnapshotBuffer {
       : dynCap;
     const raw = Math.min(
       delayCap,
-      Math.max(cadenceFloor, SnapshotBuffer.BASE_INTERP_DELAY + p90gap),
+      cadenceFloor,
     );
     // The TARGET also needs damping - a jittered WAN arrival swings
     // raw ±100ms between pushes, and even a slewed chase renders that

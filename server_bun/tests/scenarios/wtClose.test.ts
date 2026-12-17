@@ -52,6 +52,32 @@ describe('scenario: WT socket teardown', () => {
     }
   });
 
+  it('tickNack arms redundancy immediately and severe loss scales to two spares', async () => {
+    const { session, sent, stats } = mockSession();
+    const game = { onClose: () => {}, onMessage: () => {} };
+    const adapter = new WtSocketAdapter(session as never, game as never);
+    let now = 1000;
+    setWallNow(() => now);
+    try {
+      const tick = new Uint8Array([0x54, WIRE_TICK_V5, 1, 2, 3]);
+      adapter.send(tick);
+      expect(sent.length).toBe(1);
+      adapter.noteTickNack();
+      adapter.send(tick);
+      await new Promise((resolve): void => { setTimeout(resolve, 30); });
+      expect(sent.length).toBe(3); // nack: original pair + one spare
+      now += 1600;
+      stats.packetsSent = 200;
+      stats.packetsLost = 25; // 25% interval - severe, not single-digit noise
+      adapter.send(tick);
+      await new Promise((resolve): void => { setTimeout(resolve, 55); });
+      expect(sent.length).toBe(6); // severe: original plus two spaced spares
+    } finally {
+      setWallNow();
+      adapter.close(1000, 'test done');
+    }
+  });
+
   it('close() dies locally and reaches onClose', async () => {
     const { session, closeCalls } = mockSession();
     let closed = 0;
