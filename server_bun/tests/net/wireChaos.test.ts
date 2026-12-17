@@ -411,20 +411,32 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
 });
 
 describe('redundant projectile spawn relays', () => {
-  it('reliable broadcasts also emit one volatile copy without replacing it', () => {
+  class VolatileWs extends FakeWs {
+    volatile: Uint8Array[] = [];
+    sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
+  }
+  const spawnRelay = (capable: boolean): { ws: VolatileWs; flush(): void } => {
     const cm = new ConnectionManager();
-    class VolatileWs extends FakeWs {
-      volatile: Uint8Array[] = [];
-      sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
-    }
     const ws = new VolatileWs('a');
+    if (capable) {ws.data.clientCaps = { projspawnDup: 1 };}
     cm.register('a', asWs(ws));
     cm.beginCollect();
-    const frame = new Uint8Array([MAGIC, WIRE_PROJSPAWN, 1, 2, 3]);
-    cm.broadcastBinaryReliable(frame);
-    expect(ws.volatile).toEqual([frame]);
+    cm.broadcastBinaryReliable(new Uint8Array([MAGIC, WIRE_PROJSPAWN, 1, 2, 3]));
+    return { ws, flush: (): void => cm.flushOutboxes() };
+  };
+
+  it('legacy clients stay reliable-only', () => {
+    const { ws, flush } = spawnRelay(false);
+    expect(ws.volatile).toEqual([]);
+    flush();
+    expect(ws.sentRaw.length).toBe(1);
+  });
+
+  it('capable clients get one volatile copy without replacing the reliable one', () => {
+    const { ws, flush } = spawnRelay(true);
+    expect(ws.volatile.length).toBe(1);
     expect(ws.sentRaw.length).toBe(0);
-    cm.flushOutboxes();
-    expect(ws.sentRaw.length).toBe(1); // the reliable copy still follows
+    flush();
+    expect(ws.sentRaw.length).toBe(1);
   });
 });

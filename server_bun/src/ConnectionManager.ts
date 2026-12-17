@@ -517,10 +517,11 @@ export class ConnectionManager {
 
   /** Projectile spawn edges are correctness-critical but latency-critical:
    *  the reliable copy remains authoritative, while one identical volatile
-   *  copy bypasses reliable retransmission/HoL delay. The client dedupes by
-   *  projId+server stamp, so either copy can win without double-spawning. */
+   *  copy bypasses reliable retransmission/HoL delay. Only clients that
+   *  declare exact-edge dedupe may receive both; legacy clients stay
+   *  reliable-only and cannot double-spawn the shell. */
   private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): void {
-    if (data[1] !== WIRE_PROJSPAWN) {return;}
+    if (data[1] !== WIRE_PROJSPAWN || ws.data.clientCaps?.projspawnDup !== 1) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
   }
 

@@ -49,6 +49,8 @@ export interface WebSocketData {
    *  join handshake's transport field is only a fallback for tests/old
    *  adapters; caps like wt binLane must key off this truth. */
   socketTransport?: TransportKind;
+  /** Sanitized client capability bits from the join handshake. */
+  clientCaps?: { projspawnDup?: 1 };
 }
 
 export interface PlayerState {

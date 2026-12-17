@@ -162,6 +162,7 @@ export class SessionManager {
   handle(ws: ServerWebSocket<WebSocketData>, raw: unknown): void {
     const handshake = this.handshakeGate(ws, raw);
     if (!handshake) {return;}
+    ws.data.clientCaps = SessionManager.clientCapsOf(handshake);
     const join = this.joinIdentity(ws, handshake);
     if (!join) {return;}
     const { playerId, spec } = join;
@@ -551,6 +552,12 @@ this.d.ops.joins += 1;
     // eslint-disable-next-line no-control-regex -- intentional strip of C0/C1 + Cf
     const n = v.replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
     return n || undefined;
+  }
+
+  private static clientCapsOf(handshake: Record<string, unknown>): WebSocketData['clientCaps'] {
+    const { caps } = handshake;
+    if (typeof caps !== 'object' || caps === null) {return undefined;}
+    return (caps as Record<string, unknown>).projspawnDup === 1 ? { projspawnDup: 1 } : undefined;
   }
 
   private static joinSpec(handshake: Record<string, unknown>): JoinSpec {

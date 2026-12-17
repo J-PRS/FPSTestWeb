@@ -122,7 +122,11 @@ export type ClientMessage =
       spawnHold?: boolean;
       /** Password for a spec-protected room - compared server-side against
        *  the env secret named by the room spec, never stored in the spec. */
-      roomPassword?: string }
+      roomPassword?: string;
+      /** Client capability bits. Absent means legacy: correctness-critical
+       *  redundant wire copies stay off unless the client declares the
+       *  dedupe/lifecycle behavior that makes them idempotent. */
+      caps?: { projspawnDup?: 1 } }
   // input rides every volatile frame as held state - a superseding
   // stream where loss costs nothing (the next frame carries the same
   // state). On unordered lanes the position seq gates staleness.

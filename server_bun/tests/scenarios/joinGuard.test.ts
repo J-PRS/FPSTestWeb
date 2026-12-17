@@ -66,6 +66,17 @@ const flush = () => new Promise((r) => setTimeout(r, 40));
     };
 
 describe('join guards', () => {
+  it('stores sanitized client capability bits from the join handshake', () => {
+    const room = mkRoom({}, 'tdm');
+    const { mgr } = mkSessions(room);
+    const capable = fakeWs();
+    mgr.handle(capable as never, { type: 'join', playerId: 'capable', room: 't', caps: { projspawnDup: 1, bogus: 1 } });
+    expect((capable.data as { clientCaps?: unknown }).clientCaps).toEqual({ projspawnDup: 1 });
+    const legacy = fakeWs();
+    mgr.handle(legacy as never, { type: 'join', playerId: 'legacy', room: 't' });
+    expect((legacy.data as { clientCaps?: unknown }).clientCaps).toBeUndefined();
+  });
+
   it('throttles a join flood from one IP after the burst budget', () => {
     const room = mkRoom({}, 'tdm');
     const { mgr } = mkSessions(room);
