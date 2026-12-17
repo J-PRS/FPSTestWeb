@@ -418,7 +418,7 @@ this.structEpoch += 1;
    *  wins dropped every co-tick edge (tap-jumps, double-edges inside
    *  50ms, the prev-redundancy copy) - a systematic divergence vs the
    *  client's per-edge replay. */
-  queueInput(playerId: string, input: Partial<MoveInput>, status = 0, seq?: number, ageMs?: number): boolean {
+  queueInput(playerId: string, input: Partial<MoveInput>, status = 0, seq?: number, ageMs?: number, fireAt?: number): boolean {
     const sh = this.shadows.get(playerId);
     if (!sh) {return true;}
     // Gate against the queued tail too - lastInputSeq only moves at
@@ -426,13 +426,26 @@ this.structEpoch += 1;
     // edge behind fresher queued ones.
     const tail = sh.pending.length > 0 ? sh.pending[sh.pending.length - 1]!.seq : undefined;
     if (seq !== undefined && seq <= Math.max(sh.lastInputSeq, tail ?? 0)) {return false;}
-    // ageMs is a client-claimed "this edge fired N ms before send" -
-    // same trust class as fireAt: clamp it into the link's plausible
-    // window (honest age error IS uplink jitter) so a forged stamp
-    // can't buy replay time the path never had. est lands the edge on
-    // the server's wall clock: arrival minus transit minus claimed age.
+    // Edge placement on the server timeline. The fireAt path is the
+    // accurate one: the client stamps its server-clock estimate of the
+    // fire instant, the server adds the measured clock bias, and jitter
+    // cancels out entirely - per-packet transit noise never enters the
+    // equation, unlike the transitEma subtraction below whose error IS
+    // the per-packet deviation (the harsh-tier 114m correction driver,
+    // isolated 2026-12-18: zeroing jitter collapsed corrections 8x while
+    // loss stayed fully applied). Both stamps are the same trust class:
+    // the implied age is clamped into the link's plausible window, so a
+    // forged stamp can't buy replay time the path never had.
     let est: number | undefined;
-    if (ageMs !== undefined && Number.isFinite(ageMs)) {
+    if (fireAt !== undefined && Number.isFinite(fireAt)) {
+      const impliedAge = wallNow() - (fireAt + sh.uplinkBias);
+      const clamped = Math.min(Math.max(impliedAge, 0), sh.transitEma * 2 + sh.transitVar * 4 + 50);
+      est = wallNow() - clamped;
+    } else if (ageMs !== undefined && Number.isFinite(ageMs)) {
+      // Legacy fallback: ageMs is a client-claimed "this edge fired N ms
+      // before send" - est lands the edge at arrival minus EMA transit
+      // minus claimed age. Kept for unstamped edges; dominated by the
+      // fireAt path whenever the stamp exists.
       const clamped = Math.min(Math.max(ageMs, 0), sh.transitEma * 2 + sh.transitVar * 4 + 50);
       est = wallNow() - sh.transitEma - clamped;
     }

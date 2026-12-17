@@ -119,11 +119,11 @@ function infoPing(room: Room): Partial<RoomInfo> {
     deployables: () => room.deployables.snapshot(),
     influence: room.influence,
     matchEndsAt: (): number => room.matchClock.timeLeftMs() > 0 ? simNow() + room.matchClock.timeLeftMs() : 0,
-    moveInput: (pid, i, status, seq, ageMs): boolean => room.moveSim.queueInput(pid, {
+    moveInput: (pid, i, status, seq, ageMs, fireAt): boolean => room.moveSim.queueInput(pid, {
       forward: i.forward, right: i.right,
       jumpPressed: Boolean(i.jump), jumpHeld: Boolean(i.jump), skiHeld: Boolean(i.ski),
       jetHeld: Boolean(i.jet),
-    }, status, seq, ageMs),
+    }, status, seq, ageMs, fireAt),
     moveReport: (pid, pos, yaw, vel, inputSeq, rttMs) => room.moveSim.reconcile(pid, pos, yaw, vel, inputSeq, rttMs),
     inputSeqOf: (pid): number => room.moveSim.inputSeqOf(pid),
     transitOf: (pid): number => room.moveSim.transitOf(pid),

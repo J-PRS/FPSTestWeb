@@ -197,8 +197,13 @@ export type ClientMessage =
   // prev piggybacks the previous edge - the classic "every packet sends a
   // copy of the last" redundancy (GGPO/X-Wing): a single lost packet then
   // costs nothing instead of a watchdog round-trip.
-  | { type: 'inputMove'; seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation;
-      prev?: { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation } }
+  // fireAt: the sender's server-clock estimate of the instant the edge
+  // fired - the same stamp shots carry. The server converts it to its
+  // own timeline via the measured clock bias instead of estimating this
+  // packet's transit from the EMA: jitter then cancels out of edge
+  // placement entirely (the harsh-tier correction driver, 2026-12-18).
+  | { type: 'inputMove'; seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation;
+      prev?: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation } }
   | { type: 'projectileDestroy'; projectileId: string; shotId?: string; claimSeq?: number }
   // claimSeq stamps the claim kinds the client wants a verdict for -
   // every claim carrying one gets a claimAck back (applied vs rejected+

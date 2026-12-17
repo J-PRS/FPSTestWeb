@@ -1337,7 +1337,7 @@ this.sendDrops += 1;
     // journal keeps the entry regardless, so skipping the fast path
     // loses nothing (inputSync re-requests on the server's word).
     if (!this.isConnected()) {return;}
-    this.inputs.sendMove(input, rotation, (m): void => this.sendInputMsg(m));
+    this.inputs.sendMove(input, rotation, (m): void => this.sendInputMsg(m), this.serverNowMs());
   }
 
   /** Journal entries with seq > `after` - what the server hadn't consumed
