@@ -196,11 +196,15 @@ describe('damage echo preconfirm ordering', (): void => {
   it('a wire confirm landing BEFORE the stamp satisfies it (ordering inversion)', (): void => {
     const v = vid();
     const confirmedBefore = parityProbes.echoesConfirmed;
+    const noPaintBefore = parityProbes.hitvisNoPaint ?? 0;
+    const ordBefore = parityProbes.hitvisOrd ?? 0;
     // Server shell outran the replica: the playerHit arrives while no
     // echo is pending, then the painted contact stamps a beat later.
     confirmDamageEcho(v, 'pre1');
     expectDamageEcho(v, 13, { wt: 46, shotId: 'pre1' });
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(1);
+    expect(parityProbes.hitvisOrd ?? 0).toBe(ordBefore + 1);
+    expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore);
     expect(hasPendingEcho(v)).toBe(false);
     sweepDamageEchoes(performance.now() + 15_000, 0); // nothing left to expire
   });
@@ -209,6 +213,7 @@ describe('damage echo preconfirm ordering', (): void => {
     voidPendingEchoes(); // isolate exact phantom delta from prior ledger tests
     const v = vid();
     const phantomBefore = parityProbes.hitvisPhantom ?? 0;
+    const noPaintBefore = parityProbes.hitvisNoPaint ?? 0;
     confirmDamageEcho(v, 'orphan-dump');
     const baseNow = performance.now();
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => baseNow + 3100);
@@ -218,6 +223,7 @@ describe('damage echo preconfirm ordering', (): void => {
       spy.mockRestore();
     }
     expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore + 1);
+    expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore + 1);
     voidPendingEchoes();
   });
 
