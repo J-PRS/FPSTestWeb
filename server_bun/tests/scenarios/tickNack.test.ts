@@ -24,7 +24,7 @@ describe('scenario: tickNack recovery', (): void => {
     expect(room.introPlayers.get(a.id)).toBe(121);
   });
 
-  it('forces only the first recovery frames onto the reliable lane', (): void => {
+  it('keeps intro backup bounded while nacks arm reliable degradation', (): void => {
     const room = mkRoom({ bots: 2 });
     const [a] = twoPlayers(room);
     seat(room, a.id);

@@ -171,7 +171,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(0);
   });
 
-  it('forced recovery frames use the reliable lane even when volatile exists', () => {
+  it('forced recovery frames pair the reliable lane with one volatile copy', () => {
     const cm = new ConnectionManager();
     class VolatileWs extends FakeWs {
       volatile: Uint8Array[] = [];
@@ -185,7 +185,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const frame = new Uint8Array([0x54, 0x1B, 1, 2, 3]);
     expect(cm.sendBinaryToPlayer('a', frame, true, true)).toBe('sent');
     cm.flushOutboxes();
-    expect(ws.volatile.length).toBe(0);
+    expect(ws.volatile).toEqual([frame]);
     expect(ws.reliableBin).toEqual([frame]);
     expect(ws.sentRaw.length).toBe(0);
   });

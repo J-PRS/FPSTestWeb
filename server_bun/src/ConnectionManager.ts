@@ -501,7 +501,7 @@ export class ConnectionManager {
    *  this is the single TCP stream; on WT the adapter sends small tick
    *  frames as atomic QUIC datagrams because superseded state must not
    *  head-of-line behind retransmissions. Correctness-critical recovery
-   *  copies can explicitly choose the ordered reliable lane instead. */
+   *  copies pair the ordered reliable lane with one best-effort volatile copy. */
   /** Returns 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' -- 'held'
    *  is the intro gate (counted separately, not a loss); 'backlogged' is
    *  a real shed; 'sparse' is the 1-in-SHED_KEEPALIVE keepalive that still
@@ -580,6 +580,11 @@ export class ConnectionManager {
   private sendBinaryAccepted(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable: boolean, forceReliable: boolean): 'sent' {
     this.strained.delete(playerId); // clean sample drains the marker
     if (forceReliable) {
+      // Recovery is reliable AND volatile during the degradation window:
+      // the datagram preserves fresh-first latency when it survives, the
+      // stream guarantees the delta chain when it does not, and monotone
+      // tickSeqs make the duplicate harmless.
+      if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
       const wt = ws as unknown as { sendRecoveryBinary?(frame: Uint8Array): boolean; sendReliableBinary?(frame: Uint8Array): boolean };
       if ((wt.sendRecoveryBinary?.(data) ?? wt.sendReliableBinary?.(data)) === true) {
         wireTxBin(playerId, data.byteLength, data[1]!);
