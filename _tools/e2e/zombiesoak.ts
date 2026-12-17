@@ -79,8 +79,8 @@ try {
   const staleWelds = [...weldLine.matchAll(/vis lastMs=(\d+)/g)].filter((m) => Number(m[1]) > 2500);
   verdict(staleWelds.length === 0, 'no visible weld beam past the 2s backstop', { weldLine: weldLine.slice(0, 120) });
 
-  const shells = d.match(/shells: live=(\d+) gt4s=(\d+) gt8s=(\d+)/);
-  verdict(shells !== null && Number(shells[3]) === 0, 'no shell alive past 8s', { shells: shells?.[0] ?? 'missing' });
+  const shells = d.match(/shells: live=(\d+) gt4s=(\d+) gt8s=(\d+) sky120=(\d+) overTtl=(\d+) overExploded=(\d+)/);
+  verdict(shells !== null && Number(shells[5]) === 0 && Number(shells[6]) === 0, 'no live shell past fuse or exploded corpse past watchdog', { shells: shells?.[0] ?? 'missing' });
 
   const zp = await client.page.evaluate((): number =>
     (window as unknown as { __zombiePushes?: number }).__zombiePushes ?? -1).catch((): number => -1);

@@ -313,6 +313,9 @@ export const activeTrailPs = new Set<ParticleSystem>();
 // objects per burst - the burst-frame spikes. Finished systems restart
 // cleanly, so pool them by config kind instead of rebuilding each hit.
 const kindOf = new Map<ParticleSystem, string>();
+/** Cold-build counts by pool key - a hitch row can say ParticleEmitter:xN,
+ *  but only this says WHICH effect family still missed its warm pool. */
+const coldBuilds = new Map<string, number>();
 // Pooled entries carry the time they went idle - growth is unbounded
 // (peak demand IS the right size) but idle entries decay back down to
 // POOL_FLOOR so a burst spike doesn't pin capacity forever.
@@ -392,6 +395,7 @@ export function takeSystem(kind: string, build: () => ParticleSystem): ParticleS
     return ps;
   }
   if (st) {st.misses += 1;}
+  coldBuilds.set(kind, (coldBuilds.get(kind) ?? 0) + 1);
   const n = build();
   kindOf.set(n, kind);
   return n;
@@ -940,6 +944,10 @@ roll.pools += 1;
   }
   top.sort((a, b): number => b.n - a.n);
   const topPools = top.slice(0, 8).map((t): string => `${t.n}x ${t.k.slice(0, 80)}`);
+  const coldTop = [...coldBuilds.entries()]
+    .toSorted((a, b): number => b[1] - a[1])
+    .slice(0, 8)
+    .map(([k, n]): string => `${n}x ${k.slice(0, 100)}`);
   let paused = 0, pooledN = 0;
   if (batcher) {
     for (const ps of batcher.systemToBatchIndex.keys()) {
@@ -958,5 +966,6 @@ roll.pools += 1;
     poolKeys: pools.size,
     poolKinds: byKind,
     topPools,
+    coldTop,
   };
 }

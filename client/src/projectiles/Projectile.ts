@@ -356,6 +356,10 @@ export class Projectile {
    *  explode() so the shrink starts from the drawn size, not a re-derivation. */
   private deadAge = -1;
   private explodedAge = 0;
+  /** Diagnostic truth for zombie censuses: total `age` includes legitimate
+   *  pre-explosion flight, so only time since the death edge can verdict
+   *  a stuck corpse. -1 while the shell is still live. */
+  get explodedAgeS(): number { return this.exploded ? this.explodedAge : -1; }
   private readonly jerkProbe = new ShellJerkProbe();
   private readonly deathScaleBase = new THREE.Vector3();
   private readonly deathGlowBase = new THREE.Vector3();
