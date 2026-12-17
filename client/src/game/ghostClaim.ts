@@ -9,9 +9,12 @@
 // the spot against rewind/live slack, so a forged claim buys nothing.
 import { paintVictimState } from './paintVictimState.js';
 
-export interface PaintedGhost { id: string; x: number; y: number; z: number; at: number; direct: boolean; shot?: string; viewLagMs?: number }
+export interface PaintedGhost { id: string; x: number; y: number; z: number; at: number; direct: boolean; shot?: string; viewLagMs?: number; sent?: number }
 
 export const ghostClaim: PaintedGhost = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
+/** 2.5s of chaingun-rate exact evidence is ~28 unique shots; 32 keeps
+ *  every painted pull reportable without changing the one-report tail. */
+export const GHOST_CLAIM_CAP = 32;
 export const ghostClaims: PaintedGhost[] = [];
 
 /** victimId -> performance.now() of the last time a local shell visibly
@@ -28,13 +31,13 @@ export function noteGhostClaim(id: string, x: number, y: number, z: number, dire
   paintCensus.paints += 1;
   const view = paintVictimState(id);
   const viewLag = view !== undefined && Number.isFinite(view.viewLagMs) ? { viewLagMs: Math.max(0, view.viewLagMs) } : {};
-  const row: PaintedGhost = { id, x, y, z, at: performance.now(), direct, ...(shot === undefined ? {} : { shot }), ...viewLag };
+  const row: PaintedGhost = { id, x, y, z, at: performance.now(), direct, sent: 0, ...(shot === undefined ? {} : { shot }), ...viewLag };
   ghostClaim.id = row.id; ghostClaim.x = row.x; ghostClaim.y = row.y; ghostClaim.z = row.z;
   ghostClaim.at = row.at; ghostClaim.direct = row.direct; ghostClaim.shot = row.shot; ghostClaim.viewLagMs = row.viewLagMs;
   const prior = row.shot === undefined ? -1 : ghostClaims.findIndex((c): boolean => c.id === row.id && c.shot === row.shot);
   if (prior >= 0) {ghostClaims[prior] = row;}
   else {ghostClaims.push(row);}
-  if (ghostClaims.length > 8) {ghostClaims.shift();}
+  if (ghostClaims.length > GHOST_CLAIM_CAP) {ghostClaims.shift();}
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {
     const [oldest] = [...paintedAt.entries()].toSorted(([, atA], [, atB]) => atA - atB);

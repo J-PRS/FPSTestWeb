@@ -164,7 +164,9 @@ export class MoveClaims {
     // evidence windows, not permanent state. Expire age even when the
     // player stops firing, then bound count if simultaneous shots remain.
     for (const [k, v] of sg) {if (now - v.at > AIM_GHOST_SHOT_MS) {sg.delete(k);}}
-    while (sg.size > 16) {
+    // 2.5s at chaingun rate is ~28 exact shots; 32 covers the full
+    // client evidence queue instead of dropping the oldest third early.
+    while (sg.size > 32) {
       const oldest = sg.keys().next().value;
       if (oldest === undefined) {break;}
       sg.delete(oldest);
