@@ -72,6 +72,16 @@ function rotateKit(player: Player, cls: string, rot: number): void {
   }
 }
 
+function pinKit(player: Player, cls: string, wid: number): void {
+  const legal = legalWeapons(cls);
+  if (!legal.includes(wid)) {return;}
+  const slots = Player.LOADOUT_SLOTS;
+  const fill = legal.filter((w): boolean => w !== wid);
+  for (let i = 0; i < slots; i += 1) {
+    player.armory.setLoadoutSlot(i, i === 0 ? wid : (fill[(i - 1) % Math.max(1, fill.length)] ?? wid));
+  }
+}
+
 function rotateCoverage(player: Player, nm: NetworkManager, rot: number): void {
   const cls = COVER_CLASSES[rot % COVER_CLASSES.length]!;
   nm.sendClassUpdate(cls);
@@ -159,8 +169,9 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let kitRot = 0;
   let kitNextAt = performance.now() + 20_000;
   const seekEnemy = urlParams.has('seekenemy');
+  const aimLock = urlParams.has('aimlock') && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
   const pinSlot = Number(urlParams.get('pinweap'));
-  const pinnedWeapon = Number.isFinite(pinSlot);
+  const pinnedWeapon = urlParams.has('pinweap') && Number.isFinite(pinSlot);
   if (pinnedWeapon) {
     let kitCls = player.appliedClass;
     if (Player.lockedForClass(player.appliedClass as never, pinSlot)) {
@@ -175,7 +186,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
     // first third of a probe otherwise measures whatever spawn kit the
     // menu happened to remember (the mixed Disc/Flak rows in a Chaingun
     // probe).
-    rotateKit(player, kitCls, 0);
+    pinKit(player, kitCls, pinSlot);
     player.armory.selectSlot(0);
   }
 
@@ -194,10 +205,21 @@ export function startBotPilot(deps: PilotDeps): () => void {
       }
     }
     firing = Boolean(out.fire);
+    if (aimLock && seekEnemy) {
+      const nearest = nearestWireEnemy(nm, world, p);
+      if (nearest) {
+        // Deterministic harness aim: hitreg probes measure validation,
+        // not whether the coverage brain's human-like aim error happens
+        // to connect inside a 45s window. Torso height matches brain aimY.
+        aimPoint.set(nearest.pos.x, nearest.pos.y - 0.7, nearest.pos.z);
+        aimFreshUntil = performance.now() + 1500;
+        if (nearest.dist < 90) {firing = true;}
+      }
+    }
     // Wander the slots like a human scroll - the brain always fires the
     // selection, so slow cycling spreads shots across the simmed weapon
     // table instead of hammering the spawn sidearm all soak.
-    if (!firing && performance.now() >= cycleNextAt) {
+    if (!pinnedWeapon && !firing && performance.now() >= cycleNextAt) {
       cycleNextAt = performance.now() + 8000 + Math.random() * 6000;
       p.armory.cycleWeapon(1);
     }
@@ -206,7 +228,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
     // Editing the LIVE kit mid-life is the same move the menu allows -
     // the slots swap at the next draw, no respawn needed. Only while no
     // class swap is banked (edits would land in the pending kit instead).
-    if (performance.now() >= kitNextAt && !p.armory.pendingLoadout) {
+    if (!pinnedWeapon && performance.now() >= kitNextAt && !p.armory.pendingLoadout) {
       kitNextAt = performance.now() + 30_000 + Math.random() * 15_000;
       kitRot += 1;
       rotateKit(p, p.appliedClass, kitRot);
