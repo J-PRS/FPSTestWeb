@@ -18,6 +18,7 @@ import { ScorchDecal } from '../../effects/scorch.js';
 import * as sfx from '../../core/sfx.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { noteShellCorpse, bindVictimProbe } from '../parity.js';
+import { notePaintVictimState } from '../paintVictimState.js';
 import { fxJobSample } from '../loopPerf.js';
 import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y,EXPLOSION_VFX_RADIUS } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
@@ -493,6 +494,7 @@ export function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions
     // positions server-side.
     remotePlayerPositions.set(playerId,
       (_projVecs.get(playerId) ?? _projVecs.set(playerId, new THREE.Vector3()).get(playerId)!).copy(rp.position));
+    notePaintVictimState(playerId, { viewLagMs: rp.viewLagMs, simulating: rp.isSimulating });
     if (rp.armorClass) {remotePlayerClasses.set(playerId, rp.armorClass);}
     if (rp.renderDelayMs > maxRenderDelayMs) {maxRenderDelayMs = rp.renderDelayMs;}
   });

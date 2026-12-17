@@ -161,13 +161,21 @@ export function startBotPilot(deps: PilotDeps): () => void {
   const seekEnemy = urlParams.has('seekenemy');
   const pinSlot = Number(urlParams.get('pinweap'));
   const pinnedWeapon = Number.isFinite(pinSlot);
-  if (pinnedWeapon && Player.lockedForClass(player.appliedClass as never, pinSlot)) {
-    const legalCls = COVER_CLASSES.find((cls): boolean => !Player.lockedForClass(cls as never, pinSlot));
-    if (legalCls) {
-      nm.sendClassUpdate(legalCls);
-      player.armory.setArmorClass(legalCls);
-      rotateKit(player, legalCls, 0);
+  if (pinnedWeapon) {
+    let kitCls = player.appliedClass;
+    if (Player.lockedForClass(player.appliedClass as never, pinSlot)) {
+      const legalCls = COVER_CLASSES.find((cls): boolean => !Player.lockedForClass(cls as never, pinSlot));
+      if (legalCls) {
+        kitCls = legalCls;
+        nm.sendClassUpdate(legalCls);
+        player.armory.setArmorClass(legalCls);
+      }
     }
+    // Pin at boot too, not only after the 20s coverage rotation: the
+    // first third of a probe otherwise measures whatever spawn kit the
+    // menu happened to remember.
+    rotateKit(player, kitCls, 0);
+    player.armory.selectSlot(0);
   }
 
   const think = (): void => {
