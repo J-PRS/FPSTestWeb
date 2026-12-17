@@ -1,5 +1,29 @@
 # Closing the client-server hit discrepancy (2026-12-17)
 
+> VERIFICATION POSTSCRIPT (2026-12-17 evening, live measurement): both
+> lanes are now proven in real combat, not just scenario tests.
+> Projectile lane: two 90-120s autopilot soaks in live headhunt-1 bot
+> combat (`_scratch/wysiwygprobe.ts`, E2E_GPU=1, vite dev client) read
+> `paintRefuseOwn` ABSENT (zero genuinely-painted shells refused) with
+> hitvis GOOD and payStrict converting - `paintRescueLive` never even
+> needed to fire because strict geometry paid every true paint.
+> Beam lane: deterministic drive (`_scratch/beamdrive.ts` - direct
+> yaw/pitch/trigger control, pinweap=8 after discovering pinweap indexes
+> SLOT_DEFS not WeaponType: 12 was the PISTOL) produced
+> `beam.ghostAnchor=55` in 40s - the anchor lane fires in live play.
+> Degraded network: first CDP-emulated WAN probe (`_scratch/wanprobe.ts`,
+> 150ms latency, ws lane, prod-bundle preview :5500 - vite dev boot
+> starves under emulation, hundreds of serial module fetches) holds the
+> doctrine: paintRefuseOwn zero, hitvis GOOD unpaid=0, blast rewind depth
+> correctly deepening (backAvg 130ms vs 78ms LAN, lagAvg 81ms vs 43ms).
+> Victim-side victimhit shows residual sx>2m counts dominated by
+> fan-weapon sibling-corpse aliasing (one shotId per fan pull) and
+> stuck-fuse taxonomy - instrument noise classes, not convicted
+> geometric breaks. Server tick-spike attribution (hot= field in
+> worstTicks + botMs.burst) convicted host-level stalls over bot logic:
+> spikes cluster across unrelated sims in adjacent ticks and a 24ms
+> 'burst' landed inside headhunt's trivial 12-player flagGoal scan.
+
 > POSTSCRIPT (2026-12-17, same day, post-implementation): this report
 > overstated novelty. Code-level verification after writing it found
 > three of its five error classes already closed or closing in parallel
