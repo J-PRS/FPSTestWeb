@@ -3,7 +3,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
-import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE } from '../../shared/wire.ts';
+import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_HIT } from '../../shared/wire.ts';
 import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
@@ -263,8 +263,8 @@ export class WtSocketAdapter {
   }
 
   private sendVolatileDatagram(msg: string | Uint8Array, redundantLifecycleOK: boolean): boolean {
-    const redundantLifecycle = redundantLifecycleOK && msg instanceof Uint8Array && (msg[1] === WIRE_PROJSPAWN || msg[1] === WIRE_PROJGONE);
-    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantLifecycle) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+    const redundantCombat = redundantLifecycleOK && msg instanceof Uint8Array && (msg[1] === WIRE_PROJSPAWN || msg[1] === WIRE_PROJGONE || msg[1] === WIRE_HIT);
+    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantCombat) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
     this.dgOut += 1;
     this.session.sendDatagram(msg).catch((): void => {
       this.dgSendErr += 1;

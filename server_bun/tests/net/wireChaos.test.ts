@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_HIT } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -496,5 +496,29 @@ describe('redundant projectile lifecycle relays', () => {
     expect(capable.ws.volatile.length).toBe(1);
     capable.flush();
     expect(capable.ws.sentRaw.length).toBe(1);
+  });
+
+  it('seq-carrying hit edges get spaced volatile copies without a lifecycle capability bit', () => {
+    const cm = new ConnectionManager();
+    const ws = new VolatileWs('a');
+    cm.register('a', asWs(ws));
+    const hit = new Uint8Array(19);
+    hit[0] = MAGIC; hit[1] = WIRE_HIT; hit[14] = 2;
+    cm.beginCollect();
+    cm.broadcastBinaryReliable(hit);
+    expect(ws.volatile.length).toBe(1);
+    cm.flushOutboxes();
+    expect(ws.sentRaw.length).toBe(1);
+    cm.flushOutboxes();
+    expect(ws.volatile.length).toBe(2);
+    cm.flushOutboxes();
+    cm.flushOutboxes();
+    expect(ws.volatile.length).toBe(3);
+
+    const noSeq = new Uint8Array(19);
+    noSeq[0] = MAGIC; noSeq[1] = WIRE_HIT;
+    const before = ws.volatile.length;
+    cm.broadcastBinaryReliable(noSeq);
+    expect(ws.volatile.length).toBe(before);
   });
 });

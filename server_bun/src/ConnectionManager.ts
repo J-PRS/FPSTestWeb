@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -529,16 +529,17 @@ export class ConnectionManager {
     return (ws as unknown as { sendVolatile?(frame: Uint8Array): boolean }).sendVolatile?.(data) === true;
   }
 
-  /** Projectile lifecycle edges are correctness-critical but latency-critical:
-   *  the reliable copy remains authoritative, while one identical volatile
-   *  copy bypasses reliable retransmission/HoL delay. Only clients that
-   *  declare the dedupe/lifecycle behavior making that pair idempotent may
-   *  receive both; legacy clients stay reliable-only. */
+  /** Correctness-critical combat edges are latency-critical too: the
+   *  reliable copy remains authoritative, while identical volatile copies
+   *  bypass reliable retransmission/HoL delay. Projectile lifecycle needs
+   *  an explicit client dedupe capability; hit edges are already idempotent
+   *  through their monotone seq on every binary-hit-capable client. */
   private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): void {
     const caps = ws.data.clientCaps;
     let ok = false;
     if (data[1] === WIRE_PROJSPAWN) {ok = caps?.projspawnDup === 1;}
     else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
+    else if (data[1] === WIRE_HIT) {ok = data.byteLength >= 19 && (data[14]! & 2) !== 0;} // seq flag
     if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
     // One co-located copy still dies inside the same loss burst. Spaced
@@ -557,7 +558,7 @@ export class ConnectionManager {
   }
 
   private sendRedundantVolatileBroadcast(data: Uint8Array, exclude?: string): void {
-    if (data[1] !== WIRE_PROJSPAWN && data[1] !== WIRE_PROJGONE) {return;}
+    if (data[1] !== WIRE_PROJSPAWN && data[1] !== WIRE_PROJGONE && data[1] !== WIRE_HIT) {return;}
     this.connections.forEach((ws, pid): void => {
       if (pid !== exclude && ws.readyState === 1) {this.sendRedundantVolatile(pid, ws, data);}
     });
