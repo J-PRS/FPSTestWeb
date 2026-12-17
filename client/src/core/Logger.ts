@@ -348,6 +348,13 @@ lastFoldCount += 1;
     const head = buildHeader(verbose, condensed);
     head[head.length - 1] = `=== LOGS (${logRows.length} rows) ===`;
     const lines = [...head, ...logRows].join('\n');
+    // Alt+Q is the high-signal forensic artifact; mirror the whole dump to
+    // client-log when connected so analysis does not depend on clipboard
+    // access or the player pasting it back. WARN/ERROR streaming alone loses
+    // the info-level census rows that usually convict the mechanism.
+    if (shipUrl) {
+      void fetch(shipUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: lines }).catch((): void => undefined);
+    }
     try {
       await navigator.clipboard.writeText(lines);
       return logBuffer.slice(-count).length;
