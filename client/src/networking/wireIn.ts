@@ -141,6 +141,9 @@ export class WireIn {
     this.lastHitSeq = 0;
     this.pendingMissed.clear();
     this.pendingWidEvents.length = 0;
+    this.projSpawnDupes.clear();
+    this.projSpawnDupeRing.length = 0;
+    this.projGoneDupes.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -425,8 +428,20 @@ this.handlerThrows += 1;
     }
   }
 
+  /** Gone edges are terminal and keyed by a unique projectile id; exact
+   *  volatile/reliable copies must not pay the bookkeeping path twice. */
+  private projGoneDupes = new Set<number>();
+
+  private projGoneDupe(g: NonNullable<ReturnType<typeof decodeProjGone>>): boolean {
+    if (this.projGoneDupes.has(g.projId)) {recWireIn('bin:projgoneDup', 0); return true;}
+    this.projGoneDupes.add(g.projId);
+    if (this.projGoneDupes.size > 512) {this.projGoneDupes.delete(this.projGoneDupes.values().next().value!);}
+    return false;
+  }
+
   private onProjGone(data: Uint8Array): void {
     const g = decodeProjGone(data);
+    if (g && this.projGoneDupe(g)) {return;}
     if (g) {
       try { this.h.onProjectileDestroyed?.(`sp-${g.projId}`, g.shotId, g.position, g.age, g.fizzle, g.planted, g.hit); }
       catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for projGone: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);}

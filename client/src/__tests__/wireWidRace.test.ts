@@ -1,12 +1,13 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeBatch, encodeKill, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
+import { encodeBatch, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][] } {
   const kills: any[][] = [];
   const created: any[][] = [];
+  const destroyed: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -24,8 +25,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][] } {
     patchRemotePlayer(): void { return; },
     onPlayerKill: (...args: any[]): void => { kills.push(args); },
     onProjectileCreated: (...args: any[]): void => { created.push(args); },
+    onProjectileDestroyed: (...args: any[]): void => { destroyed.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created };
+  return { wire: new WireIn(host as never), kills, created, destroyed };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -79,5 +81,16 @@ describe('wire-id event/gameState race', (): void => {
     expect(created).toHaveLength(1);
     wire.binary(encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.2, t: 1001, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' }));
     expect(created).toHaveLength(2);
+  });
+
+  it('dedupes redundant terminal gone relays and clears lifecycle dedupe on reconnect', (): void => {
+    const { wire, destroyed } = makeWire();
+    const edge = encodeProjGone({ projId: 11, age: 0.2, position: { x: 1, y: 2, z: 3 }, shotId: 'shot1' });
+    wire.binary(edge);
+    wire.binary(edge);
+    expect(destroyed).toHaveLength(1);
+    wire.resetForReconnect();
+    wire.binary(edge);
+    expect(destroyed).toHaveLength(2);
   });
 });
