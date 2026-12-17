@@ -23,6 +23,7 @@ import type { DeployKind } from '../../shared/deployables.ts';
 import type { RoomEventSink } from './roomEvents.ts';
 import { WORLD_MODEL, spawnPayload, checkIntent } from '../../shared/worldModel.ts';
 import { wallNow, type WallMs } from './wallClock.ts';
+import { WeaponType } from '../../shared/weapons.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
 import { simNow } from './simClock.ts';
 import type { AtmosphereSpec, SpawnPoint, StructureSpec, WaterSpec, WeatherSpec } from '../../shared/mapSpec.ts';
@@ -409,7 +410,7 @@ export class MessageHandler {
    *  never trusts a claim: fall damage can't be faked upward or dodged
    *  downward by what a client chooses to report. */
   fallDamage(targetId: string, damage: number): void {
-    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall' });
+    this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall', weapon: WeaponType.Cratered });
   }
 
   /** Kill zone - the shadow measured the body below the map's floor.
