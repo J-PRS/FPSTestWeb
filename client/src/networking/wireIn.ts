@@ -927,7 +927,30 @@ dropCensus.total += 1;
     this.h.onPlayerRespawn?.(data.playerId, data.position, data.rotation, data.armorClass);
   }
 
+  /** Seq gate for redundant hit copies: exact ordered fallback stays
+   *  authoritative, while only contiguous volatile copies may fast-path. */
+  private hitSeqGate(seq: number | undefined): boolean {
+    if (seq === undefined) {return true;}
+    if (seq <= this.lastHitSeq) {
+      dedupCensus.hitSeqDrops += 1;
+      logger.info(`playerHit duplicate/stale seq ${seq} <= ${this.lastHitSeq}`);
+      return false;
+    }
+    // Volatile copies can overtake one another. Accepting a future seq
+    // here would make the ordered reliable copy of the missing earlier
+    // hit look "stale" when it arrives, converting a redundant lane into
+    // a hit-loss lane. A gap falls back to the ordered reliable frame.
+    if (this.lastHitSeq !== 0 && seq !== this.lastHitSeq + 1) {
+      dedupCensus.hitSeqGapDrops += 1;
+      logger.info(`playerHit out-of-order volatile seq ${seq} after ${this.lastHitSeq} - waiting for ordered copy`);
+      return false;
+    }
+    this.lastHitSeq = seq;
+    return true;
+  }
+
   private handlePlayerHit(data: Extract<ServerMessage, { type: 'playerHit' }>): void {
+    if (!this.hitSeqGate(data.seq)) {return;}
     // Ghost-delta surface: the server credited this hit on a rewind ghost
     // >1.5m off the victim's live truth - the "hit where nobody stood"
     // feel, named on the shooter's HUD via the complaint feed.
@@ -949,14 +972,6 @@ dropCensus.total += 1;
     // damage the client never predicted).
     const wasPredicted = hasPendingEcho(data.targetId);
     if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId, (data as { lane?: string }).lane);}
-    if (data.seq !== undefined) {
-      if (data.seq <= this.lastHitSeq) {
-dedupCensus.hitSeqDrops += 1;
-        logger.warn(`playerHit dropped as stale seq ${data.seq} <= ${this.lastHitSeq}`);
-        return;
-      }
-      this.lastHitSeq = data.seq;
-    }
     checkHit(data.shotId, data.targetId, data.seq, data.damage);
     recHit(data.shooterId, data.targetId, data.damage, wasPredicted);
     if (data.targetId === this.h.getLocalPlayerId()) {this.h.lastHealthEventAt = Date.now();}

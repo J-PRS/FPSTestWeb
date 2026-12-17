@@ -1,13 +1,14 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeBatch, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
+import { encodeBatch, encodeHit, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][] } {
   const kills: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
+  const hits: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -26,8 +27,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     onPlayerKill: (...args: any[]): void => { kills.push(args); },
     onProjectileCreated: (...args: any[]): void => { created.push(args); },
     onProjectileDestroyed: (...args: any[]): void => { destroyed.push(args); },
+    onPlayerHit: (...args: any[]): void => { hits.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -92,5 +94,23 @@ describe('wire-id event/gameState race', (): void => {
     wire.resetForReconnect();
     wire.binary(edge);
     expect(destroyed).toHaveLength(2);
+  });
+
+  it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {
+    const { wire, hits } = makeWire();
+    wire.message(gameState(1));
+    const hit3 = encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 60, seq: 3 });
+    const hit2 = encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 2 });
+    const hit1 = encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 100, seq: 1 });
+    wire.binary(hit1);
+    expect(hits).toHaveLength(1);
+    wire.binary(hit3);
+    expect(hits).toHaveLength(1);
+    wire.binary(hit2);
+    expect(hits).toHaveLength(2);
+    wire.binary(hit3);
+    expect(hits).toHaveLength(3);
+    wire.binary(hit3);
+    expect(hits).toHaveLength(3);
   });
 });
