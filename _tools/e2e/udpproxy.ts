@@ -25,9 +25,27 @@ const serverKey = 'SERVER';
 const routes = new Map<string, { host: string; port: number }>(); // client key -> upstream addr (always the same, one upstream)
 let serverAddr: { host: string; port: number } | null = null;
 
-function delayedSend(data: Buffer, host: string, port: number): void {
+// Jitter models: 'uniform' draws every packet independently - a
+// worst-case reordering hurricane no real link produces. 'walk' is the
+// realistic default: per-direction random walk with mean reversion, so
+// consecutive packets correlate and reordering is rare, matching how
+// real queueing delay actually behaves.
+const JITTER_MODEL = arg('jittermodel', 'walk');
+const walk = { c2s: 0, s2c: 0 };
+function jitterOf(dir: 'c2s' | 's2c'): number {
+  if (JITTER_MODEL === 'uniform') {return Math.random() * JIT;}
+  // Mean-reverting random walk in [0, JIT]: step up to +/-JIT/8, pull
+  // toward the midpoint so the distribution stays inside the envelope.
+  let v = walk[dir];
+  v += (Math.random() - 0.5) * (JIT / 4) + (JIT / 2 - v) * 0.05;
+  v = Math.max(0, Math.min(JIT, v));
+  walk[dir] = v;
+  return v;
+}
+
+function delayedSend(data: Buffer, host: string, port: number, dir: 'c2s' | 's2c' = 'c2s'): void {
   if (Math.random() < LOSS) { stats.dropped += 1; return; }
-  const d = LAT + Math.random() * JIT;
+  const d = LAT + jitterOf(dir);
   setTimeout((): void => {
     sock.send(data, port, host, (err) => { void err; });
   }, d);
@@ -41,7 +59,7 @@ sock.on('message', (msg, rinfo): void => {
     // affairs; multi-client would need connection-id parsing.
     for (const [key, c] of routes) {
       if (key === serverKey) {continue;}
-      delayedSend(Buffer.from(msg), c.host, c.port);
+      delayedSend(Buffer.from(msg), c.host, c.port, 's2c');
     }
     return;
   }
@@ -51,11 +69,11 @@ sock.on('message', (msg, rinfo): void => {
   if (!routes.has(key)) {routes.set(key, { host: rinfo.address, port: rinfo.port });}
   if (!serverAddr) {serverAddr = { host: UP_HOST[0]!, port: Number(UP_HOST[1]) }; routes.set(serverKey, serverAddr);}
   stats.c2s += 1;
-  delayedSend(Buffer.from(msg), serverAddr.host, serverAddr.port);
+  delayedSend(Buffer.from(msg), serverAddr.host, serverAddr.port, 'c2s');
 });
 
 sock.bind(PORT, (): void => {
-  console.log(`udpproxy :${PORT} -> ${UP_HOST.join(':')} lat=${LAT} jitter=${JIT} loss=${LOSS}`);
+  console.log(`udpproxy :${PORT} -> ${UP_HOST.join(':')} lat=${LAT} jitter=${JIT} loss=${LOSS} model=${JITTER_MODEL}`);
 });
 setInterval((): void => {
   console.log(`udpproxy stats: c2s=${stats.c2s} s2c=${stats.s2c} dropped=${stats.dropped}`);
