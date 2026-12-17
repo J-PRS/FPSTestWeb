@@ -78,6 +78,12 @@ export interface PlayerInputHandlers {
 
   secondaryUp(): void;
 
+  /** Focus-loss twin of secondaryUp: the key's release never reached the
+
+   *  page, so no gesture semantics - just end whatever the key was doing. */
+
+  secondaryKeyLost(): void;
+
   selectSlot(i: number): void;
 
   cycleWeapon(step: number): void;
@@ -247,6 +253,8 @@ export class PlayerInput {
 
     this.reloadPending = false;
 
+    this.h.secondaryKeyLost(); // the held sidearm is the same phantom-hold hazard as the jets above
+
   }
 
 
@@ -377,6 +385,7 @@ export class PlayerInput {
   // the same press semantics as keyboard codes.
   private mouseBindPress(h: PlayerInputHandlers, code: string): void {
     if (matchCode('jump', code)) {this.jumpHeld = true;}
+    if (matchCode('sidearm', code)) {h.secondaryDown(h.sidearmWid());}
     if (matchCode('skill', code)) {h.skillPress();}
     if (matchCode('belt', code)) {this.beltHeld = true;}
     if (matchCode('reload', code)) {this.reloadPending = true;}
@@ -475,6 +484,8 @@ export class PlayerInput {
       if (matchCode('jump', `Mouse${e.button}`)) {this.jumpHeld = false;}
 
       if (matchCode('skill', `Mouse${e.button}`)) {h.skillRelease();}
+
+      if (matchCode('sidearm', `Mouse${e.button}`)) {h.secondaryUp();}
 
       if (matchCode('belt', `Mouse${e.button}`)) {this.beltHeld = false;}
 

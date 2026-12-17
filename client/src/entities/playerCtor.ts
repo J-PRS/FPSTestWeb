@@ -80,6 +80,7 @@ export function buildInputCtx(p: Player): PlayerInputHandlers {
     sidearmWid: (): number => p.sidearmWid,
     secondaryDown: (wid): void => p.armory.secondaryDown(wid),
     secondaryUp: (): void => p.armory.secondaryUp(),
+    secondaryKeyLost: (): void => p.armory.secondaryKeyLost(),
     deploy: (): void => { p.model?.weaponThrow(); p.onDeploy?.(); },
     respawn: (): void | undefined => p.onRespawn?.(),
     dieSpectate: (): void => p.dieSpectate(),

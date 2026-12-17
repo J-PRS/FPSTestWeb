@@ -157,6 +157,7 @@ export class Player {
     // recall a kit whose slot holds a different wid than the corpse was
     // carrying, and without this the new life opens on the old weapon's
     // model while the HUD reads the recalled one.
+    this.armory.resetSecondary(); // death ends the sidearm mode - new life, loadout slot
     this.armory.emitWeaponSwitch(this.loadout[this.weaponIndex]);
   }
 

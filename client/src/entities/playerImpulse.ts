@@ -20,7 +20,7 @@ const logger = new ChildLogger('Impulse');
    *  secondary auto-fires at its own cadence, and class-locked ordnance
    *  in a stale/banked slot never predicts a shot - the menu greys it
    *  and the server rejects every claim (same gate, appliedClass). */
-function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
+export function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
     if (p.throwLockT > 0 || PlayerLoadout.lockedForClass(p.appliedClass, wid)) {return false;}
     // Swap draw lock - the gun is still coming up; taps ride firePending
     // (kept below) so a press mid-draw fires the moment it's out.
@@ -35,8 +35,21 @@ function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
     // A mag mid-reload can't fire even with rounds still in it - the gun
     // is down on the table, not jammed.
     if (reloadOf(p.ammoPool, wtNow, nowS) !== undefined) {return false;}
-    if (p.armory.secondaryWid !== null) {return p.armory.secondaryDrawT <= 0;}
+    if (p.armory.secondaryWid !== null) {return secondaryFireIntent(p);}
     return auto ? p.input.mouseHeld : (p.input.firePending || (p.input.mouseHeld && !p.input.needsRelease));
+  }
+
+  /** Fire intent while the sidearm overrides the shoulder. Autofire-at-
+   *  cadence rides the armory's secondaryAuto truth: momentary hold-out
+   *  from key-down, latched re-hold once the press proves itself a hold.
+   *  Latched otherwise = just your weapon: manual trigger, same gates as
+   *  a loadout slot. */
+function secondaryFireIntent(p: Player): boolean {
+    if (p.armory.secondaryAuto) {return p.armory.secondaryDrawT <= 0;}
+    if (!p.armory.secondaryLatched) {return false;} // settle edge: override without a mode
+    if (p.armory.secondaryKeyDown) {return false;} // press still ambiguous - neither burst nor manual
+    if (p.armory.secondaryDrawT > 0) {return false;}
+    return p.input.firePending || (p.input.mouseHeld && !p.input.needsRelease);
   }
 
   /** A class-locked pick can't fire - same gate the server enforces. If
@@ -240,7 +253,7 @@ function tickMagReload(p: Player, wtMag: WeaponType): void {
     if (magReloadS(wtMag) <= 0) {return;}
     const nowS = performance.now() / 1000;
     const triggerPulled = p.input.mouseHeld || p.input.firePending;
-    const wantManual = p.input.reloadPending && p.armory.secondaryWid === null;
+    const wantManual = p.input.reloadPending && (p.armory.secondaryWid === null || p.armory.secondaryLatched);
     const edge = reloadEdge(p.ammoPool, wtMag, nowS, triggerPulled, wantManual);
     if (edge === 'none') {return;}
     const cycling = edge === 'cycle' && startReload(p.ammoPool, wtMag, nowS);

@@ -152,6 +152,7 @@ export class PlayerLoadout {
     this.pendingGunRoll = null;
     this.fillGunSlots(roll?.rung ?? 0, roll?.wt);
     this.h.beltItem = 'hook';
+    this.clearSecondarySilent();
     // A chambered loadable dies with the room that owned it - the
     // server's PlayerState is fresh, so a stale loadedShell would fire a
     // phantom shell the authority never spawned. The spear prop is
@@ -188,6 +189,7 @@ export class PlayerLoadout {
    *  the chassis to the dealt weapon's tier, live. */
   setGunGameRung(rung: number, wt?: number): void {
     if (!this.ggPrev) {this.pendingGunRoll = { rung, wt }; return;}
+    this.clearSecondarySilent();
     this.fillGunSlots(rung, wt);
     this.igunSlotChassis();
     // Fresh gun, fresh cadence - the old weapon's cooldown (a Missile
@@ -236,6 +238,7 @@ export class PlayerLoadout {
     this.emitKit();
     this.h.beltItem = 'hook';
     this.h.armorClass = 'light';
+    this.clearSecondarySilent();
     this.applyPendingClass();
     this.emitWeaponSwitch(this.h.loadout[this.h.weaponIndex] ?? rail);
   }
@@ -314,6 +317,12 @@ export class PlayerLoadout {
   static readonly SIDEARM_WIDS = Object.fromEntries(
     Object.entries(PlayerLoadout.SIDEARM).map(([k, v]): [string, number] => [k, v.wid])) as Record<SidearmId, number>;
 
+  /** Tap/hold discrimination window. THE one constant for both uses -
+   *  a tap-shorter release toggles the latch, and a latched re-press
+   *  proves itself a hold at the same line. If these ever diverge the
+   *  press has a dead zone where it is neither gesture. */
+  private static readonly TAP_MS = 200;
+
   // Hold-out secondaries: while the bind is held the weapon swaps in and
   // auto-fires at its own cadence; release snaps back to the loadout slot.
   // wids are slot-space indices into SLOT_DEFS.
@@ -321,6 +330,21 @@ export class PlayerLoadout {
   // Draw delay - the hold-out key swaps the model in instantly but firing
   // waits for the raise, so the gun isn't shooting through its own holster.
   secondaryDrawT = 0;
+  // Tap/hold discrimination (200ms): a quick tap-release LATCHES the
+  // sidearm out - a deliberate draw, undone by tapping again or picking
+  // any loadout weapon. A longer hold is the classic momentary draw and
+  // hides on release. 200ms sits in the evidence cluster for dual-mode
+  // keys (UE5 tap/hold default 0.2s, dual-mode voice keys ~180ms) and
+  // the failure asymmetry favors the low end: a tap misread as hold is
+  // a mild annoyance, a panic-hold misread as latch strands you in the
+  // wrong weapon mid-fight.
+  private secondaryDownAt = -1;
+  // Public read like secondaryWid - the fire gate keys manual-vs-auto
+  // off it. Mutations stay inside the armory.
+  secondaryLatched = false;
+  // Public read like secondaryWid - the fire gate re-engages autofire
+  // when a latched sidearm's key is re-held. Mutations stay internal.
+  secondaryKeyDown = false;
 
   // Banked kit - non-null while armorClass ≠ appliedClass: the loadout
   // you're building for the tier you'll respawn as. Live fire always
@@ -644,9 +668,14 @@ export class PlayerLoadout {
   get sidearmWid(): number { return (PlayerLoadout.SIDEARM as Record<string, { wid: number }>)[this.h.sidearm]!.wid; }
   get currentWid(): number { return this.h.loadout[this.h.weaponIndex]; }
 
-  /** Hold-out key down - swap the sidearm in and arm its draw timer. */
+  /** Hold-out key down - swap the sidearm in and arm its draw timer. The
+   *  draw fires on the FIRST down only: key-repeat must not restart the
+   *  tap/hold clock or a held key reads as an endless tap. */
   secondaryDown(wid: number): void {
     if (this.kitLocked) {return;} // no sidearm under a kit lock
+    if (this.secondaryKeyDown) {return;}
+    this.secondaryKeyDown = true;
+    this.secondaryDownAt = performance.now();
     if (wid !== this.secondaryWid) {
       this.secondaryWid = wid;
       this.secondaryDrawT = SIDEARM_DRAW_TIME;
@@ -654,23 +683,85 @@ export class PlayerLoadout {
     }
   }
 
-  /** Hold-out key released - snap back to the loadout slot. */
+  /** Hold-out key released - the tap/hold fork: inside TAP_MS the release
+   *  toggles the latch (latched <-> shouldered). A hold-release always
+   *  sheathes: while latched the re-held key is the burst-fire window
+   *  (autofire while down), so the gesture reads "burst, then stow". */
   secondaryUp(): void {
-    if (this.secondaryWid !== null) {
-      this.secondaryWid = null;
-      this.emitWeaponSwitch(this.currentWid);
+    if (!this.secondaryKeyDown) {return;} // an up without a down (focus-loss double) carries no information
+    this.secondaryKeyDown = false;
+    const tap = this.secondaryDownAt >= 0 && performance.now() - this.secondaryDownAt < PlayerLoadout.TAP_MS;
+    if (!tap) {
+      // Hold-release always sheathes - latched or momentary. The hold
+      // gesture means "burst, then stow" in every state.
+      this.hideSecondary();
+      return;
     }
+    if (this.secondaryLatched) {this.hideSecondary();}
+    else if (this.secondaryWid !== null) {this.secondaryLatched = true;}
+  }
+
+  /** Autofire truth for the fire gate. A momentary hold-out draw bursts
+   *  from key-down (that IS the gesture). A latched sidearm re-press is
+   *  ambiguous for the tap window - it might be the stow tap - so its
+   *  burst only engages once the press proves itself a hold: a clean
+   *  tap sheathes without firing a round. */
+  get secondaryAuto(): boolean {
+    if (this.secondaryWid === null) {return false;}
+    if (!this.secondaryLatched) {return true;}
+    return this.secondaryKeyDown && performance.now() - this.secondaryDownAt >= PlayerLoadout.TAP_MS;
+  }
+
+  /** The key's release was lost with window focus (alt-tab, pointer-lock
+   *  drop) - NOT a gesture, so no tap/hold discrimination. A momentary
+   *  draw cannot outlive its key: hide it (the alternative is a stuck
+   *  autofire nobody is holding). The latch is a deliberate mode and
+   *  survives - only the in-progress burst window closes. */
+  secondaryKeyLost(): void {
+    this.secondaryKeyDown = false;
+    if (!this.secondaryLatched) {this.hideSecondary();}
+  }
+
+  /** Snap back to the loadout slot - clears the momentary override AND
+   *  the latch. */
+  private hideSecondary(): void {
+    if (this.secondaryWid === null && !this.secondaryLatched) {return;}
+    this.secondaryWid = null;
+    this.secondaryLatched = false;
+    this.emitWeaponSwitch(this.currentWid);
+  }
+
+  /** New-life reset: death ends every weapon mode - a fresh spawn
+   *  shoulders the loadout slot, never the sidearm. */
+  resetSecondary(): void {
+    this.clearSecondarySilent();
+  }
+
+  /** Silent latch/override clear for explicit weapon picks - the emit is
+   *  the caller's job (it knows which wid the pick lands on). Returns
+   *  true when an override was actually cleared. */
+  private clearSecondarySilent(): boolean {
+    const had = this.secondaryWid !== null || this.secondaryLatched;
+    this.secondaryWid = null;
+    this.secondaryLatched = false;
+    return had;
   }
 
   selectSlot(i: number): void {
     const {h} = this;
     // Kit locks field one gun - slot keys are dead input, not a swap.
     if (this.kitLocked) {return;}
+    // An explicit slot pick always outranks a latched/held sidearm -
+    // even re-picking the CURRENT slot, since the intent ("my loadout
+    // gun") is unambiguous either way.
+    const cleared = this.clearSecondarySilent();
     // Draw is always legal: prepping a groundedOnly weapon for touchdown
     // is the play - fire.ts refuses the trigger, not the shoulder.
     if (i !== h.weaponIndex) {
       h.weaponIndex = i;
       this.igunSlotChassis();
+      this.emitWeaponSwitch(h.loadout[i]);
+    } else if (cleared) {
       this.emitWeaponSwitch(h.loadout[i]);
     }
   }
@@ -678,11 +769,16 @@ export class PlayerLoadout {
   cycleWeapon(step: number): void {
     const {h} = this;
     if (this.kitLocked) {return;}
+    const cleared = this.clearSecondarySilent();
     const n = h.loadout.length;
     const idx = (h.weaponIndex + step + n) % n;
     if (idx !== h.weaponIndex) {
       h.weaponIndex = idx;
       this.igunSlotChassis();
+      this.emitWeaponSwitch(h.loadout[idx]);
+    } else if (cleared) {
+      // Single-slot kits wrap to themselves - the override clear is
+      // still a real weapon change.
       this.emitWeaponSwitch(h.loadout[idx]);
     }
   }
