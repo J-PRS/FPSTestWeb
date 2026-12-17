@@ -29,6 +29,7 @@ const FALL_MULT = 0.004;
 const FALL_MAX = 0.08;
 
 const REST_POS = new THREE.Vector3(0.25, -0.28, -0.45);
+const yieldFrame = (): Promise<void> => new Promise((r): void => { setTimeout(r, 0); });
 
 /** Builder-baked geometry constants for the bolt bow - kept on the
  *  weapon group's userData so the tick can re-solve the string pose
@@ -161,16 +162,20 @@ export class ViewModel {
       // P1 pilot: collapse each weapon's static decoration into per-material
       // merged meshes - after bake adoption so adopted (already-merged) GLB
       // structure is what gets walked, and procedural fallbacks merge too.
-      // Dedupe by group object: Implodisc aliases the Disc group.
+      // One weapon per macrotask: the whole synchronous merge measured as an
+      // ~86ms post-veil hitch even though the bake stream itself is amortized.
       const seen = new Set<THREE.Group>();
-      let saved = 0;
-      for (const g of this.weapons.values()) {
-        if (seen.has(g)) {continue;}
-        seen.add(g);
-        try { saved += mergeWeaponStatics(g); } catch { /* a weapon that can't merge stays loose */ }
-      }
-      performance.mark('load:vmMergeDone');
-      Logger.info(`[vmmerge] static-part merge saved ~${saved} vm meshes`);
+      void (async (): Promise<void> => {
+        let saved = 0;
+        for (const g of this.weapons.values()) {
+          if (seen.has(g)) {continue;}
+          seen.add(g);
+          try { saved += mergeWeaponStatics(g); } catch { /* a weapon that can't merge stays loose */ }
+          await yieldFrame();
+        }
+        performance.mark('load:vmMergeDone');
+        Logger.info(`[vmmerge] static-part merge saved ~${saved} vm meshes`);
+      })().catch((): void => undefined);
     }).catch((): void => {});
 
     const hf = buildHandAndFlash(this.group);

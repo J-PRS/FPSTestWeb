@@ -74,6 +74,7 @@ describe('weapon ammo pool', () => {
     const banked = a.ammoPool.get(WeaponType.PlasmaGun)?.ammo;
     expect(banked).toBeGreaterThan(15);
     expect(banked).toBeLessThan(19.5);
+    expect(room.health.get(`ammoPool.wt${WeaponType.PlasmaGun}`)).toBeGreaterThanOrEqual(3);
 
     // Below-cap pool echoes the server count to the owner (yourAmmo) -
     // the echo lives in the fanout's per-player loop, not the sim step.

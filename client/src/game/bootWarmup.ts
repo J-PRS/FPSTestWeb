@@ -100,6 +100,7 @@ export class BootWarmup {
   private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string; fx?: string; phases?: string; net?: string }[] = [];
   private seenProgs = new Set<object>();
   private prevGpu: { programs: number; textures: number; geometries: number } | null = null;
+  private sessionVeilSeen = false;
 
   get released(): boolean { return this.ready; }
 
@@ -156,7 +157,10 @@ export class BootWarmup {
     // post-warm hitches are exactly the no-new-program cases (first-draw
     // validation, geometry upload, rig clone/build), so object births are
     // the only forensic signal they carry.
-    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu: gpuDelta, newProgs, born: recentBirths(1500), fx: fxSnapshot(), phases: phaseSnapshot(phases), net: netSnapshot(net) });}
+    // Births use the hitch window itself, not a flat 1.5s catch-all: join
+    // bursts otherwise attribute the same constructor storm to every hitch
+    // and hide which frame actually paid it.
+    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu: gpuDelta, newProgs, born: recentBirths(dt * 1000 + 10), fx: fxSnapshot(), phases: phaseSnapshot(phases), net: netSnapshot(net) });}
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
   }
 
@@ -197,11 +201,18 @@ export class BootWarmup {
     return false;
   }
 
-  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>, net?: { drainMs100?: number; drainMs1s?: number; drainTypes?: string }): void {
-    if (this.ready) {
-      this.observe(frameSeconds, gpu, phases, net);
-      return;
-    }
+  private observeVisible(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>, net?: { drainMs100?: number; drainMs1s?: number; drainTypes?: string }, sessionVeiled = false): void {
+    if (sessionVeiled) {this.sessionVeilSeen = true; return;}
+    // Boot stability often releases seconds before the player-visible
+    // session veil drops; online boots can also drop that veil before boot
+    // warmup's offline gate releases. Either way the visible clock starts
+    // only once the session veil is gone.
+    if (this.ready || this.sessionVeilSeen) {this.observe(frameSeconds, gpu, phases, net);}
+  }
+
+  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>, net?: { drainMs100?: number; drainMs1s?: number; drainTypes?: string }, sessionVeiled = false): void {
+    this.observeVisible(frameSeconds, gpu, phases, net, sessionVeiled);
+    if (this.ready) {return;}
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
     this.elapsed += dt;
     const stable = dt > 0 && dt < STABLE_FRAME_SECONDS ? 1 : 0;

@@ -53,6 +53,24 @@ describe('boot warmup', (): void => {
     expect(gate.released).toBe(true);
   });
 
+  it('session veil drop starts observation even before boot release', (): void => {
+    const gate = new BootWarmup();
+    gate.tick(1 / 60, undefined, undefined, undefined, true);
+    gate.tick(1 / 60, undefined, undefined, undefined, false);
+    expect(gate.released).toBe(false);
+    expect((gate as unknown as { observeS: number }).observeS).toBeGreaterThan(0);
+  });
+
+  it('post-release observation waits for the session veil to drop', (): void => {
+    const gate = new BootWarmup();
+    frames(gate, 30);
+    expect(gate.released).toBe(true);
+    for (let frame = 0; frame < 20; frame += 1) {gate.tick(1 / 60, undefined, undefined, undefined, true);}
+    expect((gate as unknown as { observeS: number }).observeS).toBe(0);
+    gate.tick(1 / 60, undefined, undefined, undefined, false);
+    expect((gate as unknown as { observeS: number }).observeS).toBeGreaterThan(0);
+  });
+
   it('frozen tab: releases on wall clock with zero frames ticked', async (): Promise<void> => {
     vi.useFakeTimers();
     try {

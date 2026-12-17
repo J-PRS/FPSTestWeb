@@ -1342,6 +1342,11 @@ win.violations += 1;
     return true;
   }
 
+  private poolWeaponType(weaponType: number | undefined): number | undefined {
+    if (weaponType === undefined) {return undefined;}
+    return (getWeaponStats(weaponType)?.ammoCap ?? 0) > 0 ? weaponType : undefined;
+  }
+
   /** Pool ammo gate (PlasmaGun pilot + mag rows): lazy fractional regen
    *  on the claim's own arrival clock - a dry pool rejects the intent
    *  and the verdict closes the shooter's predicted ledger instead of
@@ -1357,6 +1362,8 @@ win.violations += 1;
       ? Math.min(Math.max(msg.fireAt + bias, now - 3000), now)
       : now - this.lagWindowMs(playerId, msg);
     const debitS = debitMs / 1000;
+    const poolWt = this.poolWeaponType(msg.weaponType);
+    if (poolWt !== undefined) {this.hb(`ammoPool.wt${poolWt}`);}
     if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, debitS)) {return true;}
     // Mag weapons: a dry trigger pull IS the auto-reload signal - the
     // client starts its own reload on the same edge, so mirroring it
@@ -1370,7 +1377,9 @@ win.violations += 1;
     // below or every dry reports as reloading.
     const why = mag && reloadOf(player.ammoPool, msg.weaponType, debitS) !== undefined ? 'reloading' : 'ammo dry';
     if (mag) {startReload(player.ammoPool, msg.weaponType, debitS);}
-    this.hb('drop.ammoDry'); this.reject(playerId, 'Shot', why, undefined, msg.weaponType, msg.shotId); return false;
+    this.hb('drop.ammoDry');
+    if (poolWt !== undefined) {this.hb(`drop.ammoDry.wt${poolWt}`);}
+    this.reject(playerId, 'Shot', why, undefined, msg.weaponType, msg.shotId); return false;
   }
 
   /** Server-owned bloom cone (chaingun): the client claims a RAW aim

@@ -72,6 +72,7 @@ import { nanScanTick, nanScanBindProbe } from '../core/nanScan.js';
 import { Logger } from '../core/Logger.js';
 import type { PlayerSheep } from './playerSheep.js';
 import { BootWarmup, pendingHeavy, pendingWarm } from './bootWarmup.js';
+import { pendingSpawn } from '../core/compileHook.js';
 import { maybeWarmShaders } from './gameWarm.js';
 import type { PlayerModel } from '../entities/PlayerModel.js';
 
@@ -235,6 +236,9 @@ export interface LoopState {
    *  seat is placed; the drop counts stable REAL frames. */
   veilLive: boolean;
   veilLiveFrames: number;
+  /** Wall-clock start of the live-under-veil span - warmup work tokens get
+   *  a bounded 20s hold independent of frame rate. */
+  veilLiveSince?: number;
   /** We froze input for the veil (unfreeze only what we froze). */
   veilFroze: boolean;
   /** Boot warmup - same stability signal as the veil, but for the
@@ -1236,6 +1240,13 @@ function tickVeilDrop(deps: GameLoopDeps, st: LoopState, rawElapsed: number): vo
   if (!isSessionVeiled()) {return;}
   st.veilLiveFrames += 1;
   if (rawElapsed < 0.026) {st.veilStable += 1;} else {st.veilStable = 0;}
+  // The player-visible veil must respect the same work tokens as the boot
+  // warmup. Otherwise it can drop in a quiet gap before the certain-future
+  // rig bake/compile validation starts, handing seconds of warmup hitches
+  // to the first live frames (bootmarks: veilDropped 7.5s, warmCompile
+  // 12.3s, shaderWarmDone 14.3s).
+  st.veilLiveSince ??= performance.now();
+  if (pendingHeavy.n + pendingWarm.n + pendingSpawn.n > 0 && performance.now() - st.veilLiveSince < 20_000) {return;}
   // Frame stability alone is not enough: after a wake rebase the resync
   // reply itself queues behind the backlog it is meant to end, so the
   // seat lands seconds after frames stabilize. Dropping early unveils
@@ -1245,7 +1256,7 @@ function tickVeilDrop(deps: GameLoopDeps, st: LoopState, rawElapsed: number): vo
   // lands; the 480-frame cap stays the never-answer failsafe.
   if (!volatileVisualsSeated() && st.veilLiveFrames < 480) {return;}
   if (st.veilStable < 15 && st.veilLiveFrames < 480) {return;}
-  st.veilStable = 0; st.veilLiveFrames = 0; st.veilLive = false;
+  st.veilStable = 0; st.veilLiveFrames = 0; st.veilLive = false; st.veilLiveSince = undefined;
   dropSessionVeil();
   if (st.veilFroze) {deps.lazyPlayer().unfreezeInput(); st.veilFroze = false;}
   if (urlParams.has('aimdbg')) {aimDebugAfterVeil(deps);}
@@ -1402,7 +1413,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // its own renders separately; here we meter real frames.
     ensureFxArena(deps); // before every gate - the wedge shape is fxTick never running
     const gpuInfo = deps.rendererSetup.renderer.info;
-    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined }, perf.snapshot(), deps.lazyNetworkManager().netProbe ?? undefined);
+    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined }, perf.snapshot(), deps.lazyNetworkManager().netProbe ?? undefined, isSessionVeiled());
     if (!tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d))) {return;}
     perf.begin(deps.rendererSetup.renderer);
 
