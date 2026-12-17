@@ -124,7 +124,7 @@ async function wifiMeta() {
       const j = JSON.parse(text.trim());
       record({ t: started, target: 'wifi', host: j.InterfaceDescription ?? 'WiFi', linkSpeed: j.LinkSpeed ?? '', state: j.MediaConnectionState ?? '', rxBytes: j.rxBytes, txBytes: j.txBytes, rxDiscard: j.rxDiscard, rxErr: j.rxErr });
     } catch { /* adapter metadata is optional evidence */ }
-    const left = 10000 - (Date.now() - started);
+    const left = 2000 - (Date.now() - started);
     if (seconds > 0 && Date.now() - startAt > seconds * 1000) {return;}
     await new Promise((resolve) => { setTimeout(resolve, Math.max(1000, left)); });
   }
