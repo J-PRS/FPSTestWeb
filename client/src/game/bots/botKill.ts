@@ -16,6 +16,7 @@ import { GameBot } from './botBrain.js';
 import type { TeamBots } from './index.js';
 import { simRand } from '../../../../shared/simRand.js';
 import { gunGameOnKill, gunRungOf } from '../gunGame.js';
+import { fxJobSample } from '../loopPerf.js';
 import { igunChassis } from '../../../../shared/gunGame.js';
 
 const _gibBlack = new THREE.Color(0x11_11_11); // same convention as playerKill - colored = alive marker
@@ -129,15 +130,20 @@ function spawnGibDebris(b: TeamBots, bot: GameBot, t: string): void {
     const gdx = bot.position.x - cam.x, gdy = bot.position.y + 1 - cam.y, gdz = bot.position.z - cam.z;
     let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined = undefined;
     if (gdx * gdx + gdy * gdy + gdz * gdz < 120 * 120) {
+      const dp0 = performance.now();
       try { parts = bot.model.deathParts() ?? undefined; }
       catch { /* fall through to generic shards */ }
+      finally { fxJobSample('btGibBake', performance.now() - dp0); }
     }
-    b.deps.world.playerDebrisList.push(new PlayerDebris(
-      b.deps.lazyScene(), b.deps.lazyTerrain(),
-      { x: bot.position.x, y: bot.position.y + 1, z: bot.position.z },
-      ATLAS_BLACK ? _gibBlack : new THREE.Color(t === 'alpha' || t === 'bravo' ? TEAM_COLORS[t] : 0xCC_66_FF),
-      { inheritVel: bot.vel, parts },
-    ));
+    const pd0 = performance.now();
+    try {
+      b.deps.world.playerDebrisList.push(new PlayerDebris(
+        b.deps.lazyScene(), b.deps.lazyTerrain(),
+        { x: bot.position.x, y: bot.position.y + 1, z: bot.position.z },
+        ATLAS_BLACK ? _gibBlack : new THREE.Color(t === 'alpha' || t === 'bravo' ? TEAM_COLORS[t] : 0xCC_66_FF),
+        { inheritVel: bot.vel, parts },
+      ));
+    } finally { fxJobSample('btGibCtor', performance.now() - pd0); }
   }
 
 
