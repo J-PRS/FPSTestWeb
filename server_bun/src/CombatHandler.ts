@@ -60,18 +60,15 @@ type ShotMsg = Extract<ClientMessage, { type: 'shotFired' }>;
  *  same lead or the server's arc starts behind the painted shell. */
 const MUZZLE_LEAD = 1;
 
-/** Reconstruction debt past which a direct shell's strict arc is no
- *  longer the shooter's arc. 150ms is deliberately catastrophe-scale:
- *  normal jitter remains strict, a multi-second uplink blackhole does
- *  not manufacture unpainted hits. */
-const PAINT_ONLY_DEBT_MS = 150;
-
-function paintedOnlyBirth(player: PlayerState, msg: ShotMsg, now: number, lagMs: number, biasMs: number, weaponType: number): boolean {
+/** Paint-capable browsers own the WYSIWYG contract for direct-only
+ *  shells: strict server geometry must never manufacture a hit the
+ *  shooter did not paint, even on an ordinary 40ms uplink. Splash-capable
+ *  shells stay hybrid because blast damage is legitimately positional;
+ *  legacy clients without exact paint evidence keep the old strict lane. */
+function paintedOnlyBirth(player: PlayerState, msg: ShotMsg, weaponType: number): boolean {
   if (player.paintEvidence !== true || typeof msg.fireAt !== 'number') {return false;}
   const stats = getWeaponStats(weaponType);
-  if ((stats?.aoeDamage ?? 0) > 0) {return false;}
-  const corrected = now - msg.fireAt - biasMs;
-  return corrected - lagMs > PAINT_ONLY_DEBT_MS;
+  return (stats?.aoeDamage ?? 0) <= 0;
 }
 
 /** Optional room wiring - mirrors the subset of RoomInfo combat needs. */
@@ -1259,11 +1256,14 @@ win.violations += 1;
       dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;
     }
     const biasMs = this.deps.uplinkBiasOf?.(playerId) ?? 0;
-    const paintedOnly = paintedOnlyBirth(player, msg, now, lagMs, biasMs, spawn.wt);
+    const paintedOnly = paintedOnlyBirth(player, msg, spawn.wt);
     if (paintedOnly) {
       this.hb('shot.paintedOnlyBirth');
-      logger.warn('painted-only shell birth', { playerId, shot: msg.shotId, wt: spawn.wt,
-        lagMs: Number(lagMs.toFixed(1)), debtMs: Number((now - (msg.fireAt ?? now) - biasMs - lagMs).toFixed(1)) });
+      const debtMs = now - (msg.fireAt ?? now) - biasMs - lagMs;
+      if (debtMs > 150) {
+        logger.warn('painted-only shell birth', { playerId, shot: msg.shotId, wt: spawn.wt,
+          lagMs: Number(lagMs.toFixed(1)), debtMs: Number(debtMs.toFixed(1)) });
+      }
     }
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },

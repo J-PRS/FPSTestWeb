@@ -166,6 +166,36 @@ describe('scenario: lag window composition', () => {
     expect(room.players.getPlayer('vic')!.health).toBeLessThan(hp0);
   });
 
+  it('ordinary-debt direct shells are evidence-only for paint-capable clients, so unpainted strict arcs cannot pay', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    room.players.addPlayer('vic');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    pin(room, 'vic', { x: 30, y: 61.1, z: 0 });
+    room.players.getPlayer('sh')!.paintEvidence = true;
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', 40);}
+    const hp0 = room.players.getPlayer('vic')!.health;
+    room.messages.handleMessage('sh', {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+      weaponType: WeaponType.Chaingun, shotId: 'ordinary-direct',
+      fireAt: wallNow() - 100,
+    } as never);
+    step(room, 3);
+    expect(lastProj(room)?.paintedOnly).toBe(true);
+    expect(room.players.getPlayer('vic')!.health).toBe(hp0);
+    expect(room.health.get('shot.strictWithheld') ?? 0).toBeGreaterThan(0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: 0, y: 61.1, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: 30, y: 61.1, z: 0, pt: wallNow() - 30, viewLagMs: 0, shot: 'ordinary-direct' },
+    });
+    expect(room.players.getPlayer('vic')!.health).toBeLessThan(hp0);
+  });
+
   it('blackhole exact evidence anchors the victim at the physical paint epoch, not the capped server shell age', () => {
     const room = mkRoom({ bots: 0 }, 'dm');
     room.players.addPlayer('sh');
