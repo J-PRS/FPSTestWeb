@@ -99,7 +99,11 @@ function expirePreconfirms(now = performance.now()): void {
     preConfirmed.delete(k);
     parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;
     parityProbes.hitvisNoPaint = (parityProbes.hitvisNoPaint ?? 0) + 1;
-    noteNoPaintWt(k.split('|')[1] || undefined);
+    const split = k.lastIndexOf('|');
+    const victim = k.slice(0, split);
+    const shotId = k.slice(split + 1) || undefined;
+    ringHitvis({ kind: 'noPaint', victim, shotId });
+    noteNoPaintWt(shotId);
   }
 }
 
@@ -1114,6 +1118,7 @@ export function parityLines(): string[] {
   // number swallowed by a victim-death void or still inside its verdict
   // window is silent until this line exists).
   lines.push(...echoLedgerLines());
+  if ((parityProbes.hitvisLateConfirm ?? 0) > 0) {lines.push(`  hitvis-late: late=${parityProbes.hitvisLateConfirm} (expired during congestion, later confirmed)`);}
   lines.push(...wysiwygLines());
   lines.push(...wiregapLines());
   lines.push(...victimhitLines());
