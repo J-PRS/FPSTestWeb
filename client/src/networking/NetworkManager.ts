@@ -972,6 +972,8 @@ this.sendDrops += 1;
     }
   }
 
+  pendingAmmoDebits(weaponType: number): number { return this.claimIntents.filter((e): boolean => !e.acked && e.msg.type === 'shotFired' && (e.msg as { weaponType?: number }).weaponType === weaponType && performance.now() - e.t < NetworkManager.FIRE_FRESH_MS).length; }
+
   /** Probe counter - soaks count in-session fire-intent resends (distinct
    *  from intentReplays, which only fires on reclaim). */
   intentResends = 0;

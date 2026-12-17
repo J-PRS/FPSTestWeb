@@ -27,6 +27,7 @@ import { setIntel } from '../intel.js';
 import type { NetCtx } from './ctx.js';
 import { wireVitals, noteSelfHit, noteRespawnEdge } from './vitals.js';
 import { fxJobSample } from '../loopPerf.js';
+import { ammoEchoCensus } from '../../networking/claimLedger.js';
 
 /** Wire strings become a tier only when they name one; malformed input
  *  must never rewrite class state. */
@@ -798,6 +799,7 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
     if (deps.world.playbackMode) {return;}
     const player = deps.lazyPlayer();
     killPredictedShell(deps, shotId);
+    networkManager.noteShotEcho(shotId); // a verdict closes the retry ledger even when it refuses the shot
     // A dead-shooter verdict is authoritative death-state truth too: a
     // missed/late kill edge must not leave the seat visibly alive and
     // reject-spamming the whole respawn window. Leave deadConfirmedByWire
@@ -882,7 +884,23 @@ function wirePlayerCombat(ctx: NetCtx): void {
       // worse). Resetting the amount is the point of the correction;
       // the cooldown clock is the client's own honest record.
       const prev = player.ammoPool.get(wt);
-      const cell: { ammo: number; t: number; shotAt: number; reloadEnd?: number } = { ammo: n, t, shotAt: prev?.shotAt ?? -Infinity };
+      // The server count cannot include trigger pulls still unresolved on
+      // this client: either their first copy lost and the resend lands later,
+      // or their spawn verdict is still in flight. Adopting the raw count
+      // erases those local debits; when the resend then lands the server
+      // becomes one round drier per lost pull (the repeating PlasmaGun
+      // ammo-dry loop under loss). Hold those unresolved debits back out of
+      // the echo. Resolved verdicts close through noteShotEcho/spawn ack.
+      const pending = networkManager.pendingAmmoDebits(wt);
+      const adopted = Math.max(0, n - pending);
+      ammoEchoCensus.rows += 1;
+      ammoEchoCensus.maxServer = Math.max(ammoEchoCensus.maxServer, n);
+      ammoEchoCensus.maxAdopted = Math.max(ammoEchoCensus.maxAdopted, adopted);
+      if (pending > 0) {
+        ammoEchoCensus.pendingRows += 1;
+        ammoEchoCensus.pendingHeld += pending;
+      }
+      const cell: { ammo: number; t: number; shotAt: number; reloadEnd?: number } = { ammo: adopted, t, shotAt: prev?.shotAt ?? -Infinity };
       // Mag reload state rides the echo as ms-remaining (clock epochs
       // differ): present = adopt the server's end, absent = the server's
       // truth is no-reload, so a phantom local one dies here.

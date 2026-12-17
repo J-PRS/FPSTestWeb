@@ -10,6 +10,10 @@ const logger = new ChildLogger('ClaimLedger');
 // dump line instead of a scrollback hunt.
 export const rejectCensus = { total: 0, byReason: new Map<string, number>(), last: '' };
 export const dedupCensus = { hitSeqDrops: 0 };
+// Pool-ammo echo reconciliation: how many unresolved predicted debits were
+// held back out of server counts, and the largest correction applied. This
+// convicts the lossy-echo race instead of reading as mysterious ammo dry.
+export const ammoEchoCensus = { rows: 0, pendingHeld: 0, pendingRows: 0, maxServer: 0, maxAdopted: 0 };
 // Honest-lag drops (claimDropped wire) - separate from rejects so a dead
 // target mid-claim doesn't pollute the "my claims get refused" signal.
 export const dropCensus = { total: 0, byReason: new Map<string, number>(), last: '' };
@@ -52,6 +56,7 @@ registerDiag('net', () => ({
     last: rejectCensus.last,
   },
   dedup: { hitSeqDrops: dedupCensus.hitSeqDrops },
+  ammoEcho: { ...ammoEchoCensus },
   claims: {
     accepted: claimCensus.accepted,
     rejected: claimCensus.rejected,

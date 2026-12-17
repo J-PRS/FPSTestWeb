@@ -1,0 +1,51 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ServerMessage } from '../../../shared/protocol.js';
+import { WeaponType } from '../../../shared/weapons.js';
+import { makeDeps, feed } from './netHarness.js';
+
+vi.mock('../core/sfx.js', () => ({ at: (): void => { return; }, shotAt: (): void => { return; }, init: (): void => { return; }, hitMarker: (): void => { return; }, playerHurt: (): void => { return; }, shieldHit: (): void => { return; }, killConfirm: (): void => { return; }, flagCue: (): void => { return; }, matchHorn: (): void => { return; } }));
+vi.mock('../entities/PlayerModel.js', (): { PlayerModel: () => { load: () => Promise<void> } } => ({
+  PlayerModel: function (): { load: () => Promise<void> } {
+    return new Proxy({ load: (): Promise<void> => Promise.resolve() }, {
+      get: (t, k): unknown => (k in t ? (t as Record<PropertyKey, unknown>)[k] : (): void => { return; }),
+    });
+  },
+}));
+globalThis.fetch = ((): Promise<Response> => new Promise<Response>((): void => { return; })) as unknown as typeof fetch;
+
+// Regression: under loss the server echo can predate fire claims that are
+// still waiting on resend/verdict. Adopting it raw erased those local
+// debits; when the resend landed the server became one round drier per
+// lost pull, ending in the repeating PlasmaGun ammo-dry loop.
+describe('pool ammo echo reconciliation', (): void => {
+  let h!: ReturnType<typeof makeDeps>;
+  beforeEach((): void => {
+    h = makeDeps();
+    (h.player as unknown as { ammoPool: Map<number, unknown> }).ammoPool = new Map();
+  });
+
+  const echo = (): void => {
+    feed(h.nm, { type: 'yourAmmo', ammo: [[WeaponType.PlasmaGun, 10]] } as ServerMessage);
+  };
+  const banked = (): number => (h.player as unknown as { ammoPool: Map<number, { ammo: number }> }).ammoPool.get(WeaponType.PlasmaGun)!.ammo;
+  const pendingShot = (shotId: string): void => {
+    (h.nm as unknown as { claimIntents: unknown[] }).claimIntents.push({
+      msg: { type: 'shotFired', weaponType: WeaponType.PlasmaGun, shotId }, t: performance.now(),
+    });
+  };
+
+  it('holds unresolved predicted debits out of the server count', (): void => {
+    echo();
+    expect(banked()).toBe(10);
+    pendingShot('a');
+    pendingShot('b');
+    echo();
+    expect(banked()).toBe(8);
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('a');
+    echo();
+    expect(banked()).toBe(9);
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('b');
+    echo();
+    expect(banked()).toBe(10);
+  });
+});

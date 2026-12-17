@@ -208,6 +208,12 @@ describe('wire codec fuzz - malformed input contract', () => {
     }
   });
 
+  it('shot fireAt zero decodes as absence, not a 1970 stamp', () => {
+    const out = decodeShot(encodeShot({ weaponType: 5, pos: V, dir: V2, shotId: 's1' }));
+    expect(out).not.toBeNull();
+    expect(out!.fireAt).toBeUndefined();
+  });
+
   it('no codec throws or emits non-finite on bit-flipped frames', () => {
     expect(CODECS.length).toBeGreaterThan(0);
     for (const c of CODECS) {

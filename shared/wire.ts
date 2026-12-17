@@ -991,7 +991,7 @@ export function decodePosClaim(u8: Uint8Array, kind: number): { position: WireVe
 }
 
 /** shotFired: weaponType u8 + presence flags + optional pos/dir/shotId
- *  + fireAt f64. Field PRESENCE is semantic (a bare intent's absent dir
+ *  + fireAt f64 (0 = absent). Field PRESENCE is semantic (a bare intent's absent dir
  *  must not spawn a shell) - flags mirror the JSON message exactly.
  *  ~12-45B vs ~190B JSON. */
 export function encodeShot(s: { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number }): Uint8Array {
@@ -1013,23 +1013,31 @@ export function encodeShot(s: { weaponType: number; pos?: WireVec3; dir?: WireVe
   return u8;
 }
 
+function readShotVec(d: DataView, u8: Uint8Array, o: number): { v: WireVec3; next: number } | null {
+  if (o + 12 > u8.length) {return null;}
+  const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
+  return Number.isFinite(x + y + z) ? { v: { x, y, z }, next: o + 12 } : null;
+}
+
+function isShotFrame(u8: Uint8Array): boolean {
+  return u8.length >= 12 && u8[0] === MAGIC && u8[1] === WIRE_SHOT;
+}
+
 export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number } | null {
-  if (u8.length < 12 || u8[0] !== MAGIC || u8[1] !== WIRE_SHOT) {return null;}
+  if (!isShotFrame(u8)) {return null;}
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const flags = u8[3]!;
   let o = 4;
   const r: { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number } = { weaponType: u8[2]! };
   if (flags & 1) {
-    if (o + 12 > u8.length) {return null;}
-    const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
-    if (!Number.isFinite(x + y + z)) {return null;}
-    r.pos = { x, y, z }; o += 12;
+    const hit = readShotVec(d, u8, o);
+    if (!hit) {return null;}
+    r.pos = hit.v; o = hit.next;
   }
   if (flags & 2) {
-    if (o + 12 > u8.length) {return null;}
-    const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
-    if (!Number.isFinite(x + y + z)) {return null;}
-    r.dir = { x, y, z }; o += 12;
+    const hit = readShotVec(d, u8, o);
+    if (!hit) {return null;}
+    r.dir = hit.v; o = hit.next;
   }
   if (flags & 4) {
     if (o + 1 > u8.length) {return null;}
@@ -1040,11 +1048,15 @@ export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3
   if (o + 8 > u8.length) {return null;}
   const fireAt = d.getFloat64(o, true);
   if (!Number.isFinite(fireAt)) {return null;}
-  r.fireAt = fireAt; o += 8;
+  // 0 is the absence sentinel: pre-sync clients have no server-clock stamp,
+  // while a real epoch-milliseconds stamp is never exactly zero. Treating the
+  // sentinel as a stamp clamped every unsynced claim to now-3s and starved
+  // time-based ammo regen.
+  if (fireAt !== 0) {r.fireAt = fireAt;}
+  o += 8;
   if (flags & 8) {
-    if (o + 12 > u8.length) {return r;} // truncated tail: the shot still parses, vel just drops
-    const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
-    if (Number.isFinite(x + y + z)) {r.vel = { x, y, z };}
+    const hit = readShotVec(d, u8, o);
+    if (hit) {r.vel = hit.v;} // truncated tail: the shot still parses, vel just drops
   }
   return r;
 }

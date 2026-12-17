@@ -226,6 +226,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   const { projectileId, shotId, position, fizzle, planted } = a;
   parityProbes.destroysSeen += 1;
   if (deps.world.playbackMode) {return;}
+  nm().noteShotEcho(shotId); // even a stillborn shell proves the fire claim reached authority and paid its cost
   noteWireGone(projectileId, { shotId, position, srvAge: a.srvAge, fizzle, planted, hit: a.hit });
   // Chambered fizzle: the owner's refire faded this shell - both copies
   // shrink out via explode() (trail fade, no blast paint), and no

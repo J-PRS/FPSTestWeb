@@ -36,7 +36,7 @@ describe('projectile gone tombstones', (): void => {
     };
     const remotes = new Map([['sp-7', shell]]);
     shell.onExploded = (): void => { remotes.delete('sp-7'); };
-    const nm = ((): unknown => ({})) as never;
+    const nm = ((): unknown => ({ noteShotEcho(): void { return; } })) as never;
     applyGoneTombstone(deps, nm, remotes as never, 'sp-7');
     expect(exploded).toBe(1);
     expect(shell.pos.x).toBe(3);
