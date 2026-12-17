@@ -172,6 +172,14 @@ export class NetClient {
   private fieldPromise: Promise<void> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimer: ReturnType<typeof setInterval> | null = null;
+  /** Rolling clientStats window - the server rollup needs current loss,
+   *  not a lifetime average that asymptotically hides every new burst. */
+  private statsLastSend = 0;
+  private statsBaseAt = 0;
+  private statsTicks0 = 0;
+  private statsGaps0 = 0;
+  private statsArriveMissed0 = 0;
+  private arriveMissedTotal = 0;
   pingMs = 0;
   private readonly serverClock = new ServerClock();
   private readonly pingRxAt = new Map<number, number>();
@@ -214,6 +222,40 @@ export class NetClient {
     return (this.ws as unknown as { wtStats?(): Record<string, unknown> | null } | null)?.wtStats?.() ?? null;
   }
 
+  /** Browser-shaped ops uplink. The netbot has no renderer, so fps/jsMs
+   *  are honestly zero; ping/loss/gap are the transport evidence the
+   *  persistent WT-vs-WS production pair exists to provide. */
+  private sendClientStats(now = Date.now()): void {
+    if (!this.joined || now - this.statsLastSend < 1900) {return;}
+    if (this.statsBaseAt === 0) {
+      this.statsBaseAt = now;
+      this.statsTicks0 = this.tel.ticks;
+      this.statsGaps0 = this.tel.tickGaps;
+      this.statsArriveMissed0 = this.arriveMissedTotal;
+      this.statsLastSend = now;
+      return;
+    }
+    const span = Math.max(1, now - this.statsBaseAt);
+    const ticks = this.tel.ticks - this.statsTicks0;
+    const gaps = this.tel.tickGaps - this.statsGaps0;
+    const loss = Math.min(100, Math.round((gaps / Math.max(1, ticks + gaps)) * 100));
+    const expected = Math.max(1, Math.round(span / 50));
+    const arriveMissed = this.arriveMissedTotal - this.statsArriveMissed0;
+    const gap = Math.min(100, Math.round((arriveMissed / expected) * 100));
+    const silence = this.lastTickAt > 0 ? now - this.lastTickAt : 0;
+    this.send({
+      type: 'clientStats', fps: 0, jsMs: 0,
+      ping: Math.round(this.pingMs), loss, jitter: 0, gap,
+      starve: this.tickStarved(now, 300) ? 1 : 0,
+      starveMs: silence,
+    }, true);
+    this.statsBaseAt = now;
+    this.statsTicks0 = this.tel.ticks;
+    this.statsGaps0 = this.tel.tickGaps;
+    this.statsArriveMissed0 = this.arriveMissedTotal;
+    this.statsLastSend = now;
+  }
+
   constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin' | 'udp'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
@@ -252,7 +294,10 @@ export class NetClient {
             ws.send(joinMsg);
           }
         }, 400);
-        this.pingTimer = setInterval(() => this.send({ type: 'ping', timestamp: Date.now() }), 2000);
+        this.pingTimer = setInterval(() => {
+          this.send({ type: 'ping', timestamp: Date.now() });
+          this.sendClientStats();
+        }, 2000);
         resolve();
       };
       ws.onmessage = (ev: { data: string | ArrayBuffer }) => {
@@ -470,6 +515,7 @@ export class NetClient {
     const acceptAt = Date.now();
     if (this.lastAcceptedTickAt > 0) {
       const arriveGap = acceptAt - this.lastAcceptedTickAt;
+      this.arriveMissedTotal += Math.max(0, Math.round(arriveGap / 50) - 1);
       this.tel.tickArriveGapMax = Math.max(this.tel.tickArriveGapMax, arriveGap);
       const bucket = arriveGap <= 70 ? 0 : arriveGap <= 110 ? 1 : arriveGap <= 210 ? 2 : arriveGap <= 500 ? 3 : arriveGap <= 1500 ? 4 : 5;
       this.tel.tickArriveGaps[bucket] = (this.tel.tickArriveGaps[bucket] ?? 0) + 1;
