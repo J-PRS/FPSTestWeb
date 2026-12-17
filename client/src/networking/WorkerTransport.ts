@@ -13,6 +13,7 @@ import type { GameTransport } from './transport.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { NetLogLevel } from './netLog.js';
 import { urlParams } from '../core/params.js';
+import { settings } from '../core/settings.js';
 import { ChildLogger } from '../core/Logger.js';
 import {
   WIRE_BATCH, WIRE_HIT, WIRE_KILL, WIRE_PROJBOUNCE, WIRE_PROJGONE, WIRE_PROJSPAWN,
@@ -177,7 +178,13 @@ export class WorkerTransport implements GameTransport {
       this.open = false;
       config.onDisconnect?.(1006, 'net worker crashed');
     });
-    this.worker.postMessage({ kind: 'init', net: urlParams.net ?? undefined, losssim: urlParams.get('losssim') ?? undefined, norotate: urlParams.get('norotate') ?? undefined, benchWtUntil: wtBenchUntil });
+    // Tier pick: ?net= URL pin (test harness) wins; else the fps-net
+    // settings row. Read HERE at construction - every reconnect spawns a
+    // fresh worker, so a mid-session settings flip applies on the reseat
+    // without anyone re-posting init.
+    const netPref = settings.get('fps-net');
+    const netPick = urlParams.net ?? (netPref === 'auto' ? undefined : netPref);
+    this.worker.postMessage({ kind: 'init', net: netPick, losssim: urlParams.get('losssim') ?? undefined, norotate: urlParams.get('norotate') ?? undefined, benchWtUntil: wtBenchUntil });
   }
 
   get tier() { return this.innerTier as GameTransport['tier']; }

@@ -1393,6 +1393,27 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
       label();
     });
   }
+  // TRANSPORT row - auto/wt/ws tier pick. Applies live: flipping it
+  // mid-session reseats the lane through the same veil-covered reconnect
+  // the tab-wake path uses, so the feel difference is immediate. WT
+  // silently falls back to WS when QUIC can't reach the server - the
+  // net-stats tier readout names what you actually got.
+  const netRow = document.querySelector('#net-row') as HTMLElement | null;
+  if (netRow) {
+    const btns = [...netRow.querySelectorAll('button')];
+    const markNet = (): void => { for (const b of btns) {b.classList.toggle('active', b.dataset['v'] === settings.get('fps-net'));} };
+    markNet();
+    for (const b of btns) {
+      b.addEventListener('click', (): void => {
+        const prev = settings.get('fps-net');
+        const pick = b.dataset['v'] ?? 'auto';
+        if (pick === prev) {return;}
+        settings.set('fps-net', pick);
+        markNet();
+        deps.lazyNetworkManager().reseatLane(`net pick ${prev} -> ${pick}`);
+      });
+    }
+  }
   // Frame-budget runner - ms-quota chunking + phased sweeps for work
   // that's expensive but not frame-critical. First pilot: the minimap
   // sweep at 25Hz (full-rate blip redraw was invisible anyway).

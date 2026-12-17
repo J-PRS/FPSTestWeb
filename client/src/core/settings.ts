@@ -72,6 +72,7 @@ type Schema = {
   'fps-host-bots': number;    // HOST tab's bot count (-1 = map default)
   'fps-host-name': string;    // HOST tab's room-name field
   'fps-join-spec': string;    // JSON {map?,bots?,mode?} - creation hints for the next room join
+  'fps-net': string;          // transport tier pick: 'auto' (race) | 'wt' | 'ws' - applies on next connect
 };
 
 const DEFAULTS: Schema = {
@@ -143,6 +144,7 @@ const DEFAULTS: Schema = {
   'fps-host-bots': -1,
   'fps-host-name': '',
       'fps-join-spec': '{}',
+  'fps-net': 'auto',
 };
 
 const parse = {

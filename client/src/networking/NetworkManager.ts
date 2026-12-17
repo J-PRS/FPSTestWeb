@@ -310,6 +310,20 @@ export class NetworkManager {
     this.localPlayerId = playerId;
   }
 
+  /** Manual lane reseat - the fps-net settings row flipped mid-session.
+   *  Same shape as the tab-wake reseat: the transport drops, the session
+   *  veil covers the churn, the grace-slot reclaim keeps seat/score, and
+   *  the fresh worker constructs with the NEW tier pick. No-op offline. */
+  reseatLane(reason: string): void {
+    if (!this.onlineExpected || !this.lastUrl) {return;}
+    logger.info('manual lane reseat', { reason });
+    const url = this.lastUrl;
+    this.ws?.disconnect();
+    this.ws = null;
+    this.connected = false;
+    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+  }
+
   /** `makeTransport` swaps the wire: P2P passes a factory that builds a
    *  LoopbackTransport (host) or DataChannelTransport (guest) instead of
    *  a real WebSocket. Same callbacks, same protocol, different pipe. */
