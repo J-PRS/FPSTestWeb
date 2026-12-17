@@ -18,6 +18,17 @@ const UP_HOST = arg('up', '127.0.0.1:9443').split(':');
 const LAT = Number(arg('lat', '75'));
 const JIT = Number(arg('jitter', '60'));
 const LOSS = Number(arg('loss', '0.01'));
+// Burst-loss blackouts: real degraded links fail in bursts, not uniform
+// sprinkles. --blackoutat 45 --blackoutlen 2.5 = every 45s of wall clock,
+// a 2.5s total-drop window (both directions). 0 disables.
+const BLACKOUT_AT = Number(arg('blackoutat', '0'));
+const BLACKOUT_LEN = Number(arg('blackoutlen', '2.5'));
+const bootMs = Date.now();
+function inBlackout(): boolean {
+  if (BLACKOUT_AT <= 0) {return false;}
+  const t = (Date.now() - bootMs) / 1000;
+  return t >= BLACKOUT_AT && (t % BLACKOUT_AT) <= BLACKOUT_LEN;
+}
 
 const stats = { c2s: 0, s2c: 0, dropped: 0 };
 const sock = dgram.createSocket('udp4');
@@ -44,7 +55,7 @@ function jitterOf(dir: 'c2s' | 's2c'): number {
 }
 
 function delayedSend(data: Buffer, host: string, port: number, dir: 'c2s' | 's2c' = 'c2s'): void {
-  if (Math.random() < LOSS) { stats.dropped += 1; return; }
+  if (Math.random() < LOSS || inBlackout()) { stats.dropped += 1; return; }
   const d = LAT + jitterOf(dir);
   setTimeout((): void => {
     sock.send(data, port, host, (err) => { void err; });
