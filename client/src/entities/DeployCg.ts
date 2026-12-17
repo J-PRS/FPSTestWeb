@@ -130,6 +130,7 @@ export class DeployCg {
 
   readonly group = new THREE.Group();
   private head = new THREE.Group();
+  private invTilt = new THREE.Quaternion(); // inverse terrain tilt - see DeployTurret
   private rotor = new THREE.Group(); // the spinning barrel cluster
   private slot = -1;                 // instanced-pool index; -1 = overflow
   private flash: THREE.Sprite;
@@ -154,6 +155,11 @@ export class DeployCg {
     // pitching can never sweep them through the mast behind.
     this.rotor.position.z = 0.25;
     this.head.add(this.rotor);
+    // YXZ or the slew lies: default XYZ composes pitch in the un-yawed
+    // frame, so elevation attenuates by cos(yaw) and vanishes entirely
+    // when the target is abeam - the gimbal-lock look. YXZ decouples
+    // azimuth/elevation exactly the way slewTo decomposes them.
+    this.head.rotation.order = 'YXZ';
     this.group.add(this.head);
 
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -166,6 +172,7 @@ export class DeployCg {
 
     this.group.position.copy(this.pos);
     this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), terrain.getNormal(pos.x, pos.z));
+    this.invTilt.copy(this.group.quaternion).invert(); // bolted down - the tilt never changes after planting
     scene.add(this.group);
     this.syncMatrices();
   }
@@ -177,9 +184,9 @@ export class DeployCg {
     if (this.slot < 0 || !_pool) {return;}
     const pool = _pool;
     const i = this.slot;
-    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale).clone();
-    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g).clone();
-    const rotorM = _m3.compose(this.rotor.position, this.rotor.quaternion, _s.set(1, 1, 1)).premultiply(headM).clone();
+    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale);
+    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g);
+    const rotorM = _m3.compose(this.rotor.position, this.rotor.quaternion, _s.set(1, 1, 1)).premultiply(headM);
 
     pool.base.setMatrixAt(i, _m3.makeTranslation(0, 0.22, 0).premultiply(g));
     pool.mast.setMatrixAt(i, _m3.makeTranslation(0, 0.75, 0).premultiply(g));
@@ -259,7 +266,7 @@ export class DeployCg {
   }
 
   private slewTo(x: number, y: number, z: number, dt: number): boolean {
-    _aim.set(x - this.pos.x, y - this.pos.y, z - this.pos.z);
+    _aim.set(x - this.pos.x, y - this.pos.y, z - this.pos.z).applyQuaternion(this.invTilt);
     const yaw = Math.atan2(_aim.x, _aim.z);
     let dy = yaw - this.head.rotation.y;
     while (dy > Math.PI) {dy -= Math.PI * 2;}

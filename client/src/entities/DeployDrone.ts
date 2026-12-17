@@ -101,7 +101,7 @@ export class DeployDrone {
     if (this.slot < 0 || !_pool) {return;}
     const pool = _pool;
     const i = this.slot;
-    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale).clone();
+    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale);
     pool.hull.mesh.setMatrixAt(i, _m2.compose(_p.set(0, 0, 0), _qI, _s.set(1.25, 0.55, 1.25)).premultiply(g));
     pool.hull.mesh.instanceMatrix.needsUpdate = true;
     _rq.setFromAxisAngle(_up, this.rotorSpin);
@@ -149,8 +149,11 @@ export class DeployDrone {
     // Lean into motion - a hover body that doesn't bank reads as a sprite.
     this.group.position.copy(this.pos);
     const lean = THREE.MathUtils.clamp(this.vel.length() * 0.03, 0, 0.45);
-    _aim.copy(this.vel).normalize();
-    if (_aim.lengthSq() > 0.01) {
+    // Speed gate BEFORE normalize - after it the length is always 1 (or
+    // NaN on a zero vector) and the guard never fires, so a near-hovering
+    // drone yaw-jitters on noise. (Was the dead check `_aim.lengthSq()`.)
+    if (this.vel.lengthSq() > 0.01) {
+      _aim.copy(this.vel).normalize();
       this.group.rotation.set(0, Math.atan2(_aim.x, _aim.z), 0);
       this.group.rotateX(lean);
     }

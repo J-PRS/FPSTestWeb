@@ -109,6 +109,10 @@ export class DeployTurret {
 
   readonly group = new THREE.Group();
   private head = new THREE.Group();
+  // Inverse of the group's terrain tilt - slewTo decomposes in the head's
+  // parent frame, so the world-space aim must be un-tilted first or a
+  // sloped planting skews both angles by the slope.
+  private invTilt = new THREE.Quaternion();
   private slot = -1;         // instanced-pool index; -1 = overflow (invisible)
   private tubeKick = [0, 0];   // per-tube recoil spring - alternate tubes per shot
   private nextTube = 0;
@@ -130,6 +134,11 @@ export class DeployTurret {
 
     this.slot = poolFor(scene).free.pop() ?? -1;
     this.head.position.y = 1.5;
+    // YXZ or the slew lies: default XYZ composes pitch in the un-yawed
+    // frame, so elevation attenuates by cos(yaw) and vanishes entirely
+    // when the target is abeam - the gimbal-lock look. YXZ decouples
+    // azimuth/elevation exactly the way slewTo decomposes them.
+    this.head.rotation.order = 'YXZ';
     this.group.add(this.head);
 
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -142,6 +151,7 @@ export class DeployTurret {
 
     this.group.position.copy(this.pos);
     this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), terrain.getNormal(pos.x, pos.z));
+    this.invTilt.copy(this.group.quaternion).invert(); // bolted down - the tilt never changes after planting
     scene.add(this.group);
     this.syncMatrices();
   }
@@ -154,8 +164,8 @@ export class DeployTurret {
     const pool = _pool;
     const i = this.slot;
     // G = terrain-aligned base transform (pos + tilt + unfold scale)
-    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale).clone();
-    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g).clone();
+    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale);
+    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g);
 
     pool.base.setMatrixAt(i, _m3.makeTranslation(0, 0.3, 0).premultiply(g));
     pool.mast.setMatrixAt(i, _m3.makeTranslation(0, 1, 0).premultiply(g));
@@ -257,7 +267,7 @@ export class DeployTurret {
    *  a debug helper and gives the target no dodge window. Returns true
    *  when the head is within AIM_TOL of the bearing (fire gate). */
   private slewTo(pos: THREE.Vector3, dt: number): boolean {
-    _aim.copy(pos).sub(this.pos);
+    _aim.copy(pos).sub(this.pos).applyQuaternion(this.invTilt);
     const yaw = Math.atan2(_aim.x, _aim.z);
     let dy = yaw - this.head.rotation.y;
     while (dy > Math.PI) {dy -= Math.PI * 2;}

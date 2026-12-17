@@ -118,6 +118,7 @@ export class DeployMortar {
   readonly group = new THREE.Group();
   /** Yaw-pivoted head - the tube tilts with the solved launch pitch. */
   private head = new THREE.Group();
+  private invTilt = new THREE.Quaternion();
   private tube = new THREE.Group(); // transform node - the barrel mesh is pool-owned
   private slot = -1;               // instanced-pool index; -1 = overflow (invisible)
   private flash: THREE.Sprite;
@@ -157,6 +158,7 @@ export class DeployMortar {
 
     this.group.position.copy(this.pos);
     this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), terrain.getNormal(pos.x, pos.z));
+    this.invTilt.copy(this.group.quaternion).invert(); // bolted down - see DeployTurret
     scene.add(this.group);
     this.syncMatrices();
   }
@@ -168,9 +170,9 @@ export class DeployMortar {
     if (this.slot < 0 || !_pool) {return;}
     const pool = _pool;
     const i = this.slot;
-    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale).clone();
-    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g).clone();
-    const tubeM = _m3.compose(this.tube.position, this.tube.quaternion, _s.set(1, 1, 1)).premultiply(headM).clone();
+    const g = _m.compose(this.group.position, this.group.quaternion, this.group.scale);
+    const headM = _m2.compose(this.head.position, this.head.quaternion, _s.set(1, 1, 1)).premultiply(g);
+    const tubeM = _m3.compose(this.tube.position, this.tube.quaternion, _s.set(1, 1, 1)).premultiply(headM);
 
     pool.base.setMatrixAt(i, _m3.makeTranslation(0, 0.25, 0).premultiply(g));
     pool.post.setMatrixAt(i, _m3.makeTranslation(0, 0.65, 0).premultiply(g));
@@ -213,8 +215,11 @@ export class DeployMortar {
 
     const arc = this.solveArc(best.pos, best.vel);
     if (!arc) { this.syncMatrices(); return null; } // in the band but unreachable - hold fire
-    const wantYaw = Math.atan2(arc.vx, arc.vz);
-    const wantTilt = Math.PI / 2 - arc.pitch; // tilt +Y barrel toward local +Z = aim dir
+    _v.set(arc.vx, arc.vy, arc.vz).applyQuaternion(this.invTilt);
+    const wantYaw = Math.atan2(_v.x, _v.z);
+    // Tilt +Y barrel toward local +Z = aim dir; elevation re-read in the
+    // mount's own frame so the painted barrel lies exactly on the shell path.
+    const wantTilt = Math.PI / 2 - Math.atan2(_v.y, Math.hypot(_v.x, _v.z));
     this.slewTo(wantTilt, wantYaw, dt);
     const dyaw = wantYaw - this.head.rotation.y;
     const yawErr = Math.abs(Math.atan2(Math.sin(dyaw), Math.cos(dyaw)));
