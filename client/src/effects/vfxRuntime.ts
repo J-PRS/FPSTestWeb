@@ -299,7 +299,13 @@ export const trailStats = {
 };
 /** An emitter that moved this far between emits is a teleport, not
  *  travel - a legit emitter covers ≤10m/frame even at 600m/s. */
-const EMIT_JUMP_M = 30;
+// Backstop net only: the primary deposit cut (vfx.ts) is speed-scaled
+// per-shell, so this fixed budget just needs to be big enough that NO
+// legit frame of travel ever trips it - a 160m/s shell covers 30m in a
+// single 187ms hitch frame, well inside normal play. Genuine teleports
+// (respawn, resync sweep) are hundreds of meters; 120m still catches
+// every one of them.
+const EMIT_JUMP_M = 120;
 
 /** Top-10 deposit spans measured pre-batcher - the chord emit() was
  *  about to paint. History, not snapshot: a smear that painted and
@@ -636,8 +642,28 @@ let prunePhase = 0;
  *  emission state first - emitSegment keeps writing emitter.position while
  *  paused, but previousWorldPos only advances inside emit(), so without
  *  the resync the suspended drift cashes as one giant travel jump. */
+function startSizeMax(ps: IParticleSystem): number {
+  const sz = (ps as ParticleSystem).startSize as unknown as { a?: number; b?: number; value?: number };
+  if (typeof sz?.b === 'number') {return sz.b;}
+  if (typeof sz?.value === 'number') {return sz.value;}
+  if (typeof sz?.a === 'number') {return sz.a;}
+  return 0.1;
+}
+
+// Per-system pause radius from the pixel rule (same invariant as the
+// ribbon LOD): culling is only imperceptible when the particles are
+// sub-pixel. A 0.15m tracer ember hits 1px at ~105m (1080p/75deg); a 2m
+// explosion fragment is crisp past a kilometer - one fixed radius was
+// wrong for both ends in opposite directions. d = size*H/(2*tan(fov/2))
+// at 1px, floored at the historical 180m so nothing regress-culls, and
+// capped so a giant one-shot never simulates forever.
+function simRadiusSq(ps: IParticleSystem): number {
+  const d = Math.max(180, Math.min(900, startSizeMax(ps) * 704));
+  return d * d;
+}
+
 function tickSuspended(ps: IParticleSystem, em: THREE.Object3D, camPos: THREE.Vector3): void {
-  const far = em.position.distanceToSquared(camPos) > VFX_SIM_RADIUS_SQ;
+  const far = em.position.distanceToSquared(camPos) > simRadiusSq(ps);
   if (!far) {
     if ((ps as ParticleSystem).paused) {resyncEmission(ps, em);}
     (ps as ParticleSystem).paused = false;

@@ -236,6 +236,9 @@ export function getMetrics(g: GameServer): Record<string, unknown> {
         flagGoal: Number(r.bots.stageMs[0]!.toFixed(1)), build: Number(r.bots.stageMs[1]!.toFixed(1)),
         think: Number(r.bots.stageMs[2]!.toFixed(1)), fire: Number(r.bots.stageMs[3]!.toFixed(1)),
         drive: Number(r.bots.stageMs[4]!.toFixed(1)),
+        // Single-tick burst maxima (ms) over the window - the freeze
+        // attribution: which stage spiked, not which averages hot.
+        burst: r.bots.stageMaxWin.map(v => Number(v.toFixed(1))),
       } : undefined,
       botIdle: r.bots?.parkedCount(),
       botParked: r.bots?.parkedDebug(),

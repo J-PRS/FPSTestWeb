@@ -1,32 +1,32 @@
-// Scene-children census - per top-level group, count visible renderables
-// inside (the first eval couldn't attribute unnamed meshes to clusters).
+/** _census2.ts - headhunt-1 with MAP-DEFAULT bots (what the user's lobby
+ *  pick actually mints) - census players + enemy deployables + intel. */
 import { launchClient, closeClient } from './browser.ts';
-
-const client = await launchClient('http://localhost:5400/quickjoin?server=127.0.0.1:8000&mode=ctf&bots=16' + (process.argv[2] ?? ''));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const client = await launchClient('http://127.0.0.1:5500/?debug&room=headhunt-1&mode=headhunt&map=rimrock');
 try {
-  await client.page.waitForFunction('window.__test && window.__test.player', { timeout: 120000 });
-  await new Promise(r => setTimeout(r, 12000));
-  const census = await client.page.evaluate(`(() => {
-    const scene = (window.__test || {}).scene;
-    if (!scene) { return 'no scene'; }
-    const info = (window.__renderer && window.__renderer.info) || {};
-    const out = [];
-    for (const child of scene.children) {
-      let meshes = 0, skinned = 0, inst = 0, other = 0, mats = new Set();
-      child.traverse((o) => {
-        if (!o.visible) { return; }
-        if (o.isSkinnedMesh) { skinned++; }
-        else if (o.isInstancedMesh) { inst++; }
-        else if (o.isMesh) { meshes++; }
-        else if (o.isLine || o.isPoints || o.isSprite) { other++; }
-        if (o.material) { for (const m of [].concat(o.material)) { mats.add(m.type + (m.map ? '+tex' : '')); } }
-      });
-      if (meshes + skinned + inst + other > 0) {
-        out.push({ name: child.name || child.type, mesh: meshes, skin: skinned, inst, other, mats: [...mats].slice(0, 6) });
-      }
-    }
-    out.sort((a, b) => (b.mesh + b.skin + b.inst) - (a.mesh + a.skin + a.inst));
-    return JSON.stringify({ draws: info.render ? info.render.calls : '?', tris: info.render ? info.render.triangles : '?', out }, null, 1);
+  await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
+  await client.waitFor(`t.networkManager.lastTickSeq >= 0`, 20000);
+  await sleep(12000);
+  const pop = await client.test<string>(`(() => {
+    const nm = window.__test.networkManager;
+    const ps = [...nm.getPlayers().values()];
+    const me = nm.netId;
+    const dep = window.__test.entities.deployables;
+    const reps = dep ? [...dep.remotes.replicas().values()] : [];
+    const myTeam = ps.find((p) => p.netId === me)?.team;
+    return JSON.stringify({
+      me, myTeam,
+      total: ps.length,
+      bots: ps.filter((p) => String(p.netId).startsWith('BOT')).length,
+      teamCount: ps.reduce((m, p) => { m[p.team ?? '?'] = (m[p.team ?? '?'] ?? 0) + 1; return m; }, {}),
+      replicaN: reps.length,
+      enemyReps: reps.filter((r) => r.team && r.team !== myTeam).length,
+      friendlyReps: reps.filter((r) => r.team && r.team === myTeam).length,
+      teamlessReps: reps.filter((r) => !r.team).length,
+      kinds: reps.map((r) => r.kind + ':' + (r.team ?? 'no-team')).slice(0, 12),
+    });
   })()`);
-  console.log(census);
-} finally { await closeClient(client); }
+  console.log('census:', pop);
+} finally {
+  await closeClient(client);
+}

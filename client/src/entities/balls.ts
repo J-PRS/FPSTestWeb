@@ -647,7 +647,7 @@ export class Ball {
     const core = coreColor ?? this.color.clone().lerp(new THREE.Color(1, 1, 1), 0.7);
     const out = BALL_TRAILS ? [
       RibbonTrail.acquire(this.scene, { color: this.color.clone().multiplyScalar(0.55).getHex(), width: this.radius * 1.2, life: 0.5, billboard: true, tag: 'ball' }),
-      RibbonTrail.acquire(this.scene, { color: core.multiplyScalar(0.7).getHex(), width: this.radius * 0.45, life: 0.4, billboard: true, tag: 'ball', farCull: true }),
+      RibbonTrail.acquire(this.scene, { color: core.multiplyScalar(0.7).getHex(), width: this.radius * 0.45, life: 0.4, billboard: true, tag: 'ball' }),
     ] : []; // BALL_TRAILS off: no ribbons - WPOS carries the line trail
     // TrailDriver sets follow only on the ribbons it was built with -
     // retired replacements must inherit the tail anchor themselves. The

@@ -81,13 +81,13 @@ export class TickLoop {
   }
   /** Last completed 10s rollup -- surfaced on /metrics, null until a
    *  window closes (needs a connected player to accumulate). */
-  private lastBw: { kbpsDownTotal: number; recordsPerSec: number; suppressedPerSec: number; tierSkippedPerSec: number; cappedPerSec: number; aimPromotedPerSec: number; recoveryReliablePerSec: number; scansPerSec: number; scanMs: number; frameMs: number; tickFramesDroppedPerSec: number; tickFramesHeldPerSec: number; sendsPerSec: number; sendUsPerCall: number; rxMsgsPerSec: number; rxUsPerCall: number; tickErrors: number; phaseMs: Record<string, number>; tickMs?: { avg: number; max: number }; worstTicks?: { ms: number; room: string; cmd: number; sims: number; auth: number; rec: number; fan: number; at: number }[] } | null = null;
+  private lastBw: { kbpsDownTotal: number; recordsPerSec: number; suppressedPerSec: number; tierSkippedPerSec: number; cappedPerSec: number; aimPromotedPerSec: number; recoveryReliablePerSec: number; scansPerSec: number; scanMs: number; frameMs: number; tickFramesDroppedPerSec: number; tickFramesHeldPerSec: number; sendsPerSec: number; sendUsPerCall: number; rxMsgsPerSec: number; rxUsPerCall: number; tickErrors: number; phaseMs: Record<string, number>; tickMs?: { avg: number; max: number }; worstTicks?: { ms: number; room: string; hot?: string; cmd: number; sims: number; auth: number; rec: number; fan: number; at: number }[] } | null = null;
   /** Worst ticks this rollup window -- a bare tickMsMax never says WHICH
    *  phase held the spike, and "code vs GC/deschedule" is the whole
    *  question: a 200ms tick whose spans sum to 2ms is a runtime pause,
    *  a 200ms 'fan' span is ours. Duration stamps are monotonic, never
    *  wall-clock reads: only deltas are meaningful here. */
-  private worstTicks: { ms: number; room: string; cmd: number; sims: number; auth: number; rec: number; fan: number; at: number }[] = [];
+  private worstTicks: { ms: number; room: string; hot?: string; cmd: number; sims: number; auth: number; rec: number; fan: number; at: number }[] = [];
   bandwidthWindow(): typeof this.lastBw { return this.lastBw; }
   /** Rooms stopped for repeated tick failures -- /metrics surfaces this
    *  so a dead room is visible on the status page, not just in logs. */
@@ -327,7 +327,15 @@ this.metrics.tickErrors += 1;
     // Per-sim marks name the hot one -- 'sims' as a lump hid which of a
     // dozen systems grew when a tick went slow (bots vs moveSim vs
     // projectiles are different fix paths).
-    for (const sim of room.sims) { this.errPhase = `sim:${sim.name ?? '?'}`; sim.tick(dt); this.mark(this.errPhase); }
+    let hotSim: string | undefined; let hotMs = 0;
+    for (const sim of room.sims) {
+      this.errPhase = `sim:${sim.name ?? '?'}`;
+      const st = performance.now();
+      sim.tick(dt);
+      const sm = performance.now() - st;
+      if (sm > hotMs) { hotMs = sm; hotSim = sim.name ?? '?'; }
+      this.mark(this.errPhase);
+    }
     this.mark('sims');
     const tSims = performance.now();
 
@@ -382,6 +390,7 @@ this.metrics.ticks += 1;
     const w = this.worstTicks;
     if (w.length < 8 || tickMs > w[w.length - 1]!.ms) {
       w.push({ ms: Math.round(tickMs * 10) / 10, room: room.name,
+        hot: hotMs > 5 ? `${hotSim}:${Math.round(hotMs)}` : undefined,
         cmd: Math.round((tCmd - tickT0) * 10) / 10,
         sims: Math.round((tSims - tCmd) * 10) / 10,
         auth: Math.round((tAuth - tSims) * 10) / 10,

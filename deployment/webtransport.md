@@ -88,21 +88,27 @@ The first cert expires **2026-11-06**. Renew before then:
 
 ## Ports
 
-- The WT listener is UDP `9444` on fleet w0 (`FPS_PORT 8001 + 1443`;
-  pre-fleet docs said 9443 - the fleet spawn computes BASE+1443).
-  w1/w2 get `FPS_WT_PORT=0` (QUIC can't cross workers).
+- The WT listener is UDP `9443` on fleet w0. Fleet math is `BASE+1443`
+  where `BASE` is the public matchmaker base `8000`, not w0's `FPS_PORT`
+  8001. w1/w2 get `FPS_WT_PORT=0` (QUIC can't cross workers).
 - Clients dial the port in `/wthash`, which is `FPS_WT_ADVERTISE_PORT` when set,
   otherwise the listener port. On the A1 it is `443`, because the HTTPS origin
   `https://play.jprice.app` only accepts WT on 443.
-- Public UDP 443 reaches the listener through a firewalld forward:
-  `sudo firewall-cmd --zone=public --permanent --add-forward-port=port=443:proto=udp:toport=9444`
-  (retargeted 9443→9444 2026-11-07 when fleet moved the listener).
-  then `sudo firewall-cmd --reload`. Confirm with `firewall-cmd --list-forward-ports`.
+- Public UDP 443 reaches the listener through the custom iptables NAT rule
+  in `anabatic-wt-forward.service`:
+  `iptables -t nat -A PREROUTING -i enp0s6 -p udp --dport 443 -j REDIRECT --to-ports 9443`.
+  A stale firewalld `443→9444` forward was removed on 2026-12-16; firewalld
+  must not own this path. Confirm with
+  `sudo iptables -t nat -S PREROUTING | grep -- '--dport 443'`.
+  The service is enabled but normally inactive because `RemainAfterExit`
+  only matters after it is started; boot or an explicit start should add
+  the rule. It is not currently idempotent if the rule already exists.
 - Open only UDP 443 on the OCI security list. Do not open 9443 publicly; the forward
   redirects 443 to the local listener. Verified 2026-10-24 with 9443 closed.
 - Caddy must not use UDP 443 (HTTP/3 off, see `readme.md`).
 - Kernel-level per-source DDoS limits live in `/etc/kribes-ddos.nft`
-  (reflection-port drops + 500pps/src burst 100 packets on UDP 443/9444/9898,
+  (reflection-port drops + 500pps/src burst 100 packets on UDP 443/9444/9898
+  in prerouting, before the 443→9443 NAT rewrite,
   30 new-conns/s on TCP 443/8443-8445), loaded by `kribes-ddos.service`.
   The UDP ceiling was raised 2026-12-16 because one WT client measures about
   40pps toward the server and several players/bots behind one NAT can exceed
@@ -120,7 +126,7 @@ The first cert expires **2026-11-06**. Renew before then:
 
 1. `grep -c "failed to start" ~/kribes/server.log` returns 0.
 2. `curl https://play.jprice.app/wthash` returns `"enabled":true` and `"port":443`.
-3. `ss -ulpn | grep 9444` shows bun bound to UDP 9444.
+3. `ss -ulpn | grep 9443` shows bun bound to UDP 9443.
 4. In the client, the diagnostics line reads `tier: wt`. The tier log line is
    `[NetTiers] tier: WebTransport`. Watch for `wt session flapped` after a join.
 

@@ -44,7 +44,17 @@ try {
     const p = window.__test.player;
     p.packItem = 'invstation';
     p.beltCharges = 10;
-    p.pitch = -0.55; // throw at the dirt ahead - seats close and fast
+    p.pitch = -0.14; // REALISTIC user throw: nearly level, sails at 30m/s
+    // Pod flight sampler: per-frame position/velocity of every pod until
+    // it seats - the appears-at-my-feet report means the flight never happens.
+    window.__podLog = [];
+    window.__podTimer = setInterval(() => {
+      const pods = window.__test.entities.deployables.pods ?? [];
+      for (const pod of pods) {
+        window.__podLog.push({ t: performance.now() | 0, x: +pod.pos.x.toFixed(2), y: +pod.pos.y.toFixed(2), z: +pod.pos.z.toFixed(2), spd: +pod.vel.length().toFixed(1), landed: pod.landed });
+      }
+    }, 50);
+    window.__playerAtThrow = { x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2), pitch: p.pitch, yaw: +p.yaw.toFixed(2) };
     window.__test.entities.deployables.deploy();
   })()`);
 
@@ -61,6 +71,9 @@ try {
       belt: window.__test.player.beltCharges,
       connected: window.__test.networkManager.isConnected(),
       pid: window.__test.networkManager.localPlayerId,
+      playerAtThrow: window.__playerAtThrow,
+      playerNow: { x: +window.__test.player.pos.x.toFixed(2), y: +window.__test.player.pos.y.toFixed(2), z: +window.__test.player.pos.z.toFixed(2) },
+      podLog: window.__podLog,
     });
   })()`);
   console.log('after-seat client truth:', seatInfo);

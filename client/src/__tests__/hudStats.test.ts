@@ -6,7 +6,7 @@ import { HudStats, type StatsHost } from '../ui/hud/hudStats.js';
 function makeHost(): StatsHost {
   const names = [
     'health', 'energy', 'speed', 'speedH', 'speedV', 'kills', 'state',
-    'ping', 'loss', 'jitter', 'fps', 'hitMarker', 'ghostBar', 'armor',
+    'ping', 'loss', 'jitter', 'fps', 'hitMarker', 'ghostBar', 'armor', 'nettier',
     'armorBar', 'buffsRow', 'healthBar', 'energyBar', 'dmgVignette',
     'dmgDir', 'dmgDirArc',
   ];

@@ -10,6 +10,7 @@ import type { Vec3, ClaimVerdict, ServerMessage, PlayerState } from './types.ts'
 import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload, rosterRow } from '../../shared/worldModel.ts';
 import type { Room } from './Room.ts';
 import { logger } from './logger.ts';
+import { appendFileSync } from 'node:fs';
 import { weaponStats } from './weaponStats.ts';
 import { aoeDamage } from '../../shared/combat.ts';
 import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN, WeaponType } from '../../shared/weapons.ts';
@@ -192,6 +193,13 @@ export class RoomDeployables {
   }
 
   handleDeploy(playerId: string, kind: string, pos: Vec3, vel?: Vec3): ClaimVerdict {
+    // TEMP invdbg 2026-12-17 - claim-arrival truth for the live
+    // never-registers investigation: proves the wire carried the claim
+    // (or didn't) independent of the scan verdicts. Delete with invdbg.
+    try {
+      appendFileSync('C:/TEMP/_WEB/FPSWebTest/_scratch/invdbg.log',
+        `${new Date().toISOString()} claim room=${this.room.name ?? '?'} pid=${playerId.slice(0, 12)} kind=${kind} pos=${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}\n`);
+    } catch { /* scratch io */ }
     const player = this.room.players.getPlayer(playerId);
     if (!player || player.isDead) {return 'gone';}
     if (!KINDS.has(kind as DeployKind)) {return 'badkind';}

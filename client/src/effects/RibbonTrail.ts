@@ -44,9 +44,6 @@ export interface RibbonOpts {
   /** Owning subsystem for the census/aim probe - 'proj:disc', 'ball',
    *  'sentry'. A frozen streak names its owner, not a mystery slot. */
   tag?: string;
-  /** Auxiliary lane (thin accent ribbon next to the main streak) -
-   *  culled entirely past ~150m; the main ribbon only fades. */
-  farCull?: boolean;
   /** Distance-LOD opt-out - the trail keeps full length/width at any
    *  range. For fat tracers (autocannon) where the streak IS the shell's
    *  read: at 250 m/s the lod compression shrinks it almost immediately,
@@ -64,7 +61,16 @@ export interface RibbonOpts {
  *  updateProjectiles stamps this once per frame so projectile ribbons can
  *  billboard (ball ribbons get theirs via an explicit argument instead). */
 let sharedCamPos: THREE.Vector3 | null = null;
-export function setRibbonCamera(pos: THREE.Vector3 | null): void { sharedCamPos = pos; }
+// Vertical projection constants for the pixel-width LOD - the only
+// perceptually meaningful width unit is screen pixels. Defaults match
+// the common 75deg/1080p case until a caller stamps real values.
+let projTanHalfFov = Math.tan((75 * Math.PI) / 360);
+let projViewportH = 1080;
+export function setRibbonCamera(pos: THREE.Vector3 | null, fovYDeg?: number, viewportH?: number): void {
+  sharedCamPos = pos;
+  if (fovYDeg && fovYDeg > 1) {projTanHalfFov = Math.tan((fovYDeg * Math.PI) / 360);}
+  if (viewportH && viewportH > 100) {projViewportH = viewportH;}
+}
 
 /** Discontinuity budget for push() and the follow re-pin - a few
  *  frames of travel plus slack. Pushes arrive per frame, so a gap
@@ -191,8 +197,6 @@ export class RibbonTrail {
   // Owning subsystem ('proj:disc', 'ball', 'sentry') - every census/probe
   // row names the owner so a frozen streak is identified, not hunted.
   tag = '?';
-  /** Aux-lane hard distance cull (RibbonOpts.farCull). */
-  farCull = false;
   /** Distance-LOD opt-out (RibbonOpts.noLod). */
   private noLod = false;
   private static debugFrame = 0;
@@ -435,7 +439,6 @@ RibbonTrail.reapedStale += 1;
     this.life = o.life ?? 0.3;
     this.vOffset = o.vOffset ?? 0;
     this.tag = o.tag ?? '?';
-    this.farCull = o.farCull === true;
     this.noLod = o.noLod === true;
     this.baseColor.setHex(o.color);
     this.stopped = false;
@@ -468,7 +471,6 @@ RibbonTrail.reapedStale += 1;
     this.vOffset = o.vOffset ?? 0;
     this.billboard = o.billboard ?? false;
     this.tag = o.tag ?? '?';
-    this.farCull = o.farCull === true;
     this.noLod = o.noLod === true;
     this.baseColor = new THREE.Color(o.color);
     this.claimSlot(scene);
@@ -567,7 +569,7 @@ RibbonTrail.nanPushes += 1;
     //   d >= BREAK_M  - teleport/resnap: break the strip, no connector.
     // There is no "medium" case left to smear - a segment can only be
     // ~spacing long or a break.
-    if (!this.commitGap(pos, ox, oy, oz, wScale, prevPushMs)) {return;}
+    if (!this.commitGap(pos, ox, oy, oz, wScale, prevPushMs, vel.length())) {return;}
     // First commit (or post-break restart) - single sample at pos.
     this.commit(pos.x + ox, pos.y + oy, pos.z + oz, wScale);
     this._lx = pos.x + ox; this._ly = pos.y + oy; this._lz = pos.z + oz;
@@ -576,18 +578,40 @@ RibbonTrail.nanPushes += 1;
   // Distance-quantized commit gate. There is no "medium" case left to
   // smear - a segment can only be ~spacing long or a break. Returns
   // false for sub-spacing weld-only samples (no commit).
-  private commitGap(pos: THREE.Vector3, ox: number, oy: number, oz: number, wScale: number, prevPushMs: number): boolean {
+  private commitGap(pos: THREE.Vector3, ox: number, oy: number, oz: number, wScale: number, prevPushMs: number, spd = 0): boolean {
     if (!(this.count > 0 && Number.isFinite(this._lx))) {return true;}
     const jx = pos.x + ox - this._lx;
     const jy = pos.y + oy - this._ly;
     const jz = pos.z + oz - this._lz;
     const d = Math.hypot(jx, jy, jz);
-    const spatial = d >= BREAK_M;
+    // Dynamic spacing: the ring is fixed-size (shared GPU batch), but the
+    // trail it must span is speed*life long - a 160m/s full-draw arrow
+    // needs 3x the meters a 50m/s shell does for the same 0.5s tail.
+    // Scale spacing so MAX_SAMPLES always covers exactly one lifetime of
+    // travel; floor at SAMPLE_SPACING so slow shells keep dense tails.
+    const spacing = Math.max(SAMPLE_SPACING, (spd * this.life) / MAX_SAMPLES);
+    // The break budget is elapsed-time-scaled, never raw-speed-scaled:
+    // legit travel in a push gap is speed*elapsed, so only a jump that
+    // outruns that by margin is a discontinuity. Fixed BREAK_M read a
+    // fast shell's frame hitch as a teleport (160m/s crosses 30m in
+    // 187ms of LEGIT travel) and wiped the strip every hitch; scaling
+    // by raw speed alone inverted the bug - a glitched corrective-vel
+    // spike (1400m/s) would excuse a genuine resnap. Elapsed time is
+    // the discriminant speed cannot fake: teleports move in zero time.
+    const gapS = Math.max((performance.now() - prevPushMs) / 1000, 1e-3);
+    const breakM = Math.max(BREAK_M, spd * gapS * 2 + 4);
+    const spatial = d >= breakM;
     const stalled = performance.now() - prevPushMs > PUSH_GAP_MS;
     let kind: GapKind = 'cont';
     if (spatial) {kind = 'break';} else if (stalled) {kind = 'stall';}
     recordGap(this.tag, this.slot, d, kind);
-    if (spatial || stalled) {
+    // A wall-clock stall alone NEVER clears: hitches are constant in real
+    // play (130ms+ worst frames) and the wipe cost the whole strip every
+    // time one landed. The spatial break already covers every harmful
+    // case - if the shell traveled far during the gap, d trips breakM;
+    // if it didn't move, there is no gap in the strip to protect against.
+    // stall telemetry stays - it convicts owner starvation, not geometry.
+    if (spatial) {
       this.jumpcuts += spatial ? 1 : 0;
       // Driver-managed ribbons skip the warn: the driver's dt-scaled
       // maxStep is the declared jump authority - a catch-up frame
@@ -607,7 +631,7 @@ RibbonTrail.nanPushes += 1;
           to: `${Math.round(pos.x + ox)},${Math.round(pos.y + oy)},${Math.round(pos.z + oz)}` }, this.jumpHint?.()));
       }
       this.clear();
-    } else if (d < SAMPLE_SPACING) {
+    } else if (d < spacing) {
       return false; // sub-spacing: weld-only, no commit - uniform density
     }
     // d >= spacing, d < BREAK: fall through to a single commit at pos.
@@ -742,25 +766,22 @@ RibbonTrail.nanPushes += 1;
     // the ramp grows because lod growth compounded with it can revive
     // early-dead samples.
     this.lodScale = 1;
-    // Distance LOD: aux ribbons (thin accent lanes next to the main
-    // streak) cull hard past 150m - they rasterize as thin lines across
-    // the sky. The main ribbon only fades, keeping the body readable.
+    // Distance LOD done properly: width/lifetime are NEVER compressed -
+    // perspective already recedes the strip exactly the way real objects
+    // do, and any compression on top double-shrinks it (the visible
+    // "suddenly thinner" artifact). The only perceptually free place to
+    // fade is the sub-pixel regime: while the ribbon is resolvable
+    // (>~1.5px wide) it draws untouched; alpha ramps to zero across the
+    // band where the eye can no longer judge width at all (1.5 -> 0.5px).
+    // Thin aux lanes hit sub-pixel sooner automatically - one rule for
+    // every lane, no hard cull distances.
     if (cam && this.count > 0 && !this.noLod) {
       const dx = cam.x - this.px[this.head]!, dy = cam.y - this.py[this.head]!, dz = cam.z - this.pz[this.head]!;
-      const d = Math.hypot(dx, dy, dz);
-      if (this.farCull) {this.lodScale = Math.max(0, Math.min(1, (150 - d) / 25));}
-      // Main ribbons floor at 0.35 instead of fading to zero at 200m:
-      // a bolt crosses that in 1.5s and the streak visibly "ran out"
-      // mid-flight while the particle trail - which has no such fade -
-      // flew on. At range the floored width is subpixel anyway; the
-      // aux lanes keep the hard cull (they're the sky-line offenders).
-      else {this.lodScale = Math.max(0.35, Math.min(1, (200 - d) / 50));}
+      const d = Math.max(Math.hypot(dx, dy, dz), 0.01);
+      const pxWidth = (this.width * projViewportH) / (2 * d * projTanHalfFov);
+      this.lodScale = Math.max(0, Math.min(1, pxWidth - 0.5));
     }
     this.emitScale = this.lodScale;
-    // Width-zero ribbons (aux lanes hard-culled past 150m) draw degenerate
-    // verts no matter what the rewrite would produce - skip the whole
-    // scan and force one full rewrite when the lane comes back into range.
-    if (this.emitScale <= 0) {this._forceRewrite = true; return;}
     if (this.follow && this.count > 0 && this.followGap()) {return;}
     if (!this.slotAlive() || this.count < 2) {return;}
     this.rewriteTail(cam);
@@ -862,7 +883,7 @@ RibbonTrail.nanPushes += 1;
     // zero effLife makes age/effLife NaN for the just-pushed head (0/0),
     // which poisons the shared color buffer.
     const lifeRamp = this.rampDur > 0 ? Math.min(1, this.rampFrom + (1 - this.rampFrom) * (this.time / this.rampDur)) : 1;
-    const effLife = Math.max(this.life * lifeRamp * Math.max(this.lodScale, 0.5), 1e-4);
+    const effLife = Math.max(this.life * lifeRamp, 1e-4);
     // The ramp alone can never revive a dead sample (if effLife's slope
     // is below aging's 1x, dead stays dead; above it nothing dies) - but
     // the lod factor can grow mid-ramp when a shell approaches a camera,
@@ -911,8 +932,10 @@ RibbonTrail.nanPushes += 1;
     // fine quantizer retouched every sample's color EVERY frame - the
     // write itself was the cost, and 6% alpha steps are invisible on an
     // additive HDR streak.
-    const fq = Math.trunc((fade * 40));
-    if (fq === 0 && i === this.liveFrom) {this.liveFrom = i + 1;}
+    // liveFrom is an AGE-only floor: the lod alpha must never advance it,
+    // or a distant pass would permanently age out samples still lit.
+    if (Math.trunc(fade * 40) === 0 && i === this.liveFrom) {this.liveFrom = i + 1;}
+    const fq = Math.trunc((fade * 40) * this.lodScale);
     if (this._lf[i] === fq) {return false;}
     this._lf[i] = fq;
     const {col} = this.batch;
@@ -947,7 +970,7 @@ RibbonTrail.nanPushes += 1;
       const s3 = this.sideFor(s, rebillboard);
       if (s3) { sx = s3[0]!; sy = s3[1]!; sz = s3[2]!; }
     }
-    const w = this.width * this.emitScale * 0.5 * fade * this.ws[s] * this.sf[s];
+    const w = this.width * 0.5 * fade * this.ws[s] * this.sf[s];
     pos[o] = this.px[s] - sx * w;
     pos[o + 1] = this.py[s] - sy * w;
     pos[o + 2] = this.pz[s] - sz * w;
@@ -969,10 +992,10 @@ RibbonTrail.nanPushes += 1;
     const o = RibbonTrail._s3;
     if (!Number.isFinite(len) || len <= 1e-6) {
       RibbonTrail.nanSides += 1;
-      if (!this.keepWidth) {this.sf[s] = 0; return null; }
       // Degenerate (flying straight down the view axis): fall back to any
       // axis perpendicular to the travel dir - the wpos pin-trail trick.
-      // Width stays on; the axis just can't camera-face in this cone.
+      // Width stays on for every lane now that the sin suppression is
+      // gone; the axis just can't camera-face in this exact cone.
       const dxl = this.dx[s]!, dyl = this.dy[s]!, dzl = this.dz[s]!;
       let fx = -dyl, fy = dxl, fz = 0; // cross(dir, z-up)
       let fl = Math.hypot(fx, fy, fz);
@@ -982,13 +1005,13 @@ RibbonTrail.nanPushes += 1;
       o[0] = fx / fl; o[1] = fy / fl; o[2] = fz / fl;
       return o;
     }
-    // len = |d||v|·sinθ - the same cross-product magnitude the side axis
-    // normalizes away. Below ~19° the strip is nearly end-on: fade width
-    // with the angle instead of showing the whole face.
-    const dlen = Math.hypot(this.dx[s]!, this.dy[s]!, this.dz[s]!);
-    const vlen = Math.hypot(vx, vy, vz);
-    const sin = len / Math.max(dlen * vlen, 1e-9);
-    this.sf[s] = this.keepWidth ? 1 : Math.min(1, sin * 3);
+    // No sin-angle width suppression: the end-on "wedge" it hid is a
+    // narrow artifact, while the suppression itself erased every trail
+    // fired straight ahead - the exact direction players shoot. Unity
+    // trail renderers ship without this hack and read fine: a receding
+    // trail foreshortening to a point is the correct, expected look.
+    // The exact-degeneracy fallback above still covers the null side axis.
+    this.sf[s] = 1;
     o[0] = sx / len; o[1] = sy / len; o[2] = sz / len;
     return o;
   }

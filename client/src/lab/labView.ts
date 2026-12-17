@@ -214,7 +214,7 @@ class LabView {
     // Billboard ribbons and the quarks distance-pause steer at whichever
     // camera the game gameLoop set this frame - repoint both at ours.
     setVfxCamOverride(this.camera.position);
-    setRibbonCamera(this.camera.position);
+    setRibbonCamera(this.camera.position, this.camera.fov, window.innerHeight);
     r.render(this.world(), this.camera);
   };
 }

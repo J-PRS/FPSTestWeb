@@ -186,6 +186,11 @@ export class ServerBots {
   private stageBase = Array.from({ length: 6 }, (): number => 0);
   private stageWinAt = 0;
   readonly stageMs = Array.from({ length: 6 }, (): number => 0);
+  /** Per-stage single-tick maxima: averages hide the one-tick bursts that
+   *  freeze a room - stageMax accumulates within the window, stageMaxWin
+   *  publishes the last completed window (read by /metrics botMs). */
+  stageMax = [0, 0, 0, 0, 0, 0];
+  stageMaxWin = [0, 0, 0, 0, 0, 0];
   /** Spawn n bots - each is a real roster entry (playerJoined broadcasts)
    *  minus a socket. Roster owns the spawn/role/class bookkeeping. */
   populate(n: number): void {
@@ -1065,9 +1070,12 @@ export class ServerBots {
       for (let i = 0; i < 6; i += 1) {this.stageMs[i] = (this.stageProf[i]! - this.stageBase[i]!) / 10;}
       this.stageBase = [...this.stageProf];
       this.stageWinAt = now;
+      this.stageMaxWin = [...this.stageMax];
+      this.stageMax = [0, 0, 0, 0, 0, 0];
     }
     const tailT0 = performance.now();
     const tailS0 = this.stageProf[0]! + this.stageProf[1]! + this.stageProf[2]! + this.stageProf[3]! + this.stageProf[4]!;
+    const tickS0 = this.stageProf[0]!, tickS1 = this.stageProf[1]!, tickS2 = this.stageProf[2]!, tickS3 = this.stageProf[3]!, tickS4 = this.stageProf[4]!;
     for (const [id, brain] of this.brains) {
       const p = this.room.players.getPlayer(id);
       if (!p) {continue;}
@@ -1108,6 +1116,15 @@ export class ServerBots {
     // The loop tail is the real number, not a guess: whole-loop wall
     // minus whatever the five stages already billed this tick.
     this.stageProf[5]! += (performance.now() - tailT0) - (this.stageProf[0]! + this.stageProf[1]! + this.stageProf[2]! + this.stageProf[3]! + this.stageProf[4]! - tailS0);
+    // Tick burst attribution: which stage ate this tick, worst-case over
+    // the window. Cheap diffs off the same accumulators the averages use.
+    const stageNames = [0, 1, 2, 3, 4] as const;
+    for (const si of stageNames) {
+      const billed = this.stageProf[si]! - (si === 0 ? tickS0 : si === 1 ? tickS1 : si === 2 ? tickS2 : si === 3 ? tickS3 : tickS4);
+      if (billed > this.stageMax[si]!) {this.stageMax[si] = billed;}
+    }
+    const tailCost = (performance.now() - tailT0) - (this.stageProf[0]! + this.stageProf[1]! + this.stageProf[2]! + this.stageProf[3]! + this.stageProf[4]! - tailS0);
+    if (tailCost > this.stageMax[5]!) {this.stageMax[5] = tailCost;}
   }
 
   /** Humans get the same sheep meter as bots - the wire tick's `sheep`
