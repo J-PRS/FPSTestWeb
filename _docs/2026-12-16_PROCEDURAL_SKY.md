@@ -220,3 +220,65 @@ continuous time-of-day (mitigation: the gradient is live, only clouds are
 baked - clouds care less about sun angle than terrain does); whether 2-3
 cross-fading temporal variants read as motion or as dissolve artifacts
 (test in spike 4).
+
+## 9. Pilot results (same day, workshop shaders in _scratch/)
+
+Two pilots built and iterated headlessly (GPU screenshots via
+headless-test/skyshot.mjs, Chrome --use-angle=default + --enable-gpu):
+
+**2.5D pilot** (`_scratch/skyworkshop.html`) - dome-shell projected noise
+layers. Lessons baked in: planar projection pinholes at the zenith (clouds
+only exist near the horizon) - the fix is rd.xz/(rd.y+lift) dome-shell
+mapping; coverage must be a multiplier mask not a subtraction or you get
+universal mist; silhouette detail and interior shading must come from
+DIFFERENT noise frequencies (detail in alpha, smooth low-octave density
+for lighting) or interiors read as mold speckle. Verdict: decent stylized
+sky in ~5 iterations, reads "1999" (user) - flat cutout ancestry visible.
+
+**Volumetric pilot** (`_scratch/skyvol.html`) - true slab raymarcher
+(1100-2600m), 3D fbm density, Nubis height envelope, coverage remap,
+Beer-Powder light march, analytical per-step integration (arxiv
+1609.05344), jittered start. Nine iterations of failure taxonomy, each
+worth remembering:
+ 1. universal thin wraiths - threshold math ate all density
+ 2. overcast blanket - coverage multiplied in linearly = mist everywhere
+ 3. dark lens artifacts - saturated cores with flat lighting (light march
+    floor + inverse-density ambient occlusion helped, not cured)
+ 4. pancake deck - shape noise at 2.2km wavelength = one blob per sky;
+    fair-weather cumulus need 300-600m features
+ 5. overhead uniformity - coverage wavelength 12.5km means the whole
+    overhead sky is one weather cell: regional uniformity is CORRECT
+    (Nubis agrees) but scattered looks need the coverage margins tuned
+ 6. exposure blowout - sun-lit thin edges at 2-4x luminance stack over
+    steps; clouds belong in the 0.5-1.2 band
+ 7. backlit blobs are physically correct but read wrong when the dark
+    side is flat blue-gray - needs warmer ambient + stronger rim
+ 8. BREAKTHROUGH: scatter margin (only committed noise cells become
+    clouds) + thinner extinction + stronger forward scatter = genuine
+    billowing broken-deck volumetrics (vol_final_hi.png)
+ 9. cov 0.25 = blue-dominant scattered look (vol_scattered.png) - real
+    sky, not painterly-Terragen yet but volumetrically true
+
+**Cheap-path proof**: 64-step vs 10-step renders keep the SAME structure
+and brightness (analytical integration works); 10-step trades banding for
+film grain via jitter - exactly what temporal accumulation eats. Real-time
+volumetrics on mid GPUs: quarter-res buffer + 10-16 steps + temporal
+reprojection, per the mobile UE5 case (60fps on phones at 320x180 cloud
+buffer).
+
+**Research synthesis** (arxiv 1609.05344, Nubis/Nubis3 decks, Kenny
+Mitchell mobile scaling talk, UE5-mobile case, pmndrs/clouds):
+ - Even AAA mobile falls back to 2.5D on low-end (Mitchell: sample the
+   same SDF field in 2D cross-section without ray stepping). Our 2.5D
+   tier is sanctioned, not a failure.
+ - Nubis3's real lesson: they abandoned pure noise for art direction -
+   voxel density fields (NVDF) carry the sculpting, noise only up-rezzes
+   detail. Pure noise is not art-directable enough at production quality.
+ - The quality ladder that falls out: LOW = baked volumetric cubemap
+   (offline 64+ steps, zero runtime cost) + live gradient; MID = baked +
+   2.5D scrolling shells for motion; HIGH = real-time quarter-res slab
+   march + temporal. Same density shader feeds all three - bake it for
+   low-end, run it live for high-end.
+ - Cloud shadows on terrain (unexplored here) are the sleeper coherence
+   feature: project the same coverage field as darkening - near-free and
+   ties sky to ground even with cheap clouds.
