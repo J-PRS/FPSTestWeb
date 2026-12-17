@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
 import { RibbonTrail } from '../effects/RibbonTrail.js';
+import { smearCuts, sweepSmear } from '../effects/trailBatch.js';
 import { wallClockSweepAll } from '../effects/arena.js';
 
 // Trails need no GL - BufferGeometry is pure data; the batch mesh just
@@ -339,6 +340,45 @@ describe('RibbonTrail movement fallback', (): void => {
     r.push(pos(0), zero);
     r.push(pos(1), zero);
     expect((r as unknown as { count: number }).count).toBe(1);
+    r.dispose();
+  });
+});
+
+describe('smear sweep adjacency', (): void => {
+  it('does not convict separated lit islands across a dark faded run', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
+    for (let i = 0; i <= 32; i += 1) {r.push(new THREE.Vector3(i * 2, 0, 0), vel());}
+    r.update(0.016);
+    const inner = r as unknown as { count: number; slot: number; batch: { pos: Float32Array; col: Float32Array } };
+    expect(inner.count).toBe(33);
+    const base = inner.slot * 48 * 2 * 3;
+    for (let j = 0; j <= 32; j += 1) {
+      for (let k = 0; k < 6; k += 1) {inner.batch.col[base + j * 6 + k] = 0;}
+    }
+    for (const j of [1, 32]) {
+      for (let k = 0; k < 6; k += 1) {inner.batch.col[base + j * 6 + k] = 1;}
+    }
+    const cuts = smearCuts;
+    sweepSmear();
+    expect(smearCuts).toBe(cuts);
+    expect((r as unknown as { count: number }).count).toBe(33);
+    r.dispose();
+  });
+
+  it('still cuts a real adjacent-position discontinuity', (): void => {
+    const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
+    r.push(pos(0), vel());
+    r.push(pos(1), vel());
+    r.update(0.016);
+    const inner = r as unknown as { count: number; slot: number; batch: { pos: Float32Array; col: Float32Array } };
+    expect(inner.count).toBe(2);
+    const base = inner.slot * 48 * 2 * 3;
+    const c = base + 6; // second sample, first rail
+    inner.batch.pos[c] = 100; inner.batch.pos[c + 3] = 100;
+    const cuts = smearCuts;
+    sweepSmear();
+    expect(smearCuts).toBe(cuts + 1);
+    expect((r as unknown as { count: number }).count).toBe(0);
     r.dispose();
   });
 });
