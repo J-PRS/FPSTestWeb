@@ -623,6 +623,13 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // the painted arc by birth reconstruction, so live victim-sticks
     // almost only ever arrive through this lane. latePay attaches them.
     if (stats.fuseOnly) {return false;}
+    // Evidence-only shells mean exactly that: an unlabeled crosshair/ray
+    // report is victim presence evidence, not proof THIS shell connected.
+    // Letting it pay here would recreate the phantom lane one tick later.
+    if (proj.paintedOnly && (pt as { shot?: string }).shot !== proj.pull) {
+      r.room.health?.set('shot.unlabeledEvidenceWithheld', (r.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);
+      return false;
+    }
     const bodyArm = stats.bodyArmTime ?? stats.armTime;
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
     const owner = r.room.players.getPlayer(proj.ownerId);
