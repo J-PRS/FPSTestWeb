@@ -102,7 +102,21 @@ function expirePreconfirms(now = performance.now()): void {
     const split = k.lastIndexOf('|');
     const victim = k.slice(0, split);
     const shotId = k.slice(split + 1) || undefined;
-    ringHitvis({ kind: 'noPaint', victim, shotId });
+    // Phantom forensics: corpse = a replica flew and died without ever
+    // painting this victim (flight-divergence class); noshell = no
+    // replica ever existed (spawn-edge lifecycle/loss class). The two
+    // classes have completely different fixes, and the aggregate count
+    // was hiding which one the degraded-net cases actually are.
+    let cls = 'noshell';
+    if (shotId) {
+      const tomb = shellTombstones.get(shotId);
+      if (tomb) {cls = `corpse:${tomb.pop ?? 'exp'}${tomb.shellAge === undefined ? '' : `:${tomb.shellAge.toFixed(1)}s`}`;}
+      else if (shellBirths.has(shotId)) {cls = 'inflight';}
+    }
+    ringHitvis({ kind: `noPaint-${cls}`, victim, shotId });
+    if (cls.startsWith('corpse')) {parityProbes.hitvisNoPaintCorpse = (parityProbes.hitvisNoPaintCorpse ?? 0) + 1;}
+    else if (cls === 'inflight') {parityProbes.hitvisNoPaintInflight = (parityProbes.hitvisNoPaintInflight ?? 0) + 1;}
+    else {parityProbes.hitvisNoPaintNoshell = (parityProbes.hitvisNoPaintNoshell ?? 0) + 1;}
     noteNoPaintWt(shotId);
   }
 }
@@ -242,6 +256,28 @@ function victimhitBlastExcess(v: VictimHitRow): number | undefined {
 // which is exactly what the wide-hit probe wants.
 interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number }
 const shellCorpses: ShellCorpse[] = [];
+/** Long-retention death tombstones keyed by shotId (10s) - the phantom
+ *  classifier asks 'did a replica of this shot EVER exist' at preconfirm
+ *  expiry 3s after the hit edge, far past the 128-ring's eviction horizon
+ *  under cluster spam. The corpse ring answers WHERE it died; this
+ *  answers WHETHER it died. */
+const shellTombstones = new Map<string, { pop?: string; shellAge?: number; at: number }>();
+/** Shell BIRTHS keyed by shotId - with tombstones this splits the phantom
+ *  taxonomy three ways at preconfirm expiry: no birth = the shot's replica
+ *  never even spawned (id mismatch or spawn-path hole), birth-but-no-tomb
+ *  = still in flight or died unrecorded (timing/fuse class), tomb = the
+ *  replica lived and died without painting (true divergence class). */
+const shellBirths = new Map<string, number>();
+export function noteShellBirth(shotId: string | null | undefined, serverId?: string | null): void {
+  if (!shotId) {return;}
+  const now = performance.now();
+  shellBirths.set(shotId, now);
+  if (serverId && serverId !== shotId) {shellBirths.set(serverId, now);}
+  if (shellBirths.size > 512) {
+    const cutoff = now - 10_000;
+    for (const [k, t] of shellBirths) {if (t < cutoff) {shellBirths.delete(k);}}
+  }
+}
 type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number };
 export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null, meta?: { shellAge?: number; renderOff?: number; pop?: string; truth?: { x: number; y: number; z: number } }): void {
   if (!shooter) {return;}
@@ -253,6 +289,14 @@ export function noteShellCorpse(shooter: string | null | undefined, wt: number |
   // exact-miss forensic (fresh=0 stale=0) cannot distinguish evicted
   // from never-recorded; this kills the eviction half of the hypothesis.
   if (shellCorpses.length > 128) {shellCorpses.shift();}
+  if (shotId) {
+    shellTombstones.set(shotId, { pop: meta?.pop, shellAge: meta?.shellAge, at: performance.now() });
+    if (serverId && serverId !== shotId) {shellTombstones.set(serverId, { pop: meta?.pop, shellAge: meta?.shellAge, at: performance.now() });}
+    if (shellTombstones.size > 512) {
+      const cutoff = performance.now() - 10_000;
+      for (const [k, t] of shellTombstones) {if (t.at < cutoff) {shellTombstones.delete(k);}}
+    }
+  }
 }
 
 /** Nearest fresh corpse of `shooter` to a point - undefined when none
@@ -533,7 +577,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -986,7 +1030,7 @@ function echoLedgerLines(): string[] {
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: paintRefuseOwn is the genuine rejected painted shell; OtherShot/Unlabeled are report-persistence noise, paintRescueLive is the absolute-WYSIWYG conversion lane; birthAge decomposes shell aging)`);}
   }
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} ord=${parityProbes.hitvisOrd ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} ord=${parityProbes.hitvisOrd ?? 0} noPaint=${noPaintSegment()} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
@@ -1012,6 +1056,15 @@ function wiregapLines(): string[] {
   const leadFloor = (g: { spd: number }): number => Math.max(0.5, g.spd * 0.06);
   const leading = wireHitGaps.filter(g => g.along > leadFloor(g)).length;
   return [`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`];
+}
+
+function noPaintSegment(): string {
+  const np = parityProbes.hitvisNoPaint ?? 0;
+  const c = parityProbes.hitvisNoPaintCorpse ?? 0;
+  const i = parityProbes.hitvisNoPaintInflight ?? 0;
+  const n = parityProbes.hitvisNoPaintNoshell ?? 0;
+  const wt = noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, v]) => `${k}:${v}`).join(' ')}]` : '';
+  return `${np}(${c}c/${i}i/${n}n)${wt}`;
 }
 
 function wtTag(wt: number, inferred = false): string {
