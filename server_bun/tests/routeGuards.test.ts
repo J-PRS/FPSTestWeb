@@ -103,6 +103,18 @@ describe('route guards', () => {
     expect((await post('tok')).status).toBe(200);
   });
 
+  it('/admin/undrain reverses an armed drain before restart', async () => {
+    (CONFIG as unknown as { adminToken: string }).adminToken = 'tok';
+    (gameServer as unknown as { draining: boolean }).draining = false;
+    const post = (path: string): Response | Promise<Response> => adminRoute(ctx('127.0.0.1'),
+      new Request(`http://srv${path}`, { method: 'POST', headers: { authorization: 'Bearer tok' } }),
+      url(path));
+    expect((await post('/admin/drain')).status).toBe(200);
+    expect((gameServer as unknown as { draining: boolean }).draining).toBe(true);
+    expect((await post('/admin/undrain')).status).toBe(200);
+    expect((gameServer as unknown as { draining: boolean }).draining).toBe(false);
+  });
+
   it('/admin/heapdump writes a JSC snapshot and stays token-gated', async () => {
     const heapReq = () => adminRoute(ctx('127.0.0.1'),
       new Request('http://srv/admin/heapdump', { method: 'POST', headers: { authorization: 'Bearer tok' } }),

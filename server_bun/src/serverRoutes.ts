@@ -276,6 +276,13 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
       ctx.gameServer.draining = true;
       return json({ ok: true, draining: true });
     },
+    // Operator abort valve: arming drain is reversible until the fleet
+    // actually restarts. Without this a mistaken deploy either kills the
+    // match anyway or leaves the worker refusing every new join.
+    '/admin/undrain': (): Response => {
+      ctx.gameServer.draining = false;
+      return json({ ok: true, draining: false });
+    },
     '/admin/kick': (): Response => {
       const ok = ctx.gameServer.kickPlayer(url.searchParams.get('player') ?? '');
       return json({ ok }, { status: ok ? 200 : 404 });
