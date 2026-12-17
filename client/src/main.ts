@@ -18,6 +18,7 @@ import { urlParams, isDevHost } from './core/params.js';
 import { pinServerEntry } from './core/pinServer.js';
 import { applySoloKits, seedOfflineBalls } from './core/bootSolo.js';
 import { botRosterCounts, seatSoloConquest } from './core/bootConquest.js';
+import { pendingHeavy } from './game/bootWarmup.js';
 import { resolveClassicMode, paintVersionFooter } from './core/bootClassic.js';
 import { feedMode } from './feed/feedMode.js';
 import { simRngSeed, lcg32,simRand } from '../../shared/simRand.js';
@@ -1033,20 +1034,22 @@ function anchorAtSpecSpawn(): void {
 }
 
 
-/** Bot roster waits on the first terrain decision - a room's map spec
- *  arrives a few seconds after connect, and bots seeded on the boot
- *  heightmap first would spawn then re-seat in the same breath. Offline
- *  (no gameState ever) falls back to the boot field after 8s. The
- *  kick-off itself holds until frames stabilize - spawning a full bot
- *  match mid-compile-hitch seeds bad sim from frame one. */
+/** Offline roster construction is certain-future compile work: hold the
+ *  heavy drain across its terrain gate, construct behind the veil, then
+ *  hold the sim/clock until release (gameLoop owns the release gate). */
 function armBotRoster(mode: string | undefined): void {
   world.onTerrainApplied = (): void | undefined => teamBots?.reseatAll();
-  Promise.race([firstTerrain, new Promise((r): NodeJS.Timeout => setTimeout(r, 8000))])
+  // Room boots never own a local roster and must not pay the 8s fallback.
+  const holdRoster = !urlParams.room;
+  if (holdRoster) {pendingHeavy.n += 1;}
+  void Promise.race([firstTerrain, new Promise((r): NodeJS.Timeout => setTimeout(r, 8000))])
     // A ?room/?p2p link must NEVER spawn the local roster - isConnected()
     // is transiently false through every transport reprobe, and a stall
     // coinciding with this gate would seed offline bots into a live
     // online room that no gameState ever retires again.
-    .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
+    .then((): void => { if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room) {setupOfflineMode(mode, soloSpec?.spec);} })
+    .catch((): void => undefined)
+    .finally((): void => { if (holdRoster) {pendingHeavy.n = Math.max(0, pendingHeavy.n - 1);} });
 }
 
 

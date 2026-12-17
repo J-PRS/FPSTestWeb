@@ -60,7 +60,7 @@ import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline, kbMissFields } from './parity.js';
-import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, noteRenderSpike, noteVfxShellSpike, renderSpikes } from './loopPerf.js';
+import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, noteRenderSpike, noteVfxShellSpike, renderSpikes } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -350,14 +350,14 @@ function tickPopulation(deps: GameLoopDeps, dt: number, live: boolean, offline: 
   // started' as one event instead of a timer running behind the veil.
   if (offline && bootReleased) {deps.waveDirector().update(dt);}
   if (live) {deps.entities.updateNuggets(dt);}
-  // Offline roster is an offline feature - same gate as the waveDirector
-  // above: a roster seeded pre-connect (the armBotRoster race) otherwise
-  // keeps playing its match inside the online room until a team hits the
-  // win condition and 'ALPHA WINS' banners a live multiplayer game
-  if (offline) {deps.teamBots?.()?.update(dt);}
+  // Offline roster construction happens behind the boot veil so spawn
+  // compiles are covered, but the sim/clock only advance after release.
+  // The online guard stays absolute: a roster seeded pre-connect must
+  // never play its match inside a live room.
+  if (offline && bootReleased) {deps.teamBots?.()?.update(dt);}
   // Solo conquest lattice - offline only; connected rooms get nodeUpdate
   // on the wire and this field stays unset.
-  deps.world.soloConquest?.tick(dt);
+  if (bootReleased) {deps.world.soloConquest?.tick(dt);}
   // Crystal idle motion - rosters arrive a few times a second, the
   // affordance animates between them.
   deps.world.nodeLayer?.tick(dt, performance.now());
@@ -803,8 +803,12 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
  *  dies uploading shadowIntensity uniforms the lights state lacks. */
 function gateHudHold(deps: GameLoopDeps, st: LoopState, hud: HUD, f: TickFrame): void {
   const held = bootHoldActive(f);
-  if (held && !st.hudHeld) { st.hudHeld = true; hud.hide(); setBootVeil(true); setShadows(deps, false); if (isSessionVeiled()) {deps.rendererSetup.setPostProcessingEnabled(false, false);} }
-  else if (!held && st.hudHeld) { st.hudHeld = false; hud.show(); setBootVeil(false); setShadows(deps, settings.get('fps-shadows')); deps.rendererSetup.setPostProcessingEnabled(settings.get('fps-postpro'), false); }
+  // Shadows/post-processing deliberately stay in their final gameplay
+  // state through the hold. Toggling either at veil-drop changes program
+  // keys (shadow state, renderToScreen color space) after warm validation,
+  // recreating the exact compile storm the warmup exists to prevent.
+  if (held && !st.hudHeld) { st.hudHeld = true; hud.hide(); setBootVeil(true); }
+  else if (!held && st.hudHeld) { st.hudHeld = false; hud.show(); setBootVeil(false); }
 }
 
 /** Sheep tick + under-crosshair probes (sheep / mechanical energy /

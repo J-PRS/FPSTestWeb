@@ -15,7 +15,12 @@
 import { launchClient, closeClient } from './browser.ts';
 
 const SECS = Number(process.argv[2] ?? 150);
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5400/quickjoin?offline=1&bots=8&autopilot=1&debug=1';
+// No ?room: soloMode stays genuinely offline. The old quickjoin?offline=1
+// URL had no offline implementation at all - on a localhost preview it
+// silently joined whatever server owned :8000, so stale-server replication
+// noise contaminated a visual-zombie verdict harness. Crossfire+instagib
+// is the shortest configuration that reliably produces real kills offline.
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5400/?mode=dm&map=crossfire&bots=8&instagib=1&autopilot=1&debug=1';
 
 const client = await launchClient(URL);
 client.page.on('framenavigated', (f): void => {

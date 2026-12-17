@@ -25,6 +25,24 @@ const stats = {
   // invoker → {n, ms} - which callback family owns the blocking time.
   byInvoker: new Map<string, { n: number; ms: number }>(),
 };
+const recent: { start: number; blockingMs: number; scripts: string[] }[] = [];
+
+/** Recent LoAF invoker attribution for hitch forensics. rAF phases only
+ *  measure the game callback; microtasks, websocket handlers, timers, and
+ *  promise continuations stall the same presentation gap outside it. */
+export function recentLoafSummary(ms: number): string | undefined {
+  const now = performance.now();
+  const rows = recent.filter((r): boolean => now - r.start <= ms);
+  if (rows.length === 0) {return undefined;}
+  const worst = rows.reduce((a, b): number => Math.max(a, b.blockingMs), 0);
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    for (const script of row.scripts.slice(0, 2)) {totals.set(script, (totals.get(script) ?? 0) + row.blockingMs);}
+  }
+  const top = [...totals.entries()].toSorted((a, b): number => b[1] - a[1]).slice(0, 3)
+    .map(([k, v]): string => `${k}${Math.round(v)}`).join('/');
+  return `n${rows.length}/worst${Math.round(worst)}/${top}`;
+}
 
 let armed = false;
 export function armLoafDiag(): void {
@@ -37,6 +55,9 @@ export function armLoafDiag(): void {
         stats.frames += 1;
         stats.blockingMs += e.blockingDuration;
         if (e.blockingDuration > stats.worstMs) {stats.worstMs = e.blockingDuration;}
+        const scriptKeys = (e.scripts ?? []).slice(0, 4).map((s): string => `${s.invoker ?? '?'}:${s.sourceFunctionName || (s.sourceURL ? s.sourceURL.slice(s.sourceURL.lastIndexOf('/') + 1) : '?')}`);
+        recent.push({ start: e.startTime, blockingMs: e.blockingDuration, scripts: scriptKeys });
+        if (recent.length > 64) {recent.splice(0, recent.length - 64);}
         for (const s of e.scripts ?? []) {
           const fn = s.sourceFunctionName || (s.sourceURL ? s.sourceURL.slice(s.sourceURL.lastIndexOf('/') + 1) : '?');
           const k = `${s.invoker ?? '?'}:${fn}`;

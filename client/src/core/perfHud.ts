@@ -26,7 +26,7 @@ export function createPerfHud() {
   // smooths a 25ms spike away long before anyone reaches Alt+Q.
   let worstMs = 0, worstAt = 0;
   let worstPhases = new Map<string, number>();
-  let frameMs = 0, frameStart = 0, lastMark = 0, lastText = 0;
+  let frameMs = 0, frameStart = 0, lastMark = 0, lastText = 0, lastRawMs = 0;
 
   /** `renderer.info.autoReset` makes each render pass wipe the counters - 
    *  so the HUD/dump only ever saw the LAST pass (the composer quad).
@@ -53,6 +53,7 @@ export function createPerfHud() {
   /** Called once per frame after render; refreshes the text at 4Hz. */
   function end(renderer: WebGLRenderer, counts: () => string): void {
     const rawMs = performance.now() - frameStart;
+    lastRawMs = rawMs;
     frameMs = frameMs * 0.9 + rawMs * 0.1;
     const now = performance.now();
     if (rawMs > worstMs || now - worstAt > 5000) {
@@ -80,6 +81,11 @@ export function createPerfHud() {
     const o: Record<string, number> = {};
     for (const [k, v] of phases) {o[k] = Number(v.toFixed(2));}
     for (const [k, v] of cur) {o[`c:${k}`] = Number(v.toFixed(2));}
+    // The rAF interval that hitch telemetry reports includes browser/compositor
+    // time AFTER the prior callback ended. c:frame is the prior callback's own
+    // execution span, so dt minus c:frame separates external scheduling/GPU
+    // gaps from unaccounted in-frame work instead of leaving both opaque.
+    o['c:frame'] = Number(lastRawMs.toFixed(2));
     o.frame = Number(frameMs.toFixed(2));
     o['w:frame'] = Number(worstMs.toFixed(2));
     for (const [k, v] of worstPhases) {o[`w:${k}`] = Number(v.toFixed(2));}

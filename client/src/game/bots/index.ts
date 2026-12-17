@@ -143,8 +143,11 @@ export class TeamBots {
   readonly ffaScores = new Map<string, number>();
   readonly dmgPool = new Map<string, number>(); // CTF damage-economy remainder
   over: string | null = null;
-  /** Match-clock origin - headhunt resolves by timeLimitS, not a bank. */
-  matchStart = performance.now();
+  /** Match-clock origin - headhunt resolves by timeLimitS, not a bank.
+   *  Zero until the first unheld update: offline rosters are constructed
+   *  behind the boot veil so their rigs compile there, but the match must
+   *  not age while gameplay is still gated. */
+  matchStart = 0;
   readonly spec: (typeof MODES)[ModeId];
 
   // Public - botMatch.ts (the match referee) reads/resets flags through it.
@@ -326,6 +329,7 @@ export class TeamBots {
 
   /** Per-frame: brains, fire resolution, respawns, win check. */
   update(dt: number): void {
+    if (this.matchStart === 0) {this.matchStart = performance.now();}
     const player = deps0(this).lazyPlayer();
     // Separation sense - every live body the steerer should keep space
     // from. A bot's own position reads as dist 0 and is skipped inside.

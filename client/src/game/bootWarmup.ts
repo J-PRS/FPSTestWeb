@@ -5,6 +5,8 @@ import { pinMaterials, pinPrograms, pinStats } from '../core/materialPin.js';
 import { registerDiag } from '../core/fxDiag.js';
 import { lastUpdateVfxMs, vfxSpikes, vfxStats } from '../effects/vfxRuntime.js';
 import { noteCompileKeys, warmProgramFirstUse } from '../core/compilePipeline.js';
+import { gpuMs } from '../core/gpuTimer.js';
+import { recentLoafSummary } from '../networking/loafDiag.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
 const WINDOW_SIZE = 30;
@@ -32,7 +34,7 @@ function fxSnapshot(): string {
   const st = vfxStats();
   const now = performance.now();
   const spike = vfxSpikes.toReversed().find((s): boolean => typeof s.t === 'number' && now - (s.t as number) < 300);
-  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p/trk${st.tracked}/tr${st.trails}/pl${st.pooled}/qd${st.warmDrained}${spikePart(spike)}`;
+  return `gpu${gpuMs().toFixed(0)}/${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p/trk${st.tracked}/tr${st.trails}/pl${st.pooled}/qd${st.warmDrained}${spikePart(spike)}`;
 }
 
 function netSnapshot(net: { drainMs100?: number; drainMs1s?: number; drainTypes?: string } | undefined): string | undefined {
@@ -40,14 +42,20 @@ function netSnapshot(net: { drainMs100?: number; drainMs1s?: number; drainTypes?
   return `dr100:${Math.round(net.drainMs100 ?? 0)}/1s:${Math.round(net.drainMs1s ?? 0)}/${net.drainTypes ?? '-'}`;
 }
 
-function phaseSnapshot(phases: Record<string, number> | undefined): string | undefined {
+function phaseSnapshot(phases: Record<string, number> | undefined, frameMs: number): string | undefined {
   if (!phases) {return undefined;}
+  // phases are the prior callback (the one whose execution is inside this
+  // rAF interval). js is that callback's total span; the remaining gap is
+  // browser scheduling/compositor/GPU time outside game JS.
+  const js = typeof phases['c:frame'] === 'number' ? phases['c:frame'] : Object.entries(phases)
+    .filter(([k]): boolean => k.startsWith('c:') && k !== 'c:frame')
+    .reduce((a, [, v]): number => a + v, 0);
   const parts = Object.entries(phases)
-    .filter(([k, v]): boolean => k.startsWith('c:') && v >= 3)
+    .filter(([k, v]): boolean => k.startsWith('c:') && k !== 'c:frame' && v >= 3)
     .toSorted((a, b): number => b[1] - a[1])
     .slice(0, 5)
     .map(([k, v]): string => `${k.slice(2)}${v.toFixed(0)}`);
-  return parts.length > 0 ? parts.join('/') : undefined;
+  return `js${js.toFixed(0)}/gap${Math.max(0, frameMs - js).toFixed(0)}${parts.length > 0 ? `/${parts.join('/')}` : ''}`;
 }
 
 /** Heavy work still in flight that the veil must hide (GLB retarget
@@ -97,7 +105,7 @@ export class BootWarmup {
   private baselineSeeded = false;
   private worst = 0;
   private p50Samples: number[] = [];
-  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string; fx?: string; phases?: string; net?: string }[] = [];
+  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string; fx?: string; phases?: string; net?: string; loaf?: string }[] = [];
   private seenProgs = new Set<object>();
   private prevGpu: { programs: number; textures: number; geometries: number } | null = null;
   private sessionVeilSeen = false;
@@ -161,7 +169,8 @@ export class BootWarmup {
     // Births use the hitch window itself, not a flat 1.5s catch-all: join
     // bursts otherwise attribute the same constructor storm to every hitch
     // and hide which frame actually paid it.
-    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu: gpuDelta, newProgs, born: recentBirths(dt * 1000 + 10), fx: fxSnapshot(), phases: phaseSnapshot(phases), net: netSnapshot(net) });}
+    const forensicMs = Math.min(dt * 1000 + 10, this.observeS * 1000 + 10);
+    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu: gpuDelta, newProgs, born: recentBirths(forensicMs), fx: fxSnapshot(), phases: phaseSnapshot(phases, dt * 1000), net: netSnapshot(net), loaf: recentLoafSummary(forensicMs) });}
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
   }
 
@@ -260,7 +269,7 @@ export class BootWarmup {
     const p = (q: number): number => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0) * 1000;
     const signed = (n: number): string => (n >= 0 ? `+${n}` : `${n}`);
     const top = this.hitches.toSorted((a, b) => b.dt - a.dt).slice(0, 5)
-      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${signed(h.gpu.programs)}/t${signed(h.gpu.textures)}/g${signed(h.gpu.geometries)}` : ''}${h.fx ? ` fx=${h.fx}` : ''}${h.phases ? ` ph=${h.phases}` : ''}${h.net ? ` net=${h.net}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}${h.born ? ` born=${h.born}` : ''}`).join(' ');
+      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${signed(h.gpu.programs)}/t${signed(h.gpu.textures)}/g${signed(h.gpu.geometries)}` : ''}${h.fx ? ` fx=${h.fx}` : ''}${h.phases ? ` ph=${h.phases}` : ''}${h.net ? ` net=${h.net}` : ''}${h.loaf ? ` loaf=${h.loaf}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}${h.born ? ` born=${h.born}` : ''}`).join(' ');
     const n = this.hitches.length;
     const line = `post-veil ${OBSERVE_SECONDS}s pacing: p50=${p(0.5).toFixed(1)}ms p95=${p(0.95).toFixed(1)}ms worst=${(this.worst * 1000).toFixed(1)}ms hitches=${n}${n > 0 ? ` top=${top}` : ''}`;
     if (n === 0) {logger.info(line);} else {logger.warn(line);}

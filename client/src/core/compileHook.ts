@@ -39,8 +39,13 @@ export function compileHookActive(): boolean {
  *  first-rendered - the keys name the shader, this names the object.
  *  Installed once by main boot via patchObjectAdd. */
 const _births: { t: number; tag: string }[] = [];
-export function noteObjectBirth(o: { type: string; name?: string }): void {
-  _births.push({ t: performance.now(), tag: `${o.type}:${o.name ?? ''}` });
+export function noteObjectBirth(o: { type: string; name?: string; material?: unknown }): void {
+  const mats = Array.isArray(o.material) ? o.material : [o.material];
+  const matType = (mats[0] as { type?: string } | undefined)?.type;
+  // Most effect meshes are unnamed; type alone made hitch forensics a
+  // useless row of bare Mesh births. Material type is the useful family.
+  const label = o.name || matType || '';
+  _births.push({ t: performance.now(), tag: `${o.type}:${label}` });
   if (_births.length > 400) {_births.splice(0, _births.length - 400);}
 }
 /** Tags of objects born within `ms` - aggregated `tag xN` census. */
