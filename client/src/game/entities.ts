@@ -679,6 +679,7 @@ nuggetsCollected += 1;
 
     deployables,
 
+    updateDeployableLifecycle: (dt: number, wallDt = dt): void => deployables.updateLifecycle(dt, wallDt),
     updateDeployables: (dt: number): void => deployables.update(dt),
 
     netBallSpawn, netBallSegment, netBallDie, netBallRoster,

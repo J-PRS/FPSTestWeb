@@ -365,6 +365,9 @@ function tickPopulation(deps: GameLoopDeps, dt: number, live: boolean, offline: 
 
 function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, dt: number, demoPlaying: boolean, bootReleased: boolean, rawDt = dt): void {
   const {entities} = deps;
+  // Player-authored lifecycle before ambient sims: a ball/creature tick
+  // fault may be loud, but it must never freeze thrown deployable pods.
+  if (!CLASSIC_MODE) {entities.updateDeployableLifecycle(dt, rawDt);}
   entities.updateBalls(dt);
   perf.mark('balls');
   // ?mode=classic - balls are the whole roster, every other species'
