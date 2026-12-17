@@ -3,7 +3,7 @@ import {
   kbEchoHorizon, kbStampDeadline, kbMissFields, projWireAt,
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
-  noteShellFate, parityLines, parityProbes, sweepDamageEchoes, voidPendingEchoes,
+  noteShellFate, parityLines, parityProbes, hitvisRing, sweepDamageEchoes, voidPendingEchoes,
   noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -224,6 +224,8 @@ describe('damage echo preconfirm ordering', (): void => {
     }
     expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore + 1);
     expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore + 1);
+    expect(hitvisRing.at(-1)?.kind).toBe('noPaint');
+    expect(hitvisRing.at(-1)?.shotId).toBe('orphan-dump');
     voidPendingEchoes();
   });
 
@@ -258,6 +260,7 @@ describe('damage echo preconfirm ordering', (): void => {
     confirmDamageEcho(v, 'late-confirm-a');
     expect(unpaidNow()).toBe(unpaid0);
     expect(parityProbes.hitvisLateConfirm ?? 0).toBe(late0 + 1);
+    expect(parityLines().some((l): boolean => l.includes('hitvis-late: late='))).toBe(true);
   });
 });
 
