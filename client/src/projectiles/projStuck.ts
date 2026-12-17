@@ -230,7 +230,13 @@ export class ProjStuck {
     // vel kept: the impact effect reads it this same frame to orient
     // the flash + kick sparks back along the shot line.
     h.mesh.position.copy(h.pos);
-    h.mesh.scale.setScalar(1);
+    // meshScale, not 1: updateProjectileMesh is the only other writer and
+    // it scales by config every flight frame. Whether a planting shell
+    // gets one last updateMesh AFTER this embed (impact ordering within
+    // the frame) decided the final instance scale - the mixed big/small
+    // planted arrows. Pin the corpse at the config scale so the race
+    // cannot decide anything.
+    h.mesh.scale.setScalar(h.config.meshScale ?? 1);
     // A shell embedding inside its spawn fade-in would keep the cloned
     // near-zero-opacity material forever - embedded shells never run the
     // updateMesh fade progression. End the fade so the pool renders the
@@ -291,14 +297,14 @@ export class ProjStuck {
         h.mesh.scale.setScalar(0); syncProjectileInstance(h.mesh);
         syncProjectileInstanceColor(h.mesh, _flashCol.setHex(h.config.meshColor));
         this.ghost = new THREE.Mesh(h.mesh.geometry, new THREE.MeshBasicMaterial({ color: 0xFF_F6_D8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        this.ghost.position.copy(h.pos); this.ghost.quaternion.copy(h.mesh.quaternion);
+        this.ghost.position.copy(h.pos); this.ghost.quaternion.copy(h.mesh.quaternion); this.ghost.scale.setScalar(h.config.meshScale ?? 1); // mesh itself was just scale-zeroed for the instance kill
         h.scene.add(this.ghost);
       }
       return true;
     }
     const shrink = (this.embedAge - h.config.embeds!) / EMBED_SHRINK_TIME;
     if (shrink >= 1) {return false;} // caller removes the mesh
-    if (shrink > 0) { h.mesh.scale.setScalar(1 - shrink); syncProjectileInstance(h.mesh); }
+    if (shrink > 0) { h.mesh.scale.setScalar((1 - shrink) * (h.config.meshScale ?? 1)); syncProjectileInstance(h.mesh); }
     return true;
   }
 }
