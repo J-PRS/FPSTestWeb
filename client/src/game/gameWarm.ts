@@ -375,6 +375,14 @@ function validateViewmodel(deps: GameLoopDeps, r: THREE.WebGLRenderer): void {
     const catalog = warmWeaponGroup ?? null;
     const catalogParent = catalog?.parent ?? null;
     const catalogCulled: THREE.Object3D[] = [];
+    // BootHold hides the vm root. Force the ROOT visible too: an invisible
+    // ancestor drops the muzzle point light out of the light count, so the
+    // validation pass used to warm zero-point-light keys while the first
+    // visible frame needed one-point-light keys (the residual grunge/basic
+    // post-veil compile pair).
+    const vmRoot = deps.lazyViewModel().group;
+    const vmRootVisible = vmRoot.visible;
+    vmRoot.visible = true;
     if (catalog) {
       catalog.traverse((o): void => {
         if ((o as THREE.Mesh).isMesh && o.frustumCulled) {o.frustumCulled = false; catalogCulled.push(o);}
@@ -418,6 +426,7 @@ function validateViewmodel(deps: GameLoopDeps, r: THREE.WebGLRenderer): void {
       for (const o of vmCulled) {o.frustumCulled = true;}
       for (const o of vmHidden) {o.visible = false;}
     } finally {
+      vmRoot.visible = vmRootVisible;
       shieldProbe.removeFromParent();
       shieldGeo.dispose();
       shieldMat.dispose();
