@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -515,18 +515,22 @@ export class ConnectionManager {
     return (ws as unknown as { sendVolatile?(frame: Uint8Array): boolean }).sendVolatile?.(data) === true;
   }
 
-  /** Projectile spawn edges are correctness-critical but latency-critical:
+  /** Projectile lifecycle edges are correctness-critical but latency-critical:
    *  the reliable copy remains authoritative, while one identical volatile
    *  copy bypasses reliable retransmission/HoL delay. Only clients that
-   *  declare exact-edge dedupe may receive both; legacy clients stay
-   *  reliable-only and cannot double-spawn the shell. */
+   *  declare the dedupe/lifecycle behavior making that pair idempotent may
+   *  receive both; legacy clients stay reliable-only. */
   private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): void {
-    if (data[1] !== WIRE_PROJSPAWN || ws.data.clientCaps?.projspawnDup !== 1) {return;}
+    const caps = ws.data.clientCaps;
+    let ok = false;
+    if (data[1] === WIRE_PROJSPAWN) {ok = caps?.projspawnDup === 1;}
+    else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
+    if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
   }
 
   private sendRedundantVolatileBroadcast(data: Uint8Array, exclude?: string): void {
-    if (data[1] !== WIRE_PROJSPAWN) {return;}
+    if (data[1] !== WIRE_PROJSPAWN && data[1] !== WIRE_PROJGONE) {return;}
     this.connections.forEach((ws, pid): void => {
       if (pid !== exclude && ws.readyState === 1) {this.sendRedundantVolatile(pid, ws, data);}
     });

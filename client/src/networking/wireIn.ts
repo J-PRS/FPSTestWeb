@@ -145,6 +145,7 @@ export class WireIn {
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
     this.demoted = false;
+    this.h.onRoomEpochReset?.();
   }
 
   /** Wire-feed seam - one message through the live dispatch path, so
@@ -659,6 +660,17 @@ dropCensus.total += 1;
     },
   };
 
+  private clearProtocolReloadParam(): void {
+    try { sessionStorage.removeItem('fps-proto-reload'); } catch { /* no budget to reset */ } // clean connect - reset the budget
+    // pv did its one job (bust the CDN's stale bundle on the mismatch
+    // reload) - drop it from the bar so /s/ links stay clean.
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pv')) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('pv');
+      history.replaceState(null, '', u.toString());
+    }
+  }
+
   /** Room-epoch reset: a new gameState means a new room instance - both
    *  seq spaces restart at 1 (hitSeq/tickSeq are per-room), so the prior
    *  room's high watermarks must not gate it. A room hop without reconnect
@@ -670,20 +682,14 @@ dropCensus.total += 1;
     this.lastTickQuiet = -1;
     this.lastTickRxAt = 0;
     this.pendingMissed.clear();
+    this.h.onRoomEpochReset?.();
     this.h.dropClaims(false);
     this.h.clearResyncQuiet(); // truth landed - position claims are judged fresh
     serverStamp.version = data.serverVersion ?? '?';
     serverStamp.build = data.serverBuild ?? 'dev';
     const serverProto = data.protocolVersion ?? 0;
     if (!this.checkProtocol(serverProto)) {return false;}
-    try { sessionStorage.removeItem('fps-proto-reload'); } catch { /* no budget to reset */ } // clean connect - reset the budget
-    // pv did its one job (bust the CDN's stale bundle on the mismatch
-    // reload) - drop it from the bar so /s/ links stay clean.
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pv')) {
-      const u = new URL(window.location.href);
-      u.searchParams.delete('pv');
-      history.replaceState(null, '', u.toString());
-    }
+    this.clearProtocolReloadParam();
 
     // gameState is the authoritative roster on (re)connect - clear stale
     // entries for players who left during our disconnect, then add the

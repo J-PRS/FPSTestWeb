@@ -557,7 +557,11 @@ this.d.ops.joins += 1;
   private static clientCapsOf(handshake: Record<string, unknown>): WebSocketData['clientCaps'] {
     const { caps } = handshake;
     if (typeof caps !== 'object' || caps === null) {return undefined;}
-    return (caps as Record<string, unknown>).projspawnDup === 1 ? { projspawnDup: 1 } : undefined;
+    const raw = caps as Record<string, unknown>;
+    const out: NonNullable<WebSocketData['clientCaps']> = {};
+    if (raw.projspawnDup === 1) {out.projspawnDup = 1;}
+    if (raw.projgoneDup === 1) {out.projgoneDup = 1;}
+    return Object.keys(out).length > 0 ? out : undefined;
   }
 
   private static joinSpec(handshake: Record<string, unknown>): JoinSpec {

@@ -17,6 +17,7 @@ import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wireP
 import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
 import type { NetCtx } from './ctx.js';
 import { wireProjRoster } from './projRoster.js';
+import { noteWireGone, resetWireGoneTombstones, wireGone } from './projGoneTombstones.js';
 import type { NetDeps } from '../netHandlers.js';
 import { urlParams } from '../../core/params.js';
 import { noteRenderOffset } from '../../projectiles/shellObs.js';
@@ -225,6 +226,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   const { projectileId, shotId, position, fizzle, planted } = a;
   parityProbes.destroysSeen += 1;
   if (deps.world.playbackMode) {return;}
+  noteWireGone(projectileId, { shotId, position, srvAge: a.srvAge, fizzle, planted, hit: a.hit });
   // Chambered fizzle: the owner's refire faded this shell - both copies
   // shrink out via explode() (trail fade, no blast paint), and no
   // parity/shove bookkeeping: the shell's fate was never a detonation.
@@ -250,6 +252,11 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // real miss by construction.
   if (position && shotId) {noteShellFate(shotId, position);}
   localDestroyed(deps, nm, a);
+}
+
+export function applyGoneTombstone(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map<string, Projectile>, projectileId: string): void {
+  const edge = wireGone(projectileId);
+  if (edge) {handleProjectileDestroyed(deps, nm, remoteProjectiles, Object.assign({ projectileId }, edge));}
 }
 
 // Freshest draw.seq a bloom echo has corrected from - see monotone
@@ -723,7 +730,10 @@ function seatAboveTerrain(deps: NetDeps, cfg: Projectile['config'], origin: THRE
 
 function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map<string, Projectile>, a: CreateArgs): void {
   const { projectileId, ownerId, position, velocity, weaponType, srvAge, srvT, variant } = a;
-  if (createdEarlyOut(deps, nm, remoteProjectiles, a)) {return;}
+  if (createdEarlyOut(deps, nm, remoteProjectiles, a)) {
+    applyGoneTombstone(deps, nm, remoteProjectiles, projectileId);
+    return;
+  }
   const vel = new THREE.Vector3(velocity.x, velocity.y, velocity.z);
   const origin = new THREE.Vector3(position.x, position.y, position.z);
   const dir = vel.lengthSq() > 0 ? vel.clone().normalize() : new THREE.Vector3(0, 0, 1);
@@ -795,12 +805,15 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   // stash applies it now instead of dropping the correction.
   const pend = pendingWireSticks.get(projectileId);
   if (pend) {pendingWireSticks.delete(projectileId); applyWireStick(deps, remoteProjectile, pend.playerId, pend.off, pend.position);}
+  applyGoneTombstone(deps, nm, remoteProjectiles, projectileId);
 }
 
 export function wireProjectiles(ctx: NetCtx): void {
   const { deps, networkManager, nm } = ctx;
 
   const remoteProjectiles = new Map<string, Projectile>();
+  const priorRoomEpochReset = networkManager.onRoomEpochReset;
+  networkManager.onRoomEpochReset = (): void => { priorRoomEpochReset?.(); resetWireGoneTombstones(); };
 
   // Wire create - handler domain lives at module scope; remoteProjectiles
   // is the per-wire replica map both halves share.

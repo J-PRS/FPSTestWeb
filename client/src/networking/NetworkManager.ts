@@ -102,6 +102,9 @@ export class NetworkManager {
   public onPlayerJetpack: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
   // oxlint-disable-next-line max-params -- wire-event signature, mandated by the spawn payload
   public onProjectileCreated: ((projectileId: string, ownerId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, weaponType?: number, shotId?: string, pellet?: number, age?: number, t?: number, variant?: number, bloomSeq?: number) => void) | null = null;
+  /** Per-room wire epochs restart id/seq spaces; game layers use this to
+   *  drop lifecycle memories that must not leak across a room hop. */
+  public onRoomEpochReset: (() => void) | null = null;
   /** Server refused a claim - `health` is the authoritative resync value
    *  (rejected predicted self-splash leaves client health divergent). */
   public onShotRejected: ((reason: string, targetId: string | undefined, weaponType: number | undefined, health: number | undefined, shotId?: string, armorClass?: string) => void) | null = null;
@@ -731,8 +734,10 @@ export class NetworkManager {
       // We own a session veil - hold the body off-spawn until the
       // veil-drop sends 'ready' (or the 8s force timer).
       spawnHold: true,
-      // wireIn dedupes identical redundant spawn edges by projId+stamp.
-      caps: { projspawnDup: 1 },
+      // wireIn dedupes identical redundant spawn edges by projId+stamp;
+      // net/projectiles keeps monotone gone tombstones so path-diverse
+      // spawn/gone copies can never resurrect a shell out of order.
+      caps: { projspawnDup: 1, projgoneDup: 1 },
       ...joinCreationHints(),
       // Instagib defaults ride the server's seat() when the joiner never
       // persisted a skill/perk pick - settings.get can't tell unset from

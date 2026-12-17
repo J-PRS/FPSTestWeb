@@ -50,7 +50,7 @@ export interface WebSocketData {
    *  adapters; caps like wt binLane must key off this truth. */
   socketTransport?: TransportKind;
   /** Sanitized client capability bits from the join handshake. */
-  clientCaps?: { projspawnDup?: 1 };
+  clientCaps?: { projspawnDup?: 1; projgoneDup?: 1 };
 }
 
 export interface PlayerState {

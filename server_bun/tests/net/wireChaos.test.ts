@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -410,7 +410,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
   });
 });
 
-describe('redundant projectile spawn relays', () => {
+describe('redundant projectile lifecycle relays', () => {
   class VolatileWs extends FakeWs {
     volatile: Uint8Array[] = [];
     sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
@@ -438,5 +438,24 @@ describe('redundant projectile spawn relays', () => {
     expect(ws.sentRaw.length).toBe(0);
     flush();
     expect(ws.sentRaw.length).toBe(1);
+  });
+
+  const goneRelay = (capable: boolean): { ws: VolatileWs; flush(): void } => {
+    const cm = new ConnectionManager();
+    const ws = new VolatileWs('a');
+    if (capable) {ws.data.clientCaps = { projgoneDup: 1 };}
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    cm.broadcastBinaryReliable(new Uint8Array([MAGIC, WIRE_PROJGONE, 1, 2, 3]));
+    return { ws, flush: (): void => cm.flushOutboxes() };
+  };
+
+  it('gone edges follow their own capability bit', () => {
+    const legacy = goneRelay(false);
+    expect(legacy.ws.volatile).toEqual([]);
+    const capable = goneRelay(true);
+    expect(capable.ws.volatile.length).toBe(1);
+    capable.flush();
+    expect(capable.ws.sentRaw.length).toBe(1);
   });
 });
