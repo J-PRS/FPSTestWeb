@@ -332,6 +332,7 @@ export class NetworkManager {
    *  when the reconnect that needs them spawns a fresh worker. */
   private wtBenchUntil = 0;
   private static readonly STALL_MS = 4000;
+  private static readonly STALL_POLL_MS = 100;
   /** JSON events (ping/stateHash/hits/spawns) land several times a second
    *  in any live room - 10s of silence while ticks flow is a dead lane,
    *  never a quiet match. */
@@ -370,7 +371,9 @@ export class NetworkManager {
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
     this.lastRxAt = Date.now();
-    this.stallTimer ??= setInterval((): void => this.checkStall(), 1000);
+    // Tick-loss absence needs cadence-scale polling: a 1s watchdog turns
+    // the 300ms starvation detector into a worst-case ~1.3s visible freeze.
+    this.stallTimer ??= setInterval((): void => this.checkStall(), NetworkManager.STALL_POLL_MS);
     const dial = (): Promise<void> => new Promise((resolve, reject): void => {
       try {
         // Default: the whole transport stack runs on the net worker -

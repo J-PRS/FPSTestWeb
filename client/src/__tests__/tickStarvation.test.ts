@@ -21,6 +21,7 @@ describe('tick starvation recovery', (): void => {
         return open;
       }),
     };
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval');
     const nm = new NetworkManager();
     nm.setPlayerId('tester-local');
     const factory = (c: Cfg): unknown => { cfg = c; return transport; };
@@ -28,6 +29,8 @@ describe('tick starvation recovery', (): void => {
     open = true;
     cfg!.onConnect!();
     await connecting;
+    expect(intervalSpy.mock.calls.some((call): boolean => call[1] === 100)).toBe(true);
+    intervalSpy.mockRestore();
     sent.length = 0;
 
     const { wireIn } = nm as any;
