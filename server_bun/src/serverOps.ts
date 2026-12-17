@@ -2,6 +2,7 @@ import { monitorEventLoopDelay, type IntervalHistogram } from 'perf_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CONFIG } from './config.js';
 import type { GameServer } from './GameServer.js';
+import type { PlayerState } from './types.ts';
 import { wallNow } from './wallClock.ts';
 import { SERVER_VERSION, SERVER_BUILD } from './version.ts';
 
@@ -25,6 +26,19 @@ export function totalPlayers(g: GameServer): number {
   for (const room of g.rooms.values()) {n += room.playerCount();}
   return n;
 }
+function clientStatsRollup(players: Iterable<PlayerState>, now: number): Record<string, number> | undefined {
+  let n = 0, fpsSum = 0, fpsMin = Infinity, lossMax = 0, pingMax = 0, gapMax = 0, starveMax = 0, starveMsMax = 0, drainMsMax = 0;
+  for (const p of players) {
+    const s = p.clientStats;
+    if (!s || now - s.at > 30_000) {continue;}
+    n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
+    lossMax = Math.max(lossMax, s.loss); pingMax = Math.max(pingMax, s.ping);
+    gapMax = Math.max(gapMax, s.gap ?? 0); starveMax = Math.max(starveMax, s.starve ?? 0);
+    starveMsMax = Math.max(starveMsMax, s.starveMs ?? 0); drainMsMax = Math.max(drainMsMax, s.drainMsMax ?? 0);
+  }
+  return n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax, gapMax, starveMax, starveMsMax, drainMsMax } : undefined;
+}
+
   /** Server-browser card: what a master list / LAN browser displays per
    *  host. Cheap to poll - one row per room, no per-player data. */
 export function getServerInfo(g: GameServer): Record<string, unknown> {
@@ -74,16 +88,7 @@ export function getMetrics(g: GameServer): Record<string, unknown> {
     eld.reset();
     const uptimeS = Math.floor((now - o.startedAt) / 1000);
     const rooms = [...g.rooms.values()].map(r => {
-      // ClientStats uplink rollup - fresh reporters only (30s covers a
-      // couple of missed sends); bots never report so they can't dilute
-      // the human view. Min fps + max loss are the actionable tails.
-      let n = 0, fpsSum = 0, fpsMin = Infinity, lossMax = 0, pingMax = 0;
-      for (const p of r.players.getAllPlayers().values()) {
-        const s = p.clientStats;
-        if (!s || now - s.at > 30_000) {continue;}
-n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
-        lossMax = Math.max(lossMax, s.loss); pingMax = Math.max(pingMax, s.ping);
-      }
+      const clientStats = clientStatsRollup(r.players.getAllPlayers().values(), now);
       return {
       name: r.name,
       players: r.playerCount(),
@@ -92,7 +97,7 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
       // the operator testing their own build - a count can't tell that.
       humanNames: [...r.players.getAllPlayers().values()].filter(p => !p.isBot).map(p => p.name).filter(Boolean),
       balls: r.ballSim.ballCount,
-      clientStats: n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax } : undefined,
+      clientStats,
       scores: r.modeSpec?.teams ? Object.assign({}, r.scores) : undefined,
       // Bot CPU per stage as ms/sec over the last 10s window - a room
       // melting on think/drive shows it here instead of needing a soak.
