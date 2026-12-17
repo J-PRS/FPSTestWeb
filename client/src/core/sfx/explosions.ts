@@ -57,6 +57,13 @@ const BOOM_SAMPLES: Partial<Record<number, [string, number, number?, number?, nu
 
   [WeaponType.Javelin]: [['thud_big', 0.9, 0.75], ['hg_clang', 0.55, 1.3, undefined, 0.25], ['sparks', 0.4, 1.3, undefined, 0.3]],
 
+  // Arrow strike: the javelin's lesser brother - same no-power family but
+  // a light shaft, not a mass. Thin fast thunk, small tip ring, no sparks:
+  // a wood-and-steel TICK. Kinetic kill, no blast, ever - a boom here was
+  // the sfxKey BoltLauncher placeholder leaking through the boom lookup.
+
+  [WeaponType.Longbow]: [['thud_big', 0.45, 1.5], ['hg_clang', 0.2, 2, undefined, 0.2]],
+
   // LG death-burst: an electric discharge, not a powder blast - zap body,
 
   // energy-shot tail, spark scatter on top.
@@ -128,7 +135,11 @@ const BOOM_SAMPLES: Partial<Record<number, [string, number, number?, number?, nu
 
  *  (~6/s); positional so a beam on a distant target reads quieter. */function explosionSample(g: GainNode, big: boolean, weaponType?: number): boolean {
 
-  const w = weaponType === undefined ? undefined : BOOM_SAMPLES[sfxTypeOf(weaponType)];
+  // Exact type first, THEN the sfxKey family resolution: a borrower like
+  // the Longbow (sfxKey BoltLauncher for the fire voice) must not inherit
+  // a powder boom for a kinetic hit - the key lends the launch voice,
+  // not the detonation.
+  const w = weaponType === undefined ? undefined : BOOM_SAMPLES[weaponType] ?? BOOM_SAMPLES[sfxTypeOf(weaponType)];
 
   if (w && layer(g, w)) {return true;}
 
