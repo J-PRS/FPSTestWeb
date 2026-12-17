@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
-import { mkRoom, step, pin, firstPlayer } from './harness.ts';
+import { mkRoom, step, pin, firstPlayer, watch } from './harness.ts';
 import { MOVEMENT_CONFIG } from '../../../shared/movement.ts';
+import { WeaponType } from '../../../shared/weapons.ts';
 
 // T1 collision damage end-to-end: a real Room, a dropped body, the same
 // funnel every damage path rides - plus the Featherfall soak turning the
@@ -81,5 +82,21 @@ describe('scenario: fall damage', () => {
     const hit = (Math.min(...seen) - MOVEMENT_CONFIG.fallDamageMinSpeed) * MOVEMENT_CONFIG.fallDamageScale * p.maxHealth;
     expect(hit).toBeLessThan(p.maxHealth * MOVEMENT_CONFIG.fallDamageAbsorbFrac);
     expect(p.health).toBe(hp0);
+  });
+
+  it('a lethal crater tags the kill Impact in the feed', () => {
+    // Server-simmed fall damage is the crater lane that actually fires on
+    // dedicated rooms - before the tag these rows rendered weaponless.
+    const room = mkRoom({ bots: 1, botFill: 1 }, '');
+    const p = firstPlayer(room);
+    room.bots.quiet.add(p.id);
+    p.perk = 'none';
+    const w = watch(room);
+    pin(room, p.id, { x: 0, y: 90, z: 0 });
+    p.health = 3; // the ~30 m/s landing far overpays this
+    for (let i = 0; i < 300 && !p.isDead; i++) { step(room, 1); }
+    expect(p.isDead).toBe(true);
+    const kill = w.msgs.find((m) => (m as { type: string }).type === 'playerKill') as { weapon?: number } | undefined;
+    expect(kill?.weapon).toBe(WeaponType.Cratered);
   });
 });

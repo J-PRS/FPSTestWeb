@@ -750,7 +750,7 @@ export class BlastRunner {
       if (!this.h.friendly(ownerId, targetId) && damage > 0) {
         const result = this.h.playerManager.applyDamage(targetId, damage);
         target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-        this.h.applyHit(ownerId, targetId, damage, result, { label: 'Mine hit', extra: { dist: Number(dist.toFixed(2)) } });
+        this.h.applyHit(ownerId, targetId, damage, result, { label: 'Mine hit', extra: { dist: Number(dist.toFixed(2)) }, weapon: WeaponType.Mine });
       }
     }
   }

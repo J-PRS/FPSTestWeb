@@ -40,7 +40,10 @@ function killRow(shooter: string, target: string, localIsShooter: boolean, local
     s.textContent = shooter === 'environment' ? '☠' : (sName ?? botDisplayName(shooter));
     const w = document.createElement('span');
     w.className = 'kf-w';
-    w.textContent = weaponTag(weapon, air);
+    // Untagged kills (rare residual lanes - untagged creature/environment)
+    // still need the names separated: the weapon bracket doubles as the
+    // divider, and two jammed names read as one long one.
+    w.textContent = weaponTag(weapon, air) || '>';
     const t = document.createElement('span');
     let deadCls = '';
     if (localIsTarget) {deadCls = ' dead';}

@@ -2,6 +2,7 @@ import type { ClientMessage, ClaimVerdict, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { CombatDeps } from './CombatHandler.ts';
 import { perkMods } from '../../shared/perks.ts';
+import { WeaponType } from '../../shared/weapons.ts';
 import { logger } from './logger.ts';
 import { FORCE_SEND_MS } from './combatBlast.ts';
 import { healPool } from './healPool.ts';
@@ -16,7 +17,7 @@ export interface EnvHost {
   deps: Pick<CombatDeps, 'envRange' | 'teams'>;
   applyHit(shooterId: string, targetId: string, damage: number,
     result: { killed: boolean; newHealth: number; newArmor: number },
-    opts: { label: string }): void;
+    opts: { label: string; weapon?: number }): void;
   lastHeal: Map<string, number>;
   /** Per-attacker splash cadence: victim-reported blast credit rides
    *  free otherwise - a cheat could claim 80dmg attributed to a nearby
@@ -120,7 +121,11 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
     const damage = Math.min(attacker ? 80 : 40, Math.max(1, Math.round(msg.amount)));
     const result = h.playerManager.applyDamage(playerId, damage);
     player.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-    h.applyHit(creditAttacker ?? 'environment', playerId, damage, result, { label: 'Player hit' });
+    // Kill-cause tag: host-simmed sources ('bot:'/'bird:' creature wildlife)
+    // stay untagged - a wolf mauling is not an Impact; everything else in
+    // this funnel is a terrain/environment hit (the blast-shove crater).
+    const cause = attacker?.startsWith('bot:') || attacker?.startsWith('bird:') ? undefined : WeaponType.Cratered;
+    h.applyHit(creditAttacker ?? 'environment', playerId, damage, result, { label: 'Player hit', weapon: cause });
     return true;
   }
 

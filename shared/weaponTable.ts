@@ -54,6 +54,13 @@ export enum WeaponType {
   Autocannon = 48,       // heavy rotary cannon: the chaingun's bigger brother - 4 fat barrels, slow thumping slugs, tight bloom ceiling
   Hornet = 49,           // light-only infiltrator launcher: fast small sticky charges, victim-grouped chain blast - the mag is the gank
   Longbow = 50,          // medium precision bow: hold-to-draw charge scales arrow speed AND damage - kinetic kill, no blast, arrows embed and ride
+  // --- Kill causes, not weapons: never spawned, never in the stats table
+  // or any loadout list. They exist so a kill edge can say WHAT killed
+  // you when no projectile did - the feed reverse-lookup prints the name.
+  // Wire-safe (u8); getWeaponStats falls back to BoltLauncher for these
+  // by design, and every consumer of kill weapons compares, never reads stats.
+  Mine = 51,             // deployable trap blast (deployTicks → mineBlast)
+  Cratered = 52,         // lethal terrain/environment hit - crater kills, victim-reported env damage credited to the shoving attacker
 }
 
 export interface WeaponStats {
