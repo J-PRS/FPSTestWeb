@@ -51,6 +51,9 @@ export interface StuckHost {
   fuseTtl(): number | undefined;
   /** Seconds since arming (-1 while unarmed - sticks arm on contact). */
   fuseAge(): number;
+  /** Flight-corpse artifact cleanup - frees the blob-shadow slot so the
+   *  planted shell stops casting the frozen last-flight-frame shadow. */
+  releaseShadow?(): void;
 }
 
 export class ProjStuck {
@@ -221,7 +224,7 @@ export class ProjStuck {
     const groundY = h.terrainHeightAt(h.pos.x, h.pos.z);
     if (groundY !== null) {
       const drop = h.pos.y - groundY;
-      if (drop > 0 && drop < 0.6) {h.pos.y = groundY;}
+      if (drop > 0 && drop < 0.6) {h.pos.y = groundY - 0.15;} // bodkin under the crust - a tip exactly AT the surface reads lying on top
     }
     h.prevPos.copy(h.pos);
     // vel kept: the impact effect reads it this same frame to orient
@@ -235,6 +238,10 @@ export class ProjStuck {
     endMeshFade(h.mesh);
     syncProjectileInstance(h.mesh);
     if (h.glowMesh) { releaseProjectileInstance(h.glowMesh); h.glowMesh = null; }
+    // The blob shadow froze at the final flight frame's render pos -
+    // 1-2.7m behind the plant at speed, and a planted shell has no
+    // business shadowing the dirt it's inside anyway.
+    h.releaseShadow?.();
     return true;
   }
 

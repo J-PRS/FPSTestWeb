@@ -823,7 +823,22 @@ export class Projectile {
     const sdx = this.pos.x - simX;
     const sdy = this.pos.y - simY;
     const sdz = this.pos.z - simZ;
-    if (this.driver && sdx * sdx + sdy * sdy + sdz * sdz < 64) {
+    // Along-track vs lateral: a correction along the flight direction
+    // slides the strip along its own axis - invisible on a fast flat
+    // shell, so splice it at ANY size. Only the lateral component kinks
+    // the strip; past 8m lateral the jump is genuine and the trail wipes.
+    // The fixed 8m total-magnitude threshold wiped longbow ribbons every
+    // 400ms reseat: at 160m/s the metronome's along-track drift alone
+    // exceeds 8m in 50ms.
+    const vlen = this.vel.length();
+    let along = 0;
+    if (vlen > 0.01) {along = (sdx * this.vel.x + sdy * this.vel.y + sdz * this.vel.z) / vlen;}
+    const inv = vlen > 0.01 ? 1 / vlen : 0;
+    const latx = sdx - along * this.vel.x * inv;
+    const laty = sdy - along * this.vel.y * inv;
+    const latz = sdz - along * this.vel.z * inv;
+    const lat2 = latx * latx + laty * laty + latz * latz;
+    if (this.driver && lat2 < 64) {
       this.driver.splice(sdx, sdy, sdz);
     } else {
       this.noteTeleport();
@@ -1005,6 +1020,10 @@ export class Projectile {
   // Mesh scale ramp-in is opt-in per projectile config. Duration is capped
   // at 40% of maxLifetime so short-lived shells still reach full size.
 
+
+  releaseShadow(): void {
+    if (this.shadowSlot >= 0) {getShadows()?.free(this); this.shadowSlot = -1;}
+  }
 
   updateMesh(): void {
     Projectile._renderPos.copy(this.rendered);
