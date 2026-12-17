@@ -1,6 +1,6 @@
 {
   "name": "client-three-fps",
-  "version": "0.1.925",
+  "version": "0.1.926",
   "type": "module",
   "scripts": {
     "dev": "vite",

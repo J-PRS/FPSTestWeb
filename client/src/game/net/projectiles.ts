@@ -6,9 +6,8 @@ import { volatileVisualsSeated } from './resync.js';
 import * as sfx from '../../core/sfx.js';
 import { Projectile } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
-import { WeaponType, BELT_MAX, jitter01, coneDir } from '../../../../shared/weapons.js';
-import { idSeed } from '../../../../shared/weaponTable.js';
-import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
+import { WeaponType, BELT_MAX } from '../../../../shared/weapons.js';
+import { solveBloomSeq, bloomSyncStats, matchBloomEcho } from '../combat/bloomSync.js';
 import { GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, noteShotWt, parityProbes, projWireAt } from '../parity.js';
 import { birthLeadBias, echoTransit, exactEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
@@ -439,28 +438,14 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
  *  adopt the authority's counter, and the prediction re-locks. Only runs
  *  when the predicted dir actually diverged from the echoed one. */
 let bloomSkewDelta = 0;
-function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
+function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): boolean {
   const draw = lp.bloomDraw;
-  if (!draw || !a.velocity) {return;}
-  // Echo vel = ndir*speed + ownerVel*inherit - strip the inherit and
-  // normalize to recover the server's drawn dir. ownerVel comes off the
-  // same rewind the client predicted, so vel0 is the right subtraction.
-  const inh = lp.config.inherit ?? 0.5;
-  const sdx = a.velocity.x - draw.vel0.x * inh, sdy = a.velocity.y - draw.vel0.y * inh, sdz = a.velocity.z - draw.vel0.z * inh;
-  const sl = Math.hypot(sdx, sdy, sdz);
-  if (sl < 1e-6) {return;}
-  const serverDir = { x: sdx / sl, y: sdy / sl, z: sdz / sl };
-  const [u1c, u2c] = jitter01(idSeed(nm().getLocalPlayerId()) ^ draw.seq);
-  const pred = coneDir(draw.base, u1c * Math.PI * 2, Math.sqrt(u2c) * draw.radius);
-  const cosd = pred.x * serverDir.x + pred.y * serverDir.y + pred.z * serverDir.z;
-  // Agreement band, not exactness: stripping inherit leaves residue from
-  // vel0 rewind/quantization error (~0.23deg at chain-slug speed, worse
-  // slower) - the old 0.99999 (0.26deg) threshold sat inside that noise,
-  // so every echo false-positive healed: the counter churned per shot,
-  // bloom visibly reset, bullets pulled center as server values got
-  // adopted. 0.9998 (1.15deg) clears noise with margin; wrong-seed draws
-  // at bloom radii still land far outside it.
-  if (cosd > 0.9998) {return;}
+  if (!draw || !a.velocity) {return false;}
+  const match = matchBloomEcho({
+    playerId: nm().getLocalPlayerId(), draw,
+    echoVel: a.velocity, inherit: lp.config.inherit ?? 0.5,
+  });
+  if (!match || !match.diverged) {return false;}
   // Divergence proven: paints this shell stamped under the predicted
   // cone are geometrically false - mark the shot so their echoes void
   // instead of counting as unpaid.
@@ -469,9 +454,9 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   const solved = solveBloomSeq({
     playerId: nm().getLocalPlayerId(),
     weaponType: lp.config.weaponType as WeaponType,
-    baseDir: draw.base, serverDir, guessSeq: draw.seq,
+    baseDir: draw.base, serverDir: match.serverDir, guessSeq: draw.seq,
   });
-  if (!solved) { bloomSyncStats.misses += 1; return; }
+  if (!solved) { bloomSyncStats.misses += 1; return true; }
   bloomSyncStats.resyncs += 1;
   // Skew-drift tracking: with adoption removed, one drop/reorder skews
   // the counter permanently, so raw mismatch count is red forever after
@@ -520,7 +505,7 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
       }
     }
   }
-  void deps;
+  return true;
 }
 
 /** Bind a server id echo to the local shell that spawned it - the spawn
@@ -555,8 +540,15 @@ function linkOwnProjectile(deps: NetDeps, nm: NetCtx['nm'], a: CreateArgs): void
   // The echo proves the claim landed - the intent ledger stops resending
   // it, and a skewed bloom counter self-heals off the echoed dir.
   nm().noteShotEcho(shotId);
-  bloomBindResync(deps, nm, localProjectile, a);
-  reanchorToEcho(deps, nm, localProjectile, a);
+  const bloomDiverged = bloomBindResync(deps, nm, localProjectile, a);
+  // A diverged bloom echo is proof the server is simulating a different
+  // random cone than the one already painted on this screen. Rewriting
+  // the live sim to that other cone cannot improve WYSIWYG truth - it
+  // only moves the bullet after the player aimed it - so the echo fixes
+  // future counters but this shell keeps the arc the shooter saw. Exact
+  // paint evidence is the adjudication bridge for the divergence.
+  if (bloomDiverged) {bloomSyncStats.echoHolds = (bloomSyncStats.echoHolds ?? 0) + 1;}
+  else {reanchorToEcho(deps, nm, localProjectile, a);}
   // Burst pellet binding is one-shot - the slot frees once linked.
   if (localProjectile.fanSlot) {
     registry.byFanSlot.delete(localProjectile.fanSlot);

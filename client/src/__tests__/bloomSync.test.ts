@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { solveBloomSeq } from '../game/combat/bloomSync.js';
+import { solveBloomSeq, matchBloomEcho } from '../game/combat/bloomSync.js';
 import { jitter01, coneDir, getWeaponStats, bloomGrow, WeaponType } from '../../../shared/weapons.js';
 import { idSeed } from '../../../shared/weaponTable.js';
 
@@ -57,5 +57,23 @@ describe('solveBloomSeq', () => {
     const bogus = norm({ x: -0.9, y: 0.3, z: -0.2 }); // ~off-cone entirely
     const s = solveBloomSeq({ playerId: PID, weaponType: WT, baseDir: base, serverDir: bogus, guessSeq: 5 });
     expect(s).toBeNull();
+  });
+
+  it('matches an echoed bloom velocity after stripping inherited motion', () => {
+    const draw = { seq: 17, base, radius: 0.05, vel0: { x: 10, y: 2, z: -4 } };
+    const { dir } = serverDraw(17, 0.05);
+    const echoVel = { x: dir.x * 250 + 5, y: dir.y * 250 + 1, z: dir.z * 250 - 2 };
+    const m = matchBloomEcho({ playerId: PID, draw, echoVel, inherit: 0.5 });
+    expect(m).not.toBeNull();
+    expect(m!.diverged).toBe(false);
+  });
+
+  it('flags the same draw when the server used another bloom seq', () => {
+    const draw = { seq: 17, base, radius: 0.05, vel0: { x: 0, y: 0, z: 0 } };
+    const { dir } = serverDraw(18, 0.05);
+    const echoVel = { x: dir.x * 250, y: dir.y * 250, z: dir.z * 250 };
+    const m = matchBloomEcho({ playerId: PID, draw, echoVel, inherit: 0.5 });
+    expect(m).not.toBeNull();
+    expect(m!.diverged).toBe(true);
   });
 });

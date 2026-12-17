@@ -11,7 +11,7 @@
  * draw for the seed whose cone angle matches the echoed dir, and solve
  * the implied cone magnitude back into the server's bloom counter.
  * No wire field - the echo already carries everything. */
-import { jitter01, getWeaponStats, bloomGrow, type WeaponType } from '../../../../shared/weapons.js';
+import { jitter01, coneDir, getWeaponStats, bloomGrow, type WeaponType } from '../../../../shared/weapons.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
 
 const TAU = Math.PI * 2;
@@ -26,11 +26,42 @@ export interface BloomSolve {
 }
 
 /** Match statistics - surfaced on the Alt+Q dump via parity. */
-export const bloomSyncStats = { probes: 0, resyncs: 0, misses: 0, drift: 0, netSkew: 0, adopts: 0 };
+export const bloomSyncStats = { probes: 0, resyncs: 0, misses: 0, drift: 0, netSkew: 0, adopts: 0, echoHolds: 0 };
 // diagDump reads it off window - avoids a core->game import cycle.
 (window as unknown as { __bloomSync?: typeof bloomSyncStats }).__bloomSync = bloomSyncStats;
 
 interface V3 { x: number; y: number; z: number }
+
+export interface BloomEchoMatch { serverDir: V3; diverged: boolean }
+
+/** Recover the server's cone dir from an echoed velocity and compare it
+ *  with the direction this shell predicted. inherit stripping uses the
+ *  fire-time owner velocity stored on the shell, the same value the
+ *  server rewind is supposed to reproduce. */
+export function matchBloomEcho(opts: {
+  playerId: string;
+  draw: { seq: number; base: V3; radius: number; vel0: V3 };
+  echoVel: V3;
+  inherit: number;
+}): BloomEchoMatch | null {
+  const sdx = opts.echoVel.x - opts.draw.vel0.x * opts.inherit;
+  const sdy = opts.echoVel.y - opts.draw.vel0.y * opts.inherit;
+  const sdz = opts.echoVel.z - opts.draw.vel0.z * opts.inherit;
+  const sl = Math.hypot(sdx, sdy, sdz);
+  if (sl < 1e-6) {return null;}
+  const serverDir = { x: sdx / sl, y: sdy / sl, z: sdz / sl };
+  const [u1c, u2c] = jitter01(idSeed(opts.playerId) ^ opts.draw.seq);
+  const pred = coneDir(opts.draw.base, u1c * TAU, Math.sqrt(u2c) * opts.draw.radius);
+  const cosd = pred.x * serverDir.x + pred.y * serverDir.y + pred.z * serverDir.z;
+  // Agreement band, not exactness: stripping inherit leaves residue from
+  // vel0 rewind/quantization error (~0.23deg at chain-slug speed, worse
+  // slower) - the old 0.99999 (0.26deg) threshold sat inside that noise,
+  // so every echo false-positive healed: the counter churned per shot,
+  // bloom visibly reset, bullets pulled center as server values got
+  // adopted. 0.9998 (1.15deg) clears noise with margin; wrong-seed draws
+  // at bloom radii still land far outside it.
+  return { serverDir, diverged: cosd <= 0.9998 };
+}
 
 /** Recover the seq the server drew for one echoed bloom dir, by
  * scanning ±window around the client's predicted seq for the jitter
