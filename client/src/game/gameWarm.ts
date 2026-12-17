@@ -28,6 +28,23 @@ import { HeldCrown } from '../entities/heldCrown.js';
 import { impactBurst, fxPuff, QuarksTrail } from '../effects/vfx.js';
 import { drainVfxBuildQueue } from '../effects/vfxRuntime.js';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
+import { DeployTurret } from '../entities/DeployTurret.js';
+import { DeployMortar } from '../entities/DeployMortar.js';
+import { DeployCg } from '../entities/DeployCg.js';
+import { DeployStation } from '../entities/DeployStation.js';
+import { DeployInvstation } from '../entities/DeployInvstation.js';
+import { DeployDrone } from '../entities/DeployDrone.js';
+import { DeployShield } from '../entities/DeployShield.js';
+import { DeployBeacon } from '../entities/DeployBeacon.js';
+import { DeployTether } from '../entities/DeployTether.js';
+import { DeployWatersphere } from '../entities/DeployWatersphere.js';
+import { DeployPad } from '../entities/DeployPad.js';
+import { DeployLoiter } from '../entities/DeployLoiter.js';
+import { DeploySpider } from '../entities/DeploySpider.js';
+import { DeployJammer } from '../entities/DeployJammer.js';
+import { DeployMotion } from '../entities/DeployMotion.js';
+import { Hopper } from '../entities/Hopper.js';
+import type { Terrain } from '../world/terrain.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
@@ -435,6 +452,38 @@ function validateBallSwarmVariants(r: THREE.WebGLRenderer, scene: THREE.Scene, c
   }
 }
 
+type DeployWarmBody = { unfoldDone(): void; dispose(scene: THREE.Scene): void };
+type DeployWarmCtor = new (scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3) => DeployWarmBody;
+
+const DEPLOY_WARM_CTORS: DeployWarmCtor[] = [
+  DeployTurret, DeployMortar, DeployCg, DeployStation, DeployInvstation,
+  DeployDrone, DeployShield, DeployBeacon, DeployTether, DeployWatersphere,
+  DeployPad, DeployLoiter, DeploySpider, DeployJammer, DeployMotion, Hopper,
+];
+
+/** First thrown deployables used to compile their grunge/basic programs in
+ *  live combat. Construct the full catalog behind the veil, compile the
+ *  newborn carriers explicitly, pin the variants, then dispose the bodies. */
+function warmDeployableCatalog(deps: GameLoopDeps, r: THREE.WebGLRenderer, cam: THREE.Camera): void {
+  const terrain = deps.lazyTerrain();
+  const bodies: DeployWarmBody[] = [];
+  for (const Ctor of DEPLOY_WARM_CTORS) {
+    try {
+      const body = new Ctor(deps.sceneSetup.scene, terrain, _prewarmPos);
+      body.unfoldDone();
+      bodies.push(body);
+    } catch { /* one missing/broken kit does not cancel the rest */ }
+  }
+  if (bodies.length === 0) {return;}
+  const carriers: object[] = [];
+  try {
+    pinMaterials(deps.sceneSetup.scene as never, carriers);
+    precompileSceneHDR(r, carriers, deps.sceneSetup.scene, cam);
+  } finally {
+    for (const body of bodies) {try { body.dispose(deps.sceneSetup.scene); } catch { /* warm-only cleanup */ }}
+  }
+}
+
 function validateInstancedVariants(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, sunT: THREE.Vector3): void {
   const probes: THREE.InstancedMesh[] = [];
   for (const colored of [false, true]) {
@@ -484,6 +533,7 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
     // first carrier walks into view otherwise. Keys dedupe across instances.
     warmWeaponGroup = buildWeaponCatalogWarm(deps);
     try { validateWorldShield(deps, r, warmCam); } catch { /* shield sphere compile stays lazy */ }
+    warmDeployableCatalog(deps, r, warmCam);
     // Cold VFX construction is frame-staggered for live combat, but here
     // that defeats the validation render: queued systems do not exist yet,
     // so their ParticleEmitter/material programs are born post-veil anyway.

@@ -18,7 +18,14 @@ export function wireDeployables(ctx: NetCtx): void {
     // serverId. When no live pod exists (a dead-lane intent replayed
     // post-reclaim, or a claim sent without the pod path) fall back to
     // a remote replica or the item is a ghost the server thinks we see.
-    if (owner === localId() && mgr().ackLocal(id)) {return;}
+    if (owner === localId() && mgr().ackLocal(id)) {
+      // ackLocal only stamps the wire id; the §4.7 hash also compares the
+      // server's owner/team fields. Copy the echo truth onto the already-
+      // rendered local item or every own plant is a permanent false desync.
+      const owned = mgr().netEntries().find(([wireId]) => wireId === id)?.[1];
+      if (owned) { owned.owner = owner; owned.team = team; }
+      return;
+    }
     mgr().remoteSpawn(id, { owner, kind, pos, team });
     // The pod lands at release - swing the owner's model so the deploy
     // reads as a throw, not a teleporting object.
