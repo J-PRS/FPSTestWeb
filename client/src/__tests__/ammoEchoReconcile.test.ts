@@ -28,9 +28,9 @@ describe('pool ammo echo reconciliation', (): void => {
     feed(h.nm, { type: 'yourAmmo', ammo: [[WeaponType.PlasmaGun, 10]] } as ServerMessage);
   };
   const banked = (): number => (h.player as unknown as { ammoPool: Map<number, { ammo: number }> }).ammoPool.get(WeaponType.PlasmaGun)!.ammo;
-  const pendingShot = (shotId: string): void => {
+  const pendingShot = (shotId: string, fireAt?: number): void => {
     (h.nm as unknown as { claimIntents: unknown[] }).claimIntents.push({
-      msg: { type: 'shotFired', weaponType: WeaponType.PlasmaGun, shotId }, t: performance.now(),
+      msg: { type: 'shotFired', weaponType: WeaponType.PlasmaGun, shotId, fireAt }, t: performance.now(),
     });
   };
 
@@ -54,5 +54,24 @@ describe('pool ammo echo reconciliation', (): void => {
     (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('b');
     echo();
     expect(banked()).toBe(10);
+  });
+
+  it('keeps post-echo stamped pulls held even after their verdicts arrive first', (): void => {
+    (h.nm as unknown as { serverNowMs(): number }).serverNowMs = (): number => 100_000;
+    const staleEcho = (): void => {
+      feed(h.nm, { type: 'yourAmmo', ammo: [[WeaponType.PlasmaGun, 10]], at: 99_500 } as ServerMessage);
+    };
+    staleEcho();
+    expect(banked()).toBe(10);
+    pendingShot('a', 99_600);
+    pendingShot('b', 99_700);
+    staleEcho();
+    expect(banked()).toBe(8);
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('a');
+    staleEcho();
+    expect(banked()).toBe(8);
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('b');
+    staleEcho();
+    expect(banked()).toBe(8);
   });
 });

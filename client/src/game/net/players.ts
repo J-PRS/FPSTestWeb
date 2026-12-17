@@ -919,14 +919,12 @@ function wirePlayerCombat(ctx: NetCtx): void {
       // worse). Resetting the amount is the point of the correction;
       // the cooldown clock is the client's own honest record.
       const prev = player.ammoPool.get(wt);
-      // The server count cannot include trigger pulls still unresolved on
-      // this client: either their first copy lost and the resend lands later,
-      // or their spawn verdict is still in flight. Adopting the raw count
-      // erases those local debits; when the resend then lands the server
-      // becomes one round drier per lost pull (the repeating PlasmaGun
-      // ammo-dry loop under loss). Hold those unresolved debits back out of
-      // the echo. Resolved verdicts close through noteShotEcho/spawn ack.
-      const pending = networkManager.pendingAmmoDebits(wt);
+      // The echo count is truth only at its stamped server instant. Pulls
+      // stamped after that instant can never be inside the count, even if
+      // their verdict/spawn echo reached us first; unresolved older pulls
+      // are uncertain too. Adopting the raw count erases those local debits
+      // and manufactures the repeating PlasmaGun ammo-dry loop.
+      const pending = networkManager.pendingAmmoDebits(wt, at);
       const adopted = Math.max(0, n - pending);
       ammoEchoCensus.rows += 1;
       ammoEchoCensus.maxServer = Math.max(ammoEchoCensus.maxServer, n);

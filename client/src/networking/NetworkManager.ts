@@ -865,6 +865,8 @@ this.sendDrops += 1;
     const s = JSON.stringify(msg);
     this.txBytes += s.length + 2;
     recWireOut(`j:${msg.type}`);
+    // TEMP DEPTRACE - delete with invdbg.
+    if (msg.type === 'deploy') {logger.warn(`DEPTRACE sendFast deploy -> encodeWireJson len=${s.length}`);}
     this.sendBinary(encodeWireJson(s));
   }
 
@@ -887,6 +889,12 @@ this.sendDrops += 1;
     if (!this.ws?.connected()) { this.noteDrop('bin'); return; }
     this.txBytes += data.length;
     recWireOut(`bin:${data[1] ?? -1}`);
+    // TEMP DEPTRACE - delete with invdbg. WIRE_JSON frames are sparse claims.
+    if (data[1] === WIRE_JSON) {
+      const r = this.ws.send(data);
+      logger.warn(`DEPTRACE sendBinary WIRE_JSON -> ws.send=${r} len=${data.length}`);
+      return;
+    }
     this.ws.send(data);
   }
 
@@ -975,7 +983,21 @@ this.sendDrops += 1;
     }
   }
 
-  pendingAmmoDebits(weaponType: number): number { return this.claimIntents.filter((e): boolean => !e.acked && e.msg.type === 'shotFired' && (e.msg as { weaponType?: number }).weaponType === weaponType && performance.now() - e.t < NetworkManager.FIRE_FRESH_MS).length; }
+  /** Predicted pool debits not represented in a server ammo echo stamped
+   *  at `echoAt`. A stamped trigger after the echo can never be inside
+   *  its count even after the shot verdict lands; dropping it from the
+   *  holdback at ack time re-inflated plasma pools by every recent pull
+   *  and manufactured the repeating server-side ammo-dry rejects. */
+  pendingAmmoDebits(weaponType: number, echoAt?: number): number {
+    return this.claimIntents.filter((e): boolean => {
+      if (e.msg.type !== 'shotFired' || (e.msg as { weaponType?: number }).weaponType !== weaponType) {return false;}
+      const { fireAt } = e.msg as { fireAt?: number };
+      if (echoAt !== undefined && fireAt !== undefined && Number.isFinite(fireAt)) {
+        if (fireAt > echoAt) {return true;}
+      }
+      return !e.acked && performance.now() - e.t < NetworkManager.FIRE_FRESH_MS;
+    }).length;
+  }
 
   /** Probe counter - soaks count in-session fire-intent resends (distinct
    *  from intentReplays, which only fires on reclaim). */
@@ -1472,6 +1494,8 @@ this.sendDrops += 1;
   /** Deployable plant claim - sent when the pod lands and seats, so the
    *  position is the settled one the server will enforce caps/TTL on. */
   sendDeploy(kind: DeployKind, position: { x: number; y: number; z: number }, vel?: { x: number; y: number; z: number }): void {
+    // TEMP DEPTRACE 2026-12-17 - live never-arrives investigation. Delete with invdbg.
+    logger.warn(`DEPTRACE sendDeploy ${kind} @${position.x.toFixed(1)},${position.y.toFixed(1)},${position.z.toFixed(1)} conn=${this.isConnected()}`);
     if (!this.isConnected()) {return;}
     const msg = Object.assign({}, { type: 'deploy' as const, kind, position }, vel ? { vel } : {}) as ClientMessage & { claimSeq?: number };
     msg.claimSeq = this.ledger.stamp('deploy', false, msg);
