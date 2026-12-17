@@ -58,6 +58,9 @@ export interface LaunchOpts {
    *  launch siblings whose browsers the reaper would kill. The FIRST
    *  launch of a run should still reap leftovers from crashed probes. */
   noReap?: boolean;
+  /** Runs after newPage, before goto - the only point where CDP network
+   *  emulation still shapes the game sockets (they connect at boot). */
+  beforeNav?: (page: import('puppeteer-core').Page) => Promise<void>;
 }
 
 export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Promise<Client> {
@@ -151,6 +154,7 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   const page = await browser.newPage();
   await page.evaluateOnNewDocument(POINTER_LOCK_STUB);
   if (opts.preload) {await page.evaluateOnNewDocument(opts.preload);}
+  if (opts.beforeNav) {await opts.beforeNav(page);}
   // Vite's HMR client rejects with "WebSocket closed without opened" when
   // the page loads faster than the dev-server socket - dev-server noise,
   // not game code. Keep real page errors loud.

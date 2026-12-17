@@ -900,7 +900,7 @@ function echoLedgerLines(): string[] {
   const ey = echoYouthStats();
   const lanes = serverLaneStats();
   if (lanes) {
-    const keys = ['shot.payStrict', 'shot.paintRescueLive', 'shot.paintRefuse', 'shot.paintRefuseOwn', 'shot.paintRefuseOtherShot', 'shot.paintRefuseUnlabeled', 'shot.latePay', 'shot.bodyRefuse', 'ghostDrawn', 'ghostDirectUpgraded'];
+    const keys = ['shot.payStrict', 'shot.paintRescueLive', 'shot.paintRefuse', 'shot.paintRefuseOwn', 'shot.paintRefuseOtherShot', 'shot.paintRefuseUnlabeled', 'shot.latePay', 'shot.bodyRefuse', 'ghostDrawn', 'ghostDirectUpgraded', 'beam.ghostAnchor'];
     const parts = keys.filter((k) => (lanes[k] ?? 0) > 0).map((k) => `${k.replace('shot.', '').replace('ghost', 'gh')}=${lanes[k]}`);
     const lagN = lanes['shot.lagN'] ?? 0;
     if (lagN > 0) {
@@ -910,6 +910,10 @@ function echoLedgerLines(): string[] {
       if (backN > 0) {parts.push(`rewind: backAvg=${((lanes['shot.backSumMs'] ?? 0) / backN).toFixed(0)}ms travel=${((lanes['shot.backXspdSum'] ?? 0) / backN).toFixed(1)}m n=${backN}`);}
       const bbN = lanes['shot.blastBackN'] ?? 0;
       if (bbN > 0) {parts.push(`blastRewind: backAvg=${((lanes['shot.blastBackSumMs'] ?? 0) / bbN).toFixed(0)}ms lagAvg=${((lanes['shot.blastLagSumMs'] ?? 0) / bbN).toFixed(0)}ms noRep=${lanes['shot.blastNoRep'] ?? 0}/${bbN}`);}
+    }
+    const vlN = lanes['shot.viewLagN'] ?? 0;
+    if (vlN > 0 || (lanes['shot.viewLagMissing'] ?? 0) > 0) {
+      parts.push(`viewLag: avg=${vlN > 0 ? ((lanes['shot.viewLagSumMs'] ?? 0) / vlN).toFixed(0) : '?'}ms n=${vlN} missing=${lanes['shot.viewLagMissing'] ?? 0}`);
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: paintRefuseOwn is the genuine rejected painted shell; OtherShot/Unlabeled are report-persistence noise, paintRescueLive is the absolute-WYSIWYG conversion lane; birthAge decomposes shell aging)`);}
   }
