@@ -1551,6 +1551,7 @@ init().then(async (): Promise<void> => {
       const gc = (window as unknown as { __gcProbe?: { id: string; shot?: string; at: number } }).__gcProbe;
       const roster = [...networkManager.getPlayers().entries()].map(([id, rec]) => ({
         id,
+        wid: networkManager.widOf(id),
         team: rec.team,
         dead: rec.isDead === true,
         dist: Math.round(Math.hypot(rec.position.x - player.pos.x, rec.position.y - player.pos.y, rec.position.z - player.pos.z)),
