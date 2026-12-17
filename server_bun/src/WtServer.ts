@@ -3,7 +3,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
-import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN } from '../../shared/wire.ts';
+import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE } from '../../shared/wire.ts';
 import { drainU16WireFrames } from '../../shared/u16WireFrames.ts';
 
 // QUIC datagrams have no fragmentation - frames past the path MTU are
@@ -255,16 +255,16 @@ export class WtSocketAdapter {
   }
 
   /** ConnectionManager volatile fast path: small ticks and redundant
-   *  projectile-spawn copies bypass the reliable collect/outbox entirely.
-   *  The reliable spawn edge still rides alongside; this is path diversity,
+   *  projectile-lifecycle copies bypass the reliable collect/outbox entirely.
+   *  The reliable edge still rides alongside; this is path diversity,
    *  not a replacement. Returns false for frames that need the ordered path. */
   sendVolatile(msg: string | Uint8Array): boolean {
     return this.open && this.sendVolatileDatagram(msg, true);
   }
 
-  private sendVolatileDatagram(msg: string | Uint8Array, redundantSpawnOK: boolean): boolean {
-    const redundantSpawn = redundantSpawnOK && msg instanceof Uint8Array && msg[1] === WIRE_PROJSPAWN;
-    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantSpawn) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+  private sendVolatileDatagram(msg: string | Uint8Array, redundantLifecycleOK: boolean): boolean {
+    const redundantLifecycle = redundantLifecycleOK && msg instanceof Uint8Array && (msg[1] === WIRE_PROJSPAWN || msg[1] === WIRE_PROJGONE);
+    if ((!WtSocketAdapter.isTickFrame(msg) && !redundantLifecycle) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
     this.dgOut += 1;
     this.session.sendDatagram(msg).catch((): void => {
       this.dgSendErr += 1;

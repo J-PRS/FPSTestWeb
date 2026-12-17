@@ -179,9 +179,23 @@ export class ConnectionManager {
    *  native getBufferedAmount read was inside the measured ~26us
    *  ws.send cost, and the 5s drown window doesn't need 20Hz reads. */
   private flushCount = 0;
+  /** Spaced transport duplicates for correctness-critical projectile edges.
+   *  Kept in the tick flush rather than one timer per shot/recipient. */
+  private redundantRetries: { due: number; pid: string; ws: ServerWebSocket<WebSocketData>; data: Uint8Array }[] = [];
+  private flushRedundantRetries(): void {
+    for (let i = this.redundantRetries.length - 1; i >= 0; i -= 1) {
+      const r = this.redundantRetries[i]!;
+      if (r.due > this.flushCount) {continue;}
+      this.redundantRetries.splice(i, 1);
+      if (this.connections.get(r.pid) === r.ws && r.ws.readyState === 1 && this.sendVolatileDirect(r.pid, r.ws, r.data)) {
+        wireTxBin(r.pid, r.data.byteLength, r.data[1]!);
+      }
+    }
+  }
   flushOutboxes(): void {
     this.collecting = false;
     this.flushCount += 1;
+    this.flushRedundantRetries();
     for (const [pid, q] of this.outbox) {
       // Persistent queue -- the array survives the flush (length reset),
       // so a steady fleet allocates zero outbox objects per tick.
@@ -527,6 +541,19 @@ export class ConnectionManager {
     else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
     if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
+    // One co-located copy still dies inside the same loss burst. Spaced
+    // copies are transport-only duplicates: the client dedupes identical
+    // bytes, while the reliable copy remains the authoritative fallback.
+    // Copy the frame because hot-path encoders reuse their scratch arenas.
+    const retry = data.slice();
+    // Flushes run at tick cadence (~50ms): +2/+4 spacing lands near
+    // 100/200ms without per-shot timer churn.
+    if (this.ticksRunning) {
+      this.redundantRetries.push(
+        { due: this.flushCount + 2, pid: playerId, ws, data: retry },
+        { due: this.flushCount + 4, pid: playerId, ws, data: retry },
+      );
+    }
   }
 
   private sendRedundantVolatileBroadcast(data: Uint8Array, exclude?: string): void {

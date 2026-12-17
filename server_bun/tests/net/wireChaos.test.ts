@@ -464,12 +464,19 @@ describe('redundant projectile lifecycle relays', () => {
     expect(ws.sentRaw.length).toBe(1);
   });
 
-  it('capable clients get one volatile copy without replacing the reliable one', () => {
+  it('capable clients get spaced volatile copies without replacing the reliable one', () => {
     const { ws, flush } = spawnRelay(true);
     expect(ws.volatile.length).toBe(1);
     expect(ws.sentRaw.length).toBe(0);
     flush();
     expect(ws.sentRaw.length).toBe(1);
+    expect(ws.volatile.length).toBe(1);
+    flush();
+    expect(ws.volatile.length).toBe(2);
+    flush();
+    expect(ws.volatile.length).toBe(2);
+    flush();
+    expect(ws.volatile.length).toBe(3);
   });
 
   const goneRelay = (capable: boolean): { ws: VolatileWs; flush(): void } => {
