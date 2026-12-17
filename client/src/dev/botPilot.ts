@@ -45,17 +45,22 @@ const PERK_KEYS = Object.keys(PERKS);
  *  long soak sweeps the whole arsenal through the parity probes instead
  *  of hammering whatever the spawn kit happened to carry. Belt, pack,
  *  perk and skill rotate on the same clock - one death, one step each. */
-function legalWeapons(cls: string): number[] {
+function allLegalWeapons(cls: string): number[] {
   const legal: number[] = [];
-  // ?pinweap=<wid> pins the soak to one weapon - hitreg/parity probes that
-  // need every paint to share one damage table instead of aliasing across
-  // the rotation. Illegal-for-class falls back to the full rotation.
-  const pin = Number(urlParams.get('pinweap') ?? Number.NaN);
   for (let wid = 0; wid < SLOT_COUNT; wid += 1) {
     const def = weaponDef(wid);
     if (!def || def.sidearm || Player.lockedForClass(cls as never, wid)) {continue;}
     legal.push(wid);
   }
+  return legal;
+}
+
+function legalWeapons(cls: string): number[] {
+  const legal = allLegalWeapons(cls);
+  // ?pinweap=<wid> pins the soak to one weapon - hitreg/parity probes that
+  // need every paint to share one damage table instead of aliasing across
+  // the rotation. Illegal-for-class falls back to the full rotation.
+  const pin = Number(urlParams.get('pinweap') ?? Number.NaN);
   if (Number.isFinite(pin) && legal.includes(pin)) {return [pin];}
   return legal;
 }
@@ -73,7 +78,7 @@ function rotateKit(player: Player, cls: string, rot: number): void {
 }
 
 function pinKit(player: Player, cls: string, wid: number): void {
-  const legal = legalWeapons(cls);
+  const legal = allLegalWeapons(cls);
   if (!legal.includes(wid)) {return;}
   const slots = Player.LOADOUT_SLOTS;
   const fill = legal.filter((w): boolean => w !== wid);
@@ -192,6 +197,13 @@ export function startBotPilot(deps: PilotDeps): () => void {
 
   const think = (): void => {
     const p = player;
+    if (pinnedWeapon && p.loadout[0] !== pinSlot) {
+      // Class application/respawn reinstalls the tier's persisted kit.
+      // A controlled pin is an invariant for the whole probe, not a boot
+      // mutation that the next class application may silently overwrite.
+      pinKit(p, p.appliedClass, pinSlot);
+      p.armory.selectSlot(0);
+    }
     const out = brain.think(0.1, brainContext(deps, nm, world, terrain, p, skill));
     ({ dest, move } = out);
     if (seekEnemy) {
