@@ -6,6 +6,7 @@ import type { Player } from '../entities/Player.js';
 import type { SnapshotPlayer } from '../../../shared/protocol.js';
 import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
 import { WORLD_MODEL } from '../../../shared/worldModel.js';
+import { STATUS } from '../../../shared/status.js';
 
 // The snapshot-heal path inside wireStateDebug is the roster's last-line
 // recovery: hash mismatch → snapshot request → membership/health/liveness
@@ -59,6 +60,10 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
   nm.onSnapshot?.(serverPlayers, Date.now());
 }
 
+function localOnlyHash(ctx: StateDebugContext): string {
+  return computeStateHash(new Map([[ctx.networkManager.getLocalPlayerId(), { x: 0, y: 0, z: 0, health: 100, isDead: false }]]));
+}
+
 describe('stateDebug admission hash scope', (): void => {
   beforeEach((): void => { vi.clearAllMocks(); });
 
@@ -78,6 +83,20 @@ describe('stateDebug admission hash scope', (): void => {
     const desyncs = log.warn.mock.calls.filter((c) => String(c[0]).includes('DESYNC DETECTED'));
     expect(desyncs).toHaveLength(0);
     expect(nm.getLocalPlayerId()).toBeTruthy();
+  });
+
+  it('cloaked local and remote seats stay outside the global player hash', (): void => {
+    const { ctx, nm, player } = mk();
+    ctx.localAdmitted = (): boolean => true;
+    nm.upsertRemotePlayer('cloaked-remote', { position: { x: 4, y: 5, z: 6 }, health: 100, isDead: false, status: STATUS.CLOAK });
+    let requested = false;
+    nm.sendSnapshotRequest = (): void => { requested = true; };
+    nm.onStateHash?.(localOnlyHash(ctx), 1, 2, Date.now());
+    expect(requested).toBe(false);
+
+    (player as unknown as { isCloaked: boolean }).isCloaked = true;
+    nm.onStateHash?.(computeStateHash(new Map()), 1, 2, Date.now());
+    expect(requested).toBe(false);
   });
 });
 

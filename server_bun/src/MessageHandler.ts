@@ -19,6 +19,7 @@ import { structureColliders } from '../../shared/ballSim.ts';
 import type { PickupKind } from '../../shared/pickups.ts';
 
 import type { TeamId } from '../../shared/teams.ts';
+import { STATUS } from '../../shared/status.ts';
 import type { DeployKind } from '../../shared/deployables.ts';
 import type { RoomEventSink } from './roomEvents.ts';
 import { WORLD_MODEL, spawnPayload, checkIntent } from '../../shared/worldModel.ts';
@@ -861,18 +862,16 @@ export class MessageHandler {
   }
 
   handleSnapshotRequest(playerId: string): void {
-    // Same secrecy rule as the roster snapshot: hidden enemies don't
-    // exist for the requester; their mesh re-spawns when the record
-    // stream re-admits them after the reveal window.
-    const requester = this.playerManager.getPlayer(playerId);
+    // Snapshot healing shares the statehash scope. Cloak visibility is
+    // recipient-dependent, so a cloak-claiming seat is outside that global
+    // scope for everyone until the claim drops; re-admission then heals it.
     const players: SnapshotPlayer[] = [];
     for (const [, p] of this.playerManager.getAllPlayers()) {
       // Spawn-held seats are not admitted world replicas yet: physical
       // death is only their non-admission marker, and seeding them here
       // would mint phantom remote rows on every client.
       if (p.awaitingReady) {continue;}
-      if (p.id !== playerId && this.roomInfo.cloakHidden?.(p.id)
-          && (requester === undefined || requester.team === undefined || requester.team !== p.team)) {continue;}
+      if ((p.status & STATUS.CLOAK) !== 0 && (this.roomInfo.energyOf?.(p.id) ?? 1) > 0) {continue;}
       players.push({
         id: p.id,
         internalId: p.internalId,

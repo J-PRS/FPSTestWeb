@@ -6,6 +6,7 @@ import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
 import { wallNow } from './wallClock.ts';
 import { simNow } from './simClock.ts';
+import { STATUS } from '../../shared/status.ts';
 import { rxCost } from './wireMeter.ts';
 import { evictEldest } from './evictEldest.ts';
 
@@ -576,6 +577,13 @@ this.statusRepeatCount += 1;
       // isDead is only the non-admission marker, and hashing them makes a
       // normal veil join read as fake kill/respawn edge loss on every client.
       if (p.awaitingReady) {continue;}
+      // Cloak visibility is recipient-dependent (enemies hide, teammates
+      // ghost, fire briefly reveals), so no single global hash can include
+      // the seat without leaking/false-mismatching someone. The comparable
+      // scope is the publicly admitted roster: a live cloak claim leaves it
+      // entirely until the claim drops. Dry-tank claims are already masked
+      // off the wire copy, so they do not alter hash scope either.
+      if ((p.status & STATUS.CLOAK) !== 0 && (room.moveSim.energyOf(id) ?? 1) > 0) {continue;}
       flat.set(id, { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead });
     }
     return computeStateHash(flat);

@@ -33,6 +33,7 @@ import type { Projectile } from '../projectiles/Projectile.js';
 import { seedReplicaState } from '../game/netMelee.js';
 
 import { commitTarget } from '../../../shared/creatureSim.js';
+import { STATUS } from '../../../shared/status.js';
 
 // the diff fires before any health-bearing tick record lands. Track
 
@@ -417,7 +418,10 @@ function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number
 
 
 
-  if (ctx.localAdmitted?.() !== false) {
+  // Cloak claims leave the globally comparable player-hash scope on both
+  // ends: visibility is recipient-dependent, so there is no one correct
+  // global position row to audit while the claim is up.
+  if (ctx.localAdmitted?.() !== false && !player.isCloaked) {
     allPlayers.set(ctx.networkManager.getLocalPlayerId(), {
 
       x: lastSentPos.x,
@@ -438,6 +442,7 @@ function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number
   for (const [id, playerData] of ctx.networkManager.getPlayers()) {
 
     if (id === ctx.networkManager.getLocalPlayerId()) {continue;} // Skip local player
+    if ((playerData?.status ?? 0) & STATUS.CLOAK) {continue;}
 
     const entry = hashableEntry(ctx.remotePlayers.get(id), playerData);
 

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, seat, twoPlayers } from './harness.ts';
 import { decodeTickFrame, type WireTickPlayer, type TickDecodePool } from '../../../shared/wire.ts';
 import { TickFanout, type FanoutMetrics } from '../../src/tickRecords.ts';
+import { TickLoop } from '../../src/TickLoop.ts';
+import { computeStateHash } from '../../../shared/stateHash.ts';
 import { STATUS } from '../../../shared/status.ts';
 import { simMs, simNow } from '../../src/simClock.ts';
 import { wallNow } from '../../src/wallClock.ts';
@@ -69,5 +71,44 @@ describe('scenario: cloak wire secrecy', () => {
     b.lastFireSim = simMs(simNow());
     tick();
     expect(seen.get(a.id)?.has(b.id)).toBe(true);
+  });
+
+  it('statehash and snapshot healing use a global scope that excludes cloak claims for everyone', () => {
+    const room = mkRoom({ bots: 2 });
+    const [a, b] = twoPlayers(room);
+    a.team = 'bravo'; b.team = 'bravo';
+    b.status = STATUS.CLOAK;
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 20, y: 31, z: 0 });
+
+    const loop = new TickLoop(new Map(), { tickLagMsMax: 0, tickLagMsSum: 0, tickLagSamples: 0, lastTickAt: 0 }, () => undefined);
+    let wireHash = '';
+    const prevRoomBroadcast = room.broadcast;
+    room.broadcast = (m: ServerMessage, exclude?: string): void => {
+      if (m.type === 'stateHash') {wireHash = m.hash;}
+      prevRoomBroadcast.call(room, m, exclude);
+    };
+    (loop as unknown as { broadcastStateHash(r: typeof room): void }).broadcastStateHash(room);
+
+    const flat = new Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }>();
+    const all = new Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }>();
+    for (const [id, p] of room.players.getAllPlayers()) {
+      const row = { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead };
+      all.set(id, row);
+      if (id !== b.id) {flat.set(id, row);}
+    }
+    expect(wireHash).toBe(computeStateHash(flat));
+    expect(wireHash).not.toBe(computeStateHash(all));
+
+    const frames: unknown[] = [];
+    room.connections.register(a.id, {
+      readyState: 1,
+      send: (data: string | Uint8Array) => { frames.push(typeof data === 'string' ? JSON.parse(data) : data); return 1; },
+      getBufferedAmount: () => 0,
+      data: {},
+    } as never);
+    room.messages.handleSnapshotRequest(a.id);
+    const snapmsg = frames.find((m): m is { type: 'snapshot'; players: { id: string }[] } => (m as { type?: string }).type === 'snapshot');
+    expect(snapmsg?.players.some((row) => row.id === b.id) ?? false).toBe(false);
   });
 });
