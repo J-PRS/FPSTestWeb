@@ -229,7 +229,10 @@ export class WebTransportGameTransport implements GameTransport {
     const wasUp = this.binStream !== null;
     this.binStream = null;
     this.binWriter = null;
-    if (wasUp || this.wantBinLane) {
+    // A deliberate teardown (rotation, session death) ends every lane as
+    // part of the close - warning there reads as pathology in the soak
+    // evidence when it's the close working as designed.
+    if ((wasUp || this.wantBinLane) && this.open) {
       logger.warn('wt bin lane ended - reopening');
       this.retryBinLane(500);
     }
@@ -274,7 +277,9 @@ export class WebTransportGameTransport implements GameTransport {
     // every few seconds and desyncing remotes by hundreds of meters).
     // Real session death is owned by wt.closed and the reliable pump.
     this.dgWriter = null;
-    logger.warn('wt datagram lane ended - degrading to reliable-only');
+    // Same deliberate-teardown rule as the bin lane: a closing session
+    // ends every pump - that is the close working, not a degradation.
+    if (this.open) {logger.warn('wt datagram lane ended - degrading to reliable-only');}
   }
 
   /** Binary lane routing. Returns false when the frame must fall back to
