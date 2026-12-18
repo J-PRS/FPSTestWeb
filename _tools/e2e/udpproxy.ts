@@ -17,7 +17,10 @@ const PORT = Number(arg('port', '10443'));
 const UP_HOST = arg('up', '127.0.0.1:9443').split(':');
 const LAT = Number(arg('lat', '75'));
 const JIT = Number(arg('jitter', '60'));
-const LOSS = Number(arg('loss', '0.01'));
+// --loss is a PERCENT (3 = 3%). The fraction era silently turned every
+// '3' into probability-3 total blackout - the 'harsh 3%' census series
+// measured a dead UDP lane, not harsh loss. Percent everywhere now.
+const LOSS = Number(arg('loss', '1')) / 100;
 // Burst-loss blackouts: real degraded links fail in bursts, not uniform
 // sprinkles. --blackoutat 45 --blackoutlen 2.5 = every 45s of wall clock,
 // a 2.5s total-drop window (both directions). 0 disables.
