@@ -1690,7 +1690,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
   };
 
 
-  networkManager.onStateHash = (serverHash: string, tick: number, playerCount: number, _timestamp: number, replica?: Record<string, { hash: string; fields?: unknown[][] } | undefined>): void => {
+  networkManager.onStateHash = (_legacyHash: string, tick: number, playerCount: number, _timestamp: number, hashV2?: string, replica?: Record<string, { hash: string; fields?: unknown[][] } | undefined>): void => {
 
     // During demo playback the world shows the replay, not the live wire -
 
@@ -1699,6 +1699,16 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     // report phantom desyncs.
 
     if (ctx.world?.playbackMode) {return;}
+
+    // A rolling-deploy old server has no causally comparable player hash.
+    // Object lanes are still version-stable and may validate/heal.
+    if (hashV2 === undefined) {
+      if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
+        lastSnapshotRequest = Date.now();
+        networkManager.sendSnapshotRequest();
+      }
+      return;
+    }
 
     if (staleHash(tick, _timestamp)) {return;}
 
@@ -1742,9 +1752,9 @@ hashCheckCount += 1;
 
 
 
-    if (localHashStr === serverHash) {
+    if (localHashStr === hashV2) {
 
-      logger.debug(`[StateHash] OK tick=${tick} hash=${serverHash} players=${playerCount}`);
+      logger.debug(`[StateHash] OK tick=${tick} hash=${hashV2} players=${playerCount}`);
 
       return;
 
@@ -1754,7 +1764,7 @@ hashCheckCount += 1;
 
 hashMismatchCount += 1;
 
-    logger.debug(`[StateHash] MISMATCH tick=${tick} server=${serverHash} client=${localHashStr}`);
+    logger.debug(`[StateHash] MISMATCH tick=${tick} server=${hashV2} client=${localHashStr}`);
 
     const now = Date.now();
 
@@ -1800,7 +1810,7 @@ hashMismatchCount += 1;
 
           const hiddenTab = typeof document !== 'undefined' && document.hidden;
           const desyncLog = hiddenTab ? logger.info.bind(logger) : logger.warn.bind(logger);
-          desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${serverHash} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
+          desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${hashV2} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
 
             checks: hashCheckCount,
 
@@ -1809,7 +1819,7 @@ hashMismatchCount += 1;
             matchRate: `${((1 - hashMismatchCount / hashCheckCount) * 100).toFixed(1)}%`,
 
             staleHashes: hashStaleCount,
-      causalSkips: hashCausalSkips,
+            causalSkips: hashCausalSkips,
 
             // The last few health events often name the culprit directly -
 

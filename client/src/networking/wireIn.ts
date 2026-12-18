@@ -646,7 +646,7 @@ this.handlerThrows += 1;
     playerShot: (data): void | undefined => this.h.onPlayerShot?.(data.id, data.weaponType, data.pos, data.dir),
     projectileDestroyed: (data): void | undefined => this.h.onProjectileDestroyed?.(data.projectileId, data.shotId, data.position ?? undefined, data.age ?? undefined, data.fizzle === true, data.planted === true, data.hit === true),
     snapshot: (data): void | undefined => this.h.onSnapshot?.(data.players || [], data.timestamp || Date.now()),
-    stateHash: (data): void | undefined => this.h.onStateHash?.(data.hash, data.tick, data.playerCount, data.timestamp, data.replica),
+    stateHash: (data): void | undefined => this.h.onStateHash?.(data.hash, data.tick, data.playerCount, data.timestamp, data.hashV2, data.replica),
     correction: (data): void => this.h.handleCorrection(data),
     inputSync: (data): void => this.h.resendInputs(data.lastSeq),
     uplinkStall: (): void => this.h.onUplinkStall(),

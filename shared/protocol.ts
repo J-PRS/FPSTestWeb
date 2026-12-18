@@ -425,6 +425,10 @@ export type ServerMessage =
       hit?: boolean }
   | { type: 'snapshot'; players: SnapshotPlayer[]; timestamp: number }
   | { type: 'stateHash'; hash: string; tick: number; playerCount: number; timestamp: number;
+      /** Causally comparable player hash (server-owned health/liveness).
+       *  `hash` stays the legacy position-bearing value for old clients
+       *  during rolling deploys. */
+      hashV2?: string;
       /** §4.7 replica lanes keyed by kind name - `hash` the client
        *  recomputes, optional per-id `fields` rows (declared field
        *  order) it diffs on a miss to name the diverging entry.

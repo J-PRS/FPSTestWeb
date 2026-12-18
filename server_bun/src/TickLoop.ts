@@ -1,6 +1,6 @@
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
-import { computeWireStateHash, replicaHash } from '../../shared/stateHash.ts';
+import { computeStateHash, computeWireStateHash, replicaHash } from '../../shared/stateHash.ts';
 import { WORLD_MODEL, kindFields, type WorldKindDecl } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
@@ -490,7 +490,12 @@ this.metrics.tickErrors += 1;
     // Tag the hash with the current sim tick; never consume a fresh
     // tickSeq here. Quiet suppression may mean this tick intentionally
     // shipped no binary frame - the hash stamps sim state, not delivery.
-    const hash = this.computeStateHash(room);
+    const rows = this.stateHashRows(room);
+    // `hash` remains the legacy position-bearing value so already-loaded
+    // clients don't phantom-desync after a rolling deploy. `hashV2` is the
+    // causally comparable wire hash new clients validate.
+    const legacyHash = computeStateHash(rows);
+    const hash = computeWireStateHash(rows);
     // §4.7 replica lanes -- one emit body per kind instead of five copies:
     // hash the roster + ship per-id fields for the client's diff pass,
     // both generated from the kind's declaration so emit and diff can't
@@ -525,7 +530,8 @@ this.metrics.tickErrors += 1;
 
     room.broadcast({
       type: 'stateHash',
-      hash,
+      hash: legacyHash,
+      hashV2: hash,
       tick: room.tickSeq,
       playerCount,
       timestamp,
@@ -568,9 +574,7 @@ this.statusRepeatCount += 1;
     }
   }
 
-  private computeStateHash(room: Room): string {
-    // shared/stateHash.ts owns the algorithm -- the client recomputes the
-    // same hash from its view, so both ends must stay on one definition.
+  private stateHashRows(room: Room): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> {
     const flat = new Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }>();
     for (const [id, p] of room.players.getAllPlayers()) {
       // Spawn-held seats are not admitted world replicas yet. Their forced
@@ -594,6 +598,6 @@ this.statusRepeatCount += 1;
       if ((p.status & STATUS.CLOAK) !== 0 && (room.moveSim.energyOf(id) ?? 1) > 0) {continue;}
       flat.set(id, { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead });
     }
-    return computeWireStateHash(flat);
+    return flat;
   }
 }
