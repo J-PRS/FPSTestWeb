@@ -55,7 +55,7 @@ export class EmberWake {
     this.geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
     this.mat = new THREE.PointsMaterial({
-      size: 0.15, sizeAttenuation: true,
+      size: 0.25, sizeAttenuation: true,
       map: getGlowTexture(32),
       transparent: true, depthWrite: false, // depth-tested since the halo is mesh-sized - the x-ray read was only justified while the proxy grew INSIDE the body, and seeing dots through terrain is a lie
       blending: THREE.AdditiveBlending,
