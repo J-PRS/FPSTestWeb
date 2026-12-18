@@ -51,9 +51,10 @@ export const PROXY_CONFIG: ProjectileConfig = {
   trailRampIn: 0.02,
   meshColor: 0x55_4A_33, // drab shell - the hot amber glow does the talking
   meshType: 'ball',
-  glowShell: true,
+  wakeEmbers: true, // bombard-style particle shell, not the giant glow ball - the inflating bubble reads as points on the trigger surface
+  glowShell: false, // was a 4m additive orb by the pop (glow tracks hitRadius) - the entire screen glowed
   glowColor: 0xFF_BB_33,
-  glowOpacity: 0.65, // hotter than a fuse nade - it's a sensor armed to pop
+  glowOpacity: 0,
   glowScale: 0.8,
   meshRampIn: true,
   meshRampInDuration: 0.04,

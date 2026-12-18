@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
-import { GRAVITY } from '../core/config.js';
+import { GRAVITY, BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 import { glitch } from '../core/fxDiag.js';
 import { hitRadiusAt } from '../../../shared/combat.js';
-import { idSeed, jitteredTtl, getWeaponStats, PROJVAR_LOADED } from '../../../shared/weapons.js';
+import { idSeed, jitteredTtl, getWeaponStats, PROJVAR_LOADED, PROJVAR_TIPPED, tipSourceWeapon } from '../../../shared/weapons.js';
+import { getProjectileConfig } from './configLookup.js';
 
 import type { Targetable } from '../entities/balls.js';
 
@@ -17,7 +18,7 @@ import { QuarksTrail } from '../effects/vfx.js';
 import { urlParams } from '../core/params.js';
 import { ShellJerkProbe, shellObs, noteRenderOffset } from './shellObs.js';
 import { TrailDriver } from '../effects/vfxRuntime.js';
-import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance, rampInScale } from '../effects/projectileVisuals.js';
+import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance, rampInScale, teraflintGeometry, TERAFLINT_MATERIAL } from '../effects/projectileVisuals.js';
 import { tickRemote } from './projRemote.js';
 import type { ColliderIndex } from '../../../shared/solidWorld.js';
 import type { StructureCollider } from '../../../shared/ballSim.js';
@@ -413,6 +414,11 @@ export class Projectile {
    *  a minuscule radius: the tight coil reads as launcher-charged, not
    *  thrown. Own predicted shells call this straight from spawn. */
   variant = 0;
+  /** Tipped shell (PROJVAR_TIPPED): the impact nade physically riding the
+   *  arrowhead - scene-owned follower like `embers`, positioned at the
+   *  tip in updateMesh, disposed in removeProjectileMesh. Same build as
+   *  the viewmodel prop: hot core + additive corona on the bloom layer. */
+  tipProp: THREE.Mesh | null = null;
   applyVariant(v: number): void {
     this.variant = v;
     if (v === PROJVAR_LOADED) {
@@ -420,6 +426,25 @@ export class Projectile {
       // driver.add() binds follow like a ctor ribbon; falling back to a
       // raw push keeps a pre-driver path sane.
       if (this.driver) {this.driver.add(spiral);} else {this.ribbons.push(spiral);}
+    }
+    if (v === PROJVAR_TIPPED) {
+      // Same object as the thrown shell: the shared teraflint bake
+      // scaled down to arrowhead size. Corona halo still keyed off the
+      // tip shell's configured glow.
+      const tipCfg = getProjectileConfig(tipSourceWeapon(this.config.weaponType) ?? -1);
+      const glowCol = tipCfg?.glowColor ?? 0x44_FF_EE;
+      const core = new THREE.Mesh(teraflintGeometry(), TERAFLINT_MATERIAL);
+      core.scale.setScalar(0.56); // bake radius 0.25 -> flight ball 0.14
+      core.userData.restScale = 0.56; // death shrink multiplies k onto this, not onto 1
+      core.layers.enable(BLOOM_LAYER);
+      const corona = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(glowCol).multiplyScalar(EMIT_GAIN), transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+      );
+      corona.layers.enable(BLOOM_LAYER);
+      core.add(corona);
+      this.scene.add(core);
+      this.tipProp = core;
     }
   }
 
@@ -522,6 +547,9 @@ export class Projectile {
       else {
         this.mesh.scale.copy(this.deathScaleBase).multiplyScalar(k);
         if (this.glowMesh) {this.glowMesh.scale.copy(this.deathGlowBase).multiplyScalar(k);}
+        // The tip nade's rest scale is 1, so it shrinks on k directly -
+        // a frozen ball hanging over a shrinking arrow reads as a bug.
+        if (this.tipProp) {this.tipProp.scale.setScalar(k * (this.tipProp.userData.restScale ?? 1));}
         syncProjectileInstance(this.mesh);
         syncProjectileInstance(this.glowMesh);
       }
@@ -1026,6 +1054,32 @@ export class Projectile {
   // at 40% of maxLifetime so short-lived shells still reach full size.
 
 
+  /** Blob/sliver shadow emission - extracted from updateMesh for complexity. */
+  private tickShadow(): void {
+    const shadows = this.config.noShadow ? null : getShadows();
+    if (!shadows) {return;}
+    if (this.shadowSlot < 0) {this.shadowSlot = shadows.alloc(this);}
+    const r = Math.max(this.config.bodyRadius, 0.15);
+    // Sliver along the ground track while it's heading somewhere; a
+    // vertical hang (lob peak, straight-up shot) reads better as a blob.
+    const hs = this.vel.x * this.vel.x + this.vel.z * this.vel.z;
+    if (hs > 25) {
+      shadows.setSliver(this, Projectile._renderPos, Math.atan2(-this.vel.z, this.vel.x), r * 2.5, r * 1.3, 0.4);
+    } else {
+      shadows.set(this, Projectile._renderPos, r * 1.6, 0.4);
+    }
+  }
+
+  /** Ember wake shell tick - extracted from updateMesh for complexity. */
+  private tickEmbers(): void {
+    const fadeK = this.deadAge >= 0 ? Math.max(1 - this.deadAge / DEATH_FADE_S, 0) : 1;
+    // max() with the wake hitbox: proxy-family shells wear their
+    // inflating trigger bubble as the ember shell - the collider read IS
+    // the weapon skill. hitMax-0 shells are unaffected (hitRadius 0).
+    const meshR = Math.max(this.config.bodyRadius * (this.config.meshScale ?? 1) * rampInScale(this.config, this.age), this.hitRadius);
+    this.embers!.update(this.lastDt, Projectile._renderPos, meshR, fadeK);
+  }
+
   releaseShadow(): void {
     if (this.shadowSlot >= 0) {getShadows()?.free(this); this.shadowSlot = -1;}
   }
@@ -1042,28 +1096,23 @@ export class Projectile {
     updateProjectileMesh(this.mesh, this.glowMesh, Projectile._renderPos, this.vel,
       this.config, this.age, this.hitRadius,
       { x: this.tumbleX, y: this.tumbleY, z: this.tumbleZ }, this.lastDt, this.fuseAge());
-    const shadows = this.config.noShadow ? null : getShadows();
-    if (shadows) {
-      if (this.shadowSlot < 0) {this.shadowSlot = shadows.alloc(this);}
-      const r = Math.max(this.config.bodyRadius, 0.15);
-      // Sliver along the ground track while it's heading somewhere; a
-      // vertical hang (lob peak, straight-up shot) reads better as a blob.
-      const hs = this.vel.x * this.vel.x + this.vel.z * this.vel.z;
-      if (hs > 25) {
-        shadows.setSliver(this, Projectile._renderPos, Math.atan2(-this.vel.z, this.vel.x), r * 2.5, r * 1.3, 0.4);
-      } else {
-        shadows.set(this, Projectile._renderPos, r * 1.6, 0.4);
-      }
-    }
+    this.tickShadow();
     // Ember shell rides the mesh's own visual radius - body x meshScale x
     // the spawn ramp-in - so the halo is exactly the ball you see, no
-    // bigger (sprite centers sit ON the surface). The hitRadius envelope
-    // used to floor this; the wake test is off (hitMax 0), and a static
-    // halo lying about its size was worse than an honest outline.
-    if (this.embers) {
-      const fadeK = this.deadAge >= 0 ? Math.max(1 - this.deadAge / DEATH_FADE_S, 0) : 1;
-      const meshR = this.config.bodyRadius * (this.config.meshScale ?? 1) * rampInScale(this.config, this.age);
-      this.embers.update(this.lastDt, Projectile._renderPos, meshR, fadeK);
+    // bigger (sprite centers sit ON the surface).
+    if (this.embers) {this.tickEmbers();}
+    // Tipped nade rides the arrowhead: half the ~1.7m shaft forward of
+    // center mass, along velocity. Near-zero speed (spawn frame) parks
+    // it at center - one frame of it is invisible anyway.
+    if (this.tipProp) {
+      const tipDir = Projectile._tipDir.copy(this.vel);
+      const spd = tipDir.length();
+      if (spd > 1) {
+        tipDir.multiplyScalar(((this.config.meshScale ?? 1) * 0.5) / spd);
+        this.tipProp.position.copy(Projectile._renderPos).add(tipDir);
+      } else {
+        this.tipProp.position.copy(Projectile._renderPos);
+      }
     }
     // F1 is a runtime toggle - create lazily (shells predating the key
     // still show), hide when it's off, spawn nothing in normal play.
@@ -1090,6 +1139,7 @@ export class Projectile {
   }
 
   private static readonly _renderPos = new THREE.Vector3();
+  private static readonly _tipDir = new THREE.Vector3();
 
   removeProjectileMesh(): void {
     if (this.projectileRemoved) {return;}
@@ -1105,6 +1155,14 @@ export class Projectile {
     }
     this.embers?.dispose(this.scene);
     this.embers = null;
+    if (this.tipProp) {
+      this.scene.remove(this.tipProp);
+      this.tipProp.geometry.dispose();
+      (this.tipProp.material as THREE.Material).dispose();
+      const corona = this.tipProp.children[0] as THREE.Mesh | undefined;
+      if (corona) {corona.geometry.dispose(); (corona.material as THREE.Material).dispose();}
+      this.tipProp = null;
+    }
     this.projectileRemoved = true;
   }
 
