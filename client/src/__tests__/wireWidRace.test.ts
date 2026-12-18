@@ -200,6 +200,15 @@ describe('wire combat causal ordering', (): void => {
     expect(decodeKnock(encodeKnock(9, { x: 1, y: 2, z: 3 }, 10, false, false, 5050))).toMatchObject({ wid: 9, force: 10, serverMs: 5050 });
   });
 
+  it('carries hit causal stamps into the health-event ring', (): void => {
+    const { wire } = makeWire();
+    wire.message(gameState());
+    wire.binary(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 1, serverMs: 5050 }));
+    expect(wire.recentEvents().at(-1)).toMatchObject({ type: 'playerHit', serverMs: 5050 });
+    wire.resetForReconnect();
+    expect(wire.recentEvents()).toHaveLength(0);
+  });
+
   it('suppresses guaranteed pre-respawn hits without eating post-resseat hits', (): void => {
     const { wire, hits } = makeWire();
     wire.message(gameState(1));
