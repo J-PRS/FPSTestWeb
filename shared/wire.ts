@@ -510,38 +510,59 @@ export function tickFrameScratch(cap = 2048): TickFrameScratch {
   return { buf, u8: new Uint8Array(buf), d: new DataView(buf) };
 }
 
-type TickFrameTarget = TickFrameScratch | { into?: TickFrameScratch; quiet?: number };
+export interface TickReseat { wireId: number; floorTick: number }
 
-function resolveTickFrameTarget(target: TickFrameTarget | undefined): { into?: TickFrameScratch; quiet: number } {
+type TickFrameTarget = TickFrameScratch | { into?: TickFrameScratch; quiet?: number; reseats?: readonly TickReseat[] };
+
+function resolveTickFrameTarget(target: TickFrameTarget | undefined): { into?: TickFrameScratch; quiet: number; reseats?: readonly TickReseat[] } {
   if (target === undefined) {return { quiet: 0 };}
   if ('buf' in target) {return { into: target, quiet: 0 };}
-  return { into: target.into, quiet: target.quiet ?? 0 };
+  return { into: target.into, quiet: target.quiet ?? 0, reseats: target.reseats };
+}
+
+function tickEncodeBuffer(total: number, into: TickFrameScratch | undefined): { u8: Uint8Array; d: DataView } {
+  if (!into) {
+    const buf = new ArrayBuffer(total);
+    return { u8: new Uint8Array(buf), d: new DataView(buf) };
+  }
+  if (into.buf.byteLength < total) {
+    // Grow to the next power-of-two above need - resize-once amortized.
+    let cap = into.buf.byteLength;
+    while (cap < total) {cap *= 2;}
+    into.buf = new ArrayBuffer(cap);
+    into.u8 = new Uint8Array(into.buf);
+    into.d = new DataView(into.buf);
+  }
+  return { u8: into.u8, d: into.d };
+}
+
+function writeTickReseats(u8: Uint8Array, d: DataView, oIn: number, reseats: readonly TickReseat[] | undefined): void {
+  if (reseats === undefined || reseats.length === 0) {return;}
+  let o = oIn;
+  u8[o++] = 0x52;
+  u8[o++] = reseats.length & 0xFF;
+  for (const r of reseats) {
+    d.setUint16(o, r.wireId, true); o += 2;
+    d.setUint32(o, r.floorTick >>> 0, true); o += 4;
+  }
+}
+
+function tickEncodeView(total: number, u8: Uint8Array, into: TickFrameScratch | undefined): Uint8Array {
+  if (!into) {return u8;}
+  if (into.viewLen === total && into.viewBuf === into.buf) {return into.view!;}
+  const view = u8.subarray(0, total);
+  into.view = view; into.viewLen = total; into.viewBuf = into.buf;
+  return view;
 }
 
 export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: number, records: Uint8Array[], type: number = WIRE_TICK, target?: TickFrameTarget): Uint8Array {
-  const { into, quiet } = resolveTickFrameTarget(target);
+  const { into, quiet, reseats } = resolveTickFrameTarget(target);
   const v5 = type === WIRE_TICK_V5;
   const header = v5 ? 16 : 15;
-  let total = header;
+  const trailer = reseats !== undefined && reseats.length > 0 ? 2 + reseats.length * 6 : 0;
+  let total = header + trailer;
   for (const r of records) {total += r.length;}
-  // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
-  // oxlint-disable-next-line init-declarations -- assigned later
-  let u8!: Uint8Array, d;
-  if (into) {
-    if (into.buf.byteLength < total) {
-      // Grow to the next power-of-two above need - resize-once amortized.
-      let cap = into.buf.byteLength;
-      while (cap < total) {cap *= 2;}
-      into.buf = new ArrayBuffer(cap);
-      into.u8 = new Uint8Array(into.buf);
-      into.d = new DataView(into.buf);
-    }
-    ({u8} = into); ({d} = into);
-  } else {
-    const buf = new ArrayBuffer(total);
-    u8 = new Uint8Array(buf);
-    d = new DataView(buf);
-  }
+  const { u8, d } = tickEncodeBuffer(total, into);
   u8[0] = MAGIC;
   u8[1] = type;
   d.setUint32(2, ackSeq >>> 0, true);
@@ -554,17 +575,15 @@ export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: numbe
     u8.set(r, o);
     o += r.length;
   }
+  // Optional trailing reseat floor table. Old readers stop after `count`
+  // records and ignore it; new readers can order post-reseat records even
+  // when the declared volatile edge loses the datagram race. 0x52='R'.
+  writeTickReseats(u8, d, o, reseats);
   // Scratch encodes hand back a view into the arena (cap-sized u8), not
   // a fresh exact-fit array - senders must consume it before the next call.
   // Cache the sized view for the common steady-state case where consecutive
   // frames have the same byte length; the bytes still change every encode.
-  if (into) {
-    if (into.viewLen === total && into.viewBuf === into.buf) {return into.view!;}
-    const view = u8.subarray(0, total);
-    into.view = view; into.viewLen = total; into.viewBuf = into.buf;
-    return view;
-  }
-  return u8;
+  return tickEncodeView(total, u8, into);
 }
 
 /** Reusable decode pool - pass the SAME object every call and slot
@@ -597,7 +616,20 @@ function isV4TickKind(b: number): boolean {
   return b === WIRE_TICK_V4 || b === WIRE_TICK_V5;
 }
 
-export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq: number; tickSeq: number; inputAck: number; updates: WireTickPlayer[]; count: number; quiet: number } | null {
+function decodeTickReseats(u8: Uint8Array, d: DataView, oIn: number): TickReseat[] | undefined {
+  if (oIn + 2 > u8.length || u8[oIn] !== 0x52) {return undefined;}
+  const n = u8[oIn + 1]!;
+  if (oIn + 2 + n * 6 > u8.length) {return undefined;}
+  const out: TickReseat[] = [];
+  let o = oIn + 2;
+  for (let i = 0; i < n; i += 1) {
+    out.push({ wireId: d.getUint16(o, true), floorTick: d.getUint32(o + 2, true) });
+    o += 6;
+  }
+  return out;
+}
+
+export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq: number; tickSeq: number; inputAck: number; updates: WireTickPlayer[]; count: number; quiet: number; reseats?: TickReseat[] } | null {
   const header = tickHeaderLen(u8[1]!);
   if (u8.length < header || u8[0] !== MAGIC || header === 0) {return null;}
   const v5 = u8[1] === WIRE_TICK_V5;
@@ -648,7 +680,11 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
   }
   // No slice: the pooled slots array outlives the frame - consumers loop
   // to `count` so a fresh updates[] per 30Hz frame stops being an alloc.
-  return { ackSeq, tickSeq, inputAck, updates: slots, count, quiet };
+  // Optional reseat-floor trailer: 'R', count, then wireId+u32 floorTick.
+  // Absent on old servers; malformed tails are ignored rather than
+  // invalidating records already decoded cleanly.
+  const reseats = decodeTickReseats(u8, d, o);
+  return { ackSeq, tickSeq, inputAck, updates: slots, count, quiet, reseats };
 }
 
 /** v4 decodes into the per-wireId slot so masked groups inherit the

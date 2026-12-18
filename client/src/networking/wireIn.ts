@@ -93,6 +93,10 @@ export class WireIn {
    *  lane; without this causal floor it drags the body back to the corpse
    *  or pre-warp point after the client already applied the new truth. */
   private readonly reseatFloors = new Map<string, number>();
+  /** Floors already reseated by either the declared edge or the first
+   *  floor-carrying tick row. Prevents double-clearing the interp buffer
+   *  when both path-diverse truths arrive in the other order. */
+  private readonly reseatAppliedFloors = new Map<string, number>();
   /** Reconnect grace lets the server replay in-flight playerHit events -
    *  seq is per-room monotonic so a stale re-delivery can't double-apply.
    *  Reset on disconnect/gameState: a new room's seq restarts at 1, and a
@@ -156,6 +160,7 @@ export class WireIn {
     this.projBounceAges.clear();
     this.reseatEvs.clear();
     this.reseatFloors.clear();
+    this.reseatAppliedFloors.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -282,6 +287,7 @@ this.handlerThrows += 1;
       if (ev !== undefined) {this.lastEv = ev;}
       this.reseatEvs.clear();
       this.reseatFloors.clear();
+      this.reseatAppliedFloors.clear();
       if (typeof data.sessionToken === 'string') {this.h.acceptSessionToken(data.sessionToken);}
     }
     if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {
@@ -887,7 +893,7 @@ dropCensus.total += 1;
     return false;
   }
 
-  private handleTickUpdate(data: { updates: TickUpdatePlayer[]; count?: number; ackSeq?: number; inputAck?: number; tickSeq?: number; quiet?: number }, quiet = data.quiet ?? 0): void {
+  private handleTickUpdate(data: { updates: TickUpdatePlayer[]; count?: number; ackSeq?: number; inputAck?: number; tickSeq?: number; quiet?: number; reseats?: { wireId: number; floorTick: number }[] }, quiet = data.quiet ?? 0): void {
     this.h.tickArrived(quiet);
     // Batched player updates from server (delta compressed)
     if (data.ackSeq !== undefined && data.ackSeq > 0) {
@@ -905,6 +911,7 @@ dropCensus.total += 1;
     // path itself, which is the rubberband mechanism. The JSON path has
     // no tickSeq and keeps the arrival fallback (host/loopback: jitter≈0).
     const serverMs = data.tickSeq === undefined ? now : data.tickSeq * SERVER_TICK_MS;
+    this.noteTickReseats(data.reseats);
     // Pooled decode hands back its whole slots array + a live count -
     // entries past it are stale from earlier, larger frames.
     const n = Math.min(data.count ?? data.updates.length, data.updates.length);
@@ -914,6 +921,14 @@ dropCensus.total += 1;
       // identity, so it drops; the next record for that id resolves.
       if (!u.playerId) {continue;}
       this.applyTickPlayerUpdate(u, serverMs);
+    }
+  }
+
+  private noteTickReseats(reseats: { wireId: number; floorTick: number }[] | undefined): void {
+    if (reseats === undefined) {return;}
+    for (const r of reseats) {
+      const playerId = this.wireIds.get(r.wireId);
+      if (playerId !== undefined) {this.setReseatFloor(playerId, r.floorTick * SERVER_TICK_MS, false);}
     }
   }
 
@@ -934,8 +949,8 @@ dropCensus.total += 1;
     // nothing; passing '' downstream constructed phantom id-less remotes
     // (the 2026-12-10 anim-noid wave).
     if (!u.playerId) {return;}
-    const floor = this.reseatFloors.get(u.playerId);
-    if (floor !== undefined && serverMs !== undefined && serverMs < floor) {return;}
+    if (this.preReseatRow(u.playerId, serverMs)) {return;}
+    this.reseatFromFloorRow(u, serverMs);
     const patch = this.tickPatch as Partial<RemotePlayerState>;
     for (const f of WORLD_MODEL.player.updateFields!) {
       const v = (u as unknown as Record<string, unknown>)[f.name];
@@ -944,6 +959,21 @@ dropCensus.total += 1;
     patch.internalId = u.internalId || undefined;
     this.h.upsertRemotePlayer(u.playerId, patch);
     this.h.onPlayerUpdate?.(u.playerId, u.position, u.rotation, serverMs, u.velocity);
+  }
+
+  private preReseatRow(playerId: string, serverMs: number): boolean {
+    const floor = this.reseatFloors.get(playerId);
+    return floor !== undefined && serverMs < floor;
+  }
+
+  private reseatFromFloorRow(u: TickUpdatePlayer, serverMs: number): void {
+    const floor = this.reseatFloors.get(u.playerId);
+    if (floor === undefined || serverMs < floor || (this.reseatAppliedFloors.get(u.playerId) ?? -1) >= floor) {return;}
+    // The floor-carrying tick beat every declared volatile copy. Treat
+    // the first post-floor row as the reseat itself: snap/restart interp
+    // now, then let the ordinary row seed health/rotation/velocity.
+    this.h.onRemoteTeleport?.(u.playerId, u.position, u.velocity);
+    this.reseatAppliedFloors.set(u.playerId, floor);
   }
 
   private handlePlayerJoined(data: Extract<ServerMessage, { type: 'playerJoined' }>): void {
@@ -965,14 +995,21 @@ dropCensus.total += 1;
   private handlePlayerLeft(data: Extract<ServerMessage, { type: 'playerLeft' }>): void {
     if (data.playerId) {this.h.remoteDelete(data.playerId);}
     this.reseatFloors.delete(data.playerId);
+    this.reseatAppliedFloors.delete(data.playerId);
     this.reseatEvs.delete(data.playerId);
     this.h.onPlayerLeft?.(data.playerId);
   }
 
+  private setReseatFloor(playerId: string, floor: number, applied: boolean): void {
+    if (!Number.isFinite(floor)) {return;}
+    const next = Math.max(floor, this.reseatFloors.get(playerId) ?? 0);
+    this.reseatFloors.set(playerId, next);
+    if (applied) {this.reseatAppliedFloors.set(playerId, Math.max(next, this.reseatAppliedFloors.get(playerId) ?? 0));}
+  }
+
   private noteReseatFloor(playerId: string, data: ServerMessage): void {
     const floor = (data as ServerMessage & { reseatMs?: number }).reseatMs;
-    if (!Number.isFinite(floor)) {return;}
-    this.reseatFloors.set(playerId, Math.max(floor!, this.reseatFloors.get(playerId) ?? 0));
+    if (floor !== undefined) {this.setReseatFloor(playerId, floor, true);}
   }
 
   private reseatDuplicate(playerId: string, ev: number | undefined): boolean {
