@@ -619,10 +619,17 @@ export class MessageHandler {
 
     // Humans that never reported a position aren't in-world yet - listing
     // them spawns a frozen ghost mesh at the spawn default for the joiner.
-    // Cloak-hidden seats are out of the snapshot too: the joiner's mesh
-    // for them spawns when the record stream re-admits them post-reveal.
-    const roster = this.inWorldRoster().filter((p): boolean => p.id !== playerId
-      && !(this.roomInfo.cloakHidden?.(p.id) && (player.team === undefined || player.team !== p.team)));
+    // Temporarily hidden seats (spawn hold/enemy cloak) are out of the
+    // snapshot too, but they MUST still enter this recipient's admission
+    // queue: joinAnnounced is a once-per-seat broadcast flag, so without a
+    // per-recipient queue there is no later edge that can ever admit them.
+    const baseRoster = this.inWorldRoster().filter((p): boolean => p.id !== playerId);
+    const cloakHidden = (p: GameStatePlayer): boolean => this.roomInfo.cloakHidden?.(p.id) === true
+      && (player.team === undefined || player.team !== p.team);
+    const roster = baseRoster.filter((p): boolean => !cloakHidden(p));
+    const hiddenRoster = baseRoster.filter(cloakHidden);
+    const heldRoster = [...this.playerManager.getAllPlayers().values()]
+      .filter((p): boolean => p.id !== playerId && p.awaitingReady !== undefined && (p.isBot || p.hasReceivedPosition));
     // Spawn pacing (Nucleus model): an unpaced world sends its biggest
     // tick to the peer least able to take it. The nearest JOIN_INLINE_SEATS
     // ride gameState; the rest admit a few per fanout tick via direct
@@ -632,6 +639,8 @@ export class MessageHandler {
       (a.position.x - mp.x) ** 2 + (a.position.z - mp.z) ** 2
       - ((b.position.x - mp.x) ** 2 + (b.position.z - mp.z) ** 2));
     const pending = new Set(byDist.slice(MessageHandler.JOIN_INLINE_SEATS).map((p): string => p.id));
+    for (const p of hiddenRoster) {pending.add(p.id);}
+    for (const p of heldRoster) {pending.add(p.id);}
     if (pending.size > 0) {this.roomInfo.admitQueue?.(playerId, pending);}
     const playersData = roster.filter((p): boolean => !pending.has(p.id));
 

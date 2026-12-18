@@ -189,7 +189,7 @@ interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; 
 /** Authority destroy for a wire projectileId: fizzle early-out, wire
  *  blast-point bookkeeping, remote replica teardown, then the
  *  owned-shell half (registry lookup on id-or-shotId echo). */
-function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined, hit?: boolean): void {
+function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined): void {
   if (C6_INTERP_BACKUP && remoteProjectile?.wireDriven && position && srvAge !== undefined && !remoteProjectile.exploded) {
     // C6: the replica renders trailing history - snapping to the contact
     // now would teleport it forward by the whole interp delay. Instead
@@ -201,7 +201,11 @@ function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefin
     return;
   }
   if (!remoteProjectile) {return;}
-  snapToContact(remoteProjectile, position, hit === true);
+  // Detonations are truth-first: the blast/impact flash already masks
+  // the correction, while preserving a stale visual offset makes the
+  // shell appear to explode meters from its own blast. Planted corpses
+  // are the continuity exception - there is no flash to hide the reseat.
+  snapToContact(remoteProjectile, position, planted !== true);
   stampPlanted(remoteProjectile, planted);
   remoteProjectile.popClass = 'wire'; // the authority's detonation, not a painted contact
   remoteProjectile.explode(); // onExploded records + unmaps
@@ -239,7 +243,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // can't live inside the `remoteProjectile` check below. Stamps that
   // miss are exactly the self-pops (wire-snap users got the point).
   if (position) {wireBlastPoint(deps, projectileId, position);}
-  killRemoteReplica(deps, remoteProjectiles.get(projectileId), position, planted, a.srvAge, a.hit);
+  killRemoteReplica(deps, remoteProjectiles.get(projectileId), position, planted, a.srvAge);
   // Kill local projectile if server says it's gone - explode to let
   // trails fade. The shotId covers destroys for shells whose server-id
   // echo never landed.

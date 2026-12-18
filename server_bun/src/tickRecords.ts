@@ -603,14 +603,20 @@ this.metrics.recordsIdleReaped += 1;
     let n = TickFanout.ADMIT_PER_TICK;
     const roster = room.players.getAllPlayers();
     const rt = room.players.getPlayer(recipientId)?.team;
+    // Temporarily inadmissible entries simply stay in the set. Never
+    // delete-then-readd them inside this loop: live Set iteration would
+    // move them to the end and can visit the same hidden seat forever.
     for (const pid of pending) {
       const p = roster.get(pid);
-      pending.delete(pid);
-      if (!p) {continue;} // left mid-pacing -- drop silently
+      if (!p) {pending.delete(pid); continue;} // left mid-pacing -- drop silently
+      // Spawn-held seats stay queued until ready releases the body; the
+      // admit would otherwise materialize the veil-hidden mesh early.
+      if (p.awaitingReady) {continue;}
       // A cloaked seat stays queued: the admit wire position is the same
       // leak announceIfInWorld already gates. Retries each fanout tick;
       // the row lands on the first uncloaked drain.
-      if (room.cloakHiddenOf(pid) && (rt === undefined || rt !== p.team)) {pending.add(pid); continue;}
+      if (room.cloakHiddenOf(pid) && (rt === undefined || rt !== p.team)) {continue;}
+      pending.delete(pid);
       room.connections.sendToPlayer(recipientId, spawnPayload(WORLD_MODEL.player!, p.id, 'playerId', {
         name: p.name,
         internalId: p.internalId,
