@@ -1305,3 +1305,58 @@ reseed), frozen offsets (continuous-motion reseat), teleport-then-coast
 guard). What remains is freshness cost under congestion - physics, the
 next campaign.
 
+
+## Postscript 26 - the cheatprobe: enforcement verified end-to-end live, and the chain was dead
+
+The movement-truth closure above was verified for HONEST play. The other
+direction - does enforcement actually fire on a cheating client - had
+never been measured live. `_tools/e2e/cheatprobe.ts` injects memory-write
+teleports (`__test.player.pos.x += 150`, exactly what a position hack
+looks like server-side: the report stream steps with no physical
+explanation) into a live harsh-tier match and reads the machinery.
+
+**First result: the chain was dead.** Three 150m hops produced zero
+reseat refusals, and the cheat position ADOPTED into world truth four
+times (dist 107-158, repJump 1-2 continuous) - the teleport-then-coast
+hole executing in full despite the dispute mechanism existing. Two
+structural defects, each convicted by its own forensic:
+
+1. **Deferred reports consumed step evidence.** trackRepJump moved the
+   anchor unconditionally, but parked-defer reports return before the
+   verdict - in a jitter-clumped network the first post-teleport report
+   defers on input-journal lag, the 150m jump is measured-and-discarded,
+   and the next report reads continuous (commit 6e31cbc14: anchor and
+   step-dt now commit only for reports that actually judge).
+2. **The grace phase nulled the anchor on every resync**, undoing the
+   seating moveResync deliberately writes ("anchor the report tracker
+   here or the first post-respawn report reads as a forge"). Measured
+   after fix 1: repJump exactly 0.0 on every post-correction divergent
+   judgment - the chain blind precisely when the correction churn the
+   teleport itself generates needs it live. Corrections fire, the grace
+   nulls, continuous cheat reports adopt (commit dbe706dd3: muted phases
+   leave the chain seated; markReseated seats the correction path too;
+   wrong-life-window reports past the physics bound now mute entirely
+   instead of firing noise corrections).
+
+**Post-fix verification, same experiment** (source: cheatprobe vs iso
+stack WAN_LAT=75 WAN_JIT=60, 2026-12-18): 4 reseat refusals (repJump
+104-132 vs severeM 76-117), the Movement cheat hook fired with full
+forensics, 7 upstream plausibility rejects (1800-3200 m/s hops) - every
+enforcement action on the cheater only. Zero adoptions of cheat
+positions. Client physically dragged back all three times. And the
+separation is clean: the honest probe in the same log shows 12 small
+continuous adoptions (14-30m - frozen offsets healing instead of
+snapping), zero refusals, zero rejects, zero cheat warns.
+
+Regression test pins the chain: in-window teleport mutes, post-window
+step refuses against the spawn-seated anchor, dispute suppression blocks
+adoption, serial hops latch the hook (roomMoveSim 'post-resync jump
+chain stays seated'). 36/36.
+
+The full enforcement loop is now verified in both directions live:
+honest play never snaps and never banks; teleport cheats are refused,
+never adopted, corrected back, and strike-latched. The residual by
+design: a teleport inside a resync grace window hides inside the
+server's own discontinuity for up to ~1.5s - low value (post-respawn
+positions are near spawn anyway) and self-limiting since subsequent hops
+bank normally.
