@@ -601,13 +601,16 @@ describe('redundant projectile lifecycle relays', () => {
 
   it('teleport edges get capability-gated spaced volatile copies without replacing the reliable one', () => {
     const cm = new ConnectionManager();
+    cm.serverMsOf = () => 1000;
     const ws = new VolatileWs('a');
     ws.data.clientCaps = { teleportDup: 1 };
     cm.register('a', asWs(ws));
     cm.beginCollect();
     cm.broadcast({ type: 'teleport', playerId: 'bot', position: { x: 1, y: 2, z: 3 }, velocity: { x: 0, y: 0, z: 0 } } as ServerMessage);
     expect(ws.volatile.length).toBe(1);
-    expect(decodeWireJson(ws.volatile[0]!)).toContain('teleport');
+    const edge = JSON.parse(decodeWireJson(ws.volatile[0]!) ?? '{}') as { type?: string; reseatMs?: number };
+    expect(edge.type).toBe('teleport');
+    expect(edge.reseatMs).toBe(1050);
     cm.flushOutboxes();
     expect(ws.sentRaw.length).toBe(1);
     cm.flushOutboxes();

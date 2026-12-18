@@ -4,13 +4,14 @@ import { WireIn } from '../networking/wireIn.js';
 import { encodeBatch, encodeHit, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][]; updates: any[][] } {
   const kills: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
   const hits: any[][] = [];
   const teleports: any[][] = [];
   const respawns: any[][] = [];
+  const updates: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -33,8 +34,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     onPlayerHit: (...args: any[]): void => { hits.push(args); },
     onRemoteTeleport: (...args: any[]): void => { teleports.push(args); },
     onPlayerRespawn: (...args: any[]): void => { respawns.push(args); },
+    onPlayerUpdate: (...args: any[]): void => { updates.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns, updates };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -137,6 +139,20 @@ describe('wire-id event/gameState race', (): void => {
     } as unknown as ServerMessage;
     wire.message(olderTeleport);
     expect(teleports).toHaveLength(0); // causally before the respawn already applied
+  });
+
+  it('drops pre-reseat tick records by server tick floor instead of dragging the body backward', (): void => {
+    const { wire, updates } = makeWire();
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50, reseatMs: 5000,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    const inner = wire as unknown as { applyTickPlayerUpdate(u: any, serverMs: number): void };
+    const row = { playerId: 'target', position: { x: 1, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 } };
+    inner.applyTickPlayerUpdate(row, 4950);
+    expect(updates).toHaveLength(0);
+    inner.applyTickPlayerUpdate(row, 5000);
+    expect(updates).toHaveLength(1);
   });
 
   it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {

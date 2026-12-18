@@ -88,6 +88,11 @@ export class WireIn {
    *  copies intentionally overtake the reliable lane; exact same-ev
    *  copies must never re-seat the body twice after it has moved on. */
   private readonly reseatEvs = new Map<string, number>();
+  /** Server tick-ms floor under each declared reseat. A volatile position
+   *  record generated before the reseat may arrive after it on another
+   *  lane; without this causal floor it drags the body back to the corpse
+   *  or pre-warp point after the client already applied the new truth. */
+  private readonly reseatFloors = new Map<string, number>();
   /** Reconnect grace lets the server replay in-flight playerHit events -
    *  seq is per-room monotonic so a stale re-delivery can't double-apply.
    *  Reset on disconnect/gameState: a new room's seq restarts at 1, and a
@@ -150,6 +155,7 @@ export class WireIn {
     this.projGoneDupes.clear();
     this.projBounceAges.clear();
     this.reseatEvs.clear();
+    this.reseatFloors.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -275,6 +281,7 @@ this.handlerThrows += 1;
     if (data?.type === 'gameState') {
       if (ev !== undefined) {this.lastEv = ev;}
       this.reseatEvs.clear();
+      this.reseatFloors.clear();
       if (typeof data.sessionToken === 'string') {this.h.acceptSessionToken(data.sessionToken);}
     }
     if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {
@@ -620,6 +627,7 @@ this.handlerThrows += 1;
     teleport: (data): void | undefined => {
       const {ev} = (data as ServerMessage & { ev?: number });
       if (this.reseatDuplicate(data.playerId, ev)) {return undefined;}
+      this.noteReseatFloor(data.playerId, data);
       return this.h.onRemoteTeleport?.(data.playerId, data.position, data.velocity);
     },
     ballSpawn: (data): void | undefined => this.h.onBallSpawn?.(data),
@@ -921,6 +929,8 @@ dropCensus.total += 1;
     // nothing; passing '' downstream constructed phantom id-less remotes
     // (the 2026-12-10 anim-noid wave).
     if (!u.playerId) {return;}
+    const floor = this.reseatFloors.get(u.playerId);
+    if (floor !== undefined && serverMs !== undefined && serverMs < floor) {return;}
     const patch = this.tickPatch as Partial<RemotePlayerState>;
     for (const f of WORLD_MODEL.player.updateFields!) {
       const v = (u as unknown as Record<string, unknown>)[f.name];
@@ -949,7 +959,15 @@ dropCensus.total += 1;
 
   private handlePlayerLeft(data: Extract<ServerMessage, { type: 'playerLeft' }>): void {
     if (data.playerId) {this.h.remoteDelete(data.playerId);}
+    this.reseatFloors.delete(data.playerId);
+    this.reseatEvs.delete(data.playerId);
     this.h.onPlayerLeft?.(data.playerId);
+  }
+
+  private noteReseatFloor(playerId: string, data: ServerMessage): void {
+    const floor = (data as ServerMessage & { reseatMs?: number }).reseatMs;
+    if (!Number.isFinite(floor)) {return;}
+    this.reseatFloors.set(playerId, Math.max(floor!, this.reseatFloors.get(playerId) ?? 0));
   }
 
   private reseatDuplicate(playerId: string, ev: number | undefined): boolean {
@@ -962,6 +980,7 @@ dropCensus.total += 1;
 
   private handlePlayerRespawn(data: Extract<ServerMessage, { type: 'playerRespawn' }>): void {
     if (this.reseatDuplicate(data.playerId, (data as ServerMessage & { ev?: number }).ev)) {return;}
+    this.noteReseatFloor(data.playerId, data);
     // Update REMOTE player in storage (local player respawn handled by callback)
     if (data.position) {
       this.h.upsertRemotePlayer(data.playerId, Object.assign({}, (rowPatch(WORLD_MODEL.player.events!.playerRespawn!, data as unknown as Record<string, unknown>) as Partial<RemotePlayerState>), {velocity: { x: 0, y: 0, z: 0 },isDead: false,health: data.health ?? 100}));

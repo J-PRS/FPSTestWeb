@@ -391,7 +391,7 @@ export type ServerMessage =
   // the roster row. rung indexes shared/gunGame.GUN_GAME_LADDER.
   | { type: 'gunRung'; rung: number; wt?: number }
   | { type: 'knockback'; targetId: string; position: Vec3; force: number; pull?: boolean; yank?: boolean }
-  | { type: 'playerRespawn'; playerId: string; internalId: string; position: Vec3; rotation: Rotation; armorClass?: string; health?: number }
+  | { type: 'playerRespawn'; playerId: string; internalId: string; position: Vec3; rotation: Rotation; armorClass?: string; health?: number; reseatMs?: number }
   | { type: 'jump'; playerId: string; position: Vec3 }
   | { type: 'jetpack'; playerId: string; position: Vec3 }
   | { type: 'projectileCreated'; projectileId: string; ownerId: string; position: Vec3; velocity: Vec3; weaponType?: number; shotId?: string; pellet?: number; age?: number; t?: number; variant?: number; bloomSeq?: number }
@@ -449,7 +449,7 @@ export type ServerMessage =
   | { type: 'claimAck'; kind: string; seq: number; ok: boolean; reason?: string }
   // Relayed declared-teleport - observers snap instead of interpolating
   // across the gap (interp across 50m reads as a rocket-flight glitch)
-  | { type: 'teleport'; playerId: string; position: Vec3; velocity: Vec3 }
+  | { type: 'teleport'; playerId: string; position: Vec3; velocity: Vec3; reseatMs?: number }
   // --- Server-simmed creatures (balls) -----------------------------------
   // Flight is closed-form between events (gravity + enrage accel are both
   // deterministic), so the wire carries only SEGMENT boundaries: every
