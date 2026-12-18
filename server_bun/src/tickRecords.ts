@@ -611,12 +611,13 @@ this.metrics.recordsIdleReaped += 1;
       if (!p) {pending.delete(pid); continue;} // left mid-pacing -- drop silently
       // Spawn-held seats stay queued until ready releases the body; the
       // admit would otherwise materialize the veil-hidden mesh early.
-      if (p.awaitingReady) {continue;}
+      if (p.awaitingReady) {room.healthBump('admit.skipHeld'); continue;}
       // A cloaked seat stays queued: the admit wire position is the same
       // leak announceIfInWorld already gates. Retries each fanout tick;
       // the row lands on the first uncloaked drain.
-      if (room.cloakHiddenOf(pid) && (rt === undefined || rt !== p.team)) {continue;}
+      if (room.cloakHiddenOf(pid) && (rt === undefined || rt !== p.team)) {room.healthBump('admit.skipCloak'); continue;}
       pending.delete(pid);
+      room.healthBump('admit.sent');
       room.connections.sendToPlayer(recipientId, spawnPayload(WORLD_MODEL.player!, p.id, 'playerId', {
         name: p.name,
         internalId: p.internalId,

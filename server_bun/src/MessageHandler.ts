@@ -642,7 +642,10 @@ export class MessageHandler {
     const pending = new Set(byDist.slice(MessageHandler.JOIN_INLINE_SEATS).map((p): string => p.id));
     for (const p of hiddenRoster) {pending.add(p.id);}
     for (const p of heldRoster) {pending.add(p.id);}
-    if (pending.size > 0) {this.roomInfo.admitQueue?.(playerId, pending);}
+    // A resync replaces the recipient's whole admission view. Even an
+    // empty set must reach Room so a pre-resync queue cannot survive and
+    // duplicate-admit seats the fresh gameState already carries.
+    this.roomInfo.admitQueue?.(playerId, pending);
     const playersData = roster.filter((p): boolean => !pending.has(p.id));
 
     // Early map announce on the silent mapUpdate verb - the joiner's

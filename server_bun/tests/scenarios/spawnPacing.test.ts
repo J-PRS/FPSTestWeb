@@ -81,6 +81,17 @@ describe('spawn pacing', () => {
     expect(sent.some((m): boolean => m.type === 'playerJoined' && (m as { playerId: string }).playerId === heldId)).toBe(true);
   });
 
+  test('world-state resync replaces a stale admission queue even when empty', () => {
+    const room = mkRoom({}, 'dm');
+    const ids = roster(room, 3); // below JOIN_INLINE_SEATS - fresh state needs no queue
+    const joiner = ids[0]!;
+    seat(room, joiner);
+    room.admitPending.set(joiner, new Set([ids[1]!]));
+
+    room.messages.sendWorldState(joiner);
+    expect(room.admitPending.has(joiner)).toBe(false);
+  });
+
   test('ADMIT_PER_TICK caps the drain - a 5-seat backlog admits 4 then 1', () => {
     const room = mkRoom({}, 'dm');
     const ids = roster(room, 6);
