@@ -194,3 +194,4 @@ timestamped-paint wire: chose u32-truncated epoch ms + modular re-expansion at n
 youth-splice ratio check rule
 - 2026-12-18: deploy freshness stamps belong in dist output, not tracked public source, because prebuild rewriting public/version.txt made every build manufacture repo dirt without carrying source truth
 - 2026-12-18: e2e probe evidence belongs under _tools/e2e/out/, never beside the probe source, because generated series/dumps otherwise masquerade as untracked work in every multi-agent git inventory
+- 2026-12-18: deleted the C6 render-in-the-past experiment rather than preserving a dev pin because the pin itself was broken (keyframes buffered then never applied) and the measured winner remained dense correction + self-simulating replicas

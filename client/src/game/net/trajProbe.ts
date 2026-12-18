@@ -280,9 +280,8 @@ export function keyframeReseat(a: KeyframeReseatArgs): void {
   // the renderOffset has to hide. Project the keyframe to the replica's
   // age so both states describe the same epoch.
   // Backward-epoch rows are unmeasurable: when the replica's logical
-  // age trails the keyframe's (wireDriven shells freeze age between
-  // keyframes by design - they render wire history, never extrapolate),
-  // the dt clamp zeroes the projection and the comparison measures
+  // age trails the keyframe's, the dt clamp zeroes the projection and
+  // the comparison measures
   // inter-keyframe TRAVEL (up to speed x 150ms, tens of meters), not
   // divergence. Probe decomposition 2026-12-12: every large negative
   // early-along entry rode dt=0; valid rows measured +-0.1m.

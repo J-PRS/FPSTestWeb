@@ -1,6 +1,6 @@
 // Wire keyframe processing helpers extracted from net/projectiles.ts
-// (file-size ratchet): the C6 backup buffer, unsynced-clock snap, and
-// orphan discrimination counting. Pure shell-timeline bookkeeping.
+// (file-size ratchet): unsynced-clock snap and orphan discrimination
+// counting. Pure shell-timeline bookkeeping.
 
 import { parityProbes } from '../parity.js';
 import type { Projectile } from '../../projectiles/Projectile.js';
@@ -12,25 +12,6 @@ export function noteShellId(id: string): void {
   seenShellIds.add(id);
   seenShellRing.push(id);
   if (seenShellRing.length > 600) {seenShellIds.delete(seenShellRing.shift()!);}
-}
-
-/** C6 backup path: never reseat - buffer the keyframe on the shell
- *  timeline. interpWire renders exact history from these; the render
- *  target trails far enough behind that this bounce is already committed
- *  history before it becomes visible. Out-of-order or duplicate keyframes
- *  insert by age so a reordered packet can't scramble the timeline.
- *  arrivalWall is transit-compensated: the keyframe is already one uplink
- *  old when it lands, and stamping raw arrival would regress the
- *  server-age estimate by that transit at every handoff. */
-export function bufferC6Keyframe(rp: Projectile, age: number, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, transitMs: number): void {
-  const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - transitMs };
-  const buf = rp.kfBuf;
-  if (buf.length > 0 && age < buf[buf.length - 1].age) {
-    let ins = buf.length;
-    while (ins > 0 && buf[ins - 1].age > age) {ins -= 1;}
-    buf.splice(ins, 0, kf);
-  } else {buf.push(kf);}
-  if (buf.length > 16) {buf.splice(0, buf.length - 16);}
 }
 
 /** Culled-vs-dead discrimination: distant shells never replicate here

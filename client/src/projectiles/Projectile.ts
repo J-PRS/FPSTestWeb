@@ -51,21 +51,6 @@ const TRAIL_HOLD_M2_DEFAULT = TRAIL_HOLD_M_DEFAULT * TRAIL_HOLD_M_DEFAULT;
  *  this window instead of popping out of existence in one frame. */
 const DEATH_FADE_S = 0.12;
 
-/** C6 interpolation trail: how far behind the estimated server present
- *  a wire-driven replica renders. Must cover the one-way keyframe
- *  transit plus jitter margin - updated from the measured ping in the
- *  net layer, floored so localhost still interpolates (a zero delay
- *  re-exposes the extrapolation window). */
-// 0.35 > 2x the 0.15s bounce-weapon keyframe cadence: the render target
-// then always sits inside a CLOSED keyframe pair, never at the hard wall -
-// at 0.2 the target rode the wall constantly, freezing until each keyframe
-// arrival then stepping (the abysmal jerky-trail class JP saw live).
-export let wireInterpDelaySec = 0.35;
-export function setWireInterpDelay(sec: number): void {
-  wireInterpDelaySec = Math.min(0.5, Math.max(0.08, sec));
-}
-
-
 /**
  * Projectile: client-authoritative hitscan-like projectile with swept collision.
  *
@@ -228,20 +213,6 @@ export class Projectile {
    *  terrain clip before the keyframe lands is transient. Set per-weapon
    *  at creation in authority rooms only (offline keeps self-bounce). */
   wireDriven = false;
-  // C6 render-in-the-past: wire-driven replicas never extrapolate. Every
-  // keyframe (birth echo + each bounce) lands in kfBuf stamped on the
-  // shell's OWN timeline plus the local wall-arrival; each frame renders
-  // exact history - the newest keyframe at or before the render target
-  // age, ballistically extended. The target trails the estimated server
-  // present by wireInterpDelaySec, so any bounce the authority already
-  // committed arrives before the target age reaches it - chaos never
-  // enters the render, and no clock estimate is involved anywhere (ages
-  // on the shell timeline, arrivals on local wall).
-  readonly kfBuf: { age: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; arrivalWall: number }[] = [];
-  /** Set when the destroy edge lands before the render target reaches
-   *  the death age - interpolation clamps there and explodes exactly at
-   *  the authority's contact point instead of teleporting forward. */
-  wireDeath: { age: number; x: number; y: number; z: number } | null = null;
   /** Belt-sticky combo: this bomb was caught mid-flight by a same-owner
    *  shell and rides it dead-center (Painkiller: grenade on the stake).
    *  Physics + collision off; pos/vel shadow the host; when the host
@@ -613,95 +584,6 @@ export class Projectile {
   }
 
   // Physics + collision + visuals for a live (non-exploded) projectile
-  /** C6: render exact wire history - the newest keyframe at or before
-   *  the trailing target age, ballistically extended. Never extrapolates
-   *  past committed authority history, so a bounce the client doesn't
-   *  know about yet is never rendered wrong (the old reseat jerk class).
-   *  shortcut: closed-form gravity only, no drag/watersphere - bounce
-   *  shells fly seconds of flat arc per segment where drag is noise;
-   *  upgrade to stepped integration if a drag-heavy weapon goes
-   *  wireDriven. */
-  /** C6 monotone clamp: the render target never retreats - keyframe
-   *  handoff jitter would otherwise skip the shell backward along its
-   *  own path for a frame (the arrival-estimate regression class). */
-  private wireTargetLast = -1;
-  private wireInterpEngaged = false;
-  private wireFrameWall = 0;
-  private wireWallDtLast = 0.016;
-
-  private interpWire(): void {
-    const now = performance.now();
-    const buf = this.kfBuf;
-    const newest = buf[buf.length - 1];
-    // arrivalWall is transit-compensated at push time, so this estimate
-    // is continuous ACROSS keyframe handoffs: a fresh keyframe agrees
-    // with the extrapolated older one up to jitter, which the monotone
-    // clamp below absorbs instead of rendering.
-    const estServerAge = newest.age + (now - newest.arrivalWall) / 1000;
-    let target = estServerAge - wireInterpDelaySec;
-    // Hard wall: NEVER render the open segment (flight newer than the
-    // newest arrived keyframe). A bounce inside it may already have
-    // happened server-side - rendering it is extrapolation, and the
-    // keyframe that corrects it rewrites visible history (the segment-
-    // switch step class). Periodic keyframes are ballistic-consistent,
-    // so closed-segment rendering is continuous everywhere; when jitter
-    // pins the target at the wall the shell momentarily lags further
-    // instead of stepping - lag reads as nothing, steps read as jerks.
-    if (target > newest.age) {target = newest.age;}
-    if (this.wireDeath && target >= this.wireDeath.age) {target = this.wireDeath.age;}
-    // Rate clamp: the target may never advance faster than wall-clock.
-    // The server-age estimate lurches when keyframes ride reliable-lane
-    // queue jitter (a late keyframe pair skips the estimate forward by
-    // the jitter) - clamping advancement turns every estimate error
-    // into harmless extra trail lag instead of a visible position step
-    // (the 59m interpStepPeak class). Backward motion is blocked
-    // entirely: exact history never retreats.
-    if (this.wireTargetLast >= 0) {
-      const wallDt = this.wireFrameWall > 0 ? Math.min((now - this.wireFrameWall) / 1000, 0.5) : 0.05;
-      this.wireWallDtLast = wallDt;
-      if (target > this.wireTargetLast + wallDt) {target = this.wireTargetLast + wallDt;}
-      if (target < this.wireTargetLast) {target = this.wireTargetLast;}
-    }
-    this.wireFrameWall = now;
-    this.wireTargetLast = target;
-    let kf = buf[0];
-    for (let i = buf.length - 1; i >= 0; i -= 1) {
-      if (buf[i].age <= target) {kf = buf[i]; break;}
-    }
-    const ext = Math.max(0, target - kf.age);
-    const g = this.config.gravity ? GRAVITY : 0;
-    this.prevPos.copy(this.pos);
-    this.pos.set(
-      kf.x + kf.vx * ext,
-      kf.y + kf.vy * ext + 0.5 * g * ext * ext,
-      kf.z + kf.vz * ext,
-    );
-    this.vel.set(kf.vx, kf.vy + g * ext, kf.vz);
-    this.age = target;
-    shellObs.interpShells = (shellObs.interpShells ?? 0) + (this.wireInterpEngaged ? 0 : 1);
-    this.wireInterpEngaged = true;
-    const stepLen = Math.hypot(this.pos.x - this.prevPos.x, this.pos.y - this.prevPos.y, this.pos.z - this.prevPos.z);
-    if (stepLen > (shellObs.interpStepPeak ?? 0)) {shellObs.interpStepPeak = Math.round(stepLen * 100) / 100;}
-    // Rate-normalized: a legit frame advances speed x wallDt - the ratio
-    // is 1 for continuous flight regardless of frame time; spikes are
-    // true discontinuities. (Raw stepLen scales with loafed frames -
-    // the 41m 'peak' was a fast shell in a slow frame, not a step.)
-    const wallDtF = Math.max(this.wireWallDtLast, 0.001);
-    const spdN = Math.max(this.vel.length(), 1);
-    const ratio = stepLen / (spdN * wallDtF);
-    if (ratio > (shellObs.interpRatioPeak ?? 0)) {shellObs.interpRatioPeak = Math.round(ratio * 100) / 100;}
-    if (ratio > 2 && stepLen > 1 && shellObs.interpSteps.length < 40) {
-      shellObs.interpSteps.push(`s${Math.round(stepLen)} ext${ext.toFixed(2)} tgt${target.toFixed(2)} kfA${kf.age.toFixed(2)} nwA${newest.age.toFixed(2)} bl${buf.length} ages${buf.slice(-5).map((k) => k.age.toFixed(1)).join(',')}`);
-    }
-    if (this.wireDeath && target >= this.wireDeath.age && !this.exploded) {
-      // End of history: the ballistic extension IS the contact point at
-      // the death age, but the wire stamp is exact - seat it.
-      this.pos.set(this.wireDeath.x, this.wireDeath.y, this.wireDeath.z);
-      this.popClass = 'wire';
-      this.explode();
-    }
-  }
-
   private updateAlive(dt: number, terrain: Terrain, balls?: Targetable[], remotePlayers?: Map<string, THREE.Vector3>, obstacles?: SweepObstacle[], playerClasses?: Map<string, string>): void {
     // Riding a host shell: dead-center on its path, no own physics or
     // collision. Host death pops us at ITS contact point - the rider is

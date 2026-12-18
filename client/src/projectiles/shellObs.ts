@@ -38,10 +38,6 @@ export const shellObs = {
   jerksFlatOwn: 0,
   jerksAir: 0,
   jerksAirWire: 0,
-  interpShells: 0,
-  interpStepPeak: 0,
-  interpRatioPeak: 0,
-  interpSteps: [] as string[],
   dtBig: 0,
   dtMid: 0,
   dtSmall: 0,
@@ -64,9 +60,9 @@ export const shellObs = {
 };
 
 export interface JerkEvent { deg: number; age: number; wt: number; own: boolean; spd: number; air?: number }
-/** Mid-air jerk tally per weapon type - the C6 verdict histogram: any
- *  count on a bouncing (wireDriven) weapon is interpolation failing;
- *  counts on non-bouncing weapons are the old self-integration path. */
+/** Mid-air jerk tally per weapon type: counts on bouncing wire-driven
+ *  weapons expose correction/reseat violence; counts on non-bouncing
+ *  weapons are the old self-integration path. */
 export const airJerksByWt = new Map<number, number>();
 export const simJerksByWt = new Map<number, number>();
 export const jerkEvents: JerkEvent[] = [];
@@ -218,7 +214,7 @@ export function shellObsLines(): string[] {
   // census (the wall-riding measure) was silently dying past the cut.
   return [
     `  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) sim=${shellObs.jerksSim}(air${shellObs.jerksSimAir}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine}`,
-    `  shellobs2: interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} offs=b${renderOffsetObs.counts.birth}/${renderOffsetObs.peaks.birth}m e${renderOffsetObs.counts.echo}/${renderOffsetObs.peaks.echo}m k${renderOffsetObs.counts.keyframe}/${renderOffsetObs.peaks.keyframe}m d${renderOffsetObs.counts.death}/${renderOffsetObs.peaks.death}m dh${renderOffsetObs.counts.deathHit}/${renderOffsetObs.peaks.deathHit}m steps=${shellObs.interpSteps.slice(-6).join(' | ')}`,
+    `  shellobs2: offs=b${renderOffsetObs.counts.birth}/${renderOffsetObs.peaks.birth}m e${renderOffsetObs.counts.echo}/${renderOffsetObs.peaks.echo}m k${renderOffsetObs.counts.keyframe}/${renderOffsetObs.peaks.keyframe}m d${renderOffsetObs.counts.death}/${renderOffsetObs.peaks.death}m dh${renderOffsetObs.counts.deathHit}/${renderOffsetObs.peaks.deathHit}m`,
   ];
 }
 

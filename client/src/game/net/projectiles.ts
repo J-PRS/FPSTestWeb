@@ -13,22 +13,15 @@ import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, not
 import { birthLeadBias, echoTransit, exactEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wirePaint.js';
-import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
+import { snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
 import type { NetCtx } from './ctx.js';
 import { wireProjRoster } from './projRoster.js';
 import { noteWireGone, resetWireGoneTombstones, wireGone } from './projGoneTombstones.js';
 import type { NetDeps } from '../netHandlers.js';
-import { urlParams } from '../../core/params.js';
 import { noteRenderOffset } from '../../projectiles/shellObs.js';
 import { fxJobSample } from '../loopPerf.js';
 
 export { keyframeReseat, kfLag } from './trajProbe.js';
-
-// C6 wire-history interpolation lost the shell-feel pilot to
-// self-simulating replicas. Keep it compiled behind an explicit dev pin
-// for rollback comparison instead of a hard-coded dead branch.
-const C6_INTERP_BACKUP = urlParams.has('c6interp');
-
 
 /** The `planted` gone flag IS the authority's world contact - the
  *  replica's own sweep just hasn't reached it yet (gone lands ~a
@@ -189,17 +182,7 @@ interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; 
 /** Authority destroy for a wire projectileId: fizzle early-out, wire
  *  blast-point bookkeeping, remote replica teardown, then the
  *  owned-shell half (registry lookup on id-or-shotId echo). */
-function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined): void {
-  if (C6_INTERP_BACKUP && remoteProjectile?.wireDriven && position && srvAge !== undefined && !remoteProjectile.exploded) {
-    // C6: the replica renders trailing history - snapping to the contact
-    // now would teleport it forward by the whole interp delay. Instead
-    // clamp the timeline at the death age: the shell flies its exact
-    // true path INTO the contact point and detonates on arrival.
-    remoteProjectile.wireDeath = { age: srvAge, x: position.x, y: position.y, z: position.z };
-    stampPlanted(remoteProjectile, planted);
-    if (remoteProjectile.ghostBodyPop) {ghostBodyBlast(deps, remoteProjectile, position);}
-    return;
-  }
+function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, _srvAge: number | undefined): void {
   if (!remoteProjectile) {return;}
   // Detonations are truth-first: the blast/impact flash already masks
   // the correction, while preserving a stale visual offset makes the
@@ -897,10 +880,6 @@ export function wireProjectiles(ctx: NetCtx): void {
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
-    if (C6_INTERP_BACKUP && age !== undefined) {
-      bufferC6Keyframe(rp, age, position, velocity, (nm().serverPingMs ?? nm().getPing() ?? 100) / 2);
-      return;
-    }
     if (elapsed === undefined) {snapKeyframeUnsynced(rp, position, velocity, age);}
     else {keyframeReseat({ rp, position, velocity, age: age!, elapsed, wt: rp.config.weaponType ?? -1, id: projectileId, clk: nm().clockOffsetMs, gravity: rp.config.gravity, bouncy: rp.config.bounces === true, transit: (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000 });}
   };
