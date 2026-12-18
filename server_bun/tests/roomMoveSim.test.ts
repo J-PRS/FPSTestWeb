@@ -110,15 +110,17 @@ describe('RoomMoveSim', () => {
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 6)).toBeNull();
     // New-epoch seq 7 outruns the consumed watermark (5): the in-flight
     // gap grace (600ms from streak start) defers it. Past the window the
-    // report is judged raw - but way-1 reads it as CONTINUOUS motion
-    // (the mute windows broke the repJump chain, so no step evidence
-    // exists) and the reseat adopts rather than correcting. Residual
-    // hole, documented in the way-1 audit: a stray in-flight corpse
-    // report past every mute can adopt wrong-life truth into the shadow
-    // - real clients stop reporting when dead, so the exposure is the
-    // narrow loss-race window; the epoch-aware dispute design is the fix.
+    // report is judged raw and reads as CONTINUOUS motion (the mutes
+    // broke the repJump chain) - but the wrong-life guard refuses the
+    // adoption: 141m from the resync point at <1.5s is more than any
+    // live client can physically cover, so the corpse straggler can never
+    // resurrect wrong-life truth into the shadow. What fires instead is
+    // a correction pointing at spawn - a harmless nudge for the live
+    // client, which is genuinely there.
     await new Promise((r) => setTimeout(r, 620));
-    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).toBeNull();
+    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).not.toBeNull();
+    // The shadow never adopted the corpse position - truth stays at spawn.
+    expect(Math.round(m.simPos('p1')!.x)).toBe(100);
   });
 
   test('untrack drops the shadow; null field is a no-op', () => {

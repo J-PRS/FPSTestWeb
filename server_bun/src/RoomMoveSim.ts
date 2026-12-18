@@ -774,6 +774,7 @@ sh.gapStreak += 1;
     sh.jetWanted = false;
     sh.resyncSeq = sh.lastInputSeq;
     sh.resyncAt = wallNow();
+    sh.resyncPos = { x: pos.x, y: pos.y, z: pos.z };
     // The declared discontinuity is a legal step - anchor the report
     // tracker here or the first post-respawn report reads as a forge.
     sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };

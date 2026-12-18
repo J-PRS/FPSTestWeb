@@ -132,6 +132,12 @@ export interface Shadow {
    *  journal was cleared so they have no anchor to compare against and
    *  would read the discarded trajectory as a blow-through divergence. */
   resyncSeq: number;
+  /** Position of the last declared discontinuity (respawn/teleport) -
+   *  the adoption guard's anchor: for a short post-resync window a live
+   *  client physically cannot be farther from this point than speed x
+   *  elapsed, so any report outside the bound is wrong-life truth
+   *  (in-flight corpse stragglers past the mute) and must not adopt. */
+  resyncPos?: Vec3Like;
   /** Wall time of the last resync(). Reports for ~1 RTT after it are
    *  causally pre-respawn - the respawn message is still in flight to
    *  them so they honestly report the corpse position with fresh seqs
@@ -470,6 +476,25 @@ export class MoveJudge {
     // then-coast cheater does, and this is what keeps the cheat position
     // out of world truth while strikes accumulate on any further hops.
     if (sh.dispute) {return false;}
+    // Wrong-life guard (2026-12-18): for a short window after a declared
+    // resync, physics bounds how far a LIVE client can be from the resync
+    // point (speed x elapsed + margin, generously tuned for immediate
+    // disc-jumps). A continuous report outside the bound is an in-flight
+    // corpse straggler past the mute window - honest in origin, but
+    // adopting it would resurrect wrong-life truth into the shadow and
+    // the next live spawn report would read as a step, arming a dispute
+    // and yanking the honest client back toward its own corpse. Refuse
+    // adoption without arming anything: the report stream is continuous,
+    // so once the stragglers drain the live spawn reports measure inside
+    // the bound and converge normally.
+    if (sh.resyncPos) {
+      const sinceResync = wallNow() - sh.resyncAt;
+      if (sinceResync < 1500) {
+        const bound = 25 + 100 * (sinceResync / 1000);
+        const rx = pos.x - sh.resyncPos.x, ry = pos.y - sh.resyncPos.y, rz = pos.z - sh.resyncPos.z;
+        if (dhypot3(rx, ry, rz) > bound) {return false;}
+      }
+    }
     s.pos = { x: pos.x, y: pos.y, z: pos.z };
     s.onGround = true;
     // Anchors captured pre-reseat replay over the discarded trajectory
