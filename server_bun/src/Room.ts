@@ -1647,7 +1647,7 @@ excess -= 1;
     for (const q of this.admitPending.values()) {q.delete(playerId);}
     this.lastSentPositions.delete(playerId);
     this.chatPace.delete(playerId);
-    this.connections.broadcast(verbPayload(WORLD_MODEL.player!, 'gone', 'playerId', playerId, {}) as ServerMessage);
+    this.connections.broadcast(verbPayload(WORLD_MODEL.player!, 'gone', 'playerId', playerId, { serverMs: this.tickSeq * SERVER_TICK_MS }) as ServerMessage);
     this.balanceTeams();
     log('Player removed', { room: this.name, playerId, reason, remaining: this.playerCount() });
   }

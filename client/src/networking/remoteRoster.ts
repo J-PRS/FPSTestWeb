@@ -54,6 +54,8 @@ export interface RemotePlayerState {
   held?: number;
   /** Server-declared stale feed - render ghosted, never hidden. */
   stale?: boolean;
+  /** Room tick-ms of the lifecycle copy that last patched this row. */
+  serverMs?: number;
 }
 
 /** gameState's authoritative roster - replaces, never merges (v3 ids
