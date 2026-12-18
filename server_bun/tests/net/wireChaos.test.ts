@@ -40,6 +40,16 @@ describe('netcode chaos: wire layer', () => {
     expect(cm.reclaimGap).toBe(0);
   });
 
+  it('dead-lane uplink stall nudges do not replay into the replacement lane', () => {
+    const cm = new ConnectionManager();
+    cm.sendToPlayer('a', { type: 'uplinkStall' } as ServerMessage);
+    cm.broadcast({ type: 'chat', playerId: 'x', text: 'truth' } as ServerMessage);
+    const ws = new FakeWs('a');
+    cm.register('a', asWs(ws));
+    cm.replayTo('a', asWs(ws), 0);
+    expect(ws.sentRaw.map(typeOf)).toEqual(['chat']);
+  });
+
   it('addressed frames replay only to their audience', () => {
     const cm = new ConnectionManager();
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'for-a' } as ServerMessage);

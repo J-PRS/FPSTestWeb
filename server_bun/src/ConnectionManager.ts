@@ -67,8 +67,10 @@ const VOLATILE_TYPES = new Set([
 // rate limiter) and a stale echo would poison the transit EMA.
 // gameState too: it's the largest frame type and a reclaimer's stale
 // copy is always superseded by the fresh one sent right after replay --
-// journaling it spends roster-sized replay bytes for nothing.
-const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState']);
+// journaling it spends roster-sized replay bytes for nothing. uplinkStall
+// is likewise a diagnosis of the DEAD lane only: replaying it after the
+// reclaim rebuild manufactures a second, false rebuild nudge.
+const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState', 'uplinkStall']);
 const VOLATILE_TTL_MS = 3000;
 /** Binary edges whose loss cannot be papered over by a later periodic
  *  state echo. Projectile keyframes intentionally stay absent: they are
