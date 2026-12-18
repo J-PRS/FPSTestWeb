@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
+import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -417,47 +417,47 @@ export class CombatHandler {
     const tvar = this.deps.transitVarOf?.(playerId) ?? 0;
     const floor = Math.max(transit - 2 * tvar, 0);
     if (corrected < floor) {this.hb('shot.lagFloored');}
-    // Over-aging cap: the old Math.max(bound, 400) floor let windows
-    // inflate to 400ms regardless of link quality - on a perfect link
-    // (0% loss, 0 jitter) srvAge hit 180ms and the server arc raced
-    // 15-40m ahead of the painted arc, pure along-track (JP's bombard/
-    // cannon class). Over-aging is strictly worse than under-aging for
-    // hit quality, and the timestamped-paint path already covers real
-    // resend latency, so the cap is honest transit + jitter + one
-    // resend round-trip of slack.
+    // Over-aging cap: honest transit + jitter + slack, since over-aging
+    // races the server arc ahead of the painted arc (JP's bombard/
+    // cannon class) - but a tight cap misreads loss-inflated TRUE
+    // transit as inflation: degraded-tier claims really transit
+    // 550ms-2s in blackout tails (postscript 28 decomposition) and
+    // truncating under-ages the birth by exactly the truncation
+    // (measured: bind-splice 25m pure along-track, phantoms). The
+    // forgery the tight cap targeted - aging shells past terrain - is
+    // structurally dead: birthFastForward sweeps the aged arc WITH
+    // collision resolution. Residual exposure is dodge compression,
+    // bounded at 1.5s of shell age.
     const bound = transit + 3 * tvar + 60;
-    // The cap floor scales with the link instead of a flat 100: on a
-    // zero-loss LAN/localhost link (transit ~1ms) a 100ms floor let the
-    // window over-age shells up to 8m at arc speed past the painted arc
-    // - direct hits paying visibly wide of the shell. One resend round
-    // trip on such a link is a few ms; the 40ms floor only covers tick
-    // quantization and OS batching residue.
+    // capFloor scales with the link: on a zero-loss link a flat floor
+    // over-aged shells visibly past the painted arc; 40ms covers tick
+    // quantization and OS batching residue there.
     const capFloor = Math.max(40, transit * 2 + 30);
-    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, capFloor));
-    // Forensics for the intermittent over-aging class (wt46 shell-traj
-    // splices 11m pure along-track = 100-140ms of phantom age on a 40ms
-    // link): a window past 80ms is never physical transit on such a link,
-    // so the decomposition names the source - raw fireAt gap, clock bias,
-    // and how far the cap bit.
-    if (lagMs > 80 || corrected > 80) {
-      const last = this.lagZeroLogAt.get(playerId) ?? 0;
-      if (wallNow() - last > 3000) {
-        this.lagZeroLogAt.set(playerId, wallNow());
-        logger.warn('lag window inflated', { playerId, shot: msg.shotId, wt: msg.weaponType,
-          raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
-          corrected: Number(corrected.toFixed(1)), transit: Number(transit.toFixed(1)),
-          capped: corrected > Math.max(bound, 100) ? 1 : 0, lagMs: Number(lagMs.toFixed(1)) });
-      }
+    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, capFloor, 1500));
+    this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, floor, bound, lagMs });
+    return lagMs;
+  }
+
+  /** Throttled per-player decomposition warns for the lag-window edge
+   *  cases - inflation past 80ms (never physical on a good link, the
+   *  wt46 phantom-age class), floor rescues, collapses. Extracted from
+   *  lagWindowMs for the complexity ratchet; pure observability, no
+   *  verdict logic. */
+  private noteLagForensics(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; floor: number; bound: number; lagMs: number }): void {
+    const { raw, bias, corrected, transit, floor, bound, lagMs } = w;
+    if ((lagMs > 80 || corrected > 80) && this.lagLogThrottle(playerId, 3000)) {
+      logger.warn('lag window inflated', { playerId, shot: msg.shotId, wt: msg.weaponType,
+        raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
+        corrected: Number(corrected.toFixed(1)), transit: Number(transit.toFixed(1)),
+        capped: corrected > Math.max(bound, 100) ? 1 : 0, lagMs: Number(lagMs.toFixed(1)) });
     }
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
     if (corrected < 1 && floor >= 1) {
-      // The floor just rescued a collapsed window - log the decomposition
-      // throttled per player; raw/bias/corrected say which input lied.
+      // The floor just rescued a collapsed window - the decomposition
+      // names which input lied; raw/bias/corrected are the evidence.
       this.hb('shot.lagZero');
-      const last = this.lagZeroLogAt.get(playerId) ?? 0;
-      if (wallNow() - last > 5000) {
-        this.lagZeroLogAt.set(playerId, wallNow());
+      if (this.lagLogThrottle(playerId, 5000)) {
         logger.warn('lag window rescued by floor', { playerId,
           raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
           corrected: Number(corrected.toFixed(1)), floor: Number(floor.toFixed(1)),
@@ -465,15 +465,21 @@ export class CombatHandler {
       }
     } else if (lagMs < 1) {
       this.hb('shot.lagZero');
-      const last = this.lagZeroLogAt.get(playerId) ?? 0;
-      if (wallNow() - last > 5000) {
-        this.lagZeroLogAt.set(playerId, wallNow());
+      if (this.lagLogThrottle(playerId, 5000)) {
         logger.warn('lag window collapsed', { playerId,
           raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
           corrected: Number(corrected.toFixed(1)), biasMissing: bias === undefined ? 1 : 0 });
       }
     }
-    return lagMs;
+  }
+
+  /** Per-player warn throttle for the lag forensics - true when the
+   *  window since the last emission exceeds ms (and re-stamps it). */
+  private lagLogThrottle(playerId: string, ms: number): boolean {
+    const last = this.lagZeroLogAt.get(playerId) ?? 0;
+    if (wallNow() - last <= ms) {return false;}
+    this.lagZeroLogAt.set(playerId, wallNow());
+    return true;
   }
 
   private readonly lagZeroLogAt = new Map<string, number>();
@@ -1254,6 +1260,13 @@ win.violations += 1;
       speedMult = (cdw.minSpeed + (st.speed - cdw.minSpeed) * frac) / st.speed;
       dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;
     }
+    // Tipped shell: the flat direct rides as a dmgMult addition AFTER the
+    // charge scaling - payment multiplies row direct by this scale, so
+    // +flat/row pays exactly charge-scaled + flat. The grenade does not
+    // care how hard the string was pulled.
+    if (spawn.variant === PROJVAR_TIPPED) {
+      dmgMult += TIP_FLAT_DIRECT / (getWeaponStats(spawn.wt)?.directDamage ?? 1);
+    }
     const biasMs = this.deps.uplinkBiasOf?.(playerId) ?? 0;
     const paintedOnly = paintedOnlyBirth(player, msg);
     if (paintedOnly) {
@@ -1323,6 +1336,10 @@ win.violations += 1;
       const lspec = getWeaponStats(ld)?.loadable;
       if (lspec !== undefined && lspec.into === msg.weaponType) {
         player.loadedShell = undefined;
+        // tip inversion: no substitution - the host spawns its OWN shell
+        // stamped tipped; the payload rides the variant (blast) and the
+        // dmgMult addition (flat direct) downstream.
+        if (lspec.tip === true) {return { wt: msg.weaponType!, dmgMult: 1, variant: PROJVAR_TIPPED };}
         return { wt: ld, dmgMult: lspec.dmgMult ?? 1, variant: PROJVAR_LOADED };
       }
     }

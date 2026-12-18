@@ -125,15 +125,15 @@ describe('scenario: lag window composition', () => {
     room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
     room.moveSim.feedTransit('sh', 80);
     for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', 40);}
-    // Stamp 30s in the past - the bound caps the window at the measured
-    // transit + 3*jitter + 200 (floor 400), never the stamp's depth.
+    // Stamp 30s in the past - the ceiling caps the window at 1.5s (the
+    // dodge-compression bound, postscript 28), never the stamp's depth.
     room.messages.handleMessage('sh', {
       type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
       weaponType: WeaponType.BoltLauncher,
       fireAt: wallNow() - 30_000,
     } as never);
     step(room, 2);
-    expect(lagOf(room)).toBeLessThanOrEqual(500);
+    expect(lagOf(room)).toBeLessThanOrEqual(1500);
   });
 
   it('catastrophic birth debt withholds strict direct hits but exact paint still pays', () => {
@@ -155,7 +155,12 @@ describe('scenario: lag window composition', () => {
       fireAt: wallNow() - 2500,
     } as never);
     step(room, 3);
-    expect(lastProj(room)?.paintedOnly).toBe(true);
+    // The 1.5s ceiling sweep flies the shell past the victim inside the
+    // birth fast-forward - the shell is already spent by the time step()
+    // runs. That resolution IS the new-celing anatomy pinned: a deeply
+    // aged shell must not pop into existence mid-arc for a full visible
+    // flight - it resolves its sweep and is gone.
+    expect(lastProj(room)).toBeUndefined();
     expect(room.players.getPlayer('vic')!.health).toBe(hp0);
     expect(room.health.get('shot.strictWithheld') ?? 0).toBeGreaterThan(0);
     room.messages.moves.handlePosition('sh', {

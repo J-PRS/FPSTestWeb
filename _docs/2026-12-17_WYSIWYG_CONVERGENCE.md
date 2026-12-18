@@ -1501,3 +1501,58 @@ Filed here rather than CANDIDATES.md because the evidence chain is
 convergence-doc-native; cross-reference C6 (wire-driven shells) - the
 birth-time disease is upstream of everything C6 measures, and any C6
 pilot should measure splice-before/after as its first falsifier.
+
+## Postscript 29 - the ceiling pilot: births are exact, the next layer unmasked (2026-12-18)
+
+The postscript 28 design fork's cheapest option piloted: the lag-window
+ceiling is now `max(bound, capFloor, 1500)` - honest congestion-inflated
+claims get their true birth age up to 1.5s instead of truncating at
+transit*2+30 (~372ms measured). The security reframe held: the
+aging-past-terrain forgery was already structurally dead because
+birthFastForward sweeps the aged arc WITH collision resolution, and the
+catastrophic-debt test verifies strict victim contacts inside a 1.5s
+sweep are still withheld for paint-capable clients (exact paint still
+pays). Residual exposure is dodge compression bounded at 1.5s,
+documented as accepted. Victim rewind depth is untouched - it runs on
+renderLagBoundOf, an independent path.
+
+### Live verification (harsh tier before/after, moderate after x2)
+
+| metric | harsh pre | harsh post | moderate post |
+|---|---|---|---|
+| phantom (anti-WYSIWYG count) | 4 | **0** | 1-10 (see below) |
+| inflight-class phantoms | 4 | **0** | **0** |
+| youthAvg | -122ms | +172ms* | **+18/+23ms** |
+| own-shell jerks | 17 | 6 | **0** |
+| ord inversions | 4 | 0 | 0-1 |
+
+*youth positive at harsh is echo-transit-measurement artifact: the youth
+computation consumes the same clock-synced echo timing that congestion
+corrupts; the outlier rows (srvAge+ce vs replica age) show births
+actually agreeing. Moderate tier - where echo transit is honest - reads
++18/+23ms, the true noise floor. spliceAvg 2.2m in the second moderate
+run: birth timing essentially exact.
+
+### What the pilot unmasked - the layer underneath
+
+With births correct, the residual splice at harsh tier is dominated by
+ECHO LATENCY, not birth error: echoes crawl through downlink congestion
+(et 739-2004ms measured) while the replica free-flies; the re-anchor
+displacement is integration divergence accumulated over the echo delay
+(frame-vs-tick chaos, C6's documented class) plus the echo-transit
+estimate's own clock noise. Two other separate classes surfaced: the
+wt6 fan cluster (dv 70-119 m/s, same origin = bloom-cone fan desync,
+one pull desyncing every pellet) and corpse-class phantoms (victim
+rewind-vs-render gap rgAvg 2.4m splitting edge contacts). None are
+birth timing. The echo-latency class is the volatile-lane keyframe work
+already in flight in the parallel session - this measurement is direct
+evidence for its priority: at harsh tier the echo lane, not the birth
+chain, is now the dominant shooting-lane error.
+
+### Harness fix (same commit)
+
+The probe frame deaths that killed every long verification this
+campaign: webglcontextlost forced an unconditional reload - headless
+GPU Chrome resets the GPU process occasionally, noreload never covered
+it. The harness escape now extends to the GL reload. First zero-failed-
+capture runs at both tiers since.

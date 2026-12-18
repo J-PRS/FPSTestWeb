@@ -897,6 +897,10 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   }
   renderer.domElement.addEventListener('webglcontextlost', (e): void => {
     e.preventDefault();
+    // Controlled localhost probes must survive a GPU-process reset like
+    // they survive WAN blackholes - a reload loses the accumulation
+    // frame and every census with it. Production keeps the reload.
+    if (urlParams.has('noreload') && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {return;}
     window.location.reload();
   });
 

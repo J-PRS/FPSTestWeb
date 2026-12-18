@@ -52,28 +52,33 @@ describe('lagWindowMs envelope', (): void => {
     expect(lagWindow(NOW - 5)).toBeCloseTo(30, 6);
   });
 
-  it('caps runaway inflation at transit + 3*tvar + 60 on jittery links', (): void => {
+  it('deep forgery caps at the 1500ms dodge-compression ceiling', (): void => {
     setWallNow((): number => NOW);
-    // 40+15+60 = 115ms cap - a forged or batched 300ms fireAt may not
-    // over-age past it (over-aging is strictly worse than under-aging).
+    // A 5s-old stamp is never honest transit - the ceiling clamps it to
+    // 1.5s regardless of link quality. Below the ceiling the window is
+    // the claim's own measurement: blackout-tail claims really are that
+    // old (postscript 28), and truncating them under-aged births by the
+    // truncation. The aging-past-terrain forgery this cap once covered
+    // is structurally dead (birthFastForward sweeps with collision).
     const { lagWindow } = handlerWith({ transit: 40, tvar: 5, bias: 0 });
-    expect(lagWindow(NOW - 300)).toBeCloseTo(115, 6);
+    expect(lagWindow(NOW - 5000)).toBeCloseTo(1500, 6);
   });
 
-  it('capFloor keeps at least 40ms of headroom on perfect links', (): void => {
+  it('mid-range inflation passes through unclamped even on perfect links', (): void => {
     setWallNow((): number => NOW);
-    // LAN-grade link: transit 1ms, no jitter. bound = 1+0+60 = 61 but
-    // capFloor = max(40, 1*2+30) = 40 - cap is max(bound, capFloor) = 61.
+    // LAN-grade link, a 200ms window: OS batching/GC/tab throttle really
+    // park claims that long, and the shell honestly flew meanwhile -
+    // granting the measurement is correct; only the 1500 ceiling binds.
     const { lagWindow } = handlerWith({ transit: 1, tvar: 0, bias: 0 });
-    expect(lagWindow(NOW - 200)).toBeCloseTo(61, 6);
+    expect(lagWindow(NOW - 200)).toBeCloseTo(200, 6);
   });
 
-  it('capFloor scales with slow links so one resend round-trip fits', (): void => {
+  it('congestion-scale inflation passes through on slow links', (): void => {
     setWallNow((): number => NOW);
-    // 150ms transit, jitter 30: bound = 150+90+60 = 300; capFloor =
-    // max(40, 300+30) = 330 - the resend-scaled floor dominates.
+    // 150ms transit link, a 500ms window: a loss-reorder episode's true
+    // transit - granted in full under the ceiling.
     const { lagWindow } = handlerWith({ transit: 150, tvar: 30, bias: 0 });
-    expect(lagWindow(NOW - 500)).toBeCloseTo(330, 6);
+    expect(lagWindow(NOW - 500)).toBeCloseTo(500, 6);
   });
 
   it('missing fireAt is a zero window, not a crash', (): void => {
