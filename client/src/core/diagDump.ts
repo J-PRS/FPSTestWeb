@@ -57,6 +57,23 @@ export function noteDeploy(line: string): void {
 export const fmt = (v: { x: number; y: number; z: number }): string =>
   `(${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)})`;
 
+/** Player/object hash-validation census. The counters live here because
+ *  the dump is the bug-report surface; stateDebug owns the transitions. */
+export const stateHashDiag = {
+  checks: 0,
+  mismatches: 0,
+  transient: 0,
+  requests: 0,
+  reqPlayer: 0,
+  reqObject: 0,
+  cooldown: 0,
+  stale: 0,
+  causal: 0,
+  desync: 0,
+  combatLag: 0,
+  noDiff: 0,
+};
+
 /** Chrome-only JS heap gauge - absent in Firefox/Safari, so the line
  *  degrades to nothing instead of lying. */
 function heapLine(): string {
@@ -551,6 +568,7 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // Netcode census - corrections/claim verdicts answer "why did it
   // rubberband / why didn't that hit land" before the row dumps.
   lines.push(...netProbeLines());
+  lines.push(`statehash: chk=${stateHashDiag.checks} mm=${stateHashDiag.mismatches} transient=${stateHashDiag.transient} req=${stateHashDiag.requests} playerReq=${stateHashDiag.reqPlayer} objReq=${stateHashDiag.reqObject} cool=${stateHashDiag.cooldown} stale=${stateHashDiag.stale} causal=${stateHashDiag.causal} desync=${stateHashDiag.desync} combatLag=${stateHashDiag.combatLag} noDiff=${stateHashDiag.noDiff}`);
   // Prediction-parity ledger - misses where wire truth disagreed with a
   // local prediction (blast echoes, pickup rests, unprompted shoves).
   lines.push(...parityLines());
