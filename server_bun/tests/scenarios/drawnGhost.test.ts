@@ -46,6 +46,25 @@ describe('scenario: drawn-ghost aim report', () => {
     expect(room.players.getPlayer('sh')?.aimGhosts?.get('vic')?.z).toBe(4);
   });
 
+  it('re-reporting a shot refreshes its eviction recency at the cap', () => {
+    const { room, sh } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const report = (seq: number, shot: string): void => {
+      room.messages.moves.handlePosition('sh', {
+        type: 'position',
+        position: Object.assign({}, sh), rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+        seq, aim: { wid: 7, x: 0, y: 31, z: 4, shot },
+      });
+    };
+    for (let i = 0; i < 32; i += 1) {report(i + 1, `shot${i}`);}
+    report(33, 'shot0');
+    report(34, 'shot32');
+    const shots = room.players.getPlayer('sh')?.aimGhostShots;
+    expect(shots?.has('vic|shot0')).toBe(true);
+    expect(shots?.has('vic|shot1')).toBe(false);
+  });
+
 });
 
 describe('scenario: shot-exact drawn-ghost reports', () => {
