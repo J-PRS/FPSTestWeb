@@ -57,6 +57,30 @@ describe('spawn pacing', () => {
       .toBe(ids.length - 1 - MessageHandler.JOIN_INLINE_SEATS);
   });
 
+  test('a ready-held seat stays queued for this joiner and admits after release', () => {
+    const room = mkRoom({}, 'dm');
+    const ids = roster(room, 8);
+    const joiner = ids[0]!;
+    const heldId = ids[7]!;
+    room.players.holdSpawn(heldId);
+    const sent: ServerMessage[] = [];
+    const orig = room.connections.sendToPlayer;
+    room.connections.sendToPlayer = (pid, m): void => { if (pid === joiner) {sent.push(m);} else {orig.call(room.connections, pid, m);} };
+    seat(room, joiner);
+
+    room.messages.sendWorldState(joiner);
+    const gs = sent.find((m): boolean => m.type === 'gameState') as unknown as { players: { id: string }[] };
+    expect(gs.players.some((p): boolean => p.id === heldId)).toBe(false);
+    expect(room.admitPending.get(joiner)?.has(heldId)).toBe(true);
+
+    const fanout = mkFanout();
+    drain(room, fanout);
+    expect(sent.some((m): boolean => m.type === 'playerJoined' && (m as { playerId: string }).playerId === heldId)).toBe(false);
+    room.releaseReady(heldId);
+    drain(room, fanout);
+    expect(sent.some((m): boolean => m.type === 'playerJoined' && (m as { playerId: string }).playerId === heldId)).toBe(true);
+  });
+
   test('ADMIT_PER_TICK caps the drain - a 5-seat backlog admits 4 then 1', () => {
     const room = mkRoom({}, 'dm');
     const ids = roster(room, 6);
