@@ -1739,3 +1739,56 @@ forward-snap paradigm without latency cost (smaller offset absorption
 windows, velocity-aware blending). interpWire should either be wired
 in as a debug-only comparison mode or deleted - dead render paths in
 the hottest file in the client are cost without information.
+
+## Postscript 33 - the epoch-mismatch anomaly: a non-chaos splice class surfaces (2026-12-18)
+
+The disc-pinned control census (pinweap=1, harsh tier - the non-chaos
+floor measurement) died to the harness at t120 before its final diag,
+but its console rows surfaced a genuinely new anatomy that changes the
+residual-map:
+
+```
+bind-splice outlier 51.0m wt=1 birthErr=0.0m dv=0.0m/s(along=0.0,perp=0.0) spd=88
+[GLITCH:parity-traj-epoch] {"wt":1,"self":0,"age":5.4,"sa":4.5,"bind":0.5}
+```
+
+A flat-flying disc with ZERO birth position error AND ZERO velocity
+divergence producing a 51m splice. State identical, positions 51m
+apart: the comparison is happening at mismatched EPOCHS. No chaos
+needed - this class exists independently of bounce divergence, and it
+may be polluting every splice statistic measured to date.
+
+### What is established
+
+- `localTrajProbe` measures at destroy-edge arrival: epoch = srvAge -
+  lp.age, ballistic back-projection when |epoch| < 0.75, glitch class
+  beyond. The back-projection is structurally sound, but the epoch
+  itself carries the destroy-edge transit (replica keeps aging while
+  the edge flies) - at harsh tier transits of 0.6-0.8s sit exactly at
+  the 0.75 gate, so part of the glitch population is transit artifact,
+  not desync.
+- The replica never re-seeds its age clock at bind: reanchorTo projects
+  echo state forward by (targetAge - stateAge) using the replica's OWN
+  age as truth. If the replica's birth-to-click and the server's
+  rewound birth differ by any residual, the age offset is permanent and
+  every downstream epoch comparison inherits it.
+- The GLITCH row (age 5.4 vs sa 4.5 = epoch -0.9s) is consistent with
+  EITHER pure destroy-edge transit (~0.9s blackouts happen at harsh)
+  OR real permanent age offset. The measurement as built cannot
+  distinguish them - that is the defect to fix first.
+
+### The next investigation, scoped
+
+1. Make the epoch measurement transit-correct: compare replica age at
+   destroy-arrival against srvAge + measured edge transit (the pong
+   channel knows downlink latency), or stamp the edge with serverNow
+   and compute age-at-death-in-arrival-frame. One-line-class change,
+   kills the artifact half of the glitch population.
+2. Then whatever survives IS the real age desync - candidate source:
+   the fast-forward window (server shells born pre-aged by lagS while
+   replicas start at 0 - if click-to-server-birth reconstruction is off
+   by any residual, the offset is permanent).
+3. Until then: treat all splice statistics as epoch-noise-polluted
+   upper bounds. The 2.2m moderate-tier floor probably IS honest
+   (small transits), but harsh-tier splice magnitudes are inflated by
+   an unknown artifact share.
