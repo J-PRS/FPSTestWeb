@@ -603,13 +603,14 @@ export class ConnectionManager {
    *  bypass reliable retransmission/HoL delay. Projectile lifecycle needs
    *  an explicit client dedupe capability; hit edges are already idempotent
    *  through their monotone seq on every binary-hit-capable client. */
-  private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): void {
+  private sendRedundantVolatile(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, capOk = false): void {
     const caps = ws.data.clientCaps;
     let ok = false;
     if (data[1] === WIRE_PROJSPAWN) {ok = caps?.projspawnDup === 1;}
     else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
     else if (data[1] === WIRE_PROJBOUNCE) {ok = caps?.projbounceDup === 1;}
     else if (data[1] === WIRE_HIT) {ok = data.byteLength >= 19 && (data[14]! & 2) !== 0;} // seq flag
+    else if (data[1] === WIRE_JSON) {ok = capOk;} // teleport relay - caller already checked teleportDup
     if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
     // One co-located copy still dies inside the same loss burst. Spaced
@@ -817,9 +818,24 @@ export class ConnectionManager {
     }
   }
 
+  /** A declared teleport must beat the volatile tick carrying the reseat.
+   *  The reliable copy is the ordered fallback; capable clients dedupe the
+   *  identical ev, so the path-diverse copies are idempotent. */
+  private relayTeleportVolatile(type: string, data: string, excludePlayerId?: string): void {
+    if (type !== 'teleport') {return;}
+    const bin = encodeWireJson(data);
+    this.connections.forEach((ws, pid): void => {
+      if (pid !== excludePlayerId && ws.readyState === 1 && ws.data.clientCaps?.teleportDup === 1) {
+        this.sendRedundantVolatile(pid, ws, bin, true);
+      }
+    });
+  }
+
   broadcast(msg: ServerMessage, excludePlayerId?: string): void {
     const f = this.frame(msg, undefined, excludePlayerId);
-    if (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has((msg as { type: string }).type))) {
+    const {type} = (msg as { type: string });
+    this.relayTeleportVolatile(type, f.data, excludePlayerId);
+    if (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has(type))) {
       const bin = encodeWireJson(f.data);
       for (const pid of this.connections.keys()) {
         if (pid === excludePlayerId) {continue;}
@@ -831,7 +847,6 @@ export class ConnectionManager {
     if (WIRESPY && (msg as { type?: string }).type === 'projectileCreated') {
       logger.warn('wirespy broadcast', { type: 'projectileCreated', conns: [...this.connections.keys()] });
     }
-    const {type} = (msg as { type: string });
     const critical = !VOLATILE_TYPES.has(type) && !NONCRITICAL_BROADCAST_JSON.has(type);
     if (!critical && ConnectionManager.publishFns.size > 0 && this.topic && excludePlayerId === undefined && this.pubbed.size > 0) {
       for (const pub of ConnectionManager.publishFns) {pub(this.topic, f.data);}

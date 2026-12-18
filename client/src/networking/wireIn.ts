@@ -84,6 +84,10 @@ export class WireIn {
    *  resumeSeq on a token-carrying join so the server replays only the
    *  missed frames. */
   private lastEv = 0;
+  /** Highest reliable ev applied for a teleport per player. Volatile
+   *  copies intentionally overtake the reliable lane; exact same-ev
+   *  copies must never re-seat the body twice after it has moved on. */
+  private readonly teleportEvs = new Map<string, number>();
   /** Reconnect grace lets the server replay in-flight playerHit events -
    *  seq is per-room monotonic so a stale re-delivery can't double-apply.
    *  Reset on disconnect/gameState: a new room's seq restarts at 1, and a
@@ -145,6 +149,7 @@ export class WireIn {
     this.projSpawnDupeRing.length = 0;
     this.projGoneDupes.clear();
     this.projBounceAges.clear();
+    this.teleportEvs.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -258,16 +263,18 @@ this.handlerThrows += 1;
    *  token capture, health-event ring, declared-verb field check. */
   private noteWireMeta(data: ServerMessage): void {
     // Offset cursor: every reliable frame carries a room-scoped `ev`.
-    // Replays only ever carry seq > our watermark, so tracking the max
-    // doubles as the dup guard if a transport ever re-delivers.
+    // Replays only ever carry seq > our watermark; volatile copies are
+    // lane-tagged and must not advance replay progress past unseen reliable events.
     const {ev} = (data as ServerMessage & { ev?: number });
-    if (ev !== undefined && ev > this.lastEv) {this.lastEv = ev;}
+    const datagramCopy = (data as ServerMessage & { _dg?: number })._dg === 1;
+    if (ev !== undefined && !datagramCopy && ev > this.lastEv) {this.lastEv = ev;}
     // Capture the server-issued session token for future reconnects.
     // gameState also re-seeds the ev watermark: `ev` is room-scoped, so a
     // room hop or fresh join must adopt THIS room's seq, not max() against
     // a stale watermark from the old room.
     if (data?.type === 'gameState') {
       if (ev !== undefined) {this.lastEv = ev;}
+      this.teleportEvs.clear();
       if (typeof data.sessionToken === 'string') {this.h.acceptSessionToken(data.sessionToken);}
     }
     if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {
@@ -307,9 +314,11 @@ this.handlerThrows += 1;
    *  the datagram lane must measure the clock at wire arrival, not at
    *  main-thread dispatch, or the drain wait lands in the clock offset. */
   private binRxAt: number | undefined;
+  private binLane: 'dg' | 'rel' | undefined;
 
-  binary(data: Uint8Array, rxAt?: number): void {
+  binary(data: Uint8Array, rxAt?: number, lane?: 'dg' | 'rel'): void {
     if (rxAt !== undefined) {this.binRxAt = rxAt;}
+    this.binLane = lane;
     if (this.gate(data)) {return;}
     this.lastBinRxAt = Date.now();
     this.lastLiveRxAt = Date.now();
@@ -330,7 +339,11 @@ this.handlerThrows += 1;
   private onWireJson(data: Uint8Array): void {
     const text = decodeWireJson(data);
     if (text === null) {return;}
-    try { this.message(JSON.parse(text), undefined, this.binRxAt); }
+    try {
+      const msg = JSON.parse(text) as ServerMessage;
+      if (this.binLane === 'dg') {(msg as ServerMessage & { _dg?: number })._dg = 1;}
+      this.message(msg, undefined, this.binRxAt);
+    }
     catch (error) {this.handlerThrows += 1; logger.warn(`wire-json subframe failed: ${error instanceof Error ? error.message : String(error)}`);}
   }
 
@@ -604,7 +617,15 @@ this.handlerThrows += 1;
     inputSync: (data): void => this.h.resendInputs(data.lastSeq),
     uplinkStall: (): void => this.h.onUplinkStall(),
     claimAck: (data): void => this.h.ackClaim(data),
-    teleport: (data): void | undefined => this.h.onRemoteTeleport?.(data.playerId, data.position, data.velocity),
+    teleport: (data): void | undefined => {
+      const {ev} = (data as ServerMessage & { ev?: number });
+      if (ev !== undefined) {
+        const last = this.teleportEvs.get(data.playerId);
+        if (last !== undefined && ev <= last) {return undefined;}
+        this.teleportEvs.set(data.playerId, ev);
+      }
+      return this.h.onRemoteTeleport?.(data.playerId, data.position, data.velocity);
+    },
     ballSpawn: (data): void | undefined => this.h.onBallSpawn?.(data),
     ballSegment: (data): void | undefined => this.h.onBallSegment?.(data),
     ballDie: (data): void | undefined => this.h.onBallDie?.(data),

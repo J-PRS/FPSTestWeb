@@ -4,11 +4,12 @@ import { WireIn } from '../networking/wireIn.js';
 import { encodeBatch, encodeHit, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][] } {
   const kills: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
   const hits: any[][] = [];
+  const teleports: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -28,8 +29,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     onProjectileCreated: (...args: any[]): void => { created.push(args); },
     onProjectileDestroyed: (...args: any[]): void => { destroyed.push(args); },
     onPlayerHit: (...args: any[]): void => { hits.push(args); },
+    onRemoteTeleport: (...args: any[]): void => { teleports.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed, hits };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -94,6 +96,27 @@ describe('wire-id event/gameState race', (): void => {
     wire.resetForReconnect();
     wire.binary(edge);
     expect(destroyed).toHaveLength(2);
+  });
+
+  it('dedupes exact redundant teleport copies by reliable ev', (): void => {
+    const { wire, teleports } = makeWire();
+    const edge = {
+      type: 'teleport', playerId: 'target', ev: 44,
+      position: { x: 10, y: 60, z: 2 }, velocity: { x: 0, y: 0, z: 0 },
+    } as unknown as ServerMessage;
+    const binEdge = encodeWireJson(JSON.stringify(edge));
+    wire.binary(binEdge, undefined, 'dg');
+    wire.binary(binEdge, undefined, 'dg');
+    expect(teleports).toHaveLength(1);
+    expect(wire.evWatermark).toBe(0); // volatile proof is not reliable replay progress
+    wire.message(edge);
+    expect(teleports).toHaveLength(1);
+    expect(wire.evWatermark).toBe(44);
+    wire.message(Object.assign({}, edge, { ev: 45 }) as ServerMessage);
+    expect(teleports).toHaveLength(2);
+    wire.resetForReconnect();
+    wire.message(edge);
+    expect(teleports).toHaveLength(3);
   });
 
   it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {

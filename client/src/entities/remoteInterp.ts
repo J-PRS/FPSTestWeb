@@ -12,6 +12,7 @@ import { SnapshotBuffer } from './remoteSnapshots.js';
 import { monitorOn, violation } from '../core/liveMonitor.js';
 
 const logger = new ChildLogger('RemotePlayer');
+const predictionAgeMs = (lastPredictAt: number): number | undefined => lastPredictAt === -Infinity ? undefined : Math.round(Date.now() - lastPredictAt);
 
 /**
  * RemoteInterp - the netcode half of RemotePlayer: snapshot ingestion,
@@ -248,12 +249,21 @@ export class RemoteInterp {
       // single-impulse budget the teleport gate uses. One-impulse jumps
       // are blast victims; two-plus is a genuine undeclared reseat.
       if (jumpDist > spd * jumpSpanSec + 60 * jumpSpanSec + 6) {
+        const dy = targetPosition.y - this.lastServerPosition.y;
+        const xz = Math.hypot(targetPosition.x - this.lastServerPosition.x, targetPosition.z - this.lastServerPosition.z);
         // oxlint-disable-next-line no-console -- GLITCH probe feed
         console.error(`[GLITCH:dbgwire-jump] ${JSON.stringify({
           id: this.h.playerId,
           dM: Number(jumpDist.toFixed(1)),
           spanMs: Math.round(jumpSpanSec * 1000),
           spd: Number(spd.toFixed(1)),
+          prevSpd: Number(this.h.serverVelocity.length().toFixed(1)),
+          xz: Number(xz.toFixed(1)),
+          dy: Number(dy.toFixed(1)),
+          predMs: predictionAgeMs(this.lastPredictAt),
+          wireAge: Math.round(this.net.newestArrivalAgeMs),
+          delay: Math.round(this.net.interpDelay),
+          sim: this._simulating,
         })}`);
       }
       this.net.clear();

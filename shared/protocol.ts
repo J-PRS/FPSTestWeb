@@ -126,7 +126,7 @@ export type ClientMessage =
       /** Client capability bits. Absent means legacy: correctness-critical
        *  redundant wire copies stay off unless the client declares the
        *  dedupe/lifecycle behavior that makes them idempotent. */
-      caps?: { projspawnDup?: 1; projgoneDup?: 1; projbounceDup?: 1; paintEvidence?: 1 } }
+      caps?: { projspawnDup?: 1; projgoneDup?: 1; projbounceDup?: 1; teleportDup?: 1; paintEvidence?: 1 } }
   // input rides every volatile frame as held state - a superseding
   // stream where loss costs nothing (the next frame carries the same
   // state). On unordered lanes the position seq gates staleness.
