@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, SERVER_TICK_MS, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, SERVER_TICK_MS, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, WIRE_KILL, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT, WIRE_E_JUMP, WIRE_E_JET, WIRE_E_LANDED, WIRE_E_SHOT, WIRE_E_KNOCK, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -108,8 +108,15 @@ const NONCRITICAL_BROADCAST_JSON = new Set(['matchNotice', 'chat', 'serverWarn',
  *  hot path cost a map lookup every send. */
 const WIRESPY = typeof process !== 'undefined' && Boolean(process.env.FPS_WIRESPY);
 
-type JournalEntry = { seq: number; data: string | Uint8Array; only?: string; exclude?: string; volatile?: boolean; ttl?: number; at: number };
+type JournalEntry = { seq: number; data: string | Uint8Array; only?: string; exclude?: string; volatile?: boolean; ttl?: number; at: number; kind?: string };
 type JournalTombstone = Omit<JournalEntry, 'data'>;
+
+const JOURNAL_BIN_KIND: Record<number, string> = {
+  [WIRE_PROJSPAWN]: 'projspawn', [WIRE_PROJGONE]: 'projgone', [WIRE_PROJBOUNCE]: 'projbounce',
+  [WIRE_HIT]: 'hit', [WIRE_KILL]: 'kill', [WIRE_JUMP]: 'jump', [WIRE_JETPACK]: 'jetpack', [WIRE_SHOT]: 'shot',
+  [WIRE_E_JUMP]: 'ejump', [WIRE_E_JET]: 'ejet', [WIRE_E_LANDED]: 'elanded', [WIRE_E_SHOT]: 'eshot', [WIRE_E_KNOCK]: 'knockback',
+};
+const journalBinKind = (tag: number | undefined): string => JOURNAL_BIN_KIND[tag ?? -1] ?? `bin${tag ?? '?'}`;
 
 export class ConnectionManager {
   /** uWS native fanout: identical payloads (reliable broadcasts, ball
@@ -346,7 +353,7 @@ export class ConnectionManager {
    *  gets gameState truth but loses event history (kills, flag edges,
    *  chat). Counted so an undersized journal is visible, not silent. */
   reclaimGap = 0;
-  onReclaimGap?: (playerId: string, missed: number) => void;
+  onReclaimGap?: (playerId: string, missed: number, byKind?: ReadonlyMap<string, number>) => void;
   /** Sockets closed by the drown drain -- room health counts each via the
    *  callback so a pathological client shows up in the counters, not
    *  just the close log. */
@@ -447,7 +454,7 @@ export class ConnectionManager {
     const n = this.journal.length - ConnectionManager.JOURNAL_MAX;
     const dropped = this.journal.splice(0, n);
     for (const e of dropped) {
-      this.journalTombstones.push({ seq: e.seq, only: e.only, exclude: e.exclude, volatile: e.volatile, ttl: e.ttl, at: e.at });
+      this.journalTombstones.push({ seq: e.seq, only: e.only, exclude: e.exclude, volatile: e.volatile, ttl: e.ttl, at: e.at, kind: e.kind });
     }
     if (this.journalTombstones.length > ConnectionManager.TOMBSTONE_MAX) {
       this.journalTombstones.splice(0, this.journalTombstones.length - ConnectionManager.TOMBSTONE_MAX);
@@ -476,7 +483,7 @@ export class ConnectionManager {
     if (!NO_JOURNAL_TYPES.has((msg as { type: string }).type)) {
       const volatile_ = VOLATILE_TYPES.has((msg as { type: string }).type);
       const ttl = volatile_ ? VOLATILE_TTL_MS : COSMETIC_TTL.get((msg as { type: string }).type);
-      this.pushJournal({ seq, data, only, exclude, volatile: volatile_, ttl, at: wallNow() });
+      this.pushJournal({ seq, data, only, exclude, volatile: volatile_, ttl, at: wallNow(), kind: (msg as { type: string }).type });
     }
     return { data, kind: `j:${(msg as { type: string }).type}` };
   }
@@ -489,7 +496,7 @@ export class ConnectionManager {
     this.outSeq += 1;
     // slice() -- emit-time frames live in the shared evScratch ring and
     // recycle after ~128 encodes; the journal retains until replay.
-    this.pushJournal({ seq: this.outSeq, data: data.slice(), only, exclude, volatile: volatile_, ttl: volatile_ ? VOLATILE_TTL_MS : undefined, at: wallNow() });
+    this.pushJournal({ seq: this.outSeq, data: data.slice(), only, exclude, volatile: volatile_, ttl: volatile_ ? VOLATILE_TTL_MS : undefined, at: wallNow(), kind: journalBinKind(data[1]) });
   }
 
   /** Reclaim replay -- frames addressed to everyone or to this player that
@@ -510,15 +517,20 @@ export class ConnectionManager {
       e.seq > fromSeq && !stale(e) && addressed(e);
     // Sequence numbers are not frame existence: no-journal echoes consume
     // ev values too. Count only tombstones of real journaled frames this
-    // recipient can no longer replay.
+    // recipient can no longer replay, attributed by durability + wire kind
+    // or the aggregate stays a meaningless soup of hits, chat, and rosters.
     let missed = 0;
+    const missedByKind = new Map<string, number>();
+    const noteMissed = (e: JournalTombstone): void => {
+      missed += 1;
+      const kind = (e.kind ?? 'unknown').replaceAll(':', '.');
+      const key = `${e.volatile === true ? 'v' : 'd'}.${kind}`;
+      missedByKind.set(key, (missedByKind.get(key) ?? 0) + 1);
+    };
     for (const e of this.journalTombstones) {
-      if (e.seq < oldest && eligible(e)) {missed += 1;}
+      if (e.seq < oldest && eligible(e)) {noteMissed(e);}
     }
-    if (missed > 0) {
-      this.reclaimGap += missed;
-      this.onReclaimGap?.(playerId, missed);
-    }
+    let truncated = 0;
     const pump = (): void => {
       for (const e of this.journal) {
         if (e.seq <= fromSeq) {continue;}
@@ -533,17 +545,19 @@ export class ConnectionManager {
           // silently jumps past kills/chat it never saw.
           for (const rest of this.journal) {
             if (rest.seq < e.seq || !eligible(rest)) {continue;}
-            this.reclaimGap += 1; truncated += 1;
+            noteMissed(rest); truncated += 1;
           }
-          if (truncated > 0) {this.onReclaimGap?.(playerId, truncated);}
           break;
         }
         this.sendReliable(playerId, ws, e.data);
         n += 1;
       }
     };
-    let truncated = 0;
     if (typeof ws.cork === 'function') { ws.cork(pump); } else { pump(); }
+    if (missed > 0) {
+      this.reclaimGap += missed;
+      this.onReclaimGap?.(playerId, missed, missedByKind);
+    }
     if (n > 0 || skippedStale > 0 || truncated > 0) {logger.info('reclaim replay', { playerId, fromSeq, replayed: n, skippedStale, truncated });}
     return n;
   }

@@ -817,7 +817,11 @@ export class Room {
     // Reclaim desync accounting  -  journal wraps and reclaim gaps are the
     // only ways a reconnected client silently loses event history.
     this.connections.onJournalWrap = (n): void => this.healthBump('journalWrap', n);
-    this.connections.onReclaimGap = (_pid, n): void => this.healthBump('reclaimGap', n);
+    this.connections.onReclaimGap = (_pid, n, byKind): void => {
+      this.healthBump('reclaimGap', n);
+      if (!byKind) {return;}
+      for (const [kind, count] of byKind) {this.healthBump(`reclaimGap.${kind}`, count);}
+    };
     // A drowned socket is a client-side or path failure  -  count each
     // forced close so it shows in room health, not just the close log.
     this.connections.onDrowned = (): void => this.healthBump('drownedSock', 1);
