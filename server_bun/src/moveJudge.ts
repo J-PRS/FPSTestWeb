@@ -127,6 +127,8 @@ export interface Shadow {
    *  them so they honestly report the corpse position with fresh seqs
    *  the stale-epoch check can't catch. */
   resyncAt: number;
+  /** Divergence-forensics rate limiter - one 'shadow divergence' line/sec/player. */
+  divLogAt?: number;
   /** Step-count residue - simTicks counts MoveSim.STEP quanta; the
    *  fraction of a step dt didn't complete carries into the next tick. */
   acc: number;
@@ -344,6 +346,24 @@ export class MoveJudge {
    *  lifecycle explicit: every report lands in exactly one phase, and
    *  only 'judge' reads the divergence math. 'gap-young' still judges -
    *  it only suppresses banking (see below). */
+  /** Divergence forensics (2026-12-18): the echo-loop primer hunt needs
+   *  the growth curve, not just the severe-end snapshot. vgap is the
+   *  discriminator: velocity adoption re-syncs every judged report, so
+   *  a zero vgap with large dist means a frozen positional offset the
+   *  open-loop design never reclaims - the measured signature so far. */
+  private logDivergence(playerId: string, s: MoveState, pos: Vec3Like, m: { vel: Vec3Like | undefined; dist: number; tol: number; phase: string }): void {
+    const { vel, dist, tol, phase } = m;
+    const vgap = vel ? dhypot3(vel.x - s.vel.x, vel.y - s.vel.y, vel.z - s.vel.z).toFixed(1) : '?';
+    logger.warn('shadow divergence', {
+      playerId, dist: dist.toFixed(1), tol: tol.toFixed(1), vgap,
+      simPos: `${s.pos.x.toFixed(1)},${s.pos.y.toFixed(1)},${s.pos.z.toFixed(1)}`,
+      repPos: `${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}`,
+      simVel: `${s.vel.x.toFixed(1)},${s.vel.y.toFixed(1)},${s.vel.z.toFixed(1)}`,
+      repVel: vel ? `${vel.x.toFixed(1)},${vel.y.toFixed(1)},${vel.z.toFixed(1)}` : '?',
+      phase,
+    });
+  }
+
   private gatePhase(sh: Shadow, reportInputSeq: number | undefined): 'grace' | 'seed' | 'stale-epoch' | 'parked-defer' | 'gap-young' | 'judge' {
     // Stale in-flight reports after a re-seat (room hop): the old seat
     // kept reporting until the client saw gameState - those frames would
@@ -502,6 +522,19 @@ export class MoveJudge {
       if (d < dist) {dist = d;}
     }
     if (dist <= tol) {return null;}
+
+    // Divergence forensics (2026-12-18): the echo-loop primer hunt needs
+    // the growth curve, not just the severe-end snapshot. Rate-limited
+    // per player - one line per second at most, only past 20m where
+    // honest drift (15m documented) stops explaining it. velGap is the
+    // discriminator: velocity adoption re-syncs every judged report, so
+    // a large velGap means the adoption itself is being skipped/undone,
+    // while a small velGap with large dist means a frozen positional
+    // offset the open-loop design never reclaims.
+    if (dist > 20 && reportNow - (sh.divLogAt ?? 0) > 1000) {
+      sh.divLogAt = reportNow;
+      this.logDivergence(playerId, s, pos, { vel: opts.vel, dist, tol, phase });
+    }
 
     // Young-gap reports get corrected like any over-tolerance drift but
     // bank nothing - the producing input may still be in flight, and a
