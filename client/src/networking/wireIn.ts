@@ -124,7 +124,7 @@ export class WireIn {
 
   /** Ring of recent health-affecting events - read by the desync dump so a
    *  hash mismatch says WHICH event diverged, not just that one did. */
-  private readonly recentHealthEvents: { type: string; t: number; detail: string }[] = [];
+  private readonly recentHealthEvents: { type: string; t: number; detail: string; serverMs?: number }[] = [];
   private static readonly HEALTH_EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'buff', 'heal']);
 
   constructor(private readonly h: NetworkManager) {}
@@ -141,7 +141,7 @@ export class WireIn {
   /** Wire handlers that threw mid-message (contained, counted - see dispatch). */
   handlerThrows = 0;
 
-  recentEvents(): readonly { type: string; t: number; detail: string }[] {
+  recentEvents(): readonly { type: string; t: number; detail: string; serverMs?: number }[] {
     return this.recentHealthEvents;
   }
 
@@ -278,7 +278,8 @@ this.handlerThrows += 1;
 
   private noteHealthEvent(data: ServerMessage): void {
     if (this.recentHealthEvents.length >= 24) {this.recentHealthEvents.shift();}
-    this.recentHealthEvents.push({ type: data.type, t: Date.now(), detail: this.healthDetail(data as Record<string, unknown>) });
+    const d = data as { serverMs?: number; reseatMs?: number };
+    this.recentHealthEvents.push({ type: data.type, t: Date.now(), detail: this.healthDetail(data as Record<string, unknown>), serverMs: d.serverMs ?? d.reseatMs });
   }
 
   /** Per-message bookkeeping that isn't dispatch: ev watermark, session

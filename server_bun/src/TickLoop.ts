@@ -1,6 +1,6 @@
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
-import { computeStateHash, replicaHash } from '../../shared/stateHash.ts';
+import { computeWireStateHash, replicaHash } from '../../shared/stateHash.ts';
 import { WORLD_MODEL, kindFields, type WorldKindDecl } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
@@ -594,6 +594,6 @@ this.statusRepeatCount += 1;
       if ((p.status & STATUS.CLOAK) !== 0 && (room.moveSim.energyOf(id) ?? 1) > 0) {continue;}
       flat.set(id, { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead });
     }
-    return computeStateHash(flat);
+    return computeWireStateHash(flat);
   }
 }

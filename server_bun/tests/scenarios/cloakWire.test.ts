@@ -3,7 +3,7 @@ import { mkRoom, pin, seat, twoPlayers } from './harness.ts';
 import { decodeTickFrame, type WireTickPlayer, type TickDecodePool } from '../../../shared/wire.ts';
 import { TickFanout, type FanoutMetrics } from '../../src/tickRecords.ts';
 import { TickLoop } from '../../src/TickLoop.ts';
-import { computeStateHash } from '../../../shared/stateHash.ts';
+import { computeWireStateHash } from '../../../shared/stateHash.ts';
 import { STATUS } from '../../../shared/status.ts';
 import { simMs, simNow } from '../../src/simClock.ts';
 import { wallNow } from '../../src/wallClock.ts';
@@ -104,8 +104,8 @@ describe('scenario: cloak wire secrecy', () => {
       all.set(id, row);
       if (id !== b.id) {flat.set(id, row);}
     }
-    expect(wireHash).toBe(computeStateHash(flat));
-    expect(wireHash).not.toBe(computeStateHash(all));
+    expect(wireHash).toBe(computeWireStateHash(flat));
+    expect(wireHash).not.toBe(computeWireStateHash(all));
 
     const frames: unknown[] = [];
     room.connections.register(a.id, {
