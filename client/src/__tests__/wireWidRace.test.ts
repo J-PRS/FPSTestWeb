@@ -177,7 +177,7 @@ describe('wire lifecycle ordering', (): void => {
   });
 
   it('uses a tick-carried reseat floor to snap when the declared edge loses the volatile race', (): void => {
-    const { wire, teleports, updates } = makeWire();
+    const { wire, teleports, respawns, updates } = makeWire();
     wire.message(gameState(1));
     const row = { playerId: 'target', position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 }, health: 100, isDead: false };
     const inner = wire as unknown as { handleTickUpdate(data: unknown): void };
@@ -187,6 +187,16 @@ describe('wire lifecycle ordering', (): void => {
     inner.handleTickUpdate({ updates: [row], count: 1, tickSeq: 101, reseats: [{ wireId: 9, floorTick: 100 }] });
     expect(teleports).toHaveLength(1);
     expect(updates).toHaveLength(2);
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50, reseatMs: 5000,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    expect(respawns).toHaveLength(0);
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 51, reseatMs: 6000,
+      position: { x: 30, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    expect(respawns).toHaveLength(1);
   });
 
   it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {

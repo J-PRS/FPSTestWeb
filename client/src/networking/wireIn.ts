@@ -637,7 +637,7 @@ this.handlerThrows += 1;
     claimAck: (data): void => this.h.ackClaim(data),
     teleport: (data): void | undefined => {
       const {ev} = (data as ServerMessage & { ev?: number });
-      if (this.reseatDuplicate(data.playerId, ev)) {return undefined;}
+      if (this.reseatDuplicate(data.playerId, ev) || this.reseatAlreadyApplied(data.playerId, data)) {return undefined;}
       this.noteReseatFloor(data.playerId, data);
       return this.h.onRemoteTeleport?.(data.playerId, data.position, data.velocity);
     },
@@ -1012,6 +1012,11 @@ dropCensus.total += 1;
     if (floor !== undefined) {this.setReseatFloor(playerId, floor, true);}
   }
 
+  private reseatAlreadyApplied(playerId: string, data: ServerMessage): boolean {
+    const floor = (data as ServerMessage & { reseatMs?: number }).reseatMs;
+    return floor !== undefined && (this.reseatAppliedFloors.get(playerId) ?? -1) >= floor;
+  }
+
   private reseatDuplicate(playerId: string, ev: number | undefined): boolean {
     if (ev === undefined) {return false;}
     const last = this.reseatEvs.get(playerId);
@@ -1021,7 +1026,7 @@ dropCensus.total += 1;
   }
 
   private handlePlayerRespawn(data: Extract<ServerMessage, { type: 'playerRespawn' }>): void {
-    if (this.reseatDuplicate(data.playerId, (data as ServerMessage & { ev?: number }).ev)) {return;}
+    if (this.reseatDuplicate(data.playerId, (data as ServerMessage & { ev?: number }).ev) || this.reseatAlreadyApplied(data.playerId, data)) {return;}
     this.noteReseatFloor(data.playerId, data);
     // Update REMOTE player in storage (local player respawn handled by callback)
     if (data.position) {
