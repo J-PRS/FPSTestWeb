@@ -364,9 +364,10 @@ export type ServerMessage =
       /** Ghost delta (m) - sent only when the credited rewind ghost sat
        *  >1.5m off live truth; the shooter sees the discrepancy live. */
       gd?: number;
-      /** Which validation lane paid - body/wake contact vs splash. The
-       *  hitvis harness rows self-classify off this instead of reverse-
-       *  engineering lanes from damage numbers. */
+      /** Which validation lane paid - body/wake contact, splash, or a
+       *  painted-direct top-up continuation. The hitvis harness rows
+       *  self-classify off this instead of reverse-engineering lanes
+       *  from damage numbers. */
       lane?: string;
       /** Room tick-ms at emission - lets delayed copies order themselves
        *  against declared respawn/teleport floors. Binary-only today. */

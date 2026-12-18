@@ -322,12 +322,12 @@ export class CombatHandler {
    *  envelope, victim position gated by the same rewind/live slack the
    *  ghost path already uses). Pays only the tier difference - the splash
    *  partial already landed. Same funnel as every other hit. */
-  ghostTopUp(shooterId: string, targetId: string, diffDamage: number, weaponType: number, airtime?: number): void {
+  ghostTopUp(shooterId: string, targetId: string, diffDamage: number, weaponType: number, airtime?: number, shotId?: string): void {
     const target = this.playerManager.getPlayer(targetId);
     if (!target || target.isDead || diffDamage <= 0) {return;}
     if (this.friendly(shooterId, targetId)) {return;}
     const result = this.playerManager.applyDamage(targetId, diffDamage);
-    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime, direct: true });
+    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime, shotId, direct: true, lane: 'topup' });
   }
 
   /** AoeHost surface - seeded rng rides deps so bomblet scatter replays

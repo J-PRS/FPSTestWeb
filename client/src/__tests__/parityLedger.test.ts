@@ -193,6 +193,25 @@ describe('damage echo ledger', (): void => {
 });
 
 describe('damage echo preconfirm ordering', (): void => {
+  it('a top-up edge without a pending stamp is a payment continuation, not phantom damage', (): void => {
+    voidPendingEchoes();
+    const v = vid();
+    const phantomBefore = parityProbes.hitvisPhantom ?? 0;
+    const noPaintBefore = parityProbes.hitvisNoPaint ?? 0;
+    const topupBefore = parityProbes.hitvisTopup ?? 0;
+    confirmDamageEcho(v, 'topup-orphan', 'topup');
+    expect(parityProbes.hitvisTopup ?? 0).toBe(topupBefore + 1);
+    expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore);
+    expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore);
+  });
+
+  it('a top-up edge still consumes its exact pending stamp when the splash edge was lost', (): void => {
+    const v = vid();
+    expectDamageEcho(v, 18, { wt: 23, shotId: 'topup-exact' });
+    confirmDamageEcho(v, 'topup-exact', 'topup');
+    expect(hasPendingEcho(v)).toBe(false);
+  });
+
   it('a wire confirm landing BEFORE the stamp satisfies it (ordering inversion)', (): void => {
     const v = vid();
     const confirmedBefore = parityProbes.echoesConfirmed;
@@ -224,7 +243,7 @@ describe('damage echo preconfirm ordering', (): void => {
     }
     expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore + 1);
     expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore + 1);
-    expect(hitvisRing.at(-1)?.kind).toBe('noPaint');
+    expect(hitvisRing.at(-1)?.kind.startsWith('noPaint')).toBe(true);
     expect(hitvisRing.at(-1)?.shotId).toBe('orphan-dump');
     voidPendingEchoes();
   });

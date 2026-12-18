@@ -584,19 +584,19 @@ export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: strin
   const stats = getWeaponStats(best.wt!);
   if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return false;}
   if (!terminalChordThreads(best, pt, victim, stats)) {return false;}
-  return payTopUp(r, shooterId, victimId, best, stats, owner?.perk, owner?.perk2);
+  return payTopUp(r, shooterId, victimId, best, stats, owner);
 }
 
 /** The upgrade payment itself: ramped direct line minus the splash
  *  already paid, through the normal funnel. Entries upgrade once -
  *  a second report over the same blast is a no-op either way. */
-function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: LedgerEntry, stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined, perk2?: string | null): boolean {
-  const sm = perkMods(perk, perk2);
+function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: LedgerEntry, stats: NonNullable<ReturnType<typeof getWeaponStats>>, owner: PlayerState | undefined): boolean {
+  const sm = perkMods(owner?.perk, owner?.perk2);
   const full = shellDamage(best.wt!, best.air, stats, sm, {});
   const diff = full - best.dmg;
   best.upgraded = true;
   if (diff <= 0.5) {return false;}
-  r.room.messages?.combat?.ghostTopUp(shooterId, victimId, diff, best.wt!, best.air);
+  r.room.messages?.combat?.ghostTopUp(shooterId, victimId, diff, best.wt!, best.air, best.shot);
   r.room.health?.set('ghostTopUp', (r.room.health?.get('ghostTopUp') ?? 0) + 1);
   logger.info('ghost top-up', { shooter: shooterId, victim: victimId, diff: Number(diff.toFixed(1)), splash: Number(best.dmg.toFixed(1)), wt: best.wt });
   return true;
