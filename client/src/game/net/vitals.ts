@@ -20,11 +20,16 @@ let vitalsKillSuppressed = 0;
 let vitalsReviveSuppressed = 0;
 let lastRespawnEchoAt = -Infinity;
 let vitalsAdmitted = false;
+let vitalsLivenessMs: number | undefined;
 
 /** The owner vitals echo only exists after the server releases the spawn
  *  hold, so it is the client's exact admission edge for player-hash scope. */
-export function resetVitalsAdmission(): void { vitalsAdmitted = false; }
+export function resetVitalsAdmission(): void { vitalsAdmitted = false; vitalsLivenessMs = undefined; }
 export function vitalsAdmission(): boolean { return vitalsAdmitted; }
+/** Server tick-ms of the newest vitals liveness claim that disagreed with
+ *  the local body. Hash validation uses it as causal evidence even when
+ *  edge-loss suppression deliberately delays application. */
+export function vitalsLivenessServerMs(): number | undefined { return vitalsLivenessMs; }
 
 /** The respawn edge handler shares the suppression window via this stamp -
  *  an echo generated before a real respawn must not re-kill the seat. */
@@ -114,12 +119,13 @@ export function wireVitals(ctx: NetCtx): void {
   // Server-healed hp (regen perk, mend channel, regen powerup) - arrives
   // at ~2Hz while a channel is live; adopt it wholesale, the server owns
   // these sources so its value can only ever be right.
-  networkManager.onYourHealth = (health, armor, dead, pos): void => {
+  networkManager.onYourHealth = (health, armor, dead, pos, serverMs): void => {
     if (deps.world.playbackMode) {return;}
     // Only the continuous post-release echo carries pos; direct pickup/heal
     // echoes do not, so they cannot impersonate spawn admission.
     if (pos) {vitalsAdmitted = true;}
     const player = deps.lazyPlayer();
+    if (dead !== undefined && dead !== player.isDead && serverMs !== undefined) {vitalsLivenessMs = serverMs;}
     convergeVitalsLiveness(dead, pos, ctx);
     // A NaN echo would silently poison HUD + regen math - the
     // 'hp=NaN' bug class lands here. Named, dropped.

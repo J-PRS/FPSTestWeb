@@ -10,13 +10,15 @@ import { healPerTick } from './tickHelpers.ts';
 import { healPool } from './healPool.ts';
 import { CONFIG } from './config.ts';
 import { wallMs } from './wallClock.ts';
+import { SERVER_TICK_MS } from '../../shared/wire.ts';
 
 function sendHealth(room: Room, playerId: string, p: PlayerState, now: number): void {
   p.healthEchoAt = wallMs(now);
   room.connections.sendToPlayer(playerId, {
     type: 'yourHealth', health: p.health, armor: p.armor,
-    dead: p.isDead || undefined,
+    dead: p.isDead,
     pos: { x: p.position.x, y: p.position.y, z: p.position.z },
+    serverMs: room.tickSeq * SERVER_TICK_MS,
   });
 }
 

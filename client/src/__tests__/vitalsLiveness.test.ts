@@ -6,18 +6,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeDeps, feed } from './netHarness.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
-import { resetVitalsAdmission, vitalsAdmission } from '../game/net/vitals.js';
+import { resetVitalsAdmission, vitalsAdmission, vitalsLivenessServerMs } from '../game/net/vitals.js';
 
 vi.mock('../game/sfx.js', () => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
 vi.mock('../player/PlayerModel.js', () => ({ PlayerModel: class { readonly stub = true; } }));
 
-function vitalsMsg(dead: boolean | undefined, health = 100, pos = { x: 50, y: 5, z: 50 }): ServerMessage {
-  return { type: 'yourHealth', health, armor: 0, dead, pos } as unknown as ServerMessage;
+function vitalsMsg(dead: boolean | undefined, health = 100, pos = { x: 50, y: 5, z: 50 }, serverMs?: number): ServerMessage {
+  return { type: 'yourHealth', health, armor: 0, dead, pos, serverMs } as unknown as ServerMessage;
 }
 
 describe('vitals echo liveness convergence', (): void => {
   beforeEach((): void => { vi.useFakeTimers(); resetVitalsAdmission(); });
   afterEach((): void => { vi.useRealTimers(); });
+
+  it('divergent liveness echoes expose their causal server stamp', (): void => {
+    const h = makeDeps();
+    const player = h.player as { isDead: boolean };
+    player.isDead = false;
+    feed(h.nm, vitalsMsg(true, 0, { x: 50, y: 5, z: 50 }, 5000));
+    expect(vitalsLivenessServerMs()).toBe(5000);
+  });
 
   it('server dead + client alive latches dead once the respawn-edge window lapses', (): void => {
     const h = makeDeps();

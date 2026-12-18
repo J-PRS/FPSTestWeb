@@ -101,6 +101,20 @@ describe('stateDebug admission hash scope', (): void => {
     expect(requested).toBe(true);
   });
 
+  it('skips hashes causally contaminated by a newer vitals liveness echo', (): void => {
+    const { ctx, nm } = mk();
+    ctx.localVitalsMs = (): number => 100;
+    nm.serverNowMs = (): number => 10_000;
+    let requested = false;
+    nm.sendSnapshotRequest = (): void => { requested = true; };
+    nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
+    expect(requested).toBe(false);
+    ctx.localVitalsMs = (): number => 50;
+    nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
+    nm.onStateHash?.(hashMsg(3, 2, 9500, 'zz'));
+    expect(requested).toBe(true);
+  });
+
   it('legacy hashes without hashV3 do not convict the rolling-deploy client', (): void => {
     const { nm } = mk();
     let requested = false;

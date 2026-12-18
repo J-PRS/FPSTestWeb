@@ -572,7 +572,9 @@ export type ServerMessage =
   // so a lost kill/respawn edge converges inside a second instead of
   // waiting on the 5s hash probe. pos is the server body position,
   // consumed only when a revive reseats the body.
-  | { type: 'yourHealth'; health: number; armor?: number; dead?: boolean; pos?: Vec3 }
+  | { type: 'yourHealth'; health: number; armor?: number; dead?: boolean; pos?: Vec3;
+      /** Room tick-ms at emission - causal ordering against point-in-time hashes. */
+      serverMs?: number }
   // Your own banked LG charge - own tick records exclude the carrier, so
   // the server echoes it directly while >0 (and once more at 0).
   | { type: 'yourCharge'; charge: number }
