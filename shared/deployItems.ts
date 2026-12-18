@@ -169,6 +169,12 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // Base assets are fat targets - a generator is the raid's main prize,
   // so it soaks far more splash than a field plant. Authored ttl is
   // ignored: base gear runs on the respawn clock, not the decay clock.
+  generator: { label: 'Generator', cap: 0, hp: 400, ttlS: 0, cost: 0, bodyR: 2.8, bodyH: 4.4 },
+  sensor:    { label: 'Sensor',    cap: 0, hp: 120, ttlS: 0, cost: 0, range: 120, fireInterval: 2, bodyR: 1.2, bodyH: 9.8 },
+  // Base turret - heavier than a field turret: longer reach, and its
+  // shell is a real traveling bolt the victim can dodge (lead computed
+  // at fire time, blast lands where the aim point was). NOT homing.
+  baseturret: { label: 'Base Turret', cap: 0, hp: 160, ttlS: 0, cost: 0, range: 55, fireInterval: 1.5, damage: 40, blastRadius: 3, knockback: 6, projSpeed: 80, bodyR: 1.3, bodyH: 3 },
   // Medkit dock - the UT-pad answer to the Healing Pad's slow regen: a
   // thrown dispenser that materializes one floating charge at a time
   // (heal 50 flat, same budget as the world pickup). Team-only grab,
@@ -182,12 +188,6 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // bodyH reaches past the floating charge orb (base+orb ~= 1.15) - the
   // orb is what a shooter aims at, so it must sit inside the shell hull.
   medkit:  { label: 'Medkit Dock', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 1.2 },
-  generator: { label: 'Generator', cap: 0, hp: 400, ttlS: 0, cost: 0, bodyR: 2.8, bodyH: 4.4 },
-  sensor:    { label: 'Sensor',    cap: 0, hp: 120, ttlS: 0, cost: 0, range: 120, fireInterval: 2, bodyR: 1.2, bodyH: 9.8 },
-  // Base turret - heavier than a field turret: longer reach, and its
-  // shell is a real traveling bolt the victim can dodge (lead computed
-  // at fire time, blast lands where the aim point was). NOT homing.
-  baseturret: { label: 'Base Turret', cap: 0, hp: 160, ttlS: 0, cost: 0, range: 55, fireInterval: 1.5, damage: 40, blastRadius: 3, knockback: 6, projSpeed: 80, bodyR: 1.3, bodyH: 3 },
 };
 
 // Solid kinds - drone and nugget are excluded on purpose: the drone

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, freeze, step, twoPlayers, watch } from './harness.ts';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.ts';
+import { WeaponType } from '../../../shared/weaponTable.ts';
 import type { Room } from '../../src/Room.ts';
 import type { PlayerState } from '../../src/types.ts';
 
@@ -136,6 +137,23 @@ describe('scenario: medkit dock', () => {
     a.beltCharges = 10;
     plantAt(room, a, { x: 8, y: 30, z: 0 });
     expect(items(room).length).toBe(1);
+  });
+
+  it('an enemy shell aimed at the dock detonates on it - walk-through for bodies, not for ordnance', () => {
+    const [room, a, b] = armTdm();
+    plantAt(room, a);
+    const mk = items(room)[0]!;
+    const full = (room.deployables as unknown as { items: Map<number, { hp: number; pos: { x: number; y: number; z: number } }> }).items.get(mk.id)!;
+    // Bravo fires a disc level at the hull from 8m out. The dock is in the
+    // shell-contact lane (hullCols): without it the disc phases through the
+    // walk-through body and pops on terrain behind - zero damage ever.
+    room.projectiles.spawn(b.id, WeaponType.Disc,
+      { x: full.pos.x - 8, y: full.pos.y + 0.6, z: full.pos.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 30);
+    // One disc hurts it but never one-shots: hp 60 vs the disc's blast line
+    // is the spec'd calibration (heavy ordnance is the delete key).
+    expect(full.hp).toBeLessThan(DEF.hp);
+    expect(full.hp).toBeGreaterThan(0);
   });
 
   it('the plant is refused on a dry belt (cost 3)', () => {

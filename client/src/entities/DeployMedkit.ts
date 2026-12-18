@@ -229,6 +229,11 @@ export class DeployMedkit {
 
   unfoldDone(): void {
     unfoldDone(this);
+    // The server arm clock starts at the claim (seating), not the throw -
+    // restart the local clock here or the orb materializes early by the
+    // pod flight time and a touch in that window eats nothing.
+    this.animT = 0;
+    this.armed = false;
   }
 
   heal(n: number): void {
