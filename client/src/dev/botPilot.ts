@@ -213,7 +213,12 @@ export function startBotPilot(deps: PilotDeps): () => void {
       const nearest = nearestWireEnemy(nm, world, p);
       if (nearest) {
         dest = { x: nearest.pos.x, y: nearest.pos.y, z: nearest.pos.z };
-        move = { ...move, ski: true, jet: nearest.dist > 35 };
+        // Close the sale, then STOP: skiing through the victim at 10-25m/s
+        // makes the deterministic aimlock bloom-miss for the whole probe,
+        // so hitreg validation measured harness motion rather than the
+        // stationary painted-hit contract.
+        const close = nearest.dist < 40;
+        move = { ...move, ski: !close, jet: !close && nearest.dist > 35, park: close };
       }
     }
     firing = Boolean(out.fire);
