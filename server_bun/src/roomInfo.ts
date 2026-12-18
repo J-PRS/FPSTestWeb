@@ -104,7 +104,10 @@ function infoPing(room: Room): Partial<RoomInfo> {
     },
     isSpectator: (pid): boolean => room.spectators.has(pid),
     readySpawn: (pid): void => room.releaseReady(pid),
-    admitQueue: (pid, ids): void => { room.admitPending.set(pid, ids); },
+    admitQueue: (pid, ids): void => {
+      if (ids.size === 0) {room.admitPending.delete(pid); room.healthBump('admit.queueCleared');}
+      else {room.admitPending.set(pid, ids); room.healthBump('admit.queued', ids.size);}
+    },
     floodPause: (pid, ms): void => room.connections.floodPause(pid, ms),
     fireProjectile: (pid, wt, origin, dir, vel, ext): string | null => room.projectiles.spawn(pid, wt, origin, dir, vel, ext),
     fizzleProjectiles: (pid): void => room.projectiles.fizzleOwner(pid),
