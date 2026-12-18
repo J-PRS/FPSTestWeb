@@ -218,8 +218,10 @@ export interface ProjHost {
   deployables?: {
     shieldBlock(from: Vec3, to: Vec3, shooterId: string): number | null;
     /** Live gear hulls - a shell detonates on contact instead of
-     *  phasing through a generator and popping on the wall behind it. */
-    solidCols?: readonly StructureCollider[];
+     *  phasing through a generator and popping on the wall behind it.
+     *  hullCols (not the movement lane's solidCols): walk-through gear
+     *  like the medkit is still a shootable static body. */
+    hullCols?: readonly StructureCollider[];
     /** Live watersphere domes - every shell wades them (environmental
      *  drag, no team check). Absent = dry map. */
     waterDomes?(): readonly WaterDome[];

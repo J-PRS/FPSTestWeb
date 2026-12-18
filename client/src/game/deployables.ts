@@ -998,10 +998,13 @@ export class Deployables {
    *  handed to the MovementController once and rewritten in place when
    *  the gear census changes. */
   private readonly solidCols: StructureCollider[] = [];
+  /** Shell-contact lane - superset of solidCols (walk-through but
+   *  shootable statics like the medkit). Server: hullCols. */
+  private readonly hullCols: StructureCollider[] = [];
   private solidMv?: { setDynamicCols(c: readonly StructureCollider[]): void };
 
   private refreshSolidCols(): void {
-    writeSolidCols(this.items, this.remotes.values(), this.solidCols);
+    writeSolidCols(this.items, this.remotes.values(), this.solidCols, this.hullCols);
   }
 
   /** Must-live player-authored lifecycle, split from optional item/teamplay
@@ -1093,7 +1096,7 @@ export class Deployables {
     this.refreshSolidCols();
     const mv = this.deps.lazyPlayer()?.movement as unknown as { setDynamicCols(c: readonly StructureCollider[]): void } | undefined;
     if (mv && mv !== this.solidMv) { mv.setDynamicCols(this.solidCols); this.solidMv = mv; }
-    if (Projectile.dynColliders !== this.solidCols) {Projectile.dynColliders = this.solidCols;}
+    if (Projectile.dynColliders !== this.hullCols) {Projectile.dynColliders = this.hullCols;}
     this.collectWaterDomes();
     Projectile.waterDomes = this.domeScratch;
   }

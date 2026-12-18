@@ -1210,7 +1210,7 @@ export class Room {
     return beamSweepRay({
       players: this.players, field: this.field,
       solids: this.projectiles.solidColliders,
-      dynSolids: this.deployables.solidCols,
+      dynSolids: this.deployables.hullCols,
       ballSim: this.ballSim, creatureSim: this.creatureSim,
       transitOf: (pid): number => this.moveSim.transitOf(pid),
       transitVarOf: (pid): number => this.moveSim.transitVarOf(pid),

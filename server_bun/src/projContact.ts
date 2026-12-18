@@ -905,7 +905,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
   function hardContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
     const {p} = proj;
     const sh = r.solids.length > 0 ? segSolidHit(from, p.pos, r.solids, r.solidIndex ?? undefined, proj.ownerTeam) : null;
-    const dyn = r.room.deployables?.solidCols;
+    const dyn = r.room.deployables?.hullCols;
     const dh = dyn?.length ? segSolidHit(from, p.pos, dyn, undefined, proj.ownerTeam) : null;
     const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
     if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
@@ -1008,7 +1008,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       const sh = segSolidHit(p.pos, end, r.solids, r.solidIndex ?? undefined, proj.ownerTeam);
       if (sh) {bestT = Math.min(bestT, segPointT(p.pos, end, sh));}
     }
-    const dcols = r.room.deployables?.solidCols;
+    const dcols = r.room.deployables?.hullCols;
     if (dcols?.length) {
       const dh = segSolidHit(p.pos, end, dcols, undefined, proj.ownerTeam);
       if (dh) {bestT = Math.min(bestT, segPointT(p.pos, end, dh));}

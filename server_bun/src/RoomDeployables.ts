@@ -17,7 +17,7 @@ import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MUL
 import { tickCg, tickDrone, tickHopper, tickInvstation, tickJammer, tickLoiter, tickMedkit, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, DEPLOY_HP, type DeployKind } from '../../shared/deployables.ts';
-import { DEPLOY_ITEMS, deploySolid, type WaterDome } from '../../shared/deployItems.ts';
+import { DEPLOY_ITEMS, deploySolid, deployShellHit, type WaterDome } from '../../shared/deployItems.ts';
 import { TURRET_UNFOLD_S, MINE_ARM_S, STATION_HEAL_CD } from './deployTuning.ts';
 import type { StructureCollider } from '../../shared/ballCollide.ts';
 import { deployRestY } from '../../shared/deployRest.ts';
@@ -163,18 +163,26 @@ export class RoomDeployables {
    *  can't walk through gear that appeared mid-match. Drones and
    *  nuggets are unsolid (mobile / never an item). */
   readonly solidCols: StructureCollider[] = [];
+  /** Shell/beam contact hulls - a superset of solidCols: static gear the
+   *  body phases through (medkit) still detonates a shell aimed at it.
+   *  Movement reads solidCols, projectile contact reads hullCols. */
+  readonly hullCols: StructureCollider[] = [];
 
   constructor(public room: Room) {}
 
   private refreshSolids(): void {
     this.solidCols.length = 0;
+    this.hullCols.length = 0;
     for (const d of this.items.values()) {
-      if (!deploySolid(d.kind)) {continue;}
+      const solid = deploySolid(d.kind);
+      if (!solid && !deployShellHit(d.kind)) {continue;}
       const def = DEPLOY_ITEMS[d.kind];
-      this.solidCols.push({
+      const col = {
         cx: d.pos.x, cy: d.pos.y + def.bodyH / 2, cz: d.pos.z,
         hx: def.bodyR, hy: def.bodyH / 2, hz: def.bodyR, cos: 1, sin: 0,
-      });
+      };
+      if (solid) {this.solidCols.push(col);}
+      this.hullCols.push(col);
     }
   }
 

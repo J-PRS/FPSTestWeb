@@ -179,7 +179,9 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // post-landing unfold before the first charge, triggerDist the grab
   // sphere around the dock base. Row position: appended after every
   // shipped kind - the demo lane indexes kinds by table order.
-  medkit:  { label: 'Medkit Dock', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 0.4 },
+  // bodyH reaches past the floating charge orb (base+orb ~= 1.15) - the
+  // orb is what a shooter aims at, so it must sit inside the shell hull.
+  medkit:  { label: 'Medkit Dock', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 1.2 },
   generator: { label: 'Generator', cap: 0, hp: 400, ttlS: 0, cost: 0, bodyR: 2.8, bodyH: 4.4 },
   sensor:    { label: 'Sensor',    cap: 0, hp: 120, ttlS: 0, cost: 0, range: 120, fireInterval: 2, bodyR: 1.2, bodyH: 9.8 },
   // Base turret - heavier than a field turret: longer reach, and its
@@ -194,6 +196,12 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
 // through; the barrier's dome stays walk-through by design above.
 const NOSOLID = new Set<DeployKind>(['drone', 'nugget', 'watersphere', 'tether', 'pad', 'loiter', 'spider', 'medkit']);
 export function deploySolid(kind: DeployKind): boolean { return !NOSOLID.has(kind); }
+
+// Shell-contact hulls answer a different question than movement solids:
+// the medkit is walk-through for bodies (low profile, you step over it)
+// but it is a static shootable body - a disc at the charge orb must
+// detonate on it, not phase through and pop on the terrain behind.
+export function deployShellHit(kind: DeployKind): boolean { return deploySolid(kind) || kind === 'medkit'; }
 
 // Watersphere dome drag on PROJECTILES - a shell wading through the
 // pocket loses speed on every axis, exponential and submersion-scaled like
