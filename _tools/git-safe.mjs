@@ -66,7 +66,7 @@ function normalizeRel(rel) {
     fail(`path must be repo-relative: ${rel}`);
   }
   const norm = path.posix.normalize(slash);
-  if (norm === '.' || norm === '..' || norm.startsWith('../') || /[*?[]/.test(norm)) {
+  if (norm === '.' || norm === '..' || norm.startsWith('../')) {
     fail(`explicit file path required, not pathspec: ${rel}`);
   }
   return norm;
@@ -165,7 +165,9 @@ async function commitSafe(opts) {
     if (opts.allowSmall) {tempEnv.FPS_SMALL_OK = '1';}
 
     runGit(['read-tree', base], { cwd: root, env: tempEnv });
-    runGit(['add', '--', ...rels], { cwd: root, env: tempEnv });
+    // update-index treats arguments as exact pathnames, unlike add's
+    // glob pathspec parsing; literal brackets are valid Windows filenames.
+    runGit(['update-index', '--add', '--remove', '--', ...rels], { cwd: root, env: tempEnv });
     const stagedBeforeHook = splitNull(gitText(['diff', '--cached', '--name-only', '-z'], root, tempEnv));
     if (stagedBeforeHook.length === 0) {fail('selected paths have no committable changes');}
     const targetSet = new Set(rels);
