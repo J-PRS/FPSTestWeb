@@ -460,12 +460,16 @@ describe('RoomMoveSim', () => {
     expect(flagged).toBe(0);
     expect(Math.round(s.pos.x)).toBe(5); // snapped to the honest report
     // Past the grace window the raw bars return: a real teleport still
-    // banks three strikes and latches.
+    // banks and latches. The first hop lands past the evidence-validity
+    // horizon (2.1s idle - its 93m/s measured rate is physically honest
+    // motion, so by design it cannot convict); the follow-up hops at
+    // report cadence measure at impossible rates and bank.
     await new Promise((r) => setTimeout(r, 2100));
-    // Way-1: banking rides the step evidence - three discrete 200m hops.
+    // Way-1: banking rides the step evidence - discrete 200m hops.
     m.reconcile('p1', { x: 200, y: 0, z: 0 }, 0, undefined, 21);
     m.reconcile('p1', { x: 400, y: 0, z: 0 }, 0, undefined, 22);
     m.reconcile('p1', { x: 600, y: 0, z: 0 }, 0, undefined, 23);
+    m.reconcile('p1', { x: 800, y: 0, z: 0 }, 0, undefined, 24);
     expect(flagged).toBe(1);
   });
 

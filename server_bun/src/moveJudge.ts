@@ -429,7 +429,7 @@ export class MoveJudge {
    *  longer exempts itself - the continuous-motion reseat is the
    *  convergence mechanism in both modes, and the correction below is
    *  the residue for step evidence only. */
-  private maybeReseat(sh: Shadow, s: MoveState, pos: Vec3Like, repJump: number, severeM: number): boolean {
+  private maybeReseat(sh: Shadow, s: MoveState, pos: Vec3Like, repJump: number, severeM: number, evidenceValid = true): boolean {
     // Authority parity (2026-12-18, the way-1 pilot): the mode no longer
     // exempts itself. The old authority bypass made corrections the ONLY
     // convergence mechanism, and corrections cannot carry it: every
@@ -452,7 +452,7 @@ export class MoveJudge {
     // anything the shadow does. A cheater moving continuously within
     // those caps was never separable from fast legit play by the shadow
     // anyway - inputs are client-claimed either way.
-    if (repJump > severeM) {
+    if (repJump > severeM && evidenceValid) {
       // Refusal forensics: the only path corrections still ride. If
       // honest play lands here the step measurement is lying about
       // something - one line per second per shadow names the numbers.
@@ -672,7 +672,22 @@ export class MoveJudge {
     // still pulsing open/closed.
     const repStepCredit = repStepCreditOf(repJump, repDtMs, speed3d);
     const severeM = SEVERE_M + Math.max(gapCredit, repStepCredit);
-    if (!gapYoung) {
+    // Evidence validity horizon: the step measurement is only teleport
+    // evidence while the interval keeps it physically meaningful. When
+    // judgments stretch past ~2s (input starvation at loss, defer
+    // chains), honest ski-speed motion covers hundreds of meters between
+    // measurements - the catch-up jump is indistinguishable IN PRINCIPLE
+    // from a teleport-then-coast (measured live, harsh soak: repJump 261
+    // in 4.5s = honest 57m/s skiing refused), and the endpoint-speed
+    // credit structurally under-credits a client that slowed by report
+    // time. Past the horizon only a physically impossible RATE still
+    // convicts: REPORT_VEL_CAP is the wire's own adoptability bar, so
+    // nothing honest ever averages past it over any interval. Big hops
+    // are upstream plausibility's catch regardless - the rate gate here
+    // is the second layer, not the first.
+    const repRate = repDtMs > 0 ? repJump / (repDtMs / 1000) : Infinity;
+    const evidenceValid = repDtMs < 2000 || repRate > REPORT_VEL_CAP;
+    if (!gapYoung && evidenceValid) {
       this.noteDivergence(sh, playerId, pos, { reportInputSeq, dist, tol, severeM, credit: {
         gapC: Math.round(gapCredit), repC: Math.round(repStepCredit),
         repJump: Math.round(repJump), repDt: Math.round(repDtMs),
@@ -689,7 +704,7 @@ export class MoveJudge {
     // that split is the teleport evidence itself and the shadow must
     // keep measuring it. Way-1: both modes reseat continuous motion -
     // the correction below rides step/dispute evidence only.
-    if (this.maybeReseat(sh, s, pos, repJump, severeM)) {return null;} // healed - divergence reclaimed, no correction owed
+    if (this.maybeReseat(sh, s, pos, repJump, severeM, evidenceValid)) {return null;} // healed - divergence reclaimed, no correction owed
     // Snap budget scales with speed: at cruise (~50m/s) a 5m offset is
     // 0.1s of travel - invisible; at standstill even 1.5m reads. The
     // snap ships only past the floor; divergences still bank at tol.
