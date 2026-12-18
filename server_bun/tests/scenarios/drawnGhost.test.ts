@@ -540,6 +540,27 @@ describe('scenario: painted connect inside slack', () => {
     expect(hp(room, 'vic')).toBe(hp0);
   });
 
+  it('unlabeled evidence skips a painted-only volley once, not once per shell', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    // Chaingun-rate fire leaves many exact-only shells in flight. The
+    // unlabeled crosshair stream cannot validate any of them by design;
+    // counting that once per shell multiplies a policy fact into a fake
+    // hot-path explosion (prod botlab: 21k counts behind 499 shells).
+    for (let i = 0; i < 4; i += 1) {
+      room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+        { x: -30, y: 31.4, z: i * 0.3 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
+        { shotId: `shot${i}`, paintedOnly: true });
+    }
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z },
+    });
+    expect(room.health.get('shot.unlabeledEvidenceWithheld') ?? 0).toBe(1);
+  });
+
   it('absolute-WYSIWYG: a shot-exact painted report rescues a diverged live arc', () => {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
