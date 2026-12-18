@@ -365,7 +365,10 @@ export type ServerMessage =
       /** Which validation lane paid - body/wake contact vs splash. The
        *  hitvis harness rows self-classify off this instead of reverse-
        *  engineering lanes from damage numbers. */
-      lane?: string }
+      lane?: string;
+      /** Room tick-ms at emission - lets delayed copies order themselves
+       *  against declared respawn/teleport floors. Binary-only today. */
+      serverMs?: number }
   // Powerup grabbed - heal/armor/regen/dd buff applied to the collector.
   // `until` is server epoch ms for timed buffs; armor/health are absolute.
   | { type: 'buff'; kind: 'heal' | 'armor' | 'regen' | 'dd' | 'shield'; armor?: number; health?: number; until?: number }
@@ -385,12 +388,14 @@ export type ServerMessage =
       /** Adjudicated death position (server truth at the kill) - corpse/
        *  loot presentation anchors to it so every client pairs the body
        *  they saw die with the same wire rest-spot. */
-      at?: { x: number; y: number; z: number } }
+      at?: { x: number; y: number; z: number };
+      /** Room tick-ms at emission - same reseat causal clock as playerHit. */
+      serverMs?: number }
   // Gun-game ladder position, pushed to the owning client only - the
   // rung changes on kill/death edges, so a dedicated edge beats riding
   // the roster row. rung indexes shared/gunGame.GUN_GAME_LADDER.
   | { type: 'gunRung'; rung: number; wt?: number }
-  | { type: 'knockback'; targetId: string; position: Vec3; force: number; pull?: boolean; yank?: boolean }
+  | { type: 'knockback'; targetId: string; position: Vec3; force: number; pull?: boolean; yank?: boolean; serverMs?: number }
   | { type: 'playerRespawn'; playerId: string; internalId: string; position: Vec3; rotation: Rotation; armorClass?: string; health?: number; reseatMs?: number }
   | { type: 'jump'; playerId: string; position: Vec3 }
   | { type: 'jetpack'; playerId: string; position: Vec3 }

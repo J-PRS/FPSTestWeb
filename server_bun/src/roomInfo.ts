@@ -11,7 +11,7 @@ import type { RoomInfo } from './MessageHandler.ts';
 import type { BeamContact } from './CombatHandler.ts';
 import type { ServerMessage, RoomMods } from '../../shared/protocol.ts';
 import { ENERGY } from '../../shared/movement.ts';
-import { encodeHit } from '../../shared/wire.ts';
+import { encodeHit, SERVER_TICK_MS } from '../../shared/wire.ts';
 import { wallNow } from './wallClock.ts';
 import { simNow } from './simClock.ts';
 import { CONFIG } from './config.ts';
@@ -44,6 +44,7 @@ function infoBase(room: Room, roomName: string): Partial<RoomInfo> {
       return out;
     },
     idOfWid: (wid): string | undefined => room.widToId.get(wid),
+    tickMsOf: (): number => room.tickSeq * SERVER_TICK_MS,
     simsWorldState: (): ServerMessage[] => room.sims.flatMap((s): ServerMessage[] => s.worldState?.() ?? []),
     bases: room.spec.bases,
     structures: room.structs.eff(),
@@ -177,7 +178,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
       const shooterWid = e.shooterId === 'environment' ? 0 : room.wireIds.get(e.shooterId);
       if (shooterWid === undefined) {return false;}
       if (e.shooterId !== 'environment') {room.noteEngagement(e.shooterId, e.targetId);}
-      room.connections.broadcastBinaryReliable(encodeHit(Object.assign({}, e, { targetWid, shooterWid })), 'volatile'); // combat events journal  -  same 3s staleness window the JSON lane carried
+      room.connections.broadcastBinaryReliable(encodeHit(Object.assign({}, e, { targetWid, shooterWid, serverMs: room.tickSeq * SERVER_TICK_MS })), 'volatile'); // combat events journal  -  same 3s staleness window the JSON lane carried
       return true;
     },
     // Generic S→C binary relay plumbing  -  the wireId+pos event family

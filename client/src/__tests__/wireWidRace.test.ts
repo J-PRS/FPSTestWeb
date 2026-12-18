@@ -1,11 +1,12 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeBatch, encodeHit, encodeKill, encodeProjGone, encodeProjSpawn, encodeTickFrame, encodeTickPlayerV4, encodeWireJson, tickEncodeScratch, v4Last, WIRE_TICK_V5 } from '../../../shared/wire.js';
+import { encodeBatch, encodeHit, decodeHit, encodeKill, decodeKill, encodeKnock, decodeKnock, encodeProjGone, encodeProjSpawn, encodeTickFrame, encodeTickPlayerV4, encodeWireJson, tickEncodeScratch, v4Last, WIRE_TICK_V5 } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][]; updates: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][]; updates: any[][]; knocks: any[][] } {
   const kills: any[][] = [];
+  const knocks: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
   const hits: any[][] = [];
@@ -36,8 +37,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     onRemoteTeleport: (...args: any[]): void => { teleports.push(args); },
     onPlayerRespawn: (...args: any[]): void => { respawns.push(args); },
     onPlayerUpdate: (...args: any[]): void => { updates.push(args); },
+    onKnockback: (...args: any[]): void => { knocks.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns, updates };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns, updates, knocks };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -174,6 +176,58 @@ describe('wire lifecycle ordering', (): void => {
     expect(updates).toHaveLength(0);
     inner.applyTickPlayerUpdate(row, 5000);
     expect(updates).toHaveLength(1);
+  });
+
+});
+
+describe('wire combat causal ordering', (): void => {
+  it('hit server-tick metadata round-trips after the lane byte', (): void => {
+    const h = decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 }));
+    expect(h).toMatchObject({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 });
+    const k = decodeKill(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1, at: { x: 1, y: 2, z: 3 }, serverMs: 5050 }));
+    expect(k).toMatchObject({ shooterWid: 7, targetWid: 9, weapon: 1, serverMs: 5050 });
+    expect(decodeKnock(encodeKnock(9, { x: 1, y: 2, z: 3 }, 10, false, false, 5050))).toMatchObject({ wid: 9, force: 10, serverMs: 5050 });
+  });
+
+  it('suppresses guaranteed pre-respawn hits without eating post-resseat hits', (): void => {
+    const { wire, hits } = makeWire();
+    wire.message(gameState(1));
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50, reseatMs: 5000,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    wire.binary(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 1, serverMs: 4900 }));
+    expect(hits).toHaveLength(0);
+    wire.binary(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 2, serverMs: 5000 }));
+    expect(hits).toHaveLength(1);
+  });
+
+  it('marks guaranteed pre-respawn kills so the fresh body is not gibbed again', (): void => {
+    const { wire, kills } = makeWire();
+    wire.message(gameState(1));
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50, reseatMs: 5000,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    wire.binary(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1, serverMs: 4900 }));
+    expect(kills).toHaveLength(1);
+    expect(kills[0][2].preReseat).toBe(true);
+    wire.binary(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1, serverMs: 5000 }));
+    expect(kills).toHaveLength(2);
+    expect(kills[1][2].preReseat).toBe(false);
+  });
+
+  it('suppresses guaranteed pre-respawn knockback impulses on the fresh body', (): void => {
+    const { wire, knocks } = makeWire();
+    wire.message(gameState(1));
+    wire.message({
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50, reseatMs: 5000,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage);
+    wire.binary(encodeKnock(9, { x: 1, y: 2, z: 3 }, 10, false, false, 4900));
+    expect(knocks).toHaveLength(0);
+    wire.binary(encodeKnock(9, { x: 1, y: 2, z: 3 }, 10, false, false, 5000));
+    expect(knocks).toHaveLength(1);
   });
 
   it('uses a tick-carried reseat floor to snap when the declared edge loses the volatile race', (): void => {

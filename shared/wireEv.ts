@@ -12,28 +12,69 @@ import { MAGIC, ENC, DEC, evScratch, WIRE_BALLBATCH, WIRE_BALLSEG, WIRE_E_KNOCK,
 /** S→C playerHit - the hot combat event (~160B JSON → ~20B). Ids are
  *  room wireIds (u16); shooterWid 0 = 'environment'. Presence flags
  *  cover armor/shotId/gd - the same optional fields the JSON carries. */
-export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string }
+export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; serverMs?: number }
 /** lane byte enum - which validation lane paid the hit. 0 absent. */
 const LANE_ID: Record<string, number> = { body: 1, wake: 2, splash: 3 };
 const LANE_NAME = ['', 'body', 'wake', 'splash'];
 
-export function encodeHit(h: WireHit): Uint8Array {
-  const sid = h.shotId ? ENC.encode(h.shotId) : null;
-  const laneByte = h.lane === undefined ? 0 : (LANE_ID[h.lane] ?? 0);
-  const len = 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0);
-  const { u8, dv } = evScratch(len);
+function hitLen(h: WireHit, sid: Uint8Array | null, laneByte: number): number {
+  return 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0) + (h.serverMs === undefined ? 0 : 4);
+}
+
+function hitFlags(h: WireHit, sid: Uint8Array | null, laneByte: number): number {
+  return (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8) | (laneByte ? 16 : 0) | (h.serverMs === undefined ? 0 : 32);
+}
+
+function writeHitTail(dv: DataView, u8: Uint8Array, h: WireHit, sid: Uint8Array | null, laneByte: number): void {
   const b = u8.byteOffset;
-  u8[0] = MAGIC; u8[1] = WIRE_HIT;
-  dv.setUint16(b + 2, h.targetWid, true); dv.setUint16(b + 4, h.shooterWid, true);
-  dv.setFloat32(b + 6, h.damage, true); dv.setFloat32(b + 10, h.health, true);
-  u8[14] = (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8) | (laneByte ? 16 : 0);
   let o = 15;
   if (h.armor !== undefined) {dv.setFloat32(b + o, h.armor, true); o += 4;}
   if (h.seq !== undefined) {dv.setUint32(b + o, h.seq >>> 0, true); o += 4;}
   if (sid) {u8[o] = sid.length; u8.set(sid, o + 1); o += 1 + sid.length;}
   if (h.gd !== undefined) {dv.setFloat32(b + o, h.gd, true); o += 4;}
-  if (laneByte) {u8[o] = laneByte;}
+  if (laneByte) {u8[o] = laneByte; o += 1;}
+  if (h.serverMs !== undefined) {dv.setUint32(b + o, h.serverMs >>> 0, true);}
+}
+
+export function encodeHit(h: WireHit): Uint8Array {
+  const sid = h.shotId ? ENC.encode(h.shotId) : null;
+  const laneByte = h.lane === undefined ? 0 : (LANE_ID[h.lane] ?? 0);
+  const len = hitLen(h, sid, laneByte);
+  const { u8, dv } = evScratch(len);
+  const b = u8.byteOffset;
+  u8[0] = MAGIC; u8[1] = WIRE_HIT;
+  dv.setUint16(b + 2, h.targetWid, true); dv.setUint16(b + 4, h.shooterWid, true);
+  dv.setFloat32(b + 6, h.damage, true); dv.setFloat32(b + 10, h.health, true);
+  u8[14] = hitFlags(h, sid, laneByte);
+  writeHitTail(dv, u8, h, sid, laneByte);
   return u8.subarray(0, len);
+}
+
+function hitOptF32(d: DataView, u8: Uint8Array, oIn: number, on: boolean): { v?: number; o: number } | null {
+  if (!on) {return { o: oIn };}
+  if (oIn + 4 > u8.length) {return null;}
+  return { v: d.getFloat32(oIn, true), o: oIn + 4 };
+}
+
+function hitOptU32(d: DataView, u8: Uint8Array, oIn: number, on: boolean): { v?: number; o: number } | null {
+  if (!on) {return { o: oIn };}
+  if (oIn + 4 > u8.length) {return null;}
+  return { v: d.getUint32(oIn, true), o: oIn + 4 };
+}
+
+function hitOptShot(u8: Uint8Array, oIn: number, on: boolean): { v?: string; o: number } | null {
+  if (!on) {return { o: oIn };}
+  if (oIn + 1 > u8.length) {return null;}
+  const n = u8[oIn]!;
+  if (oIn + 1 + n > u8.length) {return null;}
+  return { v: DEC.decode(u8.subarray(oIn + 1, oIn + 1 + n)), o: oIn + 1 + n };
+}
+
+function hitOptLane(u8: Uint8Array, oIn: number, on: boolean): { v?: string; o: number } | null {
+  if (!on) {return { o: oIn };}
+  if (oIn + 1 > u8.length) {return null;}
+  const ln = u8[oIn]!;
+  return { v: ln > 0 && ln < LANE_NAME.length ? LANE_NAME[ln] : undefined, o: oIn + 1 };
 }
 
 export function decodeHit(u8: Uint8Array): WireHit | null {
@@ -45,12 +86,14 @@ export function decodeHit(u8: Uint8Array): WireHit | null {
     damage: d.getFloat32(6, true), health: d.getFloat32(10, true),
   };
   if (!Number.isFinite(r.damage + r.health)) {return null;}
-  let o = 15;
-  if (flags & 1) {if (o + 4 > u8.length) {return null;} r.armor = d.getFloat32(o, true); o += 4;}
-  if (flags & 2) {if (o + 4 > u8.length) {return null;} r.seq = d.getUint32(o, true); o += 4;}
-  if (flags & 4) {if (o + 1 > u8.length) {return null;} const n = u8[o]!; if (o + 1 + n > u8.length) {return null;} r.shotId = DEC.decode(u8.subarray(o + 1, o + 1 + n)); o += 1 + n;}
-  if (flags & 8) {if (o + 4 > u8.length) {return null;} r.gd = d.getFloat32(o, true); o += 4;}
-  if (flags & 16) {if (o + 1 > u8.length) {return null;} const ln = u8[o]!; if (ln > 0 && ln < LANE_NAME.length) {r.lane = LANE_NAME[ln];}}
+  const armor = hitOptF32(d, u8, 15, (flags & 1) !== 0); if (!armor) {return null;}
+  const seq = hitOptU32(d, u8, armor.o, (flags & 2) !== 0); if (!seq) {return null;}
+  const shotId = hitOptShot(u8, seq.o, (flags & 4) !== 0); if (!shotId) {return null;}
+  const gd = hitOptF32(d, u8, shotId.o, (flags & 8) !== 0); if (!gd) {return null;}
+  const lane = hitOptLane(u8, gd.o, (flags & 16) !== 0); if (!lane) {return null;}
+  const serverMs = hitOptU32(d, u8, lane.o, (flags & 32) !== 0); if (!serverMs) {return null;}
+  r.armor = armor.v; r.seq = seq.v; r.shotId = shotId.v;
+  r.gd = gd.v; r.lane = lane.v; r.serverMs = serverMs.v;
   return r;
 }
 
@@ -121,51 +164,71 @@ export function decodeShotEv(u8: Uint8Array): { wid: number; weaponType?: number
 }
 
 /** knockback - victim-only send: wid + pos + force + pull/yank flags. */
-export function encodeKnock(wid: number, pos: WireVec3, force: number, pull?: boolean, yank?: boolean): Uint8Array {
-  const { u8, dv } = evScratch(21);
+export function encodeKnock(wid: number, pos: WireVec3, force: number, pull?: boolean, yank?: boolean, serverMs?: number): Uint8Array {
+  const len = serverMs === undefined ? 21 : 25;
+  const { u8, dv } = evScratch(len);
   const b = u8.byteOffset;
   u8[0] = MAGIC; u8[1] = WIRE_E_KNOCK;
   dv.setUint16(b + 2, wid, true);
   dv.setFloat32(b + 4, pos.x, true); dv.setFloat32(b + 8, pos.y, true); dv.setFloat32(b + 12, pos.z, true);
   dv.setFloat32(b + 16, force, true);
   u8[20] = (pull ? 1 : 0) | (yank ? 2 : 0);
-  return u8.subarray(0, 21);
+  if (serverMs !== undefined) {dv.setUint32(b + 21, serverMs >>> 0, true);}
+  return u8.subarray(0, len);
 }
 
-export function decodeKnock(u8: Uint8Array): { wid: number; pos: WireVec3; force: number; pull?: boolean; yank?: boolean } | null {
+export function decodeKnock(u8: Uint8Array): { wid: number; pos: WireVec3; force: number; pull?: boolean; yank?: boolean; serverMs?: number } | null {
   if (u8.length < 21 || u8[0] !== MAGIC || u8[1] !== WIRE_E_KNOCK) {return null;}
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const x = d.getFloat32(4, true), y = d.getFloat32(8, true), z = d.getFloat32(12, true);
   const force = d.getFloat32(16, true);
   if (!Number.isFinite(x + y + z + force)) {return null;}
   const flags = u8[20]!;
-  return { wid: d.getUint16(2, true), pos: { x, y, z }, force, ...(flags & 1 ? { pull: true } : {}), ...(flags & 2 ? { yank: true } : {}) };
+  const serverMs = u8.length >= 25 ? d.getUint32(21, true) : undefined;
+  return { wid: d.getUint16(2, true), pos: { x, y, z }, force, ...(flags & 1 ? { pull: true } : {}), ...(flags & 2 ? { yank: true } : {}), ...(serverMs === undefined ? {} : { serverMs }) };
 }
+
+export interface WireKill { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number }; serverMs?: number }
 
 /** playerKill - durable journal event: shooter/target wireIds + optional
  *  weapon (0xFF = none), streak u16, air f32, steal bit. */
-export function encodeKill(k: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } }): Uint8Array {
-  const len = 8 + (k.streak === undefined ? 0 : 2) + (k.air === undefined ? 0 : 4) + (k.at === undefined ? 0 : 12);
-  const { u8, dv } = evScratch(len);
+function killLen(k: WireKill): number {
+  return 8 + (k.streak === undefined ? 0 : 2) + (k.air === undefined ? 0 : 4) + (k.at === undefined ? 0 : 12) + (k.serverMs === undefined ? 0 : 4);
+}
+
+function killFlags(k: WireKill): number {
+  return (k.streak === undefined ? 0 : 1) | (k.air === undefined ? 0 : 2) | (k.steal ? 4 : 0) | (k.at === undefined ? 0 : 8) | (k.direct ? 16 : 0) | (k.serverMs === undefined ? 0 : 32);
+}
+
+function writeKillTail(dv: DataView, u8: Uint8Array, k: WireKill): void {
   const b = u8.byteOffset;
-  u8[0] = MAGIC; u8[1] = WIRE_KILL;
-  dv.setUint16(b + 2, k.shooterWid, true); dv.setUint16(b + 4, k.targetWid, true);
-  u8[6] = (k.weapon ?? 0xFF) & 0xFF;
-  u8[7] = (k.streak === undefined ? 0 : 1) | (k.air === undefined ? 0 : 2) | (k.steal ? 4 : 0) | (k.at === undefined ? 0 : 8) | (k.direct ? 16 : 0);
   let o = 8;
   if (k.streak !== undefined) {dv.setUint16(b + o, k.streak, true); o += 2;}
   if (k.air !== undefined) {dv.setFloat32(b + o, k.air, true); o += 4;}
   if (k.at !== undefined) {
     dv.setFloat32(b + o, k.at.x, true); dv.setFloat32(b + o + 4, k.at.y, true); dv.setFloat32(b + o + 8, k.at.z, true);
+    o += 12;
   }
+  if (k.serverMs !== undefined) {dv.setUint32(b + o, k.serverMs >>> 0, true);}
+}
+
+export function encodeKill(k: WireKill): Uint8Array {
+  const len = killLen(k);
+  const { u8, dv } = evScratch(len);
+  const b = u8.byteOffset;
+  u8[0] = MAGIC; u8[1] = WIRE_KILL;
+  dv.setUint16(b + 2, k.shooterWid, true); dv.setUint16(b + 4, k.targetWid, true);
+  u8[6] = (k.weapon ?? 0xFF) & 0xFF;
+  u8[7] = killFlags(k);
+  writeKillTail(dv, u8, k);
   return u8.subarray(0, len);
 }
 
-export function decodeKill(u8: Uint8Array): { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } } | null {
+export function decodeKill(u8: Uint8Array): WireKill | null {
   if (u8.length < 8 || u8[0] !== MAGIC || u8[1] !== WIRE_KILL) {return null;}
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const [, , , , , , weaponByte = 0xFF, flags = 0] = u8;
-  const r: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } } = {
+  const r: WireKill = {
     shooterWid: d.getUint16(2, true), targetWid: d.getUint16(4, true),
   };
   if (flags & 16) {r.direct = true;}
@@ -176,7 +239,7 @@ export function decodeKill(u8: Uint8Array): { shooterWid: number; targetWid: num
 /** Flag-gated trailing sections: bit 1 streak u16, bit 2 airtime f32,
  *  bit 4 steal marker, bit 8 kill position 3xf32. Each bounds-checked
  *  before read - a truncated frame is a null, never a partial. */
-function decodeKillExt(d: DataView, u8: Uint8Array, flags: number, r: { streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }): boolean {
+function decodeKillExt(d: DataView, u8: Uint8Array, flags: number, r: WireKill): boolean {
   let o = 8;
   if (flags & 1) {if (o + 2 > u8.length) {return false;} r.streak = d.getUint16(o, true); o += 2;}
   if (flags & 2) {if (o + 4 > u8.length) {return false;} const air = d.getFloat32(o, true); if (!Number.isFinite(air)) {return false;} r.air = air; o += 4;}
@@ -186,7 +249,9 @@ function decodeKillExt(d: DataView, u8: Uint8Array, flags: number, r: { streak?:
     const at = { x: d.getFloat32(o, true), y: d.getFloat32(o + 4, true), z: d.getFloat32(o + 8, true) };
     if (!Number.isFinite(at.x + at.y + at.z)) {return false;}
     r.at = at;
+    o += 12;
   }
+  if (flags & 32) {if (o + 4 > u8.length) {return false;} r.serverMs = d.getUint32(o, true);}
   return true;
 }
 

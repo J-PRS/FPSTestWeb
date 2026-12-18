@@ -233,7 +233,7 @@ function noteOwnStreak(ctx: NetCtx, targetId: string, roster: Map<string, { name
   if ((air ?? 0) >= 1.5 && direct) {speakAnnounce('PRECISION KILL', 'announce_precision');}
 }
 
-export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } }): void {
+export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number }; preReseat?: boolean }): void {
   const { deps, nm } = ctx;
   if (deps.world.playbackMode) {return;}
   const { weapon, air, steal, direct, at } = k;
@@ -253,12 +253,16 @@ export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k
         sName: displayName(shooterId, roster), tName: displayName(targetId, roster) });
     fxJobSample('klFeed', performance.now() - kf0);
   }
-  if (targetId === localId) {ownDeath(ctx, shooterId, targetId, roster, at); return;}
+  const staleReseat = k.preReseat === true;
+  if (targetId === localId) {
+    if (!staleReseat) {ownDeath(ctx, shooterId, targetId, roster, at);}
+    return;
+  }
 
   // Streak counts run-kills since your last death (reset above) and
   // match boundaries (match.ts) - a new match never continues the count.
   if (shooterId === localId) {noteOwnStreak(ctx, targetId, roster, air, direct);}
-  applyKillWorld(ctx, shooterId, targetId, localId, steal, at);
+  applyKillWorld(ctx, shooterId, targetId, localId, { steal, at, staleReseat });
 }
 
 // Kill bookkeeping head: battle log, scoreboard counters, demo marker.
@@ -279,18 +283,19 @@ function noteKillEdge(ctx: NetCtx, shooterId: string, targetId: string, weapon?:
 
 // Kill world-state tail: mark the roster dead, gib the replica, and
 // pop the lifesteal implode on the killer when the server flagged it.
-function applyKillWorld(ctx: NetCtx, shooterId: string, targetId: string, localId: string, steal?: boolean, at?: { x: number; y: number; z: number }): void {
+function applyKillWorld(ctx: NetCtx, shooterId: string, targetId: string, localId: string, k: { steal?: boolean; at?: { x: number; y: number; z: number }; staleReseat: boolean }): void {
+  const { steal, at, staleReseat } = k;
   const { deps, nm } = ctx;
   const {logger} = deps;
   // Mark dead immediately so the main loop stops simulating them
   const playerData = nm().getPlayers().get(targetId);
-  if (playerData) {
+  if (!staleReseat && playerData) {
     playerData.isDead = true;
     playerData.health = 0;
   }
 
   const remotePlayer = deps.world.remotePlayers.get(targetId);
-  if (remotePlayer) {
+  if (!staleReseat && remotePlayer) {
     gibVictim(ctx, shooterId, targetId, remotePlayer, at);
     logger.info(`Player ${targetId} killed by ${shooterId}`);
   }

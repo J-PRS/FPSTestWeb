@@ -9,7 +9,7 @@ const logger = new ChildLogger('ClaimLedger');
 // this counts the PATTERN so "half my damage doesn't apply" is one
 // dump line instead of a scrollback hunt.
 export const rejectCensus = { total: 0, byReason: new Map<string, number>(), last: '' };
-export const dedupCensus = { hitSeqDrops: 0, hitSeqGapDrops: 0 };
+export const dedupCensus = { hitSeqDrops: 0, hitSeqGapDrops: 0, hitPreReseatDrops: 0, killPreReseatDrops: 0, knockPreReseatDrops: 0 };
 // Pool-ammo echo reconciliation: how many unresolved predicted debits were
 // held back out of server counts, and the largest correction applied. This
 // convicts the lossy-echo race instead of reading as mysterious ammo dry.
@@ -55,7 +55,7 @@ registerDiag('net', () => ({
     byReason: Object.fromEntries(rejectCensus.byReason),
     last: rejectCensus.last,
   },
-  dedup: { hitSeqDrops: dedupCensus.hitSeqDrops, hitSeqGapDrops: dedupCensus.hitSeqGapDrops },
+  dedup: { hitSeqDrops: dedupCensus.hitSeqDrops, hitSeqGapDrops: dedupCensus.hitSeqGapDrops, hitPreReseatDrops: dedupCensus.hitPreReseatDrops, killPreReseatDrops: dedupCensus.killPreReseatDrops, knockPreReseatDrops: dedupCensus.knockPreReseatDrops },
   ammoEcho: { ...ammoEchoCensus },
   claims: {
     accepted: claimCensus.accepted,

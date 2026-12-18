@@ -633,6 +633,11 @@ export class BlastRunner {
     target.velocity.z += dv.z;
     this.h.deps.emit?.({ type: 'impulse', playerId: targetId, dv });
     target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
+    this.sendKnock(targetId, pos, impulseMag, pull, aim !== undefined);
+  }
+
+  private sendKnock(targetId: string, pos: Vec3, impulseMag: number, pull: boolean, yank: boolean): void {
+    const serverMs = (this.h.deps as { tickMsOf?: () => number }).tickMsOf?.();
     const kwid = this.h.deps.widOf?.(targetId);
     if (kwid !== undefined && this.h.deps.wireTo) {
       // Reliable but not journaled: a dropped knockback echo isn't
@@ -640,12 +645,12 @@ export class BlastRunner {
       // the shove it already applied and reports a phantom kb-echo.
       // Journaling would be worse: a stale knock replaying on reclaim
       // shoves a body whose velocity was just snapshot-reseeded.
-      this.h.deps.wireTo(targetId, encodeKnock(kwid, pos, impulseMag, pull || undefined, aim ? true : undefined), false);
-    } else {
-      this.h.sendToPlayer(targetId, eventPayload(WORLD_MODEL.player!, 'knockback', 'targetId', targetId, {
-        position: pos, force: impulseMag, pull: pull || undefined, yank: aim ? true : undefined,
-      }) as ServerMessage);
+      this.h.deps.wireTo(targetId, encodeKnock(kwid, pos, impulseMag, pull || undefined, yank || undefined, serverMs), false);
+      return;
     }
+    this.h.sendToPlayer(targetId, eventPayload(WORLD_MODEL.player!, 'knockback', 'targetId', targetId, {
+      position: pos, force: impulseMag, pull: pull || undefined, yank: yank || undefined, serverMs,
+    }) as ServerMessage);
   }
 
   /** Rope dart contact - the Hook's whole payload. A body hit reels the
