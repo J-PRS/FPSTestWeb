@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_TICK, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, decodeWireJson } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -393,6 +393,95 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '3' } as ServerMessage);
     expect(drowned).toBe('a');
     expect(ws.closed?.code).toBe(1011);
+  });
+
+  it('drowned durable frames hold for drain while transient cues shed', () => {
+    const cm = new ConnectionManager();
+    const ws = new FakeWs('a');
+    ws.buffered = 5 * 1024 * 1024;
+    cm.register('a', asWs(ws));
+
+    cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'first' } as ServerMessage);
+    expect(ws.sentRaw.length).toBe(1); // first sighting still rides and arms the mark
+    cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'durable' } as ServerMessage);
+    cm.sendToPlayer('a', { type: 'playerHit', targetId: 'a', shooterId: 'x', damage: 1, health: 99 } as ServerMessage);
+    expect(ws.sentRaw.length).toBe(1); // durable held server-side, transient cue intentionally dropped
+
+    for (let i = 0; i < 3; i += 1) {cm.flushOutboxes();}
+    expect(ws.sentRaw.length).toBe(1); // still drowned: no silent clear
+    ws.buffered = 1024;
+    cm.flushOutboxes(); // fourth flush samples the drain and releases the ordered batch
+    expect(ws.sentRaw.length).toBe(2);
+    const held = ws.sentRaw[1]!;
+    const text = held instanceof Uint8Array ? decodeWireJson(held) : held;
+    expect(text).toContain('"text":"durable"');
+    expect(text).not.toContain('playerHit');
+  });
+
+  it('critical binary edges hold through the drown window instead of vanishing', () => {
+    const cm = new ConnectionManager();
+    const ws = new FakeWs('a');
+    ws.buffered = 5 * 1024 * 1024;
+    cm.register('a', asWs(ws));
+    const spawn = new Uint8Array([MAGIC, WIRE_PROJSPAWN, 1, 2, 3]);
+    const superseding = new Uint8Array([MAGIC, 99, 1]);
+
+    cm.broadcastBinaryReliable(spawn);
+    expect(ws.sentRaw.length).toBe(1); // first sighting rides and arms the mark
+    cm.broadcastBinaryReliable(spawn);
+    cm.broadcastBinaryReliable(superseding);
+    const tick = new Uint8Array([MAGIC, WIRE_TICK, 0]);
+    const bounce = new Uint8Array([MAGIC, WIRE_PROJBOUNCE, 1]);
+    (cm as unknown as { push(pid: string, frame: Uint8Array): void }).push('a', tick);
+    (cm as unknown as { push(pid: string, frame: Uint8Array): void }).push('a', bounce);
+    expect(ws.sentRaw.length).toBe(1);
+
+    ws.buffered = 1024;
+    for (let i = 0; i < 4; i += 1) {cm.flushOutboxes();}
+    expect(ws.sentRaw.length).toBe(2);
+    expect(ws.sentRaw[1]).toBe(spawn);
+    expect(ws.sentRaw.some((f) => f === superseding)).toBe(false);
+  });
+
+  it('critical broadcast JSON holds through the drown window instead of vanishing', () => {
+    const cm = new ConnectionManager();
+    const ws = new FakeWs('a');
+    ws.buffered = 5 * 1024 * 1024;
+    cm.register('a', asWs(ws));
+    const left = { type: 'playerLeft', playerId: 'x' } as unknown as ServerMessage;
+
+    cm.broadcast(left);
+    expect(ws.sentRaw.length).toBe(1);
+    cm.broadcast(left);
+    expect(ws.sentRaw.length).toBe(1);
+    cm.beginCollect();
+    cm.broadcast({ type: 'playerHit', targetId: 'a', shooterId: 'x', damage: 1, health: 99 } as ServerMessage);
+
+    ws.buffered = 1024;
+    for (let i = 0; i < 4; i += 1) {cm.flushOutboxes();}
+    expect(ws.sentRaw.length).toBe(2);
+    const held = ws.sentRaw[1]!;
+    const text = held instanceof Uint8Array ? decodeWireJson(held) : held;
+    expect(text).toContain('playerLeft');
+    expect(text).not.toContain('playerHit');
+  });
+
+  it('critical broadcast JSON bypasses unattributable topic fanout', () => {
+    const cm = new ConnectionManager();
+    cm.setTopic('room');
+    const topics: string[] = [];
+    const pub = (topic: string): number => { topics.push(topic); return 1; };
+    ConnectionManager.publishFns.add(pub);
+    try {
+      const ws = new SubscribingFakeWs('a');
+      cm.register('a', asWs(ws));
+      cm.broadcast({ type: 'playerLeft', playerId: 'x' } as unknown as ServerMessage);
+      expect(topics.includes('room')).toBe(false);
+      expect(topics.some((t) => t.startsWith('u'))).toBe(true);
+      expect(ws.sentRaw.length).toBe(0); // publish transport, not ws.send
+    } finally {
+      ConnectionManager.publishFns.delete(pub);
+    }
   });
 
   it('binary lanes feed the drown clock - a stalled binary-only reader closes', () => {

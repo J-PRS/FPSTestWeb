@@ -820,6 +820,8 @@ export class Room {
     // forced close so it shows in room health, not just the close log.
     this.connections.onDrowned = (): void => this.healthBump('drownedSock', 1);
     this.connections.onReliableDropped = (): void => this.healthBump('reliableDrop', 1);
+    this.connections.onReliableHeld = (): void => this.healthBump('reliableHeld', 1);
+    this.connections.onVolatileDrowned = (): void => this.healthBump('volatileDrowned', 1);
     // Register→intro-gate-open  -  join-burst drain latency under load.
     this.connections.onIntroDrained = (_pid, ms): void => {
       this.healthBump('introDrainMsSum', ms);
