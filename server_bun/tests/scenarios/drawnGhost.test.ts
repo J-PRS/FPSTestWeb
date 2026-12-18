@@ -46,6 +46,25 @@ describe('scenario: drawn-ghost aim report', () => {
     expect(room.players.getPlayer('sh')?.aimGhosts?.get('vic')?.z).toBe(4);
   });
 
+  it('re-reporting a shot refreshes its eviction recency at the cap', () => {
+    const { room, sh } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const report = (seq: number, shot: string): void => {
+      room.messages.moves.handlePosition('sh', {
+        type: 'position',
+        position: Object.assign({}, sh), rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+        seq, aim: { wid: 7, x: 0, y: 31, z: 4, shot },
+      });
+    };
+    for (let i = 0; i < 32; i += 1) {report(i + 1, `shot${i}`);}
+    report(33, 'shot0');
+    report(34, 'shot32');
+    const shots = room.players.getPlayer('sh')?.aimGhostShots;
+    expect(shots?.has('vic|shot0')).toBe(true);
+    expect(shots?.has('vic|shot1')).toBe(false);
+  });
+
 });
 
 describe('scenario: shot-exact drawn-ghost reports', () => {
@@ -374,11 +393,19 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
   // The blast ledger carries the splash payment; a direct-bit report
   // whose terminal chord threads the drawn capsule pays the difference.
 
-  function splashThenReport(directBit: boolean, blastShot?: string, reportShot = blastShot): { room: ReturnType<typeof mkRoom>; vic: Vec3; splashDmg: number; finalDmg: number } {
+  function splashThenReport(directBit: boolean, blastShot?: string, reportShot = blastShot): { room: ReturnType<typeof mkRoom>; vic: Vec3; splashDmg: number; finalDmg: number; hits: { label?: string; shotId?: string }[] } {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
     room.widToId.set(7, 'vic');
     const hp0 = hp(room, 'vic');
+    const hits: { label?: string; shotId?: string }[] = [];
+    const ledger = (room.messages.combat as unknown as { hitLedger: { applyHit: (...args: unknown[]) => void } }).hitLedger;
+    const origApplyHit = ledger.applyHit;
+    ledger.applyHit = (...args: unknown[]): void => {
+      const opts = args[5] as { label?: string; shotId?: string } | undefined;
+      hits.push({ label: opts?.label, shotId: opts?.shotId });
+      Reflect.apply(origApplyHit, ledger, args);
+    };
     // Blast pops 1.5m past the victim along +z at chest height - close
     // enough to splash, no body contact (the diverged-arc shape). The
     // terminal chord back along -z threads the victim's capsule dead
@@ -396,7 +423,7 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
       position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
       seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, ...(directBit ? { d: 1 } : {}), ...(reportShot === undefined ? {} : { shot: reportShot }) },
     });
-    return { room, vic, splashDmg, finalDmg: hp0 - hp(room, 'vic') };
+    return { room, vic, splashDmg, finalDmg: hp0 - hp(room, 'vic'), hits };
   }
 
   it('a direct-bit report over a threaded splash pays the tier difference', () => {
@@ -412,6 +439,7 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
     const own = splashThenReport(true, 'shotA');
     expect(own.finalDmg).toBeGreaterThan(own.splashDmg + 20);
     expect(own.room.health?.get('ghostTopUp') ?? 0).toBe(1);
+    expect(own.hits.find((h): boolean => h.label === 'Ghost top-up')?.shotId).toBe('shotA');
 
     const other = splashThenReport(true, 'shotB', 'shotA');
     expect(other.finalDmg).toBe(other.splashDmg);

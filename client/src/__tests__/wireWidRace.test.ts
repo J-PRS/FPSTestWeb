@@ -195,6 +195,7 @@ describe('wire combat causal ordering', (): void => {
   it('hit server-tick metadata round-trips after the lane byte', (): void => {
     const h = decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 }));
     expect(h).toMatchObject({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 });
+    expect(decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 6, health: 74, shotId: 'shotT', lane: 'topup' }))).toMatchObject({ shotId: 'shotT', lane: 'topup' });
     const k = decodeKill(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1, at: { x: 1, y: 2, z: 3 }, serverMs: 5050 }));
     expect(k).toMatchObject({ shooterWid: 7, targetWid: 9, weapon: 1, serverMs: 5050 });
     expect(decodeKnock(encodeKnock(9, { x: 1, y: 2, z: 3 }, 10, false, false, 5050))).toMatchObject({ wid: 9, force: 10, serverMs: 5050 });
@@ -279,7 +280,7 @@ describe('wire combat causal ordering', (): void => {
     expect(respawns).toHaveLength(1);
   });
 
-  it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {
+  it('out-of-order hit copies remain feedback while exact copies dedupe', (): void => {
     const { wire, hits } = makeWire();
     wire.message(gameState(1));
     const hit3 = encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 60, seq: 3 });
@@ -288,10 +289,8 @@ describe('wire combat causal ordering', (): void => {
     wire.binary(hit1);
     expect(hits).toHaveLength(1);
     wire.binary(hit3);
-    expect(hits).toHaveLength(1);
-    wire.binary(hit2);
     expect(hits).toHaveLength(2);
-    wire.binary(hit3);
+    wire.binary(hit2);
     expect(hits).toHaveLength(3);
     wire.binary(hit3);
     expect(hits).toHaveLength(3);

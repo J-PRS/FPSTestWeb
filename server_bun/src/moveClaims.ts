@@ -170,7 +170,12 @@ export class MoveClaims {
     if (row.shot === undefined) {return;}
     let sg = player.aimGhostShots;
     if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
-    sg.set(`${victimId}|${row.shot}`, row);
+    const key = `${victimId}|${row.shot}`;
+    // Refresh insertion recency as well as the timestamp: Map#set keeps a
+    // re-reported key in its original slot, so cap eviction otherwise drops
+    // the freshest redundant evidence first under rapid volleys.
+    sg.delete(key);
+    sg.set(key, row);
     // Exact reports live for long-flight shells, but they are still
     // evidence windows, not permanent state. Expire age even when the
     // player stops firing, then bound count if simultaneous shots remain.

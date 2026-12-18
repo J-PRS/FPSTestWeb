@@ -102,7 +102,9 @@ export class WireIn {
    *  Reset on disconnect/gameState: a new room's seq restarts at 1, and a
    *  retained high watermark would silently drop every hit for the whole
    *  session - the "half my damage instances don't work" desync. */
-  private lastHitSeq = 0;
+  /** Exact-duplicate dedupe window for hit edges - see hitSeqGate. */
+  private readonly hitSeqRing: number[] = [];
+  private hitSeqMax = 0;
   /** True once a gameState carried localPlayerState - the demote signal
    *  is a LATER gameState without it (genuine spectators never set it). */
   private hadSeat = false;
@@ -151,7 +153,8 @@ export class WireIn {
     this.lastTickSeq = -1;
     this.lastTickQuiet = -1;
     this.lastTickRxAt = 0;
-    this.lastHitSeq = 0;
+    this.hitSeqRing.length = 0;
+    this.hitSeqMax = 0;
     this.pendingMissed.clear();
     this.pendingWidEvents.length = 0;
     this.projSpawnDupes.clear();
@@ -769,7 +772,8 @@ dropCensus.total += 1;
    *  would otherwise freeze every remote for the session. False = protocol
    *  mismatch, the caller aborts the rest of the handshake. */
   private resetRoomEpoch(data: Extract<ServerMessage, { type: 'gameState' }>): boolean {
-    this.lastHitSeq = 0;
+    this.hitSeqRing.length = 0;
+    this.hitSeqMax = 0;
     this.lastTickSeq = -1;
     this.lastTickQuiet = -1;
     this.lastTickRxAt = 0;
@@ -1055,27 +1059,33 @@ dropCensus.total += 1;
 
   /** Seq gate for redundant hit copies: exact ordered fallback stays
    *  authoritative, while only contiguous volatile copies may fast-path. */
-  private hitSeqGate(seq: number | undefined): boolean {
-    if (seq === undefined) {return true;}
-    if (seq <= this.lastHitSeq) {
+  private hitSeqGate(seq: number | undefined): 'dupe' | 'fresh' | 'late' | 'pass' {
+    if (seq === undefined) {return 'pass';}
+    if (this.hitSeqRing.includes(seq)) {
       // Expected redundancy traffic: three copies of every hit make exact
       // duplicates the normal case, so the census carries the count and
       // per-frame rows would drown the forensic log.
       dedupCensus.hitSeqDrops += 1;
-      return false;
+      return 'dupe';
     }
-    // Volatile copies can overtake one another. Accepting a future seq
-    // here would make the ordered reliable copy of the missing earlier
-    // hit look "stale" when it arrives, converting a redundant lane into
-    // a hit-loss lane. A gap falls back to the ordered reliable frame.
-    if (this.lastHitSeq !== 0 && seq !== this.lastHitSeq + 1) {
+    this.hitSeqRing.push(seq);
+    if (this.hitSeqRing.length > 64) {this.hitSeqRing.shift();}
+    // Reorder tolerance: hit edges are independent events - a hit is a
+    // hit, no causal chain orders two hits on different victims. The old
+    // monotone gap gate dropped any volatile copy that wasn't exactly
+    // +1, converting the redundancy lane into a hit-LOSS lane precisely
+    // when the reliable stream collapsed (harsh census: 572 gap drops,
+    // zero victim feedback edges delivered). The ring dedupes exact
+    // copies; reordered seqs pass with a 'late' mark so health adoption
+    // can skip the stale fast-path write while feedback still lands.
+    if (seq < this.hitSeqMax) {
       dedupCensus.hitSeqGapDrops += 1;
-      logger.info(`playerHit out-of-order volatile seq ${seq} after ${this.lastHitSeq} - waiting for ordered copy`);
-      return false;
+      return 'late';
     }
-    this.lastHitSeq = seq;
-    return true;
+    this.hitSeqMax = seq;
+    return 'fresh';
   }
+
 
   private eventPreReseat(targetId: string, serverMs: number | undefined): boolean {
     const floor = this.reseatFloors.get(targetId);
@@ -1086,7 +1096,9 @@ dropCensus.total += 1;
   }
 
   private handlePlayerHit(data: Extract<ServerMessage, { type: 'playerHit' }>): void {
-    if (!this.hitSeqGate(data.seq)) {return;}
+    const seqVerdict = this.hitSeqGate(data.seq);
+    if (seqVerdict === 'dupe') {return;}
+    const lateHit = seqVerdict === 'late' || undefined;
     // Ghost-delta surface: the server credited this hit on a rewind ghost
     // >1.5m off the victim's live truth - the "hit where nobody stood"
     // feel, named on the shooter's HUD via the complaint feed.
@@ -1116,19 +1128,14 @@ dropCensus.total += 1;
     recHit(data.shooterId, data.targetId, data.damage, wasPredicted);
     if (data.targetId === this.h.getLocalPlayerId()) {this.h.lastHealthEventAt = Date.now();}
     // Update REMOTE player health in storage (local player health handled
-    // by callback). A processed hit also proves the server holds the target
+    // by callback). A fresh hit also proves the server holds the target
     // alive - it never lands a hit on a dead player - so a record still
     // marked dead from a lost respawn edge un-sticks here instead of
-    // waiting for the hash-diff heal. patchRemotePlayer never mints: a
-    // hit for a departed/never-joined target drops instead of leaving a
-    // phantom roster entry hashing client-only forever.
-    if (Number.isFinite(data.health)) {
-      this.h.patchRemotePlayer(data.targetId, { health: data.health, isDead: false });
-    } else {
-      this.h.patchRemotePlayer(data.targetId, { isDead: false });
-    }
+    // waiting for the hash-diff heal. Late hits carry no such present-tense
+    // proof: they happened, but death/newer damage may already have landed.
+    if (!lateHit) {this.h.patchRemotePlayer(data.targetId, { health: data.health, isDead: false });}
     noteVictimRespawn(data.targetId);
-    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd);
+    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd, lateHit);
   }
 
   private handlePlayerKill(data: Extract<ServerMessage, { type: 'playerKill' }>): void {

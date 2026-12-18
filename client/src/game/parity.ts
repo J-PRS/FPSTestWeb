@@ -469,6 +469,17 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
     recentConfirmed.set(victim, performance.now());
     return;
   }
+  if (lane === 'topup') {
+    // A top-up is the second payment edge of one logical direct hit:
+    // the splash partial already proved contact server-side. When the
+    // splash edge won the race it may have consumed the stamp hundreds
+    // of milliseconds earlier, so absence here is partition/ordering,
+    // never unpainted damage. If the stamp is still present the exact
+    // consume above still retires it, covering a lost splash edge.
+    parityProbes.hitvisTopup = (parityProbes.hitvisTopup ?? 0) + 1;
+    ringHitvis({ kind: 'topup-part', victim, shotId, lane });
+    return;
+  }
   const now = performance.now();
   // Phantom birth classification: a stamp for this victim exists but the
   // shotId disagrees = bind artifact (same paint, wrong key) - the screen
@@ -578,7 +589,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted

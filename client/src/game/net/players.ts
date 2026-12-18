@@ -209,7 +209,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 
 
 /** Wire playerHit → health/death feedback + the demo's damage edge. */
-function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; gd?: number }): void {
+function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; gd?: number; lateHit?: boolean }): void {
   const armor = opts?.armor;
   const predicted = opts?.predicted;
   const shotId = opts?.shotId;
@@ -221,8 +221,13 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   const rd0 = performance.now();
   recordWireHitDemo(ctx, shooterId, targetId, damage);
   fxJobSample('whDemo', performance.now() - rd0);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, { armor, shotId, gd }); return;}
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, { armor, shotId, gd, lateHit: opts?.lateHit }); return;}
+  remoteWireHitPresentation(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd });
+}
 
+/** Remote-victim hit presentation and shooter-local confirmation side effects. */
+function remoteWireHitPresentation(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts: { armor?: number; predicted?: boolean; shotId?: string; gd?: number }): void {
+  const { deps, nm } = ctx;
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
   // Self-damage (victim IS the shooter - rocket-jump self-blasts) is
@@ -230,20 +235,20 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
   const vs0 = performance.now();
-  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, { hitShotId: shotId, gd, victimId: targetId });}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, { hitShotId: opts.shotId, gd: opts.gd, victimId: targetId });}
   fxJobSample('whScan', performance.now() - vs0);
 
   const hb0 = performance.now();
-  deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
+  deps.lazyHealthBarSystem().spawn(targetId, damage, health, opts.armor);
   fxJobSample('whBar', performance.now() - hb0);
-  deps.world.remotePlayers.get(targetId)?.flinch();
+  scanVic?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client
   // prediction didn't (e.g. lag-comp rewound the victim into the shot).
   // The log line lives in here too - bot-vs-bot wire hits are constant
   // and tell us nothing, so only hits we dealt print.
   if (shooterId === nm().getLocalPlayerId()) {
     const lh0 = performance.now();
-    localShooterWireHit(ctx, shooterId, targetId, damage, health, predicted, opts?.shotId);
+    localShooterWireHit(ctx, shooterId, targetId, damage, health, opts.predicted, opts.shotId);
     fxJobSample('whLocal', performance.now() - lh0);
   }
 }
@@ -404,8 +409,8 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${opts.hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, opts.hitShotId);
-  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, vc: victimContext(deps, opts.victimId) });
-  maybeWarnVictimHit(deps, shooterId, pos, scan, opts.localId, opts.hitShotId);
+  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, vc: victimContext(deps, opts.victimId) },
+    (resolved, at) => maybeWarnVictimHit(deps, shooterId, at, resolved, opts.localId, opts.hitShotId));
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
   // scan uses, so the picture IS the measurement.
@@ -467,7 +472,7 @@ function inferredVictimWt(shooterId: string, hitShotId: string | undefined): num
   return wtForShot(hitShotId) ?? lastWeaponByPlayer.get(shooterId)?.wt;
 }
 
-function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }): void {
+function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }, afterScan?: (scan: ShellScan, pos: THREE.Vector3) => void): void {
   const { hitShotId, gd, vc } = opts;
   if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
   // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
@@ -479,12 +484,14 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
     noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
+    afterScan?.(scan, pos);
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
     noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
+    afterScan?.(retry, victimNow);
   }, 150);
 }
 
@@ -633,30 +640,44 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   deps.logger.info(line);
 }
 
+type SelfHitPlayer = { health: number; armor: number; isShielded: boolean; absorbShieldDamage(damage: number): void };
+
+function adoptSelfHitVitals(player: SelfHitPlayer, health: number, armor: number | undefined): void {
+  if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
+  player.health = health;
+}
+
+function shieldedWireHit(ctx: NetCtx, player: SelfHitPlayer, shooterId: string, damage: number, health: number, lateHit: boolean): boolean {
+  if (!player.isShielded) {return false;}
+  const { deps } = ctx;
+  player.absorbShieldDamage(damage);
+  deps.lazyHud().showShieldDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
+  sfx.shieldHit();
+  if (!lateHit) {player.health = health;}
+  deps.logger.info(`Shield soaked ${damage} from ${shooterId} (health: ${health})`);
+  return true;
+}
+
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, opts?: { armor?: number; shotId?: string; gd?: number }): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, opts?: { armor?: number; shotId?: string; gd?: number; lateHit?: boolean }): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
   victimProxScan(deps, shooterId, player.pos, { localId: ctx.nm().getLocalPlayerId(), hitShotId: opts?.shotId, gd: opts?.gd });
-  if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
-  if (opts?.armor !== undefined && Number.isFinite(opts.armor)) {player.armor = opts.armor;}
+  if (player.isDead && opts?.lateHit !== true) {deadSeatHit(ctx, shooterId, damage, health);}
+  // Late (reordered) hits are feedback-only: their stamped vitals predate
+  // newer damage already adopted, so adopting health/armor would resurrect
+  // them. The vitals echo converges truth within a beat regardless.
+  const lateHit = opts?.lateHit === true;
+  noteSelfHitHealth(health);
   // Shielded hits route to the energy tank (server kept health
   // unchanged) - the soak reads as a cyan flash + hum, not a grunt.
-  if (player.isShielded) {
-    player.absorbShieldDamage(damage);
-    deps.lazyHud().showShieldDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
-    sfx.shieldHit();
-    player.health = health;
-    logger.info(`Shield soaked ${damage} from ${shooterId} (health: ${health})`);
-    return;
-  }
-  player.health = health;
-  noteSelfHitHealth(health);
+  if (shieldedWireHit(ctx, player, shooterId, damage, health, lateHit)) {return;}
   // Point the damage arc at the shooter's last known position
   deps.lazyHud().showDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
   sfx.playerHurt();
   logger.info(`Local player hit for ${damage} damage by ${shooterId} (health: ${health})`);
+  if (!lateHit) {adoptSelfHitVitals(player, health, opts?.armor);}
 }
 
 /** Overdue-stamp sweep: blastForce only sweeps when a NEW self shove
@@ -891,8 +912,8 @@ function wirePlayerCombat(ctx: NetCtx): void {
   const {logger} = deps;
 
   // oxlint-disable-next-line max-params -- wire handler arity is the sender's contract
-  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId, gd): void =>
-    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd });
+  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId, gd, lateHit): void =>
+    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd, lateHit });
 
   networkManager.onShotRejected = makeShotRejectedHandler(ctx, networkManager);
 

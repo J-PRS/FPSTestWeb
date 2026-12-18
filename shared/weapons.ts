@@ -276,6 +276,11 @@ export function payShotCost(
  *  refuses a backwards stamp anyway. */
 export type AmmoPool = Map<number, { ammo: number; t: number; shotAt: number; reloadEnd?: number }>;
 
+/** Authority-side boundary slack for clock/ledger residue. Borrowing is
+ *  repaid by delaying the next accrual exactly as long as the unearned
+ *  fraction, so this changes jitter tolerance, never the sustained rate. */
+export const AMMO_AUTHORITY_SLACK_S = 0.05;
+
 function accrue(pool: AmmoPool, weaponType: number, nowS: number): { ammo: number; t: number; shotAt: number; reloadEnd?: number } | undefined {
   const st = WEAPONS[weaponType];
   if (!st?.ammoCap) {return undefined;}
@@ -390,13 +395,26 @@ export function ammoOf(pool: AmmoPool, weaponType: number, nowS: number): number
 /** One-round debit gated on the pool - false when dry. Unlimited
  *  weapons (no ammoCap row) always pass, same rule as payShotCost's
  *  zero-cost skip: no clip on the row, no gate. */
-export function spendAmmo(pool: AmmoPool, weaponType: number, nowS: number): boolean {
+export function spendAmmo(pool: AmmoPool, weaponType: number, nowS: number, slackS = 0): boolean {
   const c = accrue(pool, weaponType, nowS);
   if (!c) {return true;}
   // A completed reload already refilled in accrue, so a surviving
   // reloadEnd means the mag is still down on the table.
   if (c.reloadEnd !== undefined) {return false;}
-  if (c.ammo < 1) {return false;}
+  if (c.ammo < 1) {
+    const st = WEAPONS[weaponType];
+    if (!st || st.reloadMult) {return false;}
+    const regenS = (st.fireInterval ?? 0.5) * (st.ammoRegenMult ?? 1);
+    const deficitS = Math.max(0, c.t - nowS) + (1 - c.ammo) * regenS;
+    if (deficitS > slackS) {return false;}
+    // Borrow only the unearned boundary fraction, then repay it by moving
+    // the accrual epoch forward: sustained rate stays exact while a few ms
+    // of clock/echo residue cannot reject a pull the shooter honestly saw.
+    c.ammo = 0;
+    c.t = nowS + deficitS;
+    c.shotAt = nowS;
+    return true;
+  }
   c.ammo -= 1;
   c.shotAt = nowS; // pauses regen for one fire interval (see accrue)
   return true;

@@ -537,15 +537,21 @@ export class BlastVariants {
       r1: 0.5, g1: 1, b1: 0.92, r2: 0.15, g2: 0.5, b2: 0.45, kind: 'glow', stagger: 0.07,
     });
     if (tipped) {
-      this.h.spawnBurst(pos, { // chunky embers - mass near the core; speed x life stays inside the 5m damage edge
-        count: 22, countMult: mult,
-        elvBase: 0.2, elvSpan: Math.PI,
-        spdMin: 14, spdMax: 30, spdBoost: 1, vy: 4,
-        lifeMin: 0.1, lifeVar: 0.05, lifeBoost: 1,
-        sizeMin: 0.11, sizeVar: 0.12, sizeBoost: 1,
-        gravity: -22,
-        r1: 1, g1: 0.9, b1: 0.55, r2: 1, g2: 0.45, b2: 0.1, kind: 'glow', stagger: 0.05,
-      });
+      // Chunky ordnance streaks - they deliberately overshoot the damage
+      // edge; the ring/shock already own the honest AoE read, these sell
+      // the violence at range. blastBurst (not blastTinted) keeps the hot
+      // orange contrast instead of washing every spark into the cyan tint.
+      blastBurst(pos, {
+        count: Math.floor(18 * mult),
+        elvBase: 0.25, elvSpan: Math.PI * 1.1,
+        spdMin: 35, spdMax: 75, vy: 4,
+        lifeMin: 0.22, lifeMax: 0.34,
+        sizeMin: 0.42, sizeMax: 0.6,
+        gravity: -14,
+        c1: [1, 0.95, 0.65], c2: [1, 0.35, 0.04],
+        opacity: 0.95,
+        stretched: true, stretchLen: 12, stagger: 0.07,
+      }, true);
     }
   }
 

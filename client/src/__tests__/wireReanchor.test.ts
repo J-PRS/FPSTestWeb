@@ -228,6 +228,48 @@ describe('bounce keyframe replay (wire level)', (): void => {
     feedBin(h.nm, frame(0.6));
     expect(parityProbes.keyframesSeen).toBe(before + 2);
   });
+
+  it('a room epoch purge drops the replica map entry, so a reused id cannot reseat the old corpse', async (): Promise<void> => {
+    const h = makeDeps();
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-91', ownerId: 'BOT-X',
+      position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
+      weaponType: 5, age: 0.1,
+    } as unknown as ServerMessage);
+    const replica = h.world.projectiles.find((p): boolean => p.isRemote)!;
+    const before = replica.pos.clone();
+    const { PROTOCOL_VERSION } = await import('../../../shared/protocol.js');
+    feed(h.nm, { type: 'gameState', players: [], protocolVersion: PROTOCOL_VERSION, room: 'next-room' } as ServerMessage);
+    const { encodeProjBounce } = await import('../../../shared/wire.js');
+    const { feedBin } = await import('./netHarness.js');
+    feedBin(h.nm, encodeProjBounce({
+      projId: 91, position: { x: 999, y: 999, z: 999 }, velocity: { x: 1, y: 0, z: 0 }, age: 0.6, t: 0,
+    }));
+    expect(replica.pos.distanceTo(before)).toBeLessThan(0.001);
+  });
+
+  it('unseated rebase backlog keyframes never mutate pre-rebase replicas', async (): Promise<void> => {
+    const h = makeDeps();
+    const { markRebaseUnseated, markTruthSeated } = await import('../game/net/resync.js');
+    try {
+      feed(h.nm, {
+        type: 'projectileCreated', projectileId: 'sp-92', ownerId: 'BOT-X',
+        position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
+        weaponType: 5, age: 0.1,
+      } as unknown as ServerMessage);
+      const replica = h.world.projectiles.find((p): boolean => p.isRemote)!;
+      const before = replica.pos.clone();
+      markRebaseUnseated();
+      const { encodeProjBounce } = await import('../../../shared/wire.js');
+      const { feedBin } = await import('./netHarness.js');
+      feedBin(h.nm, encodeProjBounce({
+        projId: 92, position: { x: 999, y: 999, z: 999 }, velocity: { x: 1, y: 0, z: 0 }, age: 0.6, t: 0,
+      }));
+      expect(replica.pos.distanceTo(before)).toBeLessThan(0.001);
+    } finally {
+      markTruthSeated();
+    }
+  });
 });
 
 /** echoExactAge noise-band adoption: the wire-clock age (srvAge + elapsed

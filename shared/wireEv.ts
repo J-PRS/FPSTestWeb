@@ -14,8 +14,8 @@ import { MAGIC, ENC, DEC, evScratch, WIRE_BALLBATCH, WIRE_BALLSEG, WIRE_E_KNOCK,
  *  cover armor/shotId/gd - the same optional fields the JSON carries. */
 export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; serverMs?: number }
 /** lane byte enum - which validation lane paid the hit. 0 absent. */
-const LANE_ID: Record<string, number> = { body: 1, wake: 2, splash: 3 };
-const LANE_NAME = ['', 'body', 'wake', 'splash'];
+const LANE_ID: Record<string, number> = { body: 1, wake: 2, splash: 3, topup: 4 };
+const LANE_NAME = ['', 'body', 'wake', 'splash', 'topup'];
 
 function hitLen(h: WireHit, sid: Uint8Array | null, laneByte: number): number {
   return 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0) + (h.serverMs === undefined ? 0 : 4);

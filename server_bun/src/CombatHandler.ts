@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
+import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -322,12 +322,12 @@ export class CombatHandler {
    *  envelope, victim position gated by the same rewind/live slack the
    *  ghost path already uses). Pays only the tier difference - the splash
    *  partial already landed. Same funnel as every other hit. */
-  ghostTopUp(shooterId: string, targetId: string, diffDamage: number, weaponType: number, airtime?: number): void {
+  ghostTopUp(shooterId: string, targetId: string, diffDamage: number, weaponType: number, airtime?: number, shotId?: string): void {
     const target = this.playerManager.getPlayer(targetId);
     if (!target || target.isDead || diffDamage <= 0) {return;}
     if (this.friendly(shooterId, targetId)) {return;}
     const result = this.playerManager.applyDamage(targetId, diffDamage);
-    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime, direct: true });
+    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime, shotId, direct: true, lane: 'topup' });
   }
 
   /** AoeHost surface - seeded rng rides deps so bomblet scatter replays
@@ -1401,7 +1401,7 @@ win.violations += 1;
     const debitS = debitMs / 1000;
     const poolWt = this.poolWeaponType(msg.weaponType);
     if (poolWt !== undefined) {this.hb(`ammoPool.wt${poolWt}`);}
-    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, debitS)) {return true;}
+    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, debitS, AMMO_AUTHORITY_SLACK_S)) {return true;}
     // Mag weapons: a dry trigger pull IS the auto-reload signal - the
     // client starts its own reload on the same edge, so mirroring it
     // here keeps both ends convergent even when the explicit reload

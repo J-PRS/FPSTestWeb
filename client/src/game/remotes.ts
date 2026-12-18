@@ -20,7 +20,7 @@ import { FLAG_STAND_TOP } from '../structures/structures.js';
 import { settings } from '../core/settings.js';
 import { MAX_HEALTH } from '../core/config.js';
 import { isBotId, botRosterName } from '../../../shared/botNames.js';
-import { ghostClaims } from './ghostClaim.js';
+import { ghostClaims, type PaintedGhost } from './ghostClaim.js';
 import * as sfxWorld from '../core/sfx/world.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { gibRemoteBody } from './net/playerKill.js';
@@ -744,16 +744,11 @@ export interface RemotesApi {
 // shooter's screen put it - lateral DR drift lives at no rewind epoch.
 // Ray-distance pick + skip hidden/dead; feet because the server's capsule
 // math adds centerOff to a base pos (same as rewindPos output).
-function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number } | undefined {
-  // A fresh predicted-hit claim wins: it's the swept ghost at the
-  // adjudication epoch, inside rewind slack by construction. 2500ms of
-  // re-report covers birth-age divergence plus slow server-shell catchup
-  // on long-flight projectiles; the server keys the report by shot id.
-  // The `d` bit is the shooter's own direct/wake verdict - the server
-  // honors it over its diverged reconstruction (WYSIWYG hit tier).
-  const now = performance.now();
+type AimWire = { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number };
+type AimPick = { aim: AimWire; claim?: PaintedGhost };
+function nextGhostClaim(nm: NetworkManager, now: number): { row: PaintedGhost; wid: number } | undefined {
   for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 2500) {ghostClaims.splice(i, 1);}}
-  let claim: (typeof ghostClaims)[number] | undefined;
+  let claim: PaintedGhost | undefined;
   let claimWid: number | undefined;
   let claimSent = Infinity;
   for (const row of ghostClaims) {
@@ -768,8 +763,21 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
       claim = row; claimWid = wid; claimSent = sent;
     }
   }
+  return claim === undefined || claimWid === undefined ? undefined : { row: claim, wid: claimWid };
+}
+
+function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): AimPick | undefined {
+  // A fresh predicted-hit claim wins: it's the swept ghost at the
+  // adjudication epoch, inside rewind slack by construction. 2500ms of
+  // re-report covers birth-age divergence plus slow server-shell catchup
+  // on long-flight projectiles; the server keys the report by shot id.
+  // The `d` bit is the shooter's own direct/wake verdict - the server
+  // honors it over its diverged reconstruction (WYSIWYG hit tier).
+  const now = performance.now();
+  const picked = nextGhostClaim(nm, now);
+  const claim = picked?.row;
+  const claimWid = picked?.wid;
   if (claim !== undefined && claimWid !== undefined) {
-    claim.sent = (claim.sent ?? 0) + 1;
     const wid = claimWid;
     // pt stamps the paint moment in server clock (now minus elapsed):
     // the server verifies the shell at exactly this age instead of
@@ -777,14 +785,14 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
     const pt = sn === undefined ? undefined : Math.round(sn - (now - claim.at));
-    return { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }), ...(claim.viewLagMs === undefined ? {} : { viewLagMs: claim.viewLagMs }) };
+    return { aim: { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }), ...(claim.viewLagMs === undefined ? {} : { viewLagMs: claim.viewLagMs }) }, claim };
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);
   const pick = pickAimTarget(player, remotes, fx, fy, fz);
   if (pick === undefined) {return undefined;}
   const wid = nm.widOf(pick.id);
-  return wid === undefined ? undefined : { wid, x: pick.rp.pos.x, y: pick.rp.feetY, z: pick.rp.pos.z };
+  return wid === undefined ? undefined : { aim: { wid, x: pick.rp.pos.x, y: pick.rp.feetY, z: pick.rp.pos.z } };
 }
 
 /** Nearest to the aim RAY, not the tightest cone: a led projectile puts
@@ -869,11 +877,13 @@ export function createRemotes(deps: RemotesDeps): RemotesApi {
       return;
     }
     selfPosPreflight(nm, player);
+    const aimPick = aimGhostFor(nm, player, deps.world.remotePlayers);
     nm.sendPosition(
       { x: player.pos.x, y: player.pos.y, z: player.pos.z },
       { yaw: player.yaw, pitch: player.pitch },
       { x: player.vel.x, y: player.vel.y, z: player.vel.z },
-      aimGhostFor(nm, player, deps.world.remotePlayers),
+      aimPick?.aim,
+      aimPick?.claim,
     );
 
     // Connected → disconnected: the wire map is already cleared, so the

@@ -40,6 +40,8 @@ export interface NmWithDispatch {
 
   getPlayers(): Map<string, RemotePlayerState>;
 
+  upsertRemotePlayer(playerId: string, patch: Partial<RemotePlayerState>): void;
+
   lastHealthEventAt: number;
 
 }
@@ -54,7 +56,7 @@ export function makeDeps() {
 
   const world = createWorldState();
 
-  const calls = { hud: [] as string[], frag: [] as string[], entities: [] as string[], deployables: [] as string[], renderSnap: [] as number[] };
+  const calls = { hud: [] as string[], frag: [] as string[], entities: [] as string[], deployables: [] as string[], renderSnap: [] as number[], log: [] as string[] };
 
   const player = {
 
@@ -131,7 +133,7 @@ export function makeDeps() {
 
     logger: {
 
-      debug(): void { return; }, info(): void { return; }, error(): void { return; },
+      debug(): void { return; }, info(m: string): void { calls.log.push(m); }, error(): void { return; },
 
       warn(m: string): void { if (m.startsWith('Handler threw')) {throw new Error(m);} },
 
