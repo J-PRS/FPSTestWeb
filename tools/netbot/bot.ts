@@ -43,11 +43,12 @@ export class NetBot {
   private holdFireUntil = 0;
   private rand: () => number;
 
-  constructor(private nc: NetClient, opts: { hopEveryMs?: number; dropEveryMs?: number; seed?: () => number; loadout?: BotLoadout; capper?: boolean; skier?: boolean; target?: boolean } = {}) {
+  constructor(private nc: NetClient, opts: { hopEveryMs?: number; dropEveryMs?: number; seed?: () => number; loadout?: BotLoadout; capper?: boolean; skier?: boolean; target?: boolean; mover?: boolean } = {}) {
     if (opts.loadout) {this.loadout = opts.loadout;}
     this.forceCapper = Boolean(opts.capper);
     this.forceSkier = Boolean(opts.skier);
     this.forceTarget = Boolean(opts.target);
+    this.forceMover = Boolean(opts.mover);
     this.brain = new BotBrain({ x: 0, y: 60, z: 0 });
     this.rand = opts.seed ?? Math.random;
     // Blast shoves hit the server shadow via applyImpulse - the local
@@ -184,6 +185,9 @@ export class NetBot {
   /** Passive wire victim: real position/input/reporting lanes stay live,
    *  but the brain neither dodges nor shoots - controlled hitreg truth. */
   private forceTarget = false;
+  /** Combat-shaped movement without combat damage: the brain still
+   *  hunts/orbits/strafes, but trigger intents never become shots. */
+  private forceMover = false;
   private skiDest: { x: number; y: number; z: number } | null = null;
 
   private squadRole(): BotRole {
@@ -345,7 +349,7 @@ export class NetBot {
     if (out.move?.jump) {nc.sendBin(encodePosClaim(WIRE_JUMP, nc.self.pos));}
     if (out.move?.jet) {nc.sendBin(encodePosClaim(WIRE_JETPACK, nc.self.pos));}
 
-    if (out.fire) { nc.tel.fireIntents++; this.fire(out.fire.targetId, out.fire.aim); }
+    if (out.fire && !this.forceMover) { nc.tel.fireIntents++; this.fire(out.fire.targetId, out.fire.aim); }
   }
 
   /** Spawn claim → the shell exists server-side; impact claims go out at
