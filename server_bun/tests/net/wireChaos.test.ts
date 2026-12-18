@@ -40,6 +40,18 @@ describe('netcode chaos: wire layer', () => {
     expect(cm.reclaimGap).toBe(0);
   });
 
+  it('dead-lane nudges and superseding world pictures do not replay into the replacement lane', () => {
+    const cm = new ConnectionManager();
+    for (const type of ['uplinkStall', 'intel', 'projRoster', 'snapshot', 'ballRoster', 'crawlRoster', 'pickupRoster']) {
+      cm.broadcast({ type } as ServerMessage);
+    }
+    cm.broadcast({ type: 'chat', playerId: 'x', text: 'truth' } as ServerMessage);
+    const ws = new FakeWs('a');
+    cm.register('a', asWs(ws));
+    cm.replayTo('a', asWs(ws), 0);
+    expect(ws.sentRaw.map(typeOf)).toEqual(['chat']);
+  });
+
   it('addressed frames replay only to their audience', () => {
     const cm = new ConnectionManager();
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'for-a' } as ServerMessage);
