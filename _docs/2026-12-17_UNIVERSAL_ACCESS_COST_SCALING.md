@@ -128,6 +128,10 @@ live matches, "i feel it might be good."
   defeated eyes only, sensors still saw you unless you ALSO sacrificed
   the slot for jamming - whether our sensors/motion trackers see through
   cloak is a per-victim edification question worth answering the T2 way.
+  STATUS 2026-12-18: mostly answered the T2 way - the full implementation
+  truth and grading now lives in 2026-12-18_CLOAK_SYSTEM.md (fire-reveal
+  everywhere incl. turrets, motion sensors see-through, mines stay dumb,
+  positional decloak audio still owed).
 - **Jet interaction.** Does cloak drain pause jet thrust, stack with it,
   or does thrusting while cloaked flash the outline? Each answer is a
   different infiltrator skill ceiling.

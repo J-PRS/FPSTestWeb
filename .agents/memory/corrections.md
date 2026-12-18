@@ -149,3 +149,8 @@ is per-package - client=vitest, server=bun.
 - NEVER stash with foreign work in tree - the pop restored it but the risk was real
 - all measured snaps are iseq=none speedhack-reject echoes, not divergence corrections; verify the correction CLASS before attributing a cure
 - server pre-commit does NOT typecheck server_bun - committed a broken call site that tsc caught only manually; verify bunx tsc before every server commit
+- LINTRATCHET=off is the documented deliberate bypass for pre-existing complexity violations in touched functions (moveJudge.reconcile was already over); fix the param/count warnings that ARE yours
+- census single-run verdicts invert on weapon mix: phantom counts swung 0/1/5/12/16 across identical-code harsh runs; jerksWire 13 vs 28 same-path. never verdict a class off one census - repeat or control weapon exposure first
+- victim-rewind was refuted by victimhit-worst decode (wireAge 81ms fresh, renderGap 1.0m, gd=0 in worst rows): read the worst-row forensics before theorizing a mechanism - the algebra-predicted jitter-x-speed signature did not exist because the paint machinery already cancels mean transit
+- flak has NO bloom rows - convicted the wt6 outliers as bloom-seed desync for hours before reading the weapon row. check weapon stats before attributing scatter desync; the real signature was srvAge 0.12 vs replica age 0.93 + terrainBounce = post-bounce chaos in the echo window
+- census splice verdicts: divide spliceAvg by (youthAvg x speed) before hunting wire error - ratio ~1 means pure client cell starvation, a harness artifact, not networking
