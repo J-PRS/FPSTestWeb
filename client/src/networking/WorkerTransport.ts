@@ -37,12 +37,12 @@ type Ev =
   | { kind: 'up'; tier: string | undefined }
   | { kind: 'down'; code?: number; reason?: string }
   | { kind: 'err'; msg: string }
-  | { kind: 'ev'; j?: ServerMessage; b?: Uint8Array; at: number }
+  | { kind: 'ev'; j?: ServerMessage; b?: Uint8Array; at: number; lane?: 'dg' | 'rel' }
   // Batched worker→main posts - the worker packs every event ready at
   // turn end into one postMessage (post cost is per-call; measured
   // drainMsMax=41ms for 338 one-at-a-time posts). Items flatten into
   // the same pending queue; per-item `at` keeps lag honest.
-  | { kind: 'evs'; items: { j?: ServerMessage; b?: Uint8Array; at: number }[] }
+  | { kind: 'evs'; items: { j?: ServerMessage; b?: Uint8Array; at: number; lane?: 'dg' | 'rel' }[] }
   | { kind: 'shed'; seqs: number[] }
   | { kind: 'rtt'; rtt: number }
   | { kind: 'resolve'; seq: number }
@@ -219,7 +219,7 @@ export class WorkerTransport implements GameTransport {
     if (ev.kind === 'evs') {
       // Flatten the batch - each item runs the same stamp/push path as a
       // lone post; the queue then coalesces stale tick frames as usual.
-      for (const item of ev.items) {this.enqueue({ kind: 'ev', j: item.j, b: item.b, at: item.at });}
+      for (const item of ev.items) {this.enqueue({ kind: 'ev', j: item.j, b: item.b, at: item.at, lane: item.lane });}
       return;
     }
     if (this.controlEvent(ev)) {return;}
@@ -274,7 +274,7 @@ export class WorkerTransport implements GameTransport {
    *  10-20ms render-blocking task. */
   private flattenWireBatch(ev: Extract<Ev, { kind: 'ev' }>): boolean {
     if (ev.b === undefined || ev.b[1] !== WIRE_BATCH) {return false;}
-    for (const sub of iterBatch(ev.b)) {this.enqueue({ kind: 'ev', b: sub, at: ev.at });}
+    for (const sub of iterBatch(ev.b)) {this.enqueue({ kind: 'ev', b: sub, at: ev.at, lane: ev.lane });}
     return true;
   }
 
@@ -335,6 +335,11 @@ export class WorkerTransport implements GameTransport {
     }
   }
 
+  private dispatchWireEvent(ev: Extract<Ev, { kind: 'ev' }>): void {
+    if (ev.j !== undefined) {this.config.onMessage?.(ev.j, ev.at);}
+    else if (ev.b !== undefined) {this.config.onBinaryMessage?.(ev.b, ev.at, ev.lane);}
+  }
+
   /** One queued worker event → transport callbacks. A throw in a handler
    *  must not break the batch - log and keep dispatching in order. */
   private dispatchDrainEvent(ev: Ev): void {
@@ -346,7 +351,7 @@ export class WorkerTransport implements GameTransport {
         }
         case 'err': { this.config.onError?.(new Error(ev.msg)); break;
         }
-        case 'ev': { if (ev.j !== undefined) {this.config.onMessage?.(ev.j, ev.at);} else if (ev.b !== undefined) {this.config.onBinaryMessage?.(ev.b, ev.at);} break;
+        case 'ev': { this.dispatchWireEvent(ev); break;
         }
         case 'shed': { this.config.onShedSeqs?.(ev.seqs); break;
         }

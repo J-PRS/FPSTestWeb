@@ -153,6 +153,16 @@ describe('WorkerTransport drain', (): void => {
     expect((config.onBinaryMessage as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(123);
   });
 
+  it('preserves datagram lane evidence through worker batching and wire-batch flattening', (): void => {
+    const config = makeConfig();
+    const _t = new WorkerTransport(config);
+    FakeWorker.last.emit({ kind: 'evs', items: [{ b: tick(9), at: 123, lane: 'dg' }] });
+    FakeWorker.last.emit({ kind: 'ev', b: batch([tick(10)]), at: 124, lane: 'dg' });
+    flushDrain();
+    const {calls} = (config.onBinaryMessage as ReturnType<typeof vi.fn>).mock;
+    expect(calls.map((c): unknown => c[2])).toEqual(['dg', 'dg']);
+  });
+
   it('time-slices a large burst at the 8ms budget and preserves order across turns', async (): Promise<void> => {
     // A ~1024-event reclaim replay used to dispatch in one macrotask at
     // exactly the rejoin moment. The drain now breaks past an 8ms budget
