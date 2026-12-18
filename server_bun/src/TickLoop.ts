@@ -1,6 +1,6 @@
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
-import { computeStateHash, computeWireStateHash, replicaHash } from '../../shared/stateHash.ts';
+import { computeStateHash, computeWireStateHash, computeLegacyWireStateHash, replicaHash } from '../../shared/stateHash.ts';
 import { WORLD_MODEL, kindFields, type WorldKindDecl } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
@@ -491,11 +491,14 @@ this.metrics.tickErrors += 1;
     // tickSeq here. Quiet suppression may mean this tick intentionally
     // shipped no binary frame - the hash stamps sim state, not delivery.
     const rows = this.stateHashRows(room);
-    // `hash` remains the legacy position-bearing value so already-loaded
-    // clients don't phantom-desync after a rolling deploy. `hashV2` is the
-    // causally comparable wire hash new clients validate.
+    const edgeRows = this.stateHashRows(room, true);
+    // `hash` remains the legacy position-bearing value and `hashV2` the
+    // first health-bearing wire experiment so already-loaded clients keep
+    // their epoch's contract. `hashV3` is the causal edge-only hash new
+    // clients validate.
     const legacyHash = computeStateHash(rows);
-    const hash = computeWireStateHash(rows);
+    const legacyWireHash = computeLegacyWireStateHash(rows);
+    const hash = computeWireStateHash(edgeRows);
     // §4.7 replica lanes -- one emit body per kind instead of five copies:
     // hash the roster + ship per-id fields for the client's diff pass,
     // both generated from the kind's declaration so emit and diff can't
@@ -531,7 +534,8 @@ this.metrics.tickErrors += 1;
     room.broadcast({
       type: 'stateHash',
       hash: legacyHash,
-      hashV2: hash,
+      hashV2: legacyWireHash,
+      hashV3: hash,
       tick: room.tickSeq,
       playerCount,
       timestamp,
@@ -574,17 +578,18 @@ this.statusRepeatCount += 1;
     }
   }
 
-  private stateHashRows(room: Room): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> {
+  private stateHashRows(room: Room, includeGrace = false): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> {
     const flat = new Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }>();
     for (const [id, p] of room.players.getAllPlayers()) {
       // Spawn-held seats are not admitted world replicas yet. Their forced
       // isDead is only the non-admission marker, and hashing them makes a
       // normal veil join read as fake kill/respawn edge loss on every client.
       if (p.awaitingReady) {continue;}
-      // Grace seats are retained only for reclaim and tickRecords already
-      // stops replicating them. Hashing them makes the intended invisible
-      // reclaim window read as a server-only zombie on every live client.
-      if (room.sessions?.state(id) === 'grace') {continue;}
+      // Grace seats stay in edge-hash scope: existing clients and fresh
+      // joiners both retain the roster member through the reclaim window.
+      // Only the legacy health-bearing hashes exclude them, since health
+      // regen can continue while their tick echo is paused.
+      if (!includeGrace && room.sessions?.state(id) === 'grace') {continue;}
       // Never-reported humans are outside the replicated roster too
       // (tickRecords/inWorldRoster both gate them). Hashing one here only
       // manufactures a server-only membership diff no client can heal.

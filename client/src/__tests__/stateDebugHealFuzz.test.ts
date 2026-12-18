@@ -71,7 +71,7 @@ describe('stateDebug heal-loop conformance fuzz', (): void => {
         // 'zz' can never equal the computed FNV - every call is a mismatch,
         // so every pending reply heals. Server id must always include the
         // local player (real snapshots do).
-        nm.onStateHash?.('zz', 1, server.size + 1, Date.now(), 'zz');
+        nm.onStateHash?.({ type: 'stateHash', hash: 'zz', tick: 1, playerCount: server.size + 1, timestamp: Date.now(), hashV3: 'zz' });
         replyQueue.push([...server.values(), {
           id: nm.getLocalPlayerId(), x: 0, y: 0, z: 0,
           health: localPlayer.health, isDead: false,

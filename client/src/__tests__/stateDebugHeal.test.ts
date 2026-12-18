@@ -3,7 +3,7 @@ import {wireStateDebug, type StateDebugContext} from '../core/stateDebug.js';
 import { NetworkManager } from '../networking/NetworkManager.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
 import type { Player } from '../entities/Player.js';
-import type { SnapshotPlayer } from '../../../shared/protocol.js';
+import type { SnapshotPlayer, ServerMessage } from '../../../shared/protocol.js';
 import { computeWireStateHash, replicaHash } from '../../../shared/stateHash.js';
 import { WORLD_MODEL } from '../../../shared/worldModel.js';
 import { STATUS } from '../../../shared/status.js';
@@ -44,6 +44,10 @@ function mk(): { nm: NetworkManager; ctx: StateDebugContext; remotePlayers: Map<
   return { nm, ctx, remotePlayers, player, hud };
 }
 
+function hashMsg(tick: number, playerCount: number, timestamp: number, hashV3?: string, replica?: Extract<ServerMessage, { type: 'stateHash' }>['replica']): Extract<ServerMessage, { type: 'stateHash' }> {
+  return { type: 'stateHash', hash: 'zz', tick, playerCount, timestamp, hashV3, replica };
+}
+
 // A mismatch forces sendSnapshotRequest; reply via the onSnapshot hook.
 function snap(id: string, position: { x: number; y: number; z: number }, health: number, isDead: boolean): SnapshotPlayer {
   return { id, internalId: 0, position, rotation: 0, velocity: { x: 0, y: 0, z: 0 }, health, isDead, kills: 0, deaths: 0 } as unknown as SnapshotPlayer;
@@ -55,7 +59,7 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
   const origSend = nm.sendSnapshotRequest.bind(nm);
   nm.sendSnapshotRequest = (): void => { requested = true; origSend(); };
   // Deliberately-mismatched server hash - 'zz' can't equal a computed FNV.
-  nm.onStateHash?.('zz', 1, serverPlayers.length + 1, Date.now(), 'zz');
+  nm.onStateHash?.(hashMsg(1, serverPlayers.length + 1, Date.now(), 'zz'));
   expect(requested).toBe(true);
   nm.onSnapshot?.(serverPlayers, Date.now());
 }
@@ -72,9 +76,9 @@ describe('stateDebug admission hash scope', (): void => {
     nm.serverNowMs = (): number => 10_000;
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
-    nm.onStateHash?.('zz', 1, 2, 8000, 'zz');
+    nm.onStateHash?.(hashMsg(1, 2, 8000, 'zz'));
     expect(requested).toBe(false);
-    nm.onStateHash?.('zz', 1, 2, 9500, 'zz');
+    nm.onStateHash?.(hashMsg(1, 2, 9500, 'zz'));
     expect(requested).toBe(true);
   });
 
@@ -84,18 +88,18 @@ describe('stateDebug admission hash scope', (): void => {
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
     nm.recentEvents = (): readonly { type: string; t: number; detail: string; serverMs?: number }[] => [{ type: 'playerHit', t: 9900, detail: 'hit', serverMs: 100 }];
-    nm.onStateHash?.('zz', 2, 2, 9500, 'zz');
+    nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
     expect(requested).toBe(false);
     nm.recentEvents = (): readonly { type: string; t: number; detail: string; serverMs?: number }[] => [{ type: 'playerHit', t: 9900, detail: 'hit', serverMs: 50 }];
-    nm.onStateHash?.('zz', 2, 2, 9500, 'zz');
+    nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
     expect(requested).toBe(true);
   });
 
-  it('legacy hashes without hashV2 do not convict the rolling-deploy client', (): void => {
+  it('legacy hashes without hashV3 do not convict the rolling-deploy client', (): void => {
     const { nm } = mk();
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
-    nm.onStateHash?.('zz', 1, 2, Date.now());
+    nm.onStateHash?.(hashMsg(1, 2, Date.now()));
     expect(requested).toBe(false);
   });
 
@@ -104,7 +108,7 @@ describe('stateDebug admission hash scope', (): void => {
     ctx.localAdmitted = (): boolean => false;
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
-    nm.onStateHash?.('', 1, 0, Date.now(), computeWireStateHash(new Map()));
+    nm.onStateHash?.(hashMsg(1, 0, Date.now(), computeWireStateHash(new Map())));
     expect(requested).toBe(false);
   });
 
@@ -123,11 +127,11 @@ describe('stateDebug admission hash scope', (): void => {
     nm.upsertRemotePlayer('cloaked-remote', { position: { x: 4, y: 5, z: 6 }, health: 100, isDead: false, status: STATUS.CLOAK });
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
-    nm.onStateHash?.('', 1, 2, Date.now(), localOnlyHash(ctx));
+    nm.onStateHash?.(hashMsg(1, 2, Date.now(), localOnlyHash(ctx)));
     expect(requested).toBe(false);
 
     (player as unknown as { isCloaked: boolean }).isCloaked = true;
-    nm.onStateHash?.('', 1, 2, Date.now(), computeWireStateHash(new Map()));
+    nm.onStateHash?.(hashMsg(1, 2, Date.now(), computeWireStateHash(new Map())));
     expect(requested).toBe(false);
   });
 });
@@ -259,7 +263,7 @@ describe('stateDebug snapshot heal', (): void => {
     (ctx.world as { netPickups?: Map<number, { kind: string; nugget: unknown }> }).netPickups = new Map([[7, { kind: 'gem', nugget: nug }]]);
     const serverRows = new Map([[7, { kind: 'gem', pos: serverPos }]]);
     const hash = replicaHash(WORLD_MODEL.pickup!, serverRows);
-    nm.onStateHash?.('zz', 1, 0, Date.now(), 'zz', { pickup: { hash, fields: [[7, 'gem', serverPos]] } });
+    nm.onStateHash?.(hashMsg(1, 0, Date.now(), undefined, { pickup: { hash, fields: [[7, 'gem', serverPos]] } }));
     expect(nug.pos).toEqual(serverPos);
   });
 });
