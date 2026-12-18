@@ -793,7 +793,15 @@ export function wireProjectiles(ctx: NetCtx): void {
 
   const remoteProjectiles = new Map<string, Projectile>();
   const priorRoomEpochReset = networkManager.onRoomEpochReset;
-  networkManager.onRoomEpochReset = (): void => { priorRoomEpochReset?.(); resetWireGoneTombstones(); };
+  networkManager.onRoomEpochReset = (): void => {
+    priorRoomEpochReset?.();
+    resetWireGoneTombstones();
+    // Shell ids are room-scoped sp-N counters: retaining a corpse entry lets
+    // the next room's reused id reseat the old replica before the snapshot
+    // purge/replay can replace it. Retire every replica with the epoch.
+    for (const replica of remoteProjectiles.values()) {replica.dispose();}
+    remoteProjectiles.clear();
+  };
 
   // Wire create - handler domain lives at module scope; remoteProjectiles
   // is the per-wire replica map both halves share.
@@ -873,6 +881,10 @@ export function wireProjectiles(ctx: NetCtx): void {
   };
 
   networkManager.onProjectileBounced = (projectileId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age?: number, t?: number): void => {
+    // Rebase backlog keyframes describe pre-purge shells. The world-state
+    // replay that seats truth re-creates live shells; applying stale rows now
+    // can only mutate replicas the purge is about to retire.
+    if (!volatileVisualsSeated()) {return;}
     const rp = keyframeTarget(projectileId);
     if (!rp) {return;}
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
