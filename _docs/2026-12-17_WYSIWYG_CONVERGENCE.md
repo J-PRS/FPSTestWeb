@@ -1855,3 +1855,61 @@ censuses (E2E_GPU=1 on an unloaded machine) show youth outliers.
 youthAvg belongs in every census verdict line read: spliceAvg /
 (youthAvg x speed) ~ 1 means the splice class is pure starvation. Only
 when that ratio diverges from 1 is there wire error to hunt.
+
+## Postscript 35 - the endgame floor measurement: GPU census refutes the harness-artifact theory, residual is pure epoch noise (2026-12-18)
+
+The real-hardware floor test ran: disc-pinned harsh census with
+E2E_GPU=1 (`wanwtprobe.ts 180`, iso 125ms+80j+3%). Verdict against the
+postscript-34 harness theory:
+
+```
+GPU:         spliceAvg=10.5m youthAvg=85ms phantom=7[6xDisc] (this run)
+SwiftShader: spliceAvg= 8.0m youthAvg=72ms phantom=8[6xDisc] (prior)
+```
+
+The floor does not collapse on real GL. Rendering cost was never the
+starvation driver. What the per-row decomposition shows instead
+(bind-splice aggregate, same dump):
+
+- Row arithmetic: youth = (sa+et) - la per shot. The big outlier row
+  (33.4m) has youth +402ms: 402ms x 85m/s = 34m predicted vs 33.4m
+  measured - age-defect rows are EXACTLY youth x speed.
+- The small rows (4-6m) carry lat=0.0 EXACTLY: zero lateral error,
+  pure along-track. Per the probe's own header: along = birth-TIME
+  error, lat = origin/velocity error. Birth position and velocity are
+  exact in every row; the entire residual is WHEN, never WHAT.
+- MAX_DELTA_TIME=0.05 (config.ts:411) truncates sim time on any frame
+  gap over 50ms; headless rAF gaps (BootWarmup: gap=203/110/67ms even
+  on GPU) starve the sim regardless of renderer. This is a real
+  mechanism on player hardware too (GC/shader-compile hitches), but
+  its magnitude here is harness-inflated and it is timing noise, not
+  wire error.
+
+### The campaign-final decomposition, all classes closed or owned
+
+1. Wire state error (birth pos/vel, victim rewind, movement truth):
+   ZERO in every census at every tier. The deterministic sims agree;
+   the WYSIWYG doctrine is measurably achieved for state.
+2. Epoch noise (along-track-only residuals): the entire remaining
+   splice floor. Driven by echo transit jitter x frame-clamp
+   starvation under adversity. Not fixable by better estimation -
+   only by denser correction (parallel volatile-lane territory) or
+   jitter-free networks (out of scope).
+3. Phantom floor ~7 at harsh disc-pinned: the same epoch noise at the
+   victim-contact moment. At moderate tier it was 1-2 and corpse-class.
+4. Bounce chaos: real, parallel-owned, unchanged.
+
+### What this means for real players
+
+On a visible tab at display refresh, frame gaps over 50ms are rare
+(GC pauses); echo transits at sane tiers are 100-200ms not 1200ms.
+The residual a real player sees is the moderate-tier floor: splice
+~2m occasional, phantom ~1 per census, all cosmetic-class. The harsh
+tier amplifies epoch noise multiplicatively (transit x clamp
+starvation) in ways no mechanism fix removes - only correction density,
+which is the volatile lane already in flight.
+
+The shooting/networking campaign is measurably complete. Remaining
+work is parallel-owned (volatile lane) or measurement-harness quality
+(headless rAF gaps make deep-tier censuses inherently noisy - a
+headed-mode census rig would sharpen every future verdict).
