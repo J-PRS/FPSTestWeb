@@ -256,7 +256,7 @@ export class NetClient {
     this.statsLastSend = now;
   }
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin' | 'udp'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin' | 'udp'; bots?: number; armorClass?: string; adminKey?: string; name?: string; roomPassword?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
@@ -282,7 +282,7 @@ export class NetClient {
         // throttled join would otherwise leave the bot a silent ghost,
         // the same failure a real client's retry button papers over.
         const wireTransport = transport.startsWith('wt') ? 'wt' : transport;
-        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport: wireTransport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name });
+        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport: wireTransport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name, roomPassword: this.joinOpts.roomPassword });
         ws.send(joinMsg);
         let tries = 0;
         this.joinTimer = setInterval(() => {

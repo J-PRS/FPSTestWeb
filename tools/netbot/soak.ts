@@ -28,6 +28,7 @@ const HOP_EVERY = arg('--hop-every', 0, num);
 const DROP_EVERY = arg('--drop-every', 0, num);
 const ROOM = arg('--room', '', String);
 const MODE = arg('--mode', '', String);
+const ROOMPASS = arg('--roompass', process.env.FPS_BOTLAB_PASSWORD ?? '', String) || undefined;
 const STAGGER = arg('--stagger', 50, num);
 const REPORT_EVERY = arg('--report-every', 0, num);
 const RECONNECT = arg('--reconnect', 1, num) !== 0;
@@ -53,7 +54,7 @@ const RUN_TAG = `${process.pid.toString(36)}${Date.now().toString(36)}`;
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
-  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}`, transport: TRANSPORT });
+  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}`, transport: TRANSPORT, roomPassword: ROOMPASS });
   const bot = new NetBot(nc, { hopEveryMs: HOP_EVERY > 0 ? HOP_EVERY : undefined, dropEveryMs: DROP_EVERY > 0 ? DROP_EVERY : undefined, loadout: lo, target: TARGET, skier: SKIER, mover: MOVER });
   bots.push({ nc, bot });
 }
