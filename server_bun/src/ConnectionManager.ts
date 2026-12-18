@@ -108,6 +108,9 @@ const NONCRITICAL_BROADCAST_JSON = new Set(['matchNotice', 'chat', 'serverWarn',
  *  hot path cost a map lookup every send. */
 const WIRESPY = typeof process !== 'undefined' && Boolean(process.env.FPS_WIRESPY);
 
+type JournalEntry = { seq: number; data: string | Uint8Array; only?: string; exclude?: string; volatile?: boolean; ttl?: number; at: number };
+type JournalTombstone = Omit<JournalEntry, 'data'>;
+
 export class ConnectionManager {
   /** uWS native fanout: identical payloads (reliable broadcasts, ball
    *  batches, proj edges) build the frame once and publish to every
@@ -319,8 +322,15 @@ export class ConnectionManager {
   private outSeq = 0;
   /** JSON frames AND opt-in binary events share the journal + one ev seq
    *  space -- replay preserves causal order regardless of lane. */
-  private journal: { seq: number; data: string | Uint8Array; only?: string; exclude?: string; volatile?: boolean; ttl?: number; at: number }[] = [];
+  private journal: JournalEntry[] = [];
+  /** Metadata for evicted journal rows. The data is gone, but replay can
+   *  still count exactly which durable facts a reclaim missed instead of
+   *  treating unjournaled ev sequence holes as lost events. */
+  private journalTombstones: JournalTombstone[] = [];
   static readonly JOURNAL_MAX = 2048;
+  // shortcut: tombstones are capped; a client absent long enough to overflow
+  // this window is outside the reconnect grace path anyway.
+  static readonly TOMBSTONE_MAX = 16_384;
   /** splice(0,1) per push at saturation memmoves the whole journal every
    *  frame -- evict in chunks so the copy amortizes. Cap is a steady-state
    *  target, not a hard bound; replay ordering and oldest-seq lookup are
@@ -431,6 +441,21 @@ export class ConnectionManager {
     }
   }
 
+  private pushJournal(entry: JournalEntry): void {
+    this.journal.push(entry);
+    if (this.journal.length <= ConnectionManager.JOURNAL_MAX + ConnectionManager.JOURNAL_EVICT_CHUNK) {return;}
+    const n = this.journal.length - ConnectionManager.JOURNAL_MAX;
+    const dropped = this.journal.splice(0, n);
+    for (const e of dropped) {
+      this.journalTombstones.push({ seq: e.seq, only: e.only, exclude: e.exclude, volatile: e.volatile, ttl: e.ttl, at: e.at });
+    }
+    if (this.journalTombstones.length > ConnectionManager.TOMBSTONE_MAX) {
+      this.journalTombstones.splice(0, this.journalTombstones.length - ConnectionManager.TOMBSTONE_MAX);
+    }
+    this.journalDropped += n;
+    this.onJournalWrap?.(n);
+  }
+
   private frame(msg: ServerMessage, only?: string, exclude?: string): { data: string; kind: string } {
     this.outSeq += 1;
     const seq = this.outSeq;
@@ -451,13 +476,7 @@ export class ConnectionManager {
     if (!NO_JOURNAL_TYPES.has((msg as { type: string }).type)) {
       const volatile_ = VOLATILE_TYPES.has((msg as { type: string }).type);
       const ttl = volatile_ ? VOLATILE_TTL_MS : COSMETIC_TTL.get((msg as { type: string }).type);
-      this.journal.push({ seq, data, only, exclude, volatile: volatile_, ttl, at: wallNow() });
-      if (this.journal.length > ConnectionManager.JOURNAL_MAX + ConnectionManager.JOURNAL_EVICT_CHUNK) {
-        const n = this.journal.length - ConnectionManager.JOURNAL_MAX;
-        this.journal.splice(0, n);
-        this.journalDropped += n;
-        this.onJournalWrap?.(n);
-      }
+      this.pushJournal({ seq, data, only, exclude, volatile: volatile_, ttl, at: wallNow() });
     }
     return { data, kind: `j:${(msg as { type: string }).type}` };
   }
@@ -470,13 +489,7 @@ export class ConnectionManager {
     this.outSeq += 1;
     // slice() -- emit-time frames live in the shared evScratch ring and
     // recycle after ~128 encodes; the journal retains until replay.
-    this.journal.push({ seq: this.outSeq, data: data.slice(), only, exclude, volatile: volatile_, ttl: volatile_ ? VOLATILE_TTL_MS : undefined, at: wallNow() });
-    if (this.journal.length > ConnectionManager.JOURNAL_MAX + ConnectionManager.JOURNAL_EVICT_CHUNK) {
-      const n = this.journal.length - ConnectionManager.JOURNAL_MAX;
-      this.journal.splice(0, n);
-      this.journalDropped += n;
-      this.onJournalWrap?.(n);
-    }
+    this.pushJournal({ seq: this.outSeq, data: data.slice(), only, exclude, volatile: volatile_, ttl: volatile_ ? VOLATILE_TTL_MS : undefined, at: wallNow() });
   }
 
   /** Reclaim replay -- frames addressed to everyone or to this player that
@@ -486,19 +499,26 @@ export class ConnectionManager {
     const now = wallNow();
     let n = 0, skippedStale = 0;
     const oldest = this.journal.length > 0 ? this.journal[0]!.seq : this.outSeq + 1;
-    const missed = oldest - fromSeq - 1;
+    // Cork the burst: replay fires up to ~1024 sends back-to-back --
+    // batching them costs one flush instead of one syscall each.
+    // (Test mocks have no cork -- flush unbatched there.)
+    const stale = (e: JournalTombstone): boolean =>
+      e.ttl !== undefined && now - e.at > e.ttl;
+    const addressed = (e: JournalTombstone): boolean =>
+      (e.only === undefined || e.only === playerId) && e.exclude !== playerId;
+    const eligible = (e: JournalTombstone): boolean =>
+      e.seq > fromSeq && !stale(e) && addressed(e);
+    // Sequence numbers are not frame existence: no-journal echoes consume
+    // ev values too. Count only tombstones of real journaled frames this
+    // recipient can no longer replay.
+    let missed = 0;
+    for (const e of this.journalTombstones) {
+      if (e.seq < oldest && eligible(e)) {missed += 1;}
+    }
     if (missed > 0) {
       this.reclaimGap += missed;
       this.onReclaimGap?.(playerId, missed);
     }
-    // Cork the burst: replay fires up to ~1024 sends back-to-back --
-    // batching them costs one flush instead of one syscall each.
-    // (Test mocks have no cork -- flush unbatched there.)
-    const stale = (e: (typeof this.journal)[number]): boolean =>
-      e.ttl !== undefined && now - e.at > e.ttl;
-    const eligible = (e: (typeof this.journal)[number]): boolean =>
-      e.seq > fromSeq && !stale(e) &&
-      (e.only === undefined || e.only === playerId) && e.exclude !== playerId;
     const pump = (): void => {
       for (const e of this.journal) {
         if (e.seq <= fromSeq) {continue;}
