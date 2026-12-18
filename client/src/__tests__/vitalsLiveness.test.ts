@@ -98,3 +98,43 @@ describe('vitals echo liveness convergence', (): void => {
     expect(player.resetLifeState).toHaveBeenCalled();
   });
 });
+
+describe('vitals hp monotone adoption', (): void => {
+  beforeEach((): void => { vi.useFakeTimers(); resetVitalsAdmission(); });
+  afterEach((): void => { vi.useRealTimers(); });
+
+  it('a reordered stale echo never writes health backwards', (): void => {
+    const h = makeDeps();
+    const player = h.player as { isDead: boolean; health: number };
+    player.isDead = false;
+    player.health = 100;
+    feed(h.nm, vitalsMsg(undefined, 80, { x: 50, y: 5, z: 50 }, 1500));
+    expect(player.health).toBe(80);
+    // The pre-damage copy overtakes its fresher successor on a lossy lane:
+    // adopting it would resurrect 20hp the server already spent.
+    feed(h.nm, vitalsMsg(undefined, 100, { x: 50, y: 5, z: 50 }, 1000));
+    expect(player.health).toBe(80);
+  });
+
+  it('a 30s+ regression is a new server epoch, not staleness', (): void => {
+    const h = makeDeps();
+    const player = h.player as { isDead: boolean; health: number };
+    player.isDead = false;
+    player.health = 100;
+    feed(h.nm, vitalsMsg(undefined, 80, { x: 50, y: 5, z: 50 }, 60_000));
+    expect(player.health).toBe(80);
+    feed(h.nm, vitalsMsg(undefined, 55, { x: 50, y: 5, z: 50 }, 5000));
+    expect(player.health).toBe(55);
+  });
+
+  it('echoes without a server stamp keep the legacy ungated path', (): void => {
+    const h = makeDeps();
+    const player = h.player as { isDead: boolean; health: number };
+    player.isDead = false;
+    player.health = 100;
+    feed(h.nm, vitalsMsg(undefined, 80, { x: 50, y: 5, z: 50 }, 1000));
+    expect(player.health).toBe(80);
+    feed(h.nm, vitalsMsg(undefined, 95));
+    expect(player.health).toBe(95);
+  });
+});

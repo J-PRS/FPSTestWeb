@@ -24,7 +24,13 @@ let vitalsLivenessMs: number | undefined;
 
 /** The owner vitals echo only exists after the server releases the spawn
  *  hold, so it is the client's exact admission edge for player-hash scope. */
-export function resetVitalsAdmission(): void { vitalsAdmitted = false; vitalsLivenessMs = undefined; }
+export function resetVitalsAdmission(): void {
+  vitalsAdmitted = false;
+  vitalsLivenessMs = undefined;
+  // New session = new serverMs epoch - pinning the old high-water mark
+  // would reject the whole fresh echo stream as stale.
+  lastHealthServerMs = -Infinity;
+}
 export function vitalsAdmission(): boolean { return vitalsAdmitted; }
 /** Server tick-ms of the newest vitals liveness claim that disagreed with
  *  the local body. Hash validation uses it as causal evidence even when
@@ -98,7 +104,14 @@ let hitExplainWindowMs = 300;
  *  a fire nothing ever claims is the true damage-from-nowhere class.
  *  The census reads lateExplained vs fired to split artifact from signal. */
 const firedDrops: { health: number; at: number }[] = [];
-export const vitalsDropStats = { fired: 0, lateExplained: 0, maxLateMs: 0 };
+export const vitalsDropStats = { fired: 0, lateExplained: 0, maxLateMs: 0, staleRejected: 0 };
+/** Newest applied serverMs for the hp channel - the echo is replicated
+ *  STATE (same Halo:Reach law the liveness half already obeys), so a
+ *  reordered stale copy must never write health backwards. Without the
+ *  gate, jitter/blackout reordering reads as damage-from-nowhere drops
+ *  AND rubber-bands the HUD hp at degraded tiers - the canary was
+ *  measuring echo disorder, not damage. */
+let lastHealthServerMs = -Infinity;
 
 /** A hit edge explains any parked drop whose health matches (or
  *  undershoots) - the echo that raced it already applied the same value. */
@@ -155,6 +168,18 @@ function noteVitalsLivenessClaim(player: { isDead: boolean }, dead: boolean | un
   if (dead !== undefined && dead !== player.isDead && serverMs !== undefined) {vitalsLivenessMs = serverMs;}
 }
 
+function admitHealthEcho(serverMs: number | undefined): boolean {
+  if (serverMs === undefined) {return true;}
+  // 30s+ regression = the server restarted under us (new epoch) - accept
+  // as a fresh baseline rather than pinning rejection forever.
+  if (serverMs < lastHealthServerMs && lastHealthServerMs - serverMs < 30_000) {
+    vitalsDropStats.staleRejected += 1;
+    return false;
+  }
+  lastHealthServerMs = serverMs;
+  return true;
+}
+
 /** Wire the vitals echo handler: hp adoption + liveness convergence. */
 export function wireVitals(ctx: NetCtx): void {
   const { deps, networkManager } = ctx;
@@ -183,6 +208,7 @@ export function wireVitals(ctx: NetCtx): void {
     // set health absolutely, so the reorder self-corrects; warning on it
     // is pure noise. Only an UNEXPLAINED drop is the real canary.
     hitExplainWindowMs = 300 + Math.min(900, networkManager.serverPingMs ?? networkManager.getPing() ?? 0);
+    if (!admitHealthEcho(meta?.serverMs)) {return;}
     if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > hitExplainWindowMs + 200) {
       // Forward-reorder carve-out: echoes ride the fast lane, hit edges
       // the ordered one - when the echo wins the race the explaining hit
