@@ -1792,3 +1792,66 @@ may be polluting every splice statistic measured to date.
    upper bounds. The 2.2m moderate-tier floor probably IS honest
    (small transits), but harsh-tier splice magnitudes are inflated by
    an unknown artifact share.
+
+## Postscript 34 - the starvation conviction: splice noise floor is client cell starvation, not networking (2026-12-18)
+
+The disc-pinned census paradox is resolved. The rows were:
+
+```
+bind-splice outlier 46-58m wt=1 birthErr=0.0m dv=0.0m/s
+srvAge=0.20 age=1.40 ce=1208ms et=1208ms
+hitvis: phantom=8[6xDisc] spliceAvg=8.0m/n=66 youthAvg=72ms youthMax=796
+```
+
+Birth identical, velocity identical, ages in agreement - yet 50m
+displacements. The decode, mechanism by mechanism:
+
+### The mechanism chain, each link verified in code
+
+1. `stepCells` rate-limits integration to MAX_CELLS_PER_FRAME=2 (100ms
+   of sim per render frame, Projectile.ts:43,810). Frames longer than
+   100ms starve the shell: physics integrates less than wall time.
+2. `stepFrame` advances `this.age += dt` PER CELL (Projectile.ts:903) -
+   the replica's age IS its integrated sim time, so starvation shows up
+   directly as age deficit, not hidden drift.
+3. The echo youth stat (exactAge - lp.age at bind) therefore measures
+   the starvation deficit exactly. The census arithmetic convicts:
+   youthAvg 72ms x disc speed ~85m/s = 6.1m - spliceAvg measured 8.0m.
+   youthMax 796ms x 85 = 68m - the 46-58m outlier band. The whole
+   disc-pinned splice noise floor is starvation, quantitatively, with
+   no remainder left for networking error.
+4. dv=0 was vacuous evidence all along for flat flyers: a no-gravity
+   disc's velocity never changes in flight, so replica and echo
+   velocities trivially agree. The postscript-33 epoch theory is dead;
+   epochs were never wrong.
+
+### What this reframes
+
+- The disc PHANTOMS (6 of 8 in this census) are the same mechanism one
+  step downstream: a replica starved 200-800ms paints the shell 20-60m
+  behind truth, so the victim is never painted as hit when the server
+  validates the contact. Not a hit-validity bug - a paint-lag artifact.
+- EVERY harsh-tier splice/phantom statistic in this campaign carries a
+  starvation artifact share. The harness amplifies it massively:
+  headless chrome under harsh time dilation loafs frames far beyond
+  100ms. Real clients at display refresh (16ms frames) never starve;
+  the cap only bites on GC pauses, shader compiles, and tab jank.
+- The non-chaos phantom floor question is answered: the floor is NOT
+  zero even for discs, but its driver is client jank amplification,
+  not wire divergence. Chaos weapons add their bounce class on top.
+
+### The deliberate decline, filed
+
+Raising MAX_CELLS_PER_FRAME is NOT the fix: the cap exists so a hitch
+cannot multiply collision-sweep work into the next hitch (the death
+spiral the comment at Projectile.ts:810-812 documents). Backlog-drain
+scaling is possible (ballistic cells are cheap, collision cells are
+not) but the payoff is harness-cosmetic: on real hardware the residual
+class is sub-frame. Filed as a decline; revisit if real-hardware
+censuses (E2E_GPU=1 on an unloaded machine) show youth outliers.
+
+### Measurement hardening note for future censuses
+
+youthAvg belongs in every census verdict line read: spliceAvg /
+(youthAvg x speed) ~ 1 means the splice class is pure starvation. Only
+when that ratio diverges from 1 is there wire error to hunt.
