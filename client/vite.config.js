@@ -141,12 +141,14 @@ const distSize = {
       raw += n;
       if (BINARY.test(p)) {bin += n;}
     }
-    // Build stamp - /build.txt rides the same dist dir everywhere it's
-    // served (preview, tunnel, prod static), no CI needed. Hash of all
-    // file contents = "which exact build", timestamp = when.
+    // Build stamps - /build.txt and /version.txt ride the same dist dir
+    // everywhere it's served (preview, tunnel, prod static), no CI needed.
+    // Hash of all file contents = "which exact build", timestamp = when.
     const h = createHash('sha256');
     for (const p of rows.sort()) { h.update(readFileSync(p)); }
-    writeFileSync(join(dist, 'build.txt'), `${h.digest('hex').slice(0, 8)} ${Math.floor(Date.now() / 1000)}`);
+    const stamp = Math.floor(Date.now() / 1000);
+    writeFileSync(join(dist, 'version.txt'), String(stamp));
+    writeFileSync(join(dist, 'build.txt'), `${h.digest('hex').slice(0, 8)} ${stamp}`);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(2).padStart(6)} MB`;
     const took = ((performance.now() - distT0) / 1000).toFixed(2);
     console.log(`\n  dist census - ${rows.length} files, ${took}s build`);

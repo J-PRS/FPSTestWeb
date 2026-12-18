@@ -117,12 +117,15 @@ if git diff --cached -U0 -- package.json 2>/dev/null | grep '^+' | grep -q '\"pa
   exit 1
 fi
 
-# Lockfile sync: if package.json changed, its lockfile must be staged too.
+# Lockfile sync: dependency-affecting package.json edits need their lockfile
+# staged. Scripts/metadata-only edits do not; bumpVersion rewrites the root
+# version after this gate, so demanding the lockfile here made every scripts
+# commit impossible from a clean tree.
 for pj in package.json client/package.json; do
-  if git diff --cached --name-only | grep -qx "$pj"; then
+  if git diff --cached --name-only | grep -qx "$pj" && node _tools/packageMetaChanged.mjs "$pj"; then
     lock="${pj%package.json}package-lock.json"
     if ! git diff --cached --name-only | grep -qx "$lock"; then
-      echo "pre-commit: $pj changed but $lock not staged - run install and stage it" >&2
+      echo "pre-commit: $pj dependency metadata changed but $lock not staged - run install and stage it" >&2
       exit 1
     fi
   fi
