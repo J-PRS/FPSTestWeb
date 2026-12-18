@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { ammoOf, spendAmmo, startReload, reloadOf, type AmmoPool } from '../../shared/weapons.ts';
+import { ammoOf, spendAmmo, startReload, reloadOf, AMMO_AUTHORITY_SLACK_S, type AmmoPool } from '../../shared/weapons.ts';
 import { WeaponType } from '../../shared/weaponTable.ts';
 import { mkRoom, pin, seat } from './scenarios/harness.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
@@ -52,6 +52,38 @@ describe('weapon ammo pool', () => {
     expect(ammoOf(pool, WeaponType.PlasmaGun, 25 * 0.05)!).toBeLessThan(20);
     pool.clear(); // respawn path - absent cell = full pool
     expect(ammoOf(pool, WeaponType.PlasmaGun, 0)!).toBe(20);
+  });
+
+  it('authority slack borrows only boundary residue and repays it in accrual time', () => {
+    const pool: AmmoPool = new Map([[WeaponType.PlasmaGun, { ammo: 0.98, t: 1, shotAt: -Infinity }]]);
+    expect(spendAmmo(pool, WeaponType.PlasmaGun, 1)).toBe(false); // strict client/bot gate unchanged
+    expect(spendAmmo(pool, WeaponType.PlasmaGun, 1, 0.05)).toBe(true);
+    const cell = pool.get(WeaponType.PlasmaGun)!;
+    expect(cell.ammo).toBe(0);
+    expect(cell.t).toBeCloseTo(1.004, 6); // 0.02 rounds x 0.2s/round
+    expect(spendAmmo(pool, WeaponType.PlasmaGun, 1, 0.05)).toBe(false); // no machine-gun borrowing inside the debt window
+    expect(ammoOf(pool, WeaponType.PlasmaGun, 1.003)!).toBe(0);
+    expect(ammoOf(pool, WeaponType.PlasmaGun, 1.204)!).toBeCloseTo(1, 5);
+  });
+
+  it('clock residue cannot strand client-funded dry-trickle shots', () => {
+    const client: AmmoPool = new Map();
+    const strictControl: AmmoPool = new Map();
+    const authority: AmmoPool = new Map();
+    let strictMisses = 0;
+    let authorityMisses = 0;
+    for (let i = 0; i < 100; i += 1) {
+      const fireS = i * 0.1;
+      if (!spendAmmo(client, WeaponType.PlasmaGun, fireS)) {continue;}
+      // The server debits the stamped instant; a 2ms clock residual is
+      // ordinary even on loopback. Arrival jitter is irrelevant here
+      // precisely because the stamped instant, not arrival, is the ledger.
+      const stampedS = fireS - 0.002;
+      if (!spendAmmo(strictControl, WeaponType.PlasmaGun, stampedS)) {strictMisses += 1;}
+      if (!spendAmmo(authority, WeaponType.PlasmaGun, stampedS, AMMO_AUTHORITY_SLACK_S)) {authorityMisses += 1;}
+    }
+    expect(strictMisses).toBeGreaterThan(0); // control: the boundary is real, not a vacuous pin
+    expect(authorityMisses).toBe(0);
   });
 
   it('server intent path debits the shooter pool on each accepted shot', async () => {
