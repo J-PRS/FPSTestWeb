@@ -232,14 +232,22 @@ async function restart(): Promise<void> {
 
 for (const dir of DIRS) {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  watch(dir, { recursive: true }, (_ev, file) => {
-    if (!file || !file.endsWith('.ts')) {return;}
-    if (timer) {clearTimeout(timer);}
-    timer = setTimeout(() => void restart(), DEBOUNCE_MS);
-    // Debounce + drain (~1.8s) until the sockets actually close.
-    restartAt = Date.now() + DEBOUNCE_MS + 1800;
-  });
+  // File-watch restarts are opt-in (FPS_WATCH=1): every save anywhere in
+  // shared/ or src/ - including another agent's half-finished edit -
+  // bounced the server mid-playtest. Manual restart covers the dev loop
+  // (Alt+R / curl /dev/shutdown), so the watcher is off unless asked for.
+  if (process.env.FPS_WATCH === '1') {
+    watch(dir, { recursive: true }, (_ev, file) => {
+      if (!file || !file.endsWith('.ts')) {return;}
+      if (timer) {clearTimeout(timer);}
+      timer = setTimeout(() => void restart(), DEBOUNCE_MS);
+      // Debounce + drain (~1.8s) until the sockets actually close.
+      restartAt = Date.now() + DEBOUNCE_MS + 1800;
+    });
+  }
 }
 
 boot();
-say(`[dev-watch] watching ${DIRS.join(', ')} - editing shared/ restarts the server`);
+say(process.env.FPS_WATCH === '1'
+  ? `[dev-watch] watching ${DIRS.join(', ')} - editing shared/ restarts the server`
+  : '[dev-watch] file-watch OFF - restart manually (Alt+R / /dev/shutdown); FPS_WATCH=1 re-enables');
