@@ -538,11 +538,11 @@ export class BlastVariants {
     });
     if (tipped) {
       this.h.spawnBurst(pos, { // chunky embers - mass near the core; speed x life stays inside the 5m damage edge
-        count: 24, countMult: mult,
+        count: 22, countMult: mult,
         elvBase: 0.2, elvSpan: Math.PI,
-        spdMin: 5, spdMax: 16, spdBoost: dh, vy: 4,
-        lifeMin: 0.18, lifeVar: 0.08, lifeBoost: 1,
-        sizeMin: 0.12, sizeVar: 0.13, sizeBoost: 1,
+        spdMin: 14, spdMax: 30, spdBoost: 1, vy: 4,
+        lifeMin: 0.1, lifeVar: 0.05, lifeBoost: 1,
+        sizeMin: 0.11, sizeVar: 0.12, sizeBoost: 1,
         gravity: -22,
         r1: 1, g1: 0.9, b1: 0.55, r2: 1, g2: 0.45, b2: 0.1, kind: 'glow', stagger: 0.05,
       });
