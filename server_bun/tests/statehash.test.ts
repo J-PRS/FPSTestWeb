@@ -50,8 +50,8 @@ describe('computeStateHash', () => {
       sessions: { state: (id: string) => ({ live: 'active', graced: 'grace' } as Record<string, string>)[id] },
       moveSim: { energyOf: () => 1 },
     };
-    const fn = (TickLoop.prototype as unknown as { computeStateHash(room: unknown): string }).computeStateHash;
-    expect(fn(room)).toBe(computeWireStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
+    const fn = (TickLoop.prototype as unknown as { stateHashRows(room: unknown): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> }).stateHashRows;
+    expect(computeWireStateHash(fn.call(TickLoop.prototype, room))).toBe(computeWireStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
   });
 
   test('distinguishes state changes it claims to watch', () => {

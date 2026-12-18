@@ -92,7 +92,7 @@ describe('scenario: cloak wire secrecy', () => {
     let wireHash = '';
     const prevRoomBroadcast = room.broadcast;
     room.broadcast = (m: ServerMessage, exclude?: string): void => {
-      if (m.type === 'stateHash') {wireHash = m.hash;}
+      if (m.type === 'stateHash') {wireHash = m.hashV2 ?? '';}
       prevRoomBroadcast.call(room, m, exclude);
     };
     (loop as unknown as { broadcastStateHash(r: typeof room): void }).broadcastStateHash(room);
