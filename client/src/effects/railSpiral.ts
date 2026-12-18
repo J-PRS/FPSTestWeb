@@ -44,11 +44,12 @@ export class RailSpiral implements DriveRibbon {
   private traveled = 0;
 
   constructor(scene: THREE.Scene, config: ProjectileConfig,
-              private readonly radius = RADIUS, private readonly wavelength = WAVELENGTH) {
+              private readonly radius = RADIUS, private readonly wavelength = WAVELENGTH,
+              life = LIFE) {
     const base = config.ribbonColor ?? config.trailColors[0]?.getHex() ?? 0xFF_FF_FF;
     const color = new THREE.Color(base).lerp(_WHITE, 0.45).getHex();
     this.ribbon = RibbonTrail.acquire(scene, {
-      color, width: WIDTH, life: LIFE, billboard: true,
+      color, width: WIDTH, life, billboard: true,
       tag: `proj:${config.name}:coil`,
     });
     // Muzzle ramp: coil grows 0→full width over 0.1s so it doesn't pop

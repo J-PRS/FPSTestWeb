@@ -19,13 +19,13 @@ const FOG_PARS = /* glsl */ `
 const FOG_VERT = /* glsl */ `
   vFog = clamp((distance(wp.xyz, cameraPosition) - fogNear) / max(fogFar - fogNear, 1.0), 0.0, 1.0);
 `;
-const fogUniforms = (): Record<string, THREE.IUniform> => ({ fogNear: FX_FOG.near, fogFar: FX_FOG.far });
+export const fogUniforms = (): Record<string, THREE.IUniform> => ({ fogNear: FX_FOG.near, fogFar: FX_FOG.far });
 
 // Skinned variant - the field is a shell CLONED from the model's own
 // skinned meshes, inflated along the skinned normal. Reads as a contoured
 // energy cocoon (medkit-style) instead of a billboarded beach ball, and
 // animates with the body for free (clones share the skeleton).
-const VERT_SKINNED = /* glsl */ `
+export const VERT_SKINNED = /* glsl */ `
   #include <common>
   #include <skinning_pars_vertex>
   uniform float uInflate;
@@ -50,7 +50,7 @@ const VERT_SKINNED = /* glsl */ `
   }
 `;
 
-const VERT = /* glsl */ `
+export const VERT = /* glsl */ `
   ${FOG_PARS}
   varying vec3 vNormalW;
   varying vec3 vPosW;

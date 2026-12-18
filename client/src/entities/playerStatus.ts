@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import { STATUS } from '../../../shared/status.js';
 import { SHIELD_DMG_PER_ENERGY } from './player/skills.js';
 import {type ShieldBubble, makeContouredShield, makeShieldBubble} from '../effects/shieldBubble.js';
+import { makeContouredCloak } from '../effects/cloakShell.js';
 
 // Toggle-status family - cloak/shield/mend flags + the wire status byte
 // + the third-person shield bubble + spectator ghost-flight. Split from
@@ -35,9 +36,12 @@ export class PlayerStatus {
   // Mend glow - same aura remotes see (RemoteAuras 'mend'), so healing
   // reads on your own body in third person, not just to everyone else.
   mendBubble: ShieldBubble | null = null;
+  // Cloak scanline shell - same contoured family, third person only.
+  cloakShell: ShieldBubble | null = null;
   /** Model roots the contoured shells were built on - a GLB swap strands
    *  them (see tickBubble's rebuild). */
   private shieldRoot: object | null = null;
+  private cloakRoot: object | null = null;
   private mendRoot: object | null = null;
 
   constructor(private h: StatusHost) {}
@@ -59,6 +63,11 @@ export class PlayerStatus {
     // wire (RemotePlayer cloakHidden path).
     h.model?.setVisible(h.thirdPerson && !h.isDead && !this.spectating);
     h.model?.setGhost?.(on);
+    if (on && !this.cloakShell) {
+      const root = h.model?.object3D;
+      this.cloakShell = root ? makeContouredCloak(root) : null;
+      this.cloakRoot = root ?? null;
+    }
     this.syncBubbleVisibility(); // an active mend must not glow an invisible body
     h.onCloak?.(on);
   }
@@ -81,6 +90,7 @@ export class PlayerStatus {
   syncBubbleVisibility(): void {
     if (this.shieldBubble) {this.shieldBubble.mesh.visible = this.shielded && this.h.thirdPerson;}
     if (this.mendBubble) {this.mendBubble.mesh.visible = this.mending && this.h.thirdPerson && !this.cloaked;}
+    if (this.cloakShell) {this.cloakShell.mesh.visible = this.cloaked && this.h.thirdPerson;}
   }
 
   setMending(on: boolean): void {
@@ -124,6 +134,18 @@ export class PlayerStatus {
   tickBubble(dt: number): void {
     this.refreshShell('shield');
     this.refreshShell('mend');
+    // Cloak shell rebuild on GLB swap - same stranded-clone disease.
+    if (this.cloakShell) {
+      const root = this.h.model?.object3D ?? null;
+      if (root && this.cloakRoot && root !== this.cloakRoot) {
+        const vis = this.cloakShell.mesh.visible;
+        this.cloakShell.dispose();
+        this.cloakShell = makeContouredCloak(root);
+        this.cloakRoot = root;
+        if (this.cloakShell) {this.cloakShell.mesh.visible = vis;}
+      }
+      this.cloakShell?.update(dt);
+    }
     if (this.shieldBubble) {
       this.shieldBubble.update(dt);
       if (this.shielded) {this.shieldBubble.mesh.position.set(this.h.pos.x, this.h.pos.y - 0.6, this.h.pos.z);}

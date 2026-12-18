@@ -154,6 +154,7 @@ export class PlayerOutline {
       // bone weights stay split, which is correct for animation.
       const hgeo = weldBodyHullGeometry(sk);
       const h = new THREE.SkinnedMesh(hgeo, this.hullMat!);
+      h.userData.iffHull = true; // FX shells (cloak) must not clone the hull
       h.bind(sk.skeleton, sk.bindMatrix);
       // Non-identity source node transforms would offset the hull.
       h.position.copy(sk.position); h.quaternion.copy(sk.quaternion); h.scale.copy(sk.scale);
@@ -187,6 +188,7 @@ export class PlayerOutline {
       // normals get skinned (a welded clone wouldn't animate).
       const hgeo = weldGunHullGeometry(m.geometry);
       const h = new THREE.Mesh(hgeo, this.hullMat);
+      h.userData.iffHull = true; // FX shells (cloak) must not clone the hull
       h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
       h.renderOrder = 2; h.frustumCulled = false;
       (m.parent ?? gunGroup).add(h);

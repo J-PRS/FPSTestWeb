@@ -65,16 +65,30 @@ const strD = new THREE.Vector3();
     vm.lbPrevProbe = vm.bowCharge;
     if (vm.lbSnapT > 0) {
       vm.lbSnapT += dt;
-      if (vm.lbSnapT > 0.5) {vm.lbSnapT = 0;}
+      if (vm.lbSnapT > 1.7) {vm.lbSnapT = 0;} // long settle: at 1.7s the slow tail is down to ~0.5deg - no visible pop when the window closes
     }
-    // Whole-bow sway (the 'bow sways back and forth' every archery juice
-    // reference describes): heavier than the limb buzz, so slower - ~5Hz
-    // against the limbs' 9Hz. First rock is forward-down (negative x):
-    // the limbs were pulling the bow back into the grip, the loose
-    // releases that tension and the bow falls forward before rebounding.
-    vm.lbSway = vm.lbSnapT > 0
-      ? -Math.sin(vm.lbSnapT * 30) * Math.exp(-vm.lbSnapT * 9) * vm.lbSnapAmp
-      : 0;
+    // Whole-bow forward roll on loose (user 2026-12-17, googled archery
+    // physics): the force line (arrow/nock) sits ABOVE the grip pivot, so
+    // the limbs' forward snap torques the bow top toward the target -
+    // inverted mirror of handgun muzzle rise. It is a one-directional
+    // impulse absorbed by the wrist, NOT a free oscillation: fast pitch
+    // in (~50ms), slow settle back. The Olympic tumble is a stabilizer
+    // artifact; a gripped bow shows just this small forward pitch. The
+    // old symmetric sine read as an invisible wobble. A small free
+    // wobble rides on top - the grip is not a rigid stop.
+    if (vm.lbSnapT > 0) {
+      const t = vm.lbSnapT;
+      // Sustain-then-settle (user 2026-12-17): archers do not snap the bow
+      // back - the tilt HOLDS while the arrow flies (~150ms plateau, the
+      // follow-through is part of the aim) then straightens leisurely,
+      // still tilted well into the lower. Slow e^-2.2 tail, not the old
+      // brisk e^-6.5 recovery.
+      const roll = (1 - Math.exp(-t * 45)) * Math.exp(-Math.max(0, t - 0.15) * 2.2);
+      const wob = Math.sin(t * 30) * Math.exp(-t * 9) * 0.3;
+      vm.lbSway = -(roll + wob) * vm.lbSnapAmp; // negative x = top tips forward
+    } else {
+      vm.lbSway = 0;
+    }
     // Snap speed: 30/s collapses a full draw in ~33ms (2 frames) - a
     // real string is gone in 15-20ms and the old 11/s read as a glide.
     // Constant rate = constant string travel speed, physically honest:

@@ -79,7 +79,7 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
     // Chambered-spear prop follows the chamber's truth, not the swap:
     // respawn cleared loadedShell (dead shell dies with the body), so a
     // stale prop can't ride the new life's launcher; swap-back re-shows.
-    viewModel?.setLoadedSpear(player.loadedShell !== undefined);
+    viewModel?.setLoadedSpear(player.loadedShell !== undefined, player.loadedShell);
     sfx.equip();
     c.sendHeld(wt);
   };

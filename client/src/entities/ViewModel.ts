@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { tickLongbow, tickLongbowPose } from './viewmodel/vmLongbowTick.ts';
-import { WeaponType, vmTypeOf } from '../../../shared/weapons.js';
+import { WeaponType, vmTypeOf, getWeaponStats } from '../../../shared/weapons.js';
 import { buildWeaponMeshes, buildHandAndFlash, SPIN_WEAPONS } from './viewmodel/weaponsGeo.js';
 import { darkMat } from './viewmodel/weaponKit.js';
-import { javelinGeometry } from '../effects/projectileVisuals.js';
+import { javelinGeometry,teraflintGeometry,TERAFLINT_MATERIAL } from '../effects/projectileVisuals.js';
+import { getProjectileConfig } from '../projectiles/index.js';
 import { muzzleZFor } from './viewmodel/weaponVisual.js';
 import * as vm from './vmGhost.js';
 import { kickF, stepKickSpring } from './vmKick.js';
@@ -12,6 +13,7 @@ import { VmBaked } from './vmBaked.js';
 import { mergeWeaponStatics } from './viewmodel/vmMerge.js';
 import { Logger } from '../core/Logger.js';
 import { GAME_ASPECT } from '../core/renderer.js';
+import { BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 // Timing constants live with the envelopes - re-export so Player/fire.ts
 // keep importing them from the file they already know.
 export { THROW_RELEASE, THROW_TOTAL, SIDEARM_DRAW_TIME, SWING_CONTACT_T, SWING_STRIKE_T } from './vmEnvelopes.js';
@@ -58,7 +60,7 @@ const LB_CANT_Y = -0.1; // undrawn bow rides low, out of the ski sightline
 const LB_DRAW_Y = 0.12;  // drawn bow rises so the nock/arrow line sits in frame - watching the arrow come back IS the draw feedback
 const LB_DRAW_X = -0.09; // and slides toward center, same reason
 const LB_CANT_ROLL = -0.27; // outward cant - the bow leans AWAY from the screen center, keeping the ski sightline clean. ~15.5deg idle, ~29deg at full draw (the 1+raise*0.9 commitment deepening)
-const LB_SNAP_ROCK = 0.05; // rad of bow-body rock per unit sway - ~3deg first rock at full draw, reads as the bow jumping loose not a camera event
+const LB_SNAP_ROCK = 0.52; // rad of bow-body roll per unit sway - 30deg peak forward pitch at full draw (user 2026-12-17: pushing it theatrical to find the ceiling - 15 read too small)
 
 const PUNCH_X = 0.18;    // gun swings right
 const PUNCH_Y = -0.3;    // and deep - nearly holstered, not a recoil
@@ -310,8 +312,49 @@ export class ViewModel {
    *  the weapon group so swap envelopes hide/reveal it with the gun -
    *  a chamber survives a holster and the spear is there on swap-back. */
   private loadedSpearProp: THREE.Mesh | null = null;
-  setLoadedSpear(visible: boolean): void {
-    if (visible && !this.loadedSpearProp) {
+  private loadedTipProp: THREE.Mesh | null = null;
+  setLoadedSpear(visible: boolean, shellWt?: number): void {
+    // Which prop the press arms depends on the shell: javelin rams the
+    // BoltLauncher's groove, impact sticks on the longbow's arrow tip.
+    // Legacy callers pass no shell - the javelin was the first chamber.
+    const tip = shellWt !== undefined && getWeaponStats(shellWt)?.loadable?.tip === true;
+    if (visible && tip) {
+      if (!this.loadedTipProp) {
+        const host = this.weapons.get(WeaponType.Longbow);
+        const inner = host?.getObjectByName('bowArrowInner');
+        if (!inner) {return;}
+        // Parents INTO the arrow's scaled inner group so the nade rides
+        // the nock per-frame for free. Inner scale is 0.52 - radii and
+        // offsets below are pre-divided for it. Apex sits at z -0.97 in
+        // inner units: the ball swallows the bodkin, tip poking through.
+        // Same read as the thrown nade: hot emissive core + additive
+        // corona on the bloom layer (the thrown one's glow shell) - a
+        // lone emissive ball shades but never halos, which is why the
+        // chambered prop read dead next to the live throw.
+        // Same object as the thrown shell: the shared teraflint bake
+        // (crust plates over hot core) scaled to the vm ball - recolors
+        // and reshapes land in one place for all three reads. Palette
+        // still drives the corona halo off the shell's config.
+        const tipCfg = shellWt === undefined ? undefined : getProjectileConfig(shellWt);
+        const glowCol = tipCfg?.glowColor ?? 0x44_FF_EE;
+        const m = new THREE.Mesh(teraflintGeometry(), TERAFLINT_MATERIAL);
+        m.scale.setScalar(0.4); // bake radius 0.25 -> vm ball 0.1 inner units
+        m.position.set(0, 0, -0.9);
+        m.layers.enable(BLOOM_LAYER);
+        const corona = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 12, 10),
+          new THREE.MeshBasicMaterial({ color: new THREE.Color(glowCol).multiplyScalar(EMIT_GAIN), transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
+        );
+        corona.layers.enable(BLOOM_LAYER);
+        m.add(corona);
+        inner.add(m);
+        this.loadedTipProp = m;
+      }
+      if (this.loadedTipProp) {this.loadedTipProp.visible = true;}
+      return;
+    }
+    if (!visible && this.loadedTipProp) {this.loadedTipProp.visible = false;}
+    if (visible && !tip && !this.loadedSpearProp) {
       const host = this.weapons.get(WeaponType.BoltLauncher);
       if (!host) {return;}
       const m = new THREE.Mesh(javelinGeometry(), darkMat);
@@ -321,7 +364,7 @@ export class ViewModel {
       host.add(m);
       this.loadedSpearProp = m;
     }
-    if (this.loadedSpearProp) {this.loadedSpearProp.visible = visible;}
+    if (this.loadedSpearProp) {this.loadedSpearProp.visible = visible && !tip;}
   }
 
   /** The kick+punch share of this frame's group transform - public so
@@ -437,18 +480,21 @@ export class ViewModel {
     this.env.draw();
   }
 
-  // Cloak ghosting - a true "whole-layer" fade, not per-surface alpha.
-  // Each opaque mesh gets an invisible depth-only clone that renders in the
-  // opaque pass BEFORE the transparent weapon: the silhouette's depth lands
-  // in the buffer first, so the transparent pass culls every surface behind
-  // the frontmost one. The gun fades against the world while still
-  // occluding ITSELF - no backside bleed, no alphaHash grain.
-  // Already-transparent stuff (muzzle flash, glow sprites) just dims.
+  // Cloak ghosting - flat alpha fade on the gun materials PLUS an animated
+  // scanline shell cloned over the active weapon (effects/cloakShell.ts).
+  // Length-nonzero doubles as the "cloaked" flag for VmBaked.
   ghostMats: // public - VmBaked joins bakes mid-cloak
-   { m: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[] = [];
-  ghostShells: THREE.Mesh[] = [];
+   { m: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean; cloakOp: number }[] = [];
+  cloakShells: THREE.Object3D[] = []; // userData.pairs/src + shared .mat
+  // Shoot-reveal probe - main.ts wires it to shootRevealed(lastFireAt) so
+  // the FP gun re-solidifies exactly while enemies can see it.
+  revealNow: (() => boolean) | null = null;
+  revealBlend = 0; // smoothed 0..1 - the reveal overlay eases instead of strobing
+  // Cloak on/off is a driven transition, not an edge: setGhost retargets
+  // cloakTarget, updateShieldShells walks cloakT toward it over 500ms.
+  cloakT = 0;
+  cloakTarget = 0;
 
-  ghostifyMesh(mesh: THREE.Mesh): void { vm.ghostifyMesh(this, mesh); } // public - VmBaked
   ghostify(m: THREE.Material): void { vm.ghostify(this, m); } // public - VmBaked
   setGhost(on: boolean): void { vm.setGhost(this, on); }
   // Energy shield, first-person read: the same hex+fresnel field that wraps
@@ -528,8 +574,6 @@ export class ViewModel {
     // tmpQuat is the inverse camera rotation - shared by sway and landing-dip
     // world->camera-space conversions
     camera.getWorldQuaternion(this.tmpQuat).invert();
-    this.updateShieldShells(dt);
-
     // Mouse sway - weapon lags behind look direction
     let moveX = THREE.MathUtils.clamp(-lookDeltaX * SWAY_AMOUNT * 60, -SWAY_MAX, SWAY_MAX);
     let moveY = THREE.MathUtils.clamp(-lookDeltaY * SWAY_AMOUNT * 60 - playerVel.y / 5000, -SWAY_MAX, SWAY_MAX);
@@ -656,6 +700,11 @@ export class ViewModel {
       }
     }
 
+    // Shell/twin sync runs LAST: the copy must read this frame's final
+    // sway/bob/swing transforms, not pre-write ones. Up top the pairing
+    // rendered one frame stale - on a perpetually swaying viewmodel that
+    // is a constant skin-vs-depth-twin misalignment: the z-fight flicker.
+    this.updateShieldShells(dt);
     this.lastFrameYVel = playerVel.y;
     this.lastFrameVel.copy(playerVel);
   }

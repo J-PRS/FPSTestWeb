@@ -40,6 +40,7 @@ export interface FireEvent {
    *  scale, so the predicted shell flies the same arc the server's
    *  server-measured shell does. Absent = full speed, every other weapon. */
   speedMult?: number;
+  dmgScale?: number;
 }
 
 export type SkillId = 'bounce' | 'blink' | 'dash' | 'slam' | 'warp' | 'cloak' | 'shield' | 'medkit' | 'sprint';

@@ -909,8 +909,12 @@ body.underwater #gl {
 /* Status chrome - one chip + one edge vignette per effect, tinted per kind */
 .status-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 .status-vignette.cloak {
-  box-shadow: inset 0 0 22vmax rgba(90,120,255,0.5),
-              inset 0 0 6vmax rgba(140,170,255,0.35);
+  /* dark carries the claustrophobia - the world narrows - while the cold
+     blue retreats to the extreme edge as the camo-field accent. Roughly
+     half the old blue strength: it was shading a fifth of the screen. */
+  box-shadow: inset 0 0 20vmax rgba(2,4,14,0.5),
+              inset 0 0 9vmax rgba(90,120,255,0.22),
+              inset 0 0 3.5vmax rgba(140,170,255,0.2);
 }
 .status-vignette.shield {
   box-shadow: inset 0 0 20vmax rgba(80,190,255,0.4),

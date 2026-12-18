@@ -7,7 +7,8 @@ import { ctx, play, osc, sample, layer, noise } from './util.js';
 
 
 
-let loops: { wind: LoopHandle | null; ski: LoopHandle | null; skiTex: LoopHandle | null; jet: LoopHandle | null } | null = null;
+interface BowDrawLoop { set(frac: number, moving: number): void; stop(): void }
+let loops: { wind: LoopHandle | null; ski: LoopHandle | null; skiTex: LoopHandle | null; jet: LoopHandle | null; bow: BowDrawLoop | null } | null = null;
 // Samples land individually - one latch per loop so a slow jet_loop
 // fetch can't strand the pack on the sawtooth while snow_amb was quick.
 const realBound = { wind: false, skiTex: false, jet: false };
@@ -33,6 +34,113 @@ interface LoopPlayer {
   appliedClass?: string;
 }
 
+/** Longbow draw strain - fully procedural, per the odysseus-bow/GameSynth
+ *  recipe research (user 2026-12-17: "strain building up pressure").
+ *  Two layers tracking the charge as CONTINUOUS values, never clips:
+ *  1. CREAK - bandpassed noise, pitch rising with tension (400->1200Hz,
+ *     wood fibers tightening), gain following draw MOTION not position:
+ *     a held draw is nearly silent because wood only creaks under stress
+ *     CHANGE. The stick-slip stutter of real wood is honestly modeled -
+ *     a second noise source lowpassed to ~18Hz drives the creak gain as
+ *     an audio-rate modulator, so the creak crackles in irregular
+ *     pulsing dips instead of hiss-smoothly.
+ *  2. TENSION HUM - low triangle climbing 42->88Hz (a string's
+ *     fundamental rises with sqrt(tension)), cubic gain ramp: inaudible
+ *     early, pressing at full draw. The "pressure building" layer.
+ *  The uncock reverse drives the same math for free - moving goes
+ *  negative, |moving| creaks the relax exactly like the pull. */
+function mkBowDrawLoop(): BowDrawLoop | null {
+  const c = ctx();
+  if (!c || !audio.noise) {return null;}
+  const bus = audio.sfxBus; if (!bus) {return null;}
+  // garjan creak model (docs.rs/garjan creak.rs, user 2026-12-17): wood
+  // creak is NOT filtered noise - that read as wind. It is a low-freq
+  // stick-slip OSCILLATION (wood stress: 25-105 Hz, pitch rising with
+  // tension) exciting fixed resonant wood modes, noise only as texture.
+  const creak = c.createGain(); creak.gain.value = 0; // the motion gate - all layers sum through here
+  creak.connect(bus);
+  // Stick-slip excitation: sawtooth at the slip frequency. Fast slip /
+  // slow stick is what makes wood ratchet instead of hum.
+  const saw = c.createOscillator();
+  saw.type = 'sawtooth'; saw.frequency.value = 25;
+  // Slip-timing jitter: lowpassed noise audio-rate onto the frequency -
+  // chaotic slip intervals are the organic part (garjan: +/-5% per-sample
+  // jitter on the phase advance).
+  const jitSrc = c.createBufferSource();
+  jitSrc.buffer = audio.noise; jitSrc.loop = true;
+  const jitLp = c.createBiquadFilter();
+  jitLp.type = 'lowpass'; jitLp.frequency.value = 6;
+  const jitDepth = c.createGain(); jitDepth.gain.value = 4;
+  jitSrc.connect(jitLp).connect(jitDepth).connect(saw.frequency);
+  // Modal bank: fixed wood resonances (the body is the wood's, not the
+  // excitation's) - parallel bandpasses, descending gains. This is what
+  // separates "creak" from "saw wave": the same slip energy sounds like
+  // a beam under stress instead of a synth.
+  const sawPre = c.createGain(); sawPre.gain.value = 1;
+  saw.connect(sawPre);
+  const MODES: [freq: number, q: number, g: number][] = [
+    [230, 6, 0.9],
+    [540, 8, 0.55],
+    [1050, 9, 0.3],
+  ];
+  const modeOuts: GainNode[] = [];
+  for (const [freq, q, g] of MODES) {
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
+    const gm = c.createGain(); gm.gain.value = g;
+    sawPre.connect(bp).connect(gm).connect(creak);
+    modeOuts.push(gm);
+  }
+  // Fiber texture: noise LOWPASSED to darkness (garjan shapes wood
+  // noise at 250 Hz) at a fraction of the saw level - crackle filler,
+  // never the body. Bright bandpassed noise was the wind read.
+  const texSrc = c.createBufferSource();
+  texSrc.buffer = audio.noise; texSrc.loop = true;
+  texSrc.playbackRate.value = 0.7;
+  const texLp = c.createBiquadFilter();
+  texLp.type = 'lowpass'; texLp.frequency.value = 250;
+  const texG = c.createGain(); texG.gain.value = 0.35;
+  texSrc.connect(texLp).connect(texG).connect(creak);
+  // String-stretch hum: recordings carry a faint rising mechanical hum
+  // under the creak - quiet tension cue, not a payload layer.
+  const hum = c.createOscillator();
+  hum.type = 'triangle'; hum.frequency.value = 42;
+  const humG = c.createGain(); humG.gain.value = 0;
+  hum.connect(humG).connect(bus);
+  saw.start(); jitSrc.start(); texSrc.start(); hum.start();
+  let alive = true;
+  return {
+    set: (frac, moving): void => {
+      if (!alive) {return;}
+      const t = c.currentTime;
+      if (frac <= 0) {
+        creak.gain.setTargetAtTime(0, t, 0.025);
+        humG.gain.setTargetAtTime(0, t, 0.03);
+        return;
+      }
+      const move = Math.min(1, Math.abs(moving) * 0.9);
+      // Speed gates amplitude, tension gates pitch - held draw is silent
+      // because wood only creaks under stress CHANGE (garjan speed param).
+      const level = move * (0.02 + 0.14 * frac * frac);
+      creak.gain.setTargetAtTime(level, t, 0.03);
+      // Slip pitch rises with tension: 25 Hz lazy groan -> 105 Hz stressed crackle.
+      saw.frequency.setTargetAtTime(25 + 80 * frac, t, 0.06);
+      jitDepth.gain.setTargetAtTime(2 + 5 * frac, t, 0.06); // more tension, wilder slip timing
+      hum.frequency.setTargetAtTime(42 + 46 * frac, t, 0.08);
+      humG.gain.setTargetAtTime(0.05 * frac * frac * frac + 0.003 * frac, t, 0.08);
+    },
+    stop: (): void => {
+      if (!alive) {return;}
+      alive = false;
+      saw.stop(); jitSrc.stop(); texSrc.stop(); hum.stop();
+      saw.disconnect(); jitSrc.disconnect(); texSrc.disconnect(); hum.disconnect();
+      jitLp.disconnect(); jitDepth.disconnect(); texLp.disconnect(); texG.disconnect();
+      sawPre.disconnect(); creak.disconnect(); humG.disconnect();
+      for (const gm of modeOuts) {gm.disconnect();}
+    },
+  };
+}
+
 function ensureLoops(): NonNullable<typeof loops> {
   if (!loops) {
     loops = {
@@ -45,6 +153,7 @@ function ensureLoops(): NonNullable<typeof loops> {
       ski: audio.noiseLoop('bandpass', 900),
       skiTex: audio.sampleLoop('ski_scrape', 2.6),
       jet: jetLoop(jetCls),
+      bow: mkBowDrawLoop(),
     };
   }
   return loops;
@@ -73,7 +182,11 @@ function swapToRealSamples(): void {
  * airspeed, ski scrape, jetpack hum). Called from the game loop; safe before
  * the AudioContext unlocks.
  */
-export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.PerspectiveCamera): void {
+// Bow-draw drive state: the creak follows draw MOTION, so the rate is
+// derived per frame from the probe delta. Loose jumps the probe to -1 -
+// fast silence, the release snap owns the ear by then.
+let bowPrevFrac = -1;
+export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.PerspectiveCamera, bowFrac = -1): void {
   if (!audio.ready) {return;}
 
   // Listener: camera position + its right axis drives cheap stereo pan
@@ -103,6 +216,14 @@ export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.Perspe
   l.ski?.set(skiGain);
   l.skiTex?.set(skiGain * 0.6);
   l.jet?.set(player.jetting ? 0.55 : 0);
+
+  // Longbow draw strain: frac straight from the server-shaped probe,
+  // motion derived - the uncock reverse creaks too, for free.
+  if (l.bow) {
+    const moving = bowFrac >= 0 && bowPrevFrac >= 0 && dt > 0 ? (bowFrac - bowPrevFrac) / dt : 0;
+    l.bow.set(bowFrac, moving);
+    bowPrevFrac = bowFrac;
+  }
 }
 
 /** Enemy telegraph/death sounds at world position. */

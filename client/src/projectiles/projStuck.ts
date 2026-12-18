@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { endMeshFade, releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
 import type { ProjectileConfig } from './types.js';
 import { bindToVictim, resolveBinding, type BoneBinding } from './stickRig.js';
+import { PROJVAR_TIPPED } from '../../../shared/weapons.js';
 import type { Targetable } from '../entities/balls.js';
 
 /**
@@ -38,6 +39,8 @@ export interface StuckHost {
    *  a spear never plants in mid-air. */
   worldContact: boolean;
   readonly config: ProjectileConfig;
+  /** Wire variant (PROJVAR_*) - the tip stamp refuses the embed. */
+  variant: number;
   age: number;
   lastDt: number;
   exploded: boolean;
@@ -261,6 +264,10 @@ export class ProjStuck {
     const {h} = this;
     if (h.config.embeds === undefined || !h.hitPointValid || !h.worldContact
         || h.hitBall || h.hitPlayerId || h.hitBolt) {return false;}
+    // A tipped arrow never plants: the grenade on the bodkin pops on any
+    // touch, so the corpse is the blast, not a shaft in the dirt. The
+    // authority made the same call (projContact plant lanes).
+    if (h.variant === PROJVAR_TIPPED) {return false;}
     this.embedded = true;
     this.embedAge = 0;
     this.embedDir.copy(h.vel).normalize();

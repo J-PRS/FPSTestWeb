@@ -129,6 +129,20 @@ export function arrowGeometry(): THREE.BufferGeometry {
   return getMeshGeo('arrow', 0.15);
 }
 
+/** Impact nade palette carrier: vertex colors do all the work (gunmetal
+ *  plates, HDR teal valleys), so one material serves the throw pool AND
+ *  the tipped-arrow props - recoloring happens in the geometry bake or
+ *  nowhere. White base is the multiplicative identity. */
+export const TERAFLINT_MATERIAL = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+/** The impact nade's crust-on-core geometry (cached) - shared by the
+ *  thrown shell's pool, the viewmodel's arrowhead prop and the in-flight
+ *  tipped follower so all three reads are the same object. Radius is the
+ *  row's true bodyRadius; consumers scale the node, not the bake. */
+export function teraflintGeometry(): THREE.BufferGeometry {
+  return getMeshGeo('teraflint', 0.25);
+}
+
 /** Standalone body mesh for a config (lab previews, throwaway use) -
  *  same geometry+material resolution the live pool uses. */
 export function shellMesh(config: ProjectileConfig): THREE.Mesh {
@@ -194,6 +208,81 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       base.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       base.computeVertexNormals(); // non-indexed => per-face flat normals
       geo = base;
+    } else if (meshType === 'teraflint') {
+      // Impact nade, teraflint read (user 2026-12-17): gunmetal crust
+      // plates over a teal-hot core. The crevices are REAL gaps, but the
+      // plates are SLABS, not paper triangles - each shrunken face cap
+      // extrudes downward into the core, so looking into a crevice you
+      // see plate walls rising out of the melt, never air under a plate.
+      // Detail 1 (80 faces): big few plates, thin crevices - detail 2
+      // read as floating gravel (user 2026-12-17). Abstract by spec: no
+      // nose, fins or "up" - the shell tumbles and rides arrowheads.
+      const tfHash = (x: number, y: number, z: number): number => {
+        const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43_758.547;
+        return s - Math.floor(s);
+      };
+      const crustSrc = new THREE.IcosahedronGeometry(bodyRadius, 1); // non-indexed: 80 independent faces
+      const src = crustSrc.getAttribute('position');
+      const slabTop: number[] = [];
+      const slabCol: number[] = [];
+      const v0 = new THREE.Vector3(); const v1 = new THREE.Vector3(); const v2 = new THREE.Vector3();
+      const cen = new THREE.Vector3();
+      const tv = new THREE.Vector3();
+      const pushTri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, shade: number): void => {
+        for (const v of [a, b, c]) {
+          slabTop.push(v.x, v.y, v.z);
+          slabCol.push(shade * 0.9, shade * 1.05, shade * 1.3); // gunmetal: cold blue-grey
+        }
+      };
+      const EMBED = bodyRadius * 0.7; // slab bottoms dive well under the core skin - no air reads anywhere
+      for (let f = 0; f < src.count / 3; f += 1) {
+        v0.fromBufferAttribute(src, f * 3); v1.fromBufferAttribute(src, f * 3 + 1); v2.fromBufferAttribute(src, f * 3 + 2);
+        cen.copy(v0).add(v1).add(v2).divideScalar(3);
+        const h = tfHash(cen.x, cen.y, cen.z);
+        // Shrink toward the centroid: thin crevices (0.78-0.86), plate
+        // still most of the face. Renormalized back onto the sphere so
+        // caps follow the curvature instead of sinking flat.
+        const shrink = 0.78 + h * 0.08;
+        const top: THREE.Vector3[] = [];
+        const bot: THREE.Vector3[] = [];
+        for (const vv of [v0, v1, v2]) {
+          const t = new THREE.Vector3().copy(cen).addScaledVector(tv.copy(vv).sub(cen), shrink).normalize().multiplyScalar(bodyRadius);
+          top.push(t);
+          bot.push(t.clone().normalize().multiplyScalar(EMBED));
+        }
+        // Plate shade: per-face value jitter standing in for light on an
+        // unlit shell; walls darker - they ARE the crevice shading.
+        const capShade = 0.16 + h * 0.09;
+        const wallShade = capShade * 0.45;
+        pushTri(top[0]!, top[1]!, top[2]!, capShade);
+        for (let e = 0; e < 3; e += 1) {
+          const a = top[e]!; const b = top[(e + 1) % 3]!;
+          const ab = bot[e]!; const bb = bot[(e + 1) % 3]!;
+          pushTri(a, b, bb, wallShade);
+          pushTri(a, bb, ab, wallShade);
+        }
+      }
+      const crust = new THREE.BufferGeometry();
+      crust.setAttribute('position', new THREE.BufferAttribute(new Float32Array(slabTop), 3));
+      crust.setAttribute('color', new THREE.BufferAttribute(new Float32Array(slabCol), 3));
+      // The hot core: close under the caps so crevices are shallow, teal
+      // at bloom-feeding intensity with per-vertex molten variance.
+      const coreGeo = new THREE.IcosahedronGeometry(bodyRadius * 0.9, 2);
+      const cPos = coreGeo.getAttribute('position');
+      const cColors = new Float32Array(cPos.count * 3);
+      for (let i = 0; i < cPos.count; i += 1) {
+        const j = 0.85 + tfHash(cPos.getX(i), cPos.getY(i), cPos.getZ(i)) * 0.3;
+        cColors[i * 3] = 0.27 * 2.4 * j;
+        cColors[i * 3 + 1] = 1 * 2.4 * j;
+        cColors[i * 3 + 2] = 0.93 * 2.4 * j;
+      }
+      coreGeo.setAttribute('color', new THREE.BufferAttribute(cColors, 3));
+      // crust lacks uv/normal - basic material needs neither, but the
+      // merge demands one attribute religion: strip the core down too.
+      coreGeo.deleteAttribute('uv');
+      coreGeo.deleteAttribute('normal');
+      geo = mergeGeometries([crust, coreGeo])!;
+      crust.dispose(); coreGeo.dispose(); crustSrc.dispose();
     } else if (meshType === 'arrow') {
       // War arrow, ~1m, tip apex AT the origin (body trailing -Z) - same
       // emission convention as the javelin. Slim bodkin point, not a
@@ -206,9 +295,42 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       // bare tangential contact (-0.10) z-fights its end cap open.
       const shaft = new THREE.CylinderGeometry(0.011, 0.01, 0.86, 6);
       shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -0.52);
-      const tip = new THREE.ConeGeometry(0.016, 0.1, 6);
-      tip.rotateX(Math.PI / 2); tip.translate(0, 0, -0.05);
-      const parts: THREE.BufferGeometry[] = [shaft, tip];
+      // Plate-cutter bodkin, not a pencil cone: a stout spike in DIAMOND
+      // profile - widest a third of the way back, then tapering to the
+      // neck as well as to the point. The back taper is the anti-armor
+      // logic: no shoulder to wedge in the wound or catch on plate, the
+      // punch drives clean through.
+      // Lean like a nail, not fat like a wedge - and an OGIVE, not two
+      // cones: real bodkins curve continuously from point to swell to
+      // neck (no shoulder, nothing wedges on plate). Stacked ring
+      // segments approximate the curve; two cones put a hard crease at
+      // the widest ring and the head read as a faceted blob (user
+      // 2026-12-17).
+      // Nail proportions, not turnip: width:length ~1:5 across the spike
+      // (a real bodkin runs 1:10; fatter and it reads as a bulb in first
+      // person). Widest ring still well back, back-taper to the neck.
+      const ogive: [number, number, number][] = [
+        // [rTop, rBottom, len] stacked apex-first along -Z
+        [0, 0.008, 0.045],
+        [0.008, 0.012, 0.04],
+        [0.012, 0.015, 0.025],
+        [0.015, 0.0138, 0.02],
+        [0.0138, 0.012, 0.015],
+      ];
+      const spikeParts: THREE.BufferGeometry[] = [];
+      let zCursor = 0;
+      for (const [rTop, rBot, len] of ogive) {
+        const seg = new THREE.CylinderGeometry(rTop, rBot, len, 8);
+        seg.rotateX(Math.PI / 2);
+        seg.translate(0, 0, -(zCursor + len / 2));
+        spikeParts.push(seg);
+        zCursor += len;
+      }
+      // Socket: the forged neck binding head to shaft, a hair proud of
+      // the shaft so the transition reads as metalwork, not a merge seam.
+      const socket = new THREE.CylinderGeometry(0.013, 0.012, 0.025, 6);
+      socket.rotateX(Math.PI / 2); socket.translate(0, 0, -0.153);
+      const parts: THREE.BufferGeometry[] = [shaft, ...spikeParts, socket];
       for (let i = 0; i < 3; i += 1) {
         // Feather silhouette, not a plate: full height at the rear,
         // tapering low toward the tip - the classic swept fin read.

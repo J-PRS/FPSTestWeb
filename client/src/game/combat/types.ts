@@ -52,7 +52,7 @@ export interface CombatDeps extends GameContext {
   nuggets: Nugget[];
 }
 
-export type FireArgs = { origin: THREE.Vector3; dir: THREE.Vector3; playerVel: THREE.Vector3; bloomRadius?: number; bloomSeq?: number; speedMult?: number };
+export type FireArgs = { origin: THREE.Vector3; dir: THREE.Vector3; playerVel: THREE.Vector3; bloomRadius?: number; bloomSeq?: number; speedMult?: number; dmgScale?: number };
 
 /** One explosion call - named args beat the old 15-positional-param
  *  signature where every call site had to comment which holes were empty. */
@@ -71,10 +71,16 @@ export interface ExplosionArgs {
   explosionTint?: string | number;
   /** Decoupled from gameplay `radius` - damage covers the shock ring. */
   vfxRadius?: number;
-  /** Impact VFX override ('splash') - resolved from weaponType when unset. */
-  vfx?: 'splash';
+  /** Impact VFX override - resolved from weaponType when unset. Tipped
+   *  arrows pass the tip source's recipe explicitly: their weaponType is
+   *  the host's (attribution), so a config lookup would read the wrong row. */
+  vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'shellburst' | 'impact';
   /** Kill attribution - railgun refunds its cooldown. */
   weaponType?: number;
+  /** Boom voice override - a tipped arrow attributes to the host weapon
+   *  but detonates like its tip; without this the blast plays the host's
+   *  kinetic dirt-thud instead of an explosion. */
+  sfxWeaponType?: number;
   /** Shell's flight time - offline kill-feed `[1.3s]` tag. */
   air?: number;
   /** Detonating shell's nonce - lets blastForce stamp splash predictions

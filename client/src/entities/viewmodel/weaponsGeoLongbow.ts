@@ -183,6 +183,7 @@ export function mkLongbow(): THREE.Group {
   // faces +Z in geometry space; the vm's forward is -Z, hence the flip.
   // Butt lands on the group origin, which the tick rides on the nock.
   const inner = new THREE.Group();
+  inner.name = 'bowArrowInner'; // lookup anchor for the tip-chamber prop - indexing children[] silently breaks if the build order shifts
   inner.scale.setScalar(0.52); // videogame proportion: at full draw the bodkin sits just ahead of the riser in frame - real-archery clearance reads like over-draw on a screen // war-arrow proportion: at full draw the bodkin lands just past the riser, not half a meter of shaft beyond it
   arrowG.add(inner);
   const arrowMesh = new THREE.Mesh(arrowGeometry(), darkMat);
@@ -198,7 +199,7 @@ export function mkLongbow(): THREE.Group {
   const haloMat = new THREE.MeshBasicMaterial({
     color: 0x00_00_00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(0.016, 12), haloMat); // bodkin base r is 0.016 - the ember matches the tip's back width exactly, a bigger disc floated off the metal (user 2026-12-16)
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(0.015, 12), haloMat); // bodkin widest ring r is 0.015 - the ember matches the swell exactly, a bigger disc floated off the metal (user 2026-12-16)
   halo.name = 'bowArrowGlowHalo';
   halo.position.set(0, 0, -0.872);
   inner.add(halo);

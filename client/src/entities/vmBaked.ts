@@ -35,7 +35,6 @@ export interface BakedHost {
   /** Live ghost materials - a bake landing mid-cloak must join the set. */
   readonly ghostMats: readonly unknown[];
   ghostify(m: THREE.Material): void;
-  ghostifyMesh(mesh: THREE.Mesh): void;
 }
 
 // Concave-grime rollout: per-weapon opt-in while the signed-curvature
@@ -295,20 +294,16 @@ export class VmBaked {
 
   private ghostBake(root: THREE.Object3D): void {
     const seen = new Set<THREE.Material>();
-    const toShell: THREE.Mesh[] = [];
     root.traverse((o: THREE.Object3D): void => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) {return;}
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      let shelled = false;
       for (const m of mats) {
         if (!m || seen.has(m)) {continue;}
         seen.add(m);
-        if (!m.transparent && !shelled) { toShell.push(mesh); shelled = true; }
         this.h.ghostify(m);
       }
     });
-    for (const mesh of toShell) {this.h.ghostifyMesh(mesh);}
   }
 
   /** Optional per-weapon edge bake (exported from the weapon's .blend on

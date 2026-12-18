@@ -1,5 +1,5 @@
 import type { AimGhostReport, Vec3, PlayerState } from './types.ts';
-import { getWeaponStats } from '../../shared/weapons.ts';
+import { getWeaponStats , PROJVAR_TIPPED } from '../../shared/weapons.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { shellDamage } from './serverAttacks.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
@@ -893,7 +893,10 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // contact ~speed*dt further along the arc than it is.
     proj.contactAge = p.age - dt * (1 - segPointT(from, p.pos, hit));
     if (stats.stick) { r.attach(proj, hit); return true; }
-    if (stats.plants) { r.plant(proj, hit); return true; }
+    // Tipped shells never plant: the impact nade on the bodkin is
+    // contact-fused - ANY touch is the pop, a whiffed arrow burying
+    // itself would smuggle the payload out of the world.
+    if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; }
     r.detonate(proj, hit); return true;
   }
 
@@ -905,7 +908,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     const dyn = r.room.deployables?.solidCols;
     const dh = dyn?.length ? segSolidHit(from, p.pos, dyn, undefined, proj.ownerTeam) : null;
     const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
-    if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
+    if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
     return shieldContact(r, proj, stats, from, dt);
   }
 

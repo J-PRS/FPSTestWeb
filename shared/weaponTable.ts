@@ -156,8 +156,11 @@ export interface WeaponStats {
    *  weapon claims as itself but spawns THIS projectile with direct
    *  damage x dmgMult. Toggle: pressing belt again while loaded refunds
    *  the charge and unloads. Future load-X-into-Y combos are new rows,
-   *  not new code. */
-  loadable?: { into: number; dmgMult?: number };
+   *  not new code. `tip` INVERTS the combo: no substitution - the host
+   *  keeps its own projectile/ballistics and the belt item's payload
+   *  rides as a flat addition (impact grenade → longbow: arrow keeps
+   *  its charge-scaled direct, gains the nade's blast + flat direct). */
+  loadable?: { into: number; dmgMult?: number; tip?: boolean };
   /** Mid-flight hitscan discharge (remote railgun): at `rayDelay` seconds
    *  the projectile fires a beam along its velocity and dies at the hit
    *  point (or at rayRange on a miss). The server reach check adds

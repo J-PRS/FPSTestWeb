@@ -57,10 +57,12 @@ import { FragMessages } from './ui/FragMessages.js';
 import { HealthBarSystem } from './ui/HealthBarSystem.js';
 import { HUD } from './ui/hud.js';
 import { wireOverlayInput } from './ui/overlayInput.js';
+import { registerSkySwitcher, wireSkyPick } from './ui/skyPanel.js';
 import { initLogPanel } from './ui/logPanel.js';
 import { installOverlapAudit, reportHudOverlap } from './ui/overlapAudit.js';
 
 import { effectiveResist } from '../../shared/perks.js';
+import { shootRevealed } from '../../shared/status.js';
 import { MOVEMENT_CONFIG } from '../../shared/movement.js';
 import { REPAIR_HEAL_PER_TICK } from '../../shared/weapons.js';
 import { gunGameRoll } from '../../shared/gunGame.js';
@@ -465,6 +467,7 @@ function wirePlayerStatusHooks(): void {
     else { hud.setSpectatorHint(false); if (!player.isDead) {hud.show();} }
   };
   player.onCloak = (on): void => { hud.setCloak(on); viewModel.setGhost(on); };
+  viewModel.revealNow = (): boolean => shootRevealed(player.lastFireAt, performance.now());
   // Shield: HUD chip + cyan vignette, viewmodel charge glow, synth cues.
   player.onShield = (on): void => {
     hud.setShield(on);
@@ -1420,6 +1423,9 @@ const { requestLock } = wireOverlayInput({
   lazyPlayer: (): Player => player,
   lazyNetworkManager: (): NetworkManager => networkManager,
 });
+
+registerSkySwitcher(sceneSetup.atmosphericSky);
+wireSkyPick();
 
 wireDevFreshness(serverEndpoints);
 

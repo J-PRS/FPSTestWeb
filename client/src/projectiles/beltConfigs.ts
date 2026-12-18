@@ -7,6 +7,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 import { bodyMat } from '../entities/viewmodel/weaponKit.js';
+import { TERAFLINT_MATERIAL } from '../effects/projectileVisuals.js';
 
 // Belt throws - the C-key item slot. Each is a fuse/contact explosive or a
 // kinetic dart; stats live in shared/weapons.ts keyed by weaponType.
@@ -53,12 +54,15 @@ const javelinMat = new THREE.MeshLambertMaterial({ color: 0x03_03_04 });
 export const JAVELIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(20, 0x8A_8F_96, 0xCC_DD_FF, { displayName: 'Javelin' }), {meshType: 'javelin',bodyMaterial: javelinMat,noExplosion: true,embeds: 10,pierce: true,damageColor: '#ccddff',trailOpacity: 0.5,trailParticlesPerUnit: 1.6,ribbonTrail: true,ribbonLanes: 3,ribbonWidth: 0.34,ribbonLife: 0.6,ribbonColor: 0x9D_B8_FF});
 
 // Impact grenade: bright cyan shell, flat long arc, pops on touch,
-// outsized shove. The movement tool.
+// outsized shove. The movement tool. Teraflint crust-on-core mesh -
+// the glow shell stays as the outer halo; the valleys bloom on their own.
 export const IMPACT_CONFIG: ProjectileConfig = beltBall(21, 0x2A_4A_4D, 0x44_FF_EE, {
   displayName: 'Impact Grenade',
-  vfx: 'bolt', // touch-pop - compact snap sells the movement tool
+  vfx: 'impact', // teraflint shatter - a 60-direct warhead pops like one (user 2026-12-17)
   damageColor: '#66ffee',
   glowColor: 0x44_FF_EE,
+  meshType: 'teraflint',
+  bodyMaterial: TERAFLINT_MATERIAL,
 });
 
 // Hook: the rope dart - a dark ball on a continuous thrower→dart rod

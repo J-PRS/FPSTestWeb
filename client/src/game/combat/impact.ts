@@ -12,7 +12,7 @@ import * as THREE from 'three';
 
 import { Projectile } from '../../projectiles/Projectile.js';
 
-import { BOLT_CONFIG, BOMBLET_CONFIG, DISC_CONFIG, computeAccuracy, shotScore } from '../../projectiles/index.js';
+import { BOLT_CONFIG, BOMBLET_CONFIG, DISC_CONFIG, computeAccuracy, shotScore, getProjectileConfig } from '../../projectiles/index.js';
 import { EMBED_DEPTH } from '../../projectiles/projStuck.js';
 
 import { Explosion } from '../../effects/explosion.js';
@@ -36,7 +36,7 @@ import { fxJobSample } from '../loopPerf.js';
 
 import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, } from '../../core/config.js';
 
-import { WeaponType, directHitAoeBonus, roomDirectDamage, getWeaponStats, serverSimmed, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
+import { WeaponType, directHitAoeBonus, roomDirectDamage, getWeaponStats, serverSimmed, IGUN_AOE_MULT, PROJVAR_TIPPED, tipSourceWeapon, AOE_VFX_SCALE } from '../../../../shared/weapons.js';
 import { flyRampMult, mergeChamber } from '../../../../shared/perks.js';
 
 import { expectDamageEcho, projWireAt, noteWysiwygHit } from '../parity.js';
@@ -765,7 +765,13 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
   const {deps} = c;
 
-  if (p.config.noExplosion) {
+  // Tipped arrow: the kinetic-only hull is a lie for this shell - the
+  // impact nade riding the bodkin pops on death. Blast presentation,
+  // radius, force and splash all come off the tip source's stats; the
+  // claim stays the host weaponType so the server's funnel (which reads
+  // the same variant) is the only authority either way.
+  const tipWt = p.variant === PROJVAR_TIPPED ? tipSourceWeapon(p.config.weaponType) : undefined;
+  if (p.config.noExplosion && tipWt === undefined) {
     kineticImpact(c, p);
     return;
   }
@@ -788,6 +794,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
   // VFX dome grow together so the visual never lies about the damage area
 
   const bloom = p.directHit ? directHitAoeBonus(weaponType) : 1;
+  const tipStats = tipWt === undefined ? undefined : getWeaponStats(tipWt);
 
   // Untracked client-local children (cluster bomblets) skip the claim -
 
@@ -831,9 +838,9 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
     // baked into config.aoeRadius at spawn (botFire) - multiplying my
     // mods in here was a sharpshooter player shrinking every bot blast
     // that hit them offline.
-    radius: p.config.aoeRadius * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1),
+    radius: (tipStats?.aoeRadius ?? p.config.aoeRadius) * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1),
 
-    force: p.force,
+    force: tipStats?.knockbackForce ?? p.force,
 
     forceMode: p.forceMode,
 
@@ -845,7 +852,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
     // combatBlast) - ordnance pops stay lethal, rapid pops stay chip.
     aoeDamage: deps.world.igun === true
       ? (getWeaponStats(weaponType).aoeDamage || p.config.aoeDamage) * IGUN_AOE_MULT
-      : getWeaponStats(weaponType).directDamage || p.config.aoeDamage,
+      : (tipStats?.aoeDamage || getWeaponStats(weaponType).directDamage || p.config.aoeDamage),
 
     forceMultiplier: p.config.forceMultiplier,
 
@@ -857,11 +864,17 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
     sendAOE,
 
-    explosionTint: p.config.damageColor,
+    explosionTint: (tipWt === undefined ? undefined : getProjectileConfig(tipWt)?.damageColor) ?? p.config.damageColor,
 
-      vfxRadius: p.explosionRadius * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1), // dome/ring/scorch track the damage edge - an unscaled paint read as a blast far outside the real aoe under sharpshooter
+    // The recipe is the tip's too - weaponType stays the host's for
+    // attribution, so blastFx's config lookup alone would never find it.
+    vfx: tipWt === undefined ? undefined : getProjectileConfig(tipWt)?.vfx,
+
+      vfxRadius: (tipStats === undefined ? p.explosionRadius : tipStats.aoeRadius * AOE_VFX_SCALE) * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1), // dome/ring/scorch track the damage edge - an unscaled paint read as a blast far outside the real aoe under sharpshooter
 
     weaponType,
+
+    sfxWeaponType: tipWt,
 
     shooterId: p.shooterId ?? undefined, // authorship - without it a bot's blast reads as MINE (marker/numbers/self-splash scale)
 
@@ -889,7 +902,13 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
 
   const pos = p.hitPointValid ? p.hitPoint : p.pos;
 
-  if (p.config.noExplosion) {
+  // Tipped arrow: the kinetic hull is a lie for this shell - presentation
+  // (recipe, tint, size) resolves off the tip source's config, the same
+  // substitution the own-shell path makes in spawnImpactEffect.
+  const tipWt = p.variant === PROJVAR_TIPPED ? tipSourceWeapon(p.config.weaponType) : undefined;
+  const tipCfg = tipWt === undefined ? undefined : getProjectileConfig(tipWt);
+
+  if (p.config.noExplosion && tipWt === undefined) {
 
     kineticHitFx(c.deps, p, pos);
 
@@ -911,8 +930,8 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
   // Disc/bolt wake (proxy) hits get a toned-down compact pop; direct hits keep the full blast.
   const wakeOnly = !p.directHit && Boolean(p.hitBall || p.hitPlayerId);
   const toned = wakeOnly && (p.config === DISC_CONFIG || p.config === BOLT_CONFIG);
-  const sizeScale = p.explosionRadius / EXPLOSION_VFX_RADIUS * (toned ? 0.55 : 1);
-  deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, p.directHit, p.age, deps.lazyTerrain(), sizeScale, p.config.damageColor, toned ? 'bolt' : p.config.vfx));
+  const sizeScale = (tipCfg?.explosionRadius ?? p.explosionRadius) / EXPLOSION_VFX_RADIUS * (toned ? 0.55 : 1);
+  deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, p.directHit, p.age, deps.lazyTerrain(), sizeScale, tipCfg?.damageColor ?? p.config.damageColor, toned ? 'bolt' : (tipCfg?.vfx ?? p.config.vfx)));
 
   // burstShards: the ball comes APART in the blast - a spherical shard
   // burst on top of the dome so the shell's mass visibly goes somewhere.

@@ -175,6 +175,22 @@ export const HEALNADE_HEAL = 60;          // flat heal on allies caught in the n
 /** Shell variant ids on the projectileCreated edge (WireProjSpawn
  *  variant) - a spawn-time modifier the replica must render. */
 export const PROJVAR_LOADED = 1;          // chambered shell (stats.loadable) - charged trail
+export const PROJVAR_TIPPED = 2;          // payload-tipped shell (loadable.tip) - host ballistics, belt blast
+// Tipped-arrow flat direct (user 2026-12-17 spec: a direct hit pays as if
+// arrow and impact nade hit separately). Rides into payment as a dmgMult
+// addition at spawn: dmgMult x rowDirect + flat = dmgMult x (rowDirect +
+// flat/dmgMult), so no payment-code surgery. Blast stays flat too - the
+// impact nade's own aoe row, unattributed to charge.
+export const TIP_FLAT_DIRECT = 60;
+/** Which belt item tips a given host weapon (loadable.tip scan) - the
+ *  variant stamp carries no payload identity, so both ends derive it
+ *  from the rows. undefined = no tip combo for that host. */
+export function tipSourceWeapon(hostWeaponType: number): number | undefined {
+  for (const [wt, w] of Object.entries(WEAPONS)) {
+    if (w.loadable?.tip === true && w.loadable.into === hostWeaponType) {return Number(wt);}
+  }
+  return undefined;
+}
 export const CONC_JET_DRAIN = 40;         // jet energy the concussion blast saps - the escape debuff, not just the fumble
 
 // Shocklance - the honest ray's reach for the pull-out zap. Shared: the
@@ -462,6 +478,14 @@ export function canHostRide(weaponType: number, stats: { directDamage: number })
   // it airbursts mid-flight anyway, so a hitchhiker adds spectacle, not
   // a damage exploit the gate exists to prevent.
   if (weaponType === WeaponType.MRVLauncher) {return true;}
+  // Longbow exemption (user 2026-12-17: "doesn't work with the bow, why"):
+  // the row's 0.5 interval is the tap-spam recovery floor, not the honest
+  // cadence - real shots are draw-bound (0.5-1.2s of pull). And unlike
+  // autos there is no accidental-vacuum vector the gate exists against:
+  // every loose is a deliberate release, and delivery rate is already
+  // capped by belt supply. A war arrow carrying the bomb IS the
+  // Painkiller stake+nade combo this mechanic imitates.
+  if (weaponType === WeaponType.Longbow) {return stats.directDamage >= RIDE_HOST_MIN_DIRECT;}
   return (WEAPON_FIRE_INTERVAL_S[weaponType as WeaponType] ?? 0) >= RIDE_HOST_MIN_INTERVAL_S
     && stats.directDamage >= RIDE_HOST_MIN_DIRECT;
 }

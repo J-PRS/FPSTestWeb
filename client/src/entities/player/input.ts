@@ -174,6 +174,12 @@ export class PlayerInput {
   jumpHeld = false;
 
   beltHeld = false;
+  // Edge latch for the chamber toggle (stats.loadable): a loadable belt
+  // press with the host weapon out is a TOGGLE, not a throw - the input
+  // layer's hold-to-repeat would machine-gun load/unload once per cadence
+  // tick while the key is down, and a loose landing in the unload phase
+  // fires a plain shell the player can feel but not see (user 2026-12-17).
+  beltLatch = false;
   // Held-state melee: browser key-repeat is a quirk chain (rate varies,
   // drops in some focus/pointer-lock states) - hold-to-whack cannot ride
   // it. Darktide-style auto-chain: while held, the player re-swings the
@@ -248,6 +254,7 @@ export class PlayerInput {
     this.jumpHeld = false;
 
     this.beltHeld = false;
+    this.beltLatch = false;
 
     this.meleeHeld = false;
 

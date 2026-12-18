@@ -809,6 +809,11 @@ export const WEAPONS: Record<number, WeaponStats> = {
   [WeaponType.ImpactGrenade]: {
     aimAxis: 'arcLead',
     fireInterval: 1,
+    // Longbow mirror-combo (user 2026-12-17): belt press with the bow out
+    // sticks the nade on the arrow tip - NO substitution: the arrow keeps
+    // its ballistics and charge-scaled direct, the blast + flat direct
+    // ride the PROJVAR_TIPPED stamp. The inverted twin of javelin-into-bolt.
+    loadable: { into: WeaponType.Longbow, tip: true },
     // Contact-fused blast nade: flies flat and far, pops on ANY touch,
     // medium-high damage in a tight envelope - a real kill tool whose
     // shove is the bonus, not the payload (the CONC carries the strip).

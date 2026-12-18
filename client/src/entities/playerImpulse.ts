@@ -10,7 +10,7 @@ import { ChildLogger } from '../core/Logger.js';
 import { inv } from '../../../shared/invariants.js';
 import { finiteVec } from '../../../shared/wire.js';
 import { IMPULSE_VY_SCALE } from '../../../shared/movementCore.js';
-import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, type AmmoPool, type WeaponType } from '../../../shared/weapons.js';
+import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, WeaponType, type AmmoPool } from '../../../shared/weapons.js';
 
 // Trigger + impulse family: weapon/belt fire intent and every
 // pos/vel writer that must sync back into the movement controller.
@@ -73,11 +73,26 @@ export function beltThrowReady(beltTimer: number, throwLockT: number): boolean {
 
   /** Can the belt press pay for its item? A chambered loadable shell
    *  exempts the press - the unload refunds, never pays. Without this a
-   *  player who chambered their LAST bolt could never unload it (the
+   *  player who chambered their LAST charge could never unload it (the
    *  charge gate swallowed the press before onBelt's unload branch ran).
-   *  'javelin' is the only loadable row (shared/weaponRows.ts). */
+   *  Generic off the loadable row - javelin-into-bolt AND impact-into-bow
+   *  both ride the same unload press (shared/weaponRows.ts). */
+/** Belt item id -> the weaponType it chambers as, for rows carrying a
+ *  loadable spec. The enum names don't all lowercase-match the item ids
+ *  ('impact' vs ImpactGrenade), so this is spelled out. */
+const LOADABLE_ITEM_WT: Record<string, number> = {
+  javelin: WeaponType.Javelin,
+  impact: WeaponType.ImpactGrenade,
+};
+
 export function beltPressPaid(charges: number, cost: number, item: string, loadedShell: number | undefined): boolean {
-    return charges >= cost || (item === 'javelin' && loadedShell !== undefined);
+    if (charges >= cost) {return true;}
+    // Exempt ONLY the press that is the unload: the item chambered, not
+    // just any press while something sits loaded - a disc throw with a
+    // spear in the bore still pays for the disc (pin: beltThrow.test).
+    // Item ids predate the rows' loadable flags, so the id→wt link is
+    // this table: extend it when a belt row grows a loadable spec.
+    return LOADABLE_ITEM_WT[item] === loadedShell && getWeaponStats(loadedShell)?.loadable !== undefined;
   }
 
   /** Charge-draw inversion (Longbow): the press BANKS the draw, the
@@ -143,7 +158,13 @@ function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: num
     const frac = cd === undefined ? 1 : chargeFrac(cd, nowS - p.bowDrawAt);
     const speedMult = cd === undefined || st === undefined ? 1
       : (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed;
-    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult });
+    // Damage rides the same fraction through its own endpoints - the
+    // server's consumeCharge fold measures its own clock, so the paint
+    // is a prediction, but a partial draw no longer promises 110 it
+    // will never pay (and the tip flat folds on top downstream).
+    const dmgScale = cd === undefined || st === undefined ? 1
+      : (cd.minDamage + (st.directDamage - cd.minDamage) * frac) / st.directDamage;
+    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult, dmgScale });
   }
 
   /** Bank cancel paths shared by swap/reload/melee - one deterministic
@@ -205,7 +226,15 @@ export function fireWeapons(p: Player): void {
     // swing + lock. Satchel is the only multi-charge item
     // (beltThrowCost, shared/weapons).
     const beltCost = p.beltItem === 'satchel' ? 2 : 1;
-    if (p.input.beltHeld && beltPressPaid(p.beltCharges, beltCost, p.beltItem, p.loadedShell) && beltThrowReady(p.beltTimer, p.throwLockT)) {
+    if (!p.input.beltHeld) {p.input.beltLatch = false;} // key up - the next chamber toggle wants a fresh press
+    if (p.input.beltHeld && !p.input.beltLatch && beltPressPaid(p.beltCharges, beltCost, p.beltItem, p.loadedShell) && beltThrowReady(p.beltTimer, p.throwLockT)) {
+      // Chamber toggle or plain throw? The toggle edge-latches: hold-to-repeat
+      // is right for ordnance, but a loadable press with the host weapon out
+      // re-presses as an UNLOAD - held a beat too long the chamber oscillates
+      // load/unload once per cadence tick and the loose reads plain (110, no
+      // blast) while the player swears the nade was on the tip.
+      const itemWt = LOADABLE_ITEM_WT[p.beltItem];
+      if (itemWt !== undefined && getWeaponStats(itemWt)?.loadable?.into === def.weaponType) {p.input.beltLatch = true;}
       p.beltTimer = DISC_RATE;
       // BELT_THROW_TIME lives in Player.ts (canonical, used by fire.ts too);
 // inlined here to break the Player <-> playerImpulse cycle (Player imports

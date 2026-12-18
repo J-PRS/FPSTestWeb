@@ -793,7 +793,7 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
   // fast moves leave the bolt a frame stale.
   screenShake.update(dt, camera);
   deps.combat()?.updateBeamVisual();
-  sfxAudio.updateAudio(dt, player, camera);
+  sfxAudio.updateAudio(dt, player, camera, bowChargeProbe(player));
   perf.mark('scene');
 }
 

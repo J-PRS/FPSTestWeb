@@ -35,7 +35,7 @@ export interface VariantHost {
   spawnBurst(pos: THREE.Vector3, l: BurstLayer): void;
   blastTinted(pos: THREE.Vector3, spec: BlastSpec): void;
   spawnFlash(pos: THREE.Vector3, mult: number): void;
-  spawnGroundRing(pos: THREE.Vector3, mult: number, terrain?: Terrain, staticRing?: boolean): void;
+  spawnGroundRing(pos: THREE.Vector3, mult: number, terrain?: Terrain, staticRing?: boolean, edgeBand?: boolean): void;
   allocShock(pos: THREE.Vector3, color: number | THREE.Color, life: number, maxRadius: number, opacity: number): void;
   /** Hot point-light punch - decays inside update() like the shockwaves. */
   spawnLight(pos: THREE.Vector3, color: number, intensity: number, dist: number): void;
@@ -79,7 +79,7 @@ export class BlastVariants {
       this.h.allocShock(pos, this.h.hasTint ? this.h.tint : 0xFF_CC_66, 0.45, 6.5 * mult * 0.8, 0.5);
       this.electricSparks(pos, mult);
       if (directHit) {this.directHitLayers(pos, timeScale);}
-      this.h.spawnGroundRing(pos, mult * 1.2, terrain); // wider, brighter - the ring IS the read
+      this.h.spawnGroundRing(pos, mult, terrain); // widest ring cap - past 1.0 the decal lies about the aoe
       return true;
     }
     if (vfx === 'kinetic') {
@@ -107,6 +107,23 @@ export class BlastVariants {
       this.electricSparks(pos, mult * 0.7);
       if (directHit) {this.directHitLayers(pos, timeScale * 0.6);}
       this.h.spawnGroundRing(pos, mult * 0.7, terrain, staticRing);
+      return true;
+    }
+    if (vfx === 'impact') {
+      // Impact nade - a 60-direct contact warhead, NOT a repeater tick:
+      // full-power concussion snap in a tight envelope (user 2026-12-17:
+      // the shared 'bolt' half-size recipe read as a joke). The identity
+      // is the teraflint shatter: white-teal hot core, hard cyan shock,
+      // dark crust slabs flung off with molten chips - the shell visibly
+      // comes apart. mult already carries the AoE-honest sizeScale, so
+      // dome/ring reach tracks the damage edge like every blast here.
+      this.h.spawnFlash(pos, mult);
+      this.impactNade(pos, mult, directHit);
+      this.h.allocShock(pos, 0xFF_FF_FF, 0.28, 4.5 * mult * 0.8, 0.4);
+      this.h.allocShock(pos, this.h.hasTint ? this.h.tint : 0x44_FF_EE, 0.45, 6 * mult * 0.8, 0.55);
+      this.electricSparks(pos, mult);
+      if (directHit) {this.directHitLayers(pos, timeScale);}
+      this.h.spawnGroundRing(pos, mult, terrain, staticRing, true); // edge band: the shatter's territory line - a warhead this loud earns the double ring lesser pops don't
       return true;
     }
     if (vfx === 'shellburst') {
@@ -475,6 +492,52 @@ export class BlastVariants {
   }
 
   /** Electric spark helper - violet-white trails for energy/arc pops. */
+  /** Impact-nade shatter - the teraflint crust coming apart: a violent
+   *  white-teal core, dark gunmetal slabs tumbling out on hard arcs, and
+   *  molten chips off the freshly cracked faces. Concussion reads as
+   *  speedlines: dense fast fan, gone in a third of a second. */
+  private impactNade(pos: THREE.Vector3, mult: number, directHit: boolean): void {
+    const dh = directHit ? 1.2 : 1;
+    this.h.spawnBurst(pos, { // white-teal hot core - the blast heart
+      count: 30, countMult: mult,
+      elvBase: 0.3, elvSpan: Math.PI,
+      spdMin: 7, spdMax: 28, spdBoost: dh, vy: 4,
+      lifeMin: 0.2, lifeVar: 0.16, lifeBoost: dh,
+      sizeMin: 0.35, sizeVar: 0.55, sizeBoost: dh,
+      gravity: -6,
+      r1: 1, g1: 1, b1: 1, r2: 0.3, g2: 0.9, b2: 0.85, kind: 'glow', stagger: 0.05,
+    });
+    this.h.blastTinted(pos, { // concussion speedline fan - the shove made visible
+      count: Math.floor(20 * mult),
+      elvBase: 0.35, elvSpan: Math.PI * 1.1,
+      spdMin: 50, spdMax: 100, vy: 4,
+      lifeMin: 0.14, lifeMax: 0.24,
+      sizeMin: 0.18, sizeMax: 0.24,
+      gravity: -8,
+      c1: [0.85, 1, 0.95], c2: [0.25, 0.6, 0.55],
+      opacity: 0.9,
+      stretched: true, stretchLen: 18, stagger: 0.05,
+    });
+    this.h.spawnBurst(pos, { // crust slabs - dark tumbling chunks, the shell's mass
+      count: 12, countMult: mult,
+      elvBase: 0.2, elvSpan: Math.PI * 0.9,
+      spdMin: 10, spdMax: 34, spdBoost: dh, vy: 7,
+      lifeMin: 0.45, lifeVar: 0.3, lifeBoost: 1,
+      sizeMin: 0.1, sizeVar: 0.14, sizeBoost: 1,
+      gravity: -28,
+      r1: 0.16, g1: 0.19, b1: 0.24, r2: 0.06, g2: 0.07, b2: 0.09, kind: 'solid', stagger: 0.04, spin: 6,
+    });
+    this.h.spawnBurst(pos, { // molten chips - teal-hot flecks off the cracked faces
+      count: 14, countMult: mult,
+      elvBase: 0.3, elvSpan: Math.PI,
+      spdMin: 18, spdMax: 55, spdBoost: dh, vy: 5,
+      lifeMin: 0.3, lifeVar: 0.25, lifeBoost: 1,
+      sizeMin: 0.05, sizeVar: 0.08, sizeBoost: 1,
+      gravity: -14,
+      r1: 0.5, g1: 1, b1: 0.92, r2: 0.15, g2: 0.5, b2: 0.45, kind: 'glow', stagger: 0.07,
+    });
+  }
+
   private electricSparks(pos: THREE.Vector3, mult: number): void {
     const count = Math.floor(6 * Math.min(mult, 2.5));
     for (let i = 0; i < count; i += 1) {

@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#2a3140}</style></head>
+<body>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js';
+import { shellMesh } from '/src/effects/projectileVisuals.ts';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(1100, 500);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a3140);
+const cam = new THREE.PerspectiveCamera(35, 1100 / 500, 0.01, 50);
+// studio lighting: key + rim + fill so the taper ridges read
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(2, 3, 2); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 1.4); rim.position.set(-2, 1, -3); scene.add(rim);
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+// native axis: nose at z=0, body trailing -Z. Camera side-on down -X.
+for (const [y, ry] of [[0.16, 0], [0, 1.3], [-0.16, 2.6]]) {
+  const m = shellMesh({ meshType: 'arrow', bodyRadius: 0.15, meshColor: 0x9aa2ac, litMesh: true });
+  m.position.set(0, y, 0);
+  m.rotation.y = ry; // roll-ish variety only
+  scene.add(m);
+}
+cam.position.set(0.42, 0, -0.06);
+cam.lookAt(0, 0, -0.06);
+renderer.render(scene, cam);
+window.__ready = true;
+</script>
+</body></html>

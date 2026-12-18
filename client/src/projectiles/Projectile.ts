@@ -445,6 +445,10 @@ export class Projectile {
       core.add(corona);
       this.scene.add(core);
       this.tipProp = core;
+      // Warhead read: the railgun coil in the payload's cyan - a plain
+      // arrow keeps its thin ice tracer, a tipped one reads as ordnance.
+      const spiral = new RailSpiral(this.scene, { ...this.config, ribbonColor: glowCol }, 0.55, 8, this.config.ribbonLife ?? 0.5);
+      if (this.driver) {this.driver.add(spiral);} else {this.ribbons.push(spiral);}
     }
   }
 

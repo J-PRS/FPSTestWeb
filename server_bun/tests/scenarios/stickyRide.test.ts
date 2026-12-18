@@ -67,6 +67,24 @@ describe('scenario: belt sticky rides a shell', () => {
     expect(pa.beltCharges).toBe(belt0 - 1);
   });
 
+  it('a longbow arrow CAN host - every loose is deliberate (user 2026-12-17)', () => {
+    const room = mkRoom({ bots: 2 }, 'dm');
+    const w = watch(room);
+    const [a] = twoPlayers(room);
+    freeze(room, a.id, { x: 0, y: 60, z: 0 });
+    room.messages.handleMessage(a.id, {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 60, z: 0 },
+      weaponType: WeaponType.BeltSticky,
+    } as never);
+    step(room, 2); // sticky hanging ~0.5m out
+    room.messages.handleMessage(a.id, {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 60, z: 0 },
+      weaponType: WeaponType.Longbow,
+    } as never);
+    step(room, 10); // even the slowest arrow sweeps the hanging lob in 1-2 ticks
+    expect(w.count('projRide')).toBe(1);
+  });
+
   it('a chaingun slug can NOT host - too fast, too weak', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const w = watch(room);

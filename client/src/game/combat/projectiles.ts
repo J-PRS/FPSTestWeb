@@ -74,7 +74,7 @@ function blastFx(c: CombatCtx, a: ExplosionArgs): void {
   if (forceMode === 'push') {
     deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, directHit, a.age ?? 0, deps.lazyTerrain(), vfx / EXPLOSION_VFX_RADIUS, a.explosionTint, vfxKind,
       getProjectileConfig(a.weaponType ?? -1)?.staticRing));
-    sfx.explosionAt(pos, directHit, a.weaponType);
+    sfx.explosionAt(pos, directHit, a.sfxWeaponType ?? a.weaponType);
     screenShake.blast(pos, vfx, deps.lazyPlayer().pos);
   } else {
     deps.world.implosions.push(new Implosion(deps.lazyScene(), pos, a.age ?? 0, deps.lazyTerrain()));

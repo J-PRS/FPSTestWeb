@@ -405,16 +405,23 @@ else if (l.kind === 'solid') {sMul = 2;}
     }
   }
 
-  spawnGroundRing(pos: THREE.Vector3, mult: number, terrain?: Terrain, staticRing = false): void {
-    // Static mode must sit ON the damage edge, not the expanding ring's
-    // 9x reach - 7.5x mult lands it at aoeRadius (explosionRadius/0.8).
-    const maxR = (staticRing ? 7.5 : 9) * mult;
+  spawnGroundRing(pos: THREE.Vector3, mult: number, terrain?: Terrain, staticRing = false, edgeBand = false): void {
+    // Ring honesty: nothing paints past the damage edge. 7.5x mult lands
+    // exactly on aoeRadius (explosionRadius/0.8) - the old 9x expanding
+    // ring overshot the real aoe by 20% and read as a bigger blast.
+    // The static edge band (spawns ON the edge, fades by thinning) is a
+    // per-recipe garnish - edgeBand - not a blanket layer: doubled rings
+    // on every pop read as noise (user 2026-12-17). Recipe multipliers
+    // stay capped at 1.0 for the same reason - a wider ring is a lying ring.
+    const maxR = 7.5 * mult;
     // Airbursts paint nothing: drapeBand puts every vertex on the dirt at
     // the blast's xz regardless of altitude, so an ungated ring reads as
     // a phantom ground decal under explosions the blast sphere (radius
     // 6*mult) never even touches. Same height logic as scorchMark.
     if (terrain && pos.y - terrain.getHeight(pos.x, pos.z) > 6 * mult) {return;}
-    this.rings.push(new TerrainRing(this.scene, pos, this.hasTint ? this.tint.getHex() : 0xFF_AA_33, 0.45, maxR, terrain, undefined, staticRing));
+    const color = this.hasTint ? this.tint.getHex() : 0xFF_AA_33;
+    if (staticRing || edgeBand) {this.rings.push(new TerrainRing(this.scene, pos, color, 0.45, maxR, terrain, undefined, true));}
+    if (!staticRing) {this.rings.push(new TerrainRing(this.scene, pos, color, 0.45, maxR, terrain));}
   }
 
   spawnLight(pos: THREE.Vector3, color: number, intensity: number, dist: number): void {

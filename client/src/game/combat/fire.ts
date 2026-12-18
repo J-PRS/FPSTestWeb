@@ -11,7 +11,7 @@ import {
   ARMORNADE_CONFIG, PROXY_CONFIG, SATCHEL_CONFIG, HEALNADE_CONFIG,
   CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG,
 } from '../../projectiles/index.js';
-import type { WeaponDef } from '../../weapons.js';
+import { weaponDef, type WeaponDef } from '../../weapons.js';
 import { BELT_THROW_TIME, type BeltItem } from '../../entities/Player.js';
 import type { ProjectileConfig } from '../../projectiles/types.js';
 import { THROW_RELEASE, SWING_CONTACT_T, SWING_STRIKE_T } from '../../entities/ViewModel.js';
@@ -22,7 +22,7 @@ import {
 import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
 import { swingArcView } from '../../effects/swingTrails.js';
-import { getWeaponStats, WeaponType, beltThrowCost, BELT_MAX, serverSimmed, payShotCost, spendAmmo, jitter01, coneDir, PROJVAR_LOADED, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
+import { getWeaponStats, WeaponType, beltThrowCost, BELT_MAX, serverSimmed, payShotCost, spendAmmo, jitter01, coneDir, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { chamberedEligible, projectileInherit } from '../../../../shared/perks.js';
 import { classCanFire } from '../../../../shared/botClasses.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
@@ -360,12 +360,16 @@ function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
   // back into the belt with the charge. The authority toggles the same
   // way on the loadItem intent.
   const spec = getWeaponStats(config.weaponType).loadable;
-  if (spec !== undefined && p.currentWeapon === spec.into) {
+  // Namespace trap: currentWeapon is a wid (slot index), spec.into a
+  // weaponType (wire id) - the coincidence wid0==wt0 is all that ever
+  // chambered a javelin; convert or every non-zero-slot host is unreachable.
+  const heldWt = weaponDef(p.currentWeapon).weaponType;
+  if (spec !== undefined && heldWt === spec.into) {
     const timeScale = BELT_THROW_TIME[item] ?? 1;
     deps.lazyViewModel()?.startThrow(timeScale);
     setTimeout((): void => {
       const pl = deps.lazyPlayer();
-      if (pl.isDead || pl.currentWeapon !== spec.into) {return;}
+      if (pl.isDead || weaponDef(pl.currentWeapon).weaponType !== spec.into) {return;}
       if (pl.loadedShell === config.weaponType) {
         pl.loadedShell = undefined;
         pl.beltCharges = Math.min(BELT_MAX, pl.beltCharges + cost);
@@ -374,7 +378,7 @@ function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
         pl.loadedShell = config.weaponType;
       } else {return;}
       deps.lazyNetworkManager()?.sendLoadItem(config.weaponType);
-      deps.lazyViewModel()?.setLoadedSpear(pl.loadedShell !== undefined);
+      deps.lazyViewModel()?.setLoadedSpear(pl.loadedShell !== undefined, pl.loadedShell);
     }, THROW_RELEASE * timeScale * 1000);
     return;
   }
@@ -491,6 +495,23 @@ function fireChamberedShell(deps: CombatDeps, def: WeaponDef, e: FireArgs): bool
   const cfg = Object.values(BELT_THROWS).find((c): boolean => c.weaponType === ld);
   deps.lazyPlayer().loadedShell = undefined;
   deps.lazyViewModel()?.setLoadedSpear(false);
+  // Tip inversion: no substitution - the host's own shell flies, stamped
+  // tipped. The payload is the authority's business (variant on the
+  // claim); the replica just needs the stamp so its impact reads as a
+  // blast, not a puncture.
+  if (lspec.tip === true) {
+    const shot = spawnProjectile(deps, def.config, e);
+    if (shot) {
+      shot.applyVariant(PROJVAR_TIPPED);
+      // Paint/credit mirror of the authority's dmgMult fold: cap x (charge +
+      // flat/row). directBonus IS the cap bonus fresh out of spawnProjectile,
+      // so this one multiplication reproduces the server's directBonus
+      // bit-for-bit - the number that pops up is the number it pays.
+      const row = getWeaponStats(def.config.weaponType)?.directDamage ?? 1;
+      shot.directBonus = (shot.directBonus ?? 1) * ((e.dmgScale ?? 1) + TIP_FLAT_DIRECT / row);
+    }
+    return true;
+  }
   if (cfg) {
     const shot = spawnProjectile(deps, cfg, e, false, def.config.weaponType);
     if (shot) {
@@ -523,7 +544,10 @@ function fireWeapon(deps: CombatDeps, def: WeaponDef, e: FireArgs): void {
     pl.bloomDecay = def.bloom.decay; // residue drains at the growing weapon's rate (swap-safe)
     return;
   }
-  spawnProjectile(deps, def.config, e);
+  const plain = spawnProjectile(deps, def.config, e);
+  // Untipped charge-draw loose: fold the charge damage scale the same way -
+  // a tap paints what a tap pays instead of the full-draw row figure.
+  if (plain && e.dmgScale !== undefined) {plain.directBonus = (plain.directBonus ?? 1) * e.dmgScale;}
 }
 
 // Terrain contact: march the fist ray against the heightfield. A swing

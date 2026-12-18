@@ -25,7 +25,7 @@ import { ColliderIndex } from '../../shared/solidWorld.ts';
 import { structureColliders, type StructureCollider } from '../../shared/ballSim.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
 import { HM_DIVISOR, HM_HEIGHT_SCALE, type Heightfield } from '../../shared/heightfield.ts';
-import { getWeaponStats, WeaponType, idSeed, jitteredTtl, roomDirectDamage, directHitAoeBonus, RIDE_CATCH_R, canHostRide, BELT_THROW_WEAPONS, isInstagibWeapon, BELT_MAX, beltThrowCost } from '../../shared/weapons.ts';
+import { getWeaponStats, WeaponType, idSeed, jitteredTtl, roomDirectDamage, directHitAoeBonus, RIDE_CATCH_R, tipSourceWeapon, PROJVAR_TIPPED, canHostRide, BELT_THROW_WEAPONS, isInstagibWeapon, BELT_MAX, beltThrowCost } from '../../shared/weapons.ts';
 import { waterDomeDrag, type WaterDome } from '../../shared/deployItems.ts';
 
 import { GRAVITY } from '../../shared/movement.ts';
@@ -992,12 +992,18 @@ export class RoomProjectiles {
     const blastAt = merge?.at
       ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
       ?? at;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId });
+    // Tipped shell (PROJVAR_TIPPED): the host row has no blast of its own
+    // - the payload is the tip source's (impact nade) flat aoe, attributed
+    //  to the host weapon so the killfeed reads arrow, not grenade.
+    const tipWt = proj.variant === PROJVAR_TIPPED ? tipSourceWeapon(proj.weaponType) : undefined;
+    const blastWt = tipWt ?? proj.weaponType;
+    this.room.messages.serverBlast(proj.ownerId, blastAt, blastWt, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId, attribWeaponType: tipWt === undefined ? undefined : proj.weaponType });
     spawnClusterRain(this, proj, blastAt);
-    if (proj.stats.aoeRadius > 0) {
-      const br = proj.stats.aoeRadius * radiusScale;
-      this.room.ballSim?.splashDamage(proj.ownerId, blastAt, br, proj.stats.aoeDamage, ballId);
-      this.room.creatureSim?.splashDamage(proj.ownerId, blastAt, br, proj.stats.aoeDamage, crawlerId);
+    const splashStats = tipWt === undefined ? proj.stats : getWeaponStats(tipWt);
+    if ((splashStats?.aoeRadius ?? 0) > 0) {
+      const br = splashStats!.aoeRadius * radiusScale;
+      this.room.ballSim?.splashDamage(proj.ownerId, blastAt, br, splashStats!.aoeDamage, ballId);
+      this.room.creatureSim?.splashDamage(proj.ownerId, blastAt, br, splashStats!.aoeDamage, crawlerId);
     }
     stickyChain(this, proj, blastAt);
   }
