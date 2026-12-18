@@ -47,6 +47,7 @@ type Schema = {
   'fps-nolips': number;       // 1 = lip-sync flares off (speech-jam debug)
   'fps-fav-rooms': string;    // JSON string[] - server-browser favorites column
   'fps-shadows': boolean;     // shadow map pass - off on potatoes (whole second scene raster per frame)
+  'fps-sky': string;          // 'atmo' analytic (default, cheap) | 'vol' volumetric raymarched (pretty tier)
   'fps-tts-chat': boolean;    // speak typed chat aloud via system TTS (VGS lines always use the robot voice)
   'fps-vgs-physical': boolean; // VGS chord letters by physical position (QWERTY mnemonic) instead of layout letter
   'fps-autoq': boolean;       // dynamic quality ladder - off = stay at user's manual picks
@@ -119,6 +120,7 @@ const DEFAULTS: Schema = {
   'fps-nolips': 0,
   'fps-fav-rooms': '[]',
   'fps-shadows': true,
+  'fps-sky': 'atmo',
   'fps-tts-chat': false,
   'fps-vgs-physical': false,
   'fps-autoq': true,

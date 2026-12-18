@@ -31,7 +31,7 @@ import {
   HEMI_INTENSITY,
 } from '../core/config.js';
 
-import { AtmosphericSky } from './atmosphericSky.js';
+import { SkySwitcher, type SkyKind } from './skySwitcher.js';
 import { VolumetricClouds } from './volumetricClouds.js';
 import { SunShafts } from './sunShafts.js';
 import { urlParams } from '../core/params.js';
@@ -39,7 +39,7 @@ import { settings } from '../core/settings.js';
 
 export interface SceneSetup {
   scene: THREE.Scene;
-  atmosphericSky: AtmosphericSky;
+  atmosphericSky: SkySwitcher;
   volumetricClouds: VolumetricClouds | null;
   sunShafts: SunShafts | null;
   ambient: THREE.AmbientLight;
@@ -54,8 +54,14 @@ export function createScene(): SceneSetup {
   scene.fog = new THREE.Fog(FOG_COLOR, FOG_START, FOG_END);
   scene.background = new THREE.Color(FOG_COLOR);
 
-  // Atmospheric Sky
-  const atmosphericSky = new AtmosphericSky(scene, {
+  // Sky - two swappable implementations behind the same interface:
+  // 'atmo' analytic scattering (default, cheap enough for potatoes) and
+  // 'vol' volumetric raymarched clouds (the pretty tier). ?sky=vol or the
+  // fps-sky setting picks at boot; skycov/skysteps tune the vol march.
+  // Both honor the same fog-seam + sun-position contract, so terrain,
+  // lighting and shadows never know which one is mounted.
+  const initialSky: SkyKind = (urlParams.get('sky') === 'vol' || settings.get('fps-sky') === 'vol') ? 'vol' : 'atmo';
+  const atmosphericSky = new SkySwitcher(scene, {
     turbidity: SKY_TURBIDITY,
     rayleigh: SKY_RAYLEIGH,
     mieCoefficient: SKY_MIE_COEFFICIENT,
@@ -63,7 +69,11 @@ export function createScene(): SceneSetup {
     rayleighDirectional: SKY_RAYLEIGH_DIRECTIONAL,
     sunIntensity: SKY_SUN_INTENSITY,
     fogColor: new THREE.Color(FOG_COLOR),
-  });
+  }, {
+    fogColor: new THREE.Color(FOG_COLOR),
+    coverage: Number.parseFloat(urlParams.get('skycov') ?? '0.18'),
+    marchSteps: Number.parseInt(urlParams.get('skysteps') ?? '16', 10),
+  }, initialSky);
 
   // Fake god-ray glare sprite - off by default (blob glare read wrong);
   // ?shafts=on brings it back. SunShafts itself stays in the codebase.
