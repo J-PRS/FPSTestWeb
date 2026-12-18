@@ -267,7 +267,7 @@ this.structEpoch += 1;
       mergeIn: {}, jetIn: {},
       lastRepPos: null,
       dispute: false,
-      gapStreak: 0, gapAt: 0, gapClosedAt: 0, gapRunMs: 0, deferStreak: 0, lastHintAt: 0, stallNudgedAt: 0, lastReportAt: 0, reportEma: 0,
+      gapStreak: 0, gapAt: 0, gapClosedAt: 0, gapRunMs: 0, deferStreak: 0, lastHintAt: 0, stallNudgedAt: 0, lastReportAt: 0, lastStepAt: 0, reportEma: 0,
       transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0, pongRing: [] as { at: number; tr: number }[],
     });
     {const sh = this.shadows.get(playerId); if (sh) {sh.sim.waterLevel = this.waterLevel; sh.sim.jumpstart = mods.jumpstart;}}

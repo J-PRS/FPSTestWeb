@@ -44,6 +44,10 @@ export interface Shadow {
    *  plausible() gate already rejects these upstream), while an honest
    *  drift shows a normal step beside a stuck shadow. */
   lastRepPos: Vec3Like | null;
+  /** Arrival time of the last report that actually faced the verdict -
+   *  the step credit's dt must span the same interval the jump measures,
+   *  or defer chains under-report the rate a stall honestly earned. */
+  lastStepAt: number;
   /** Teleport dispute: armed when a step-function report refuses the
    *  reseat (the jump IS the teleport evidence), cleared when the client
    *  complies with the correction (dist returns inside tolerance) or a
@@ -272,16 +276,6 @@ function adoptVel(s: MoveState, velClamped: Vec3Like | undefined): void {
   s.vel.x = velClamped.x; s.vel.y = velClamped.y; s.vel.z = velClamped.z;
 }
 
-/** Report-to-report step, tracked on every judged report: a step-function
- *  teleport reads as teleport even while the shadow sits elsewhere -
- *  drift and forge look identical as report-vs-shadow distance; only
- *  the report stream itself separates them. */
-function trackRepJump(sh: Shadow, pos: Vec3Like): number {
-  const jump = sh.lastRepPos ? dhypot3(pos.x - sh.lastRepPos.x, pos.y - sh.lastRepPos.y, pos.z - sh.lastRepPos.z) : 0;
-  sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
-  return jump;
-}
-
 /** Parked-defer bookkeeping: a deferred report banks a streak tick and
  *  ends judging here (true); any fresh input seq clears the streak. */
 function noteDefer(sh: Shadow, phase: string, reportInputSeq: number | undefined): boolean {
@@ -492,14 +486,25 @@ export class MoveJudge {
       if (sinceResync < 1500) {
         const bound = 25 + 100 * (sinceResync / 1000);
         const rx = pos.x - sh.resyncPos.x, ry = pos.y - sh.resyncPos.y, rz = pos.z - sh.resyncPos.z;
-        if (dhypot3(rx, ry, rz) > bound) {return false;}
+        if (dhypot3(rx, ry, rz) > bound) {
+          if (wallNow() - (sh.reseatRefLogAt ?? 0) > 1000) {
+            sh.reseatRefLogAt = wallNow();
+            logger.warn('reseat guard-refused', { sinceResync: sinceResync.toFixed(0), off: dhypot3(rx, ry, rz).toFixed(1), bound: bound.toFixed(1) });
+          }
+          return false;
+        }
       }
     }
+    const adoptDist = dhypot3(pos.x - s.pos.x, pos.y - s.pos.y, pos.z - s.pos.z);
     s.pos = { x: pos.x, y: pos.y, z: pos.z };
     s.onGround = true;
     // Anchors captured pre-reseat replay over the discarded trajectory
     // and read every next report as phantom divergence.
     sh.seqStates.clear();
+    // Adoption is world-truth moving to client claim - the event the
+    // whole enforcement posture rides on, so it is never silent. If
+    // honest play adopts often the convergence claims need re-measuring.
+    logger.warn('reseat adopted', { dist: adoptDist.toFixed(1), repJump: repJump.toFixed(1) });
     return true;
   }
 
@@ -551,7 +556,7 @@ export class MoveJudge {
     noteReportCadence(sh, reportNow);
     // Report-to-report interval BEFORE the stamp moves - the rate test
     // below needs the real elapsed time between two client snapshots.
-    const repDtMs = sh.lastReportAt > 0 ? reportNow - sh.lastReportAt : 0;
+    const repDtMs0 = sh.lastReportAt > 0 ? reportNow - sh.lastReportAt : 0;
     sh.lastReportAt = reportNow;
     s.yaw = yaw; // facing is client truth - sim only needs it for input dir
     const phase = this.gatePhase(sh, reportInputSeq);
@@ -572,12 +577,22 @@ export class MoveJudge {
       return null;
     }
     adoptVel(s, velClamped);
-    // Report-to-report step - tracked on every judged report so a
-    // step-function teleport reads as teleport even while the shadow
-    // sits elsewhere (drift and forge look identical as report-vs-
-    // shadow distance; only the report stream itself separates them).
-    const repJump = trackRepJump(sh, pos);
+    // Report-to-report step - read-only here, committed below ONLY for
+    // reports that actually face the verdict. A parked-defer report
+    // returns without judging, so letting it move the anchor (the old
+    // trackRepJump ordering) consumes the step evidence it never faces:
+    // the first post-teleport report defers on the input-journal lag,
+    // the 150m jump is measured-and-discarded, and the next report reads
+    // continuous - zero refusals on a memory-write teleport (measured
+    // live, cheatprobe 2026-12-18: 3x 150m hops, not one refusal).
+    const repJump = sh.lastRepPos ? dhypot3(pos.x - sh.lastRepPos.x, pos.y - sh.lastRepPos.y, pos.z - sh.lastRepPos.z) : 0;
     if (noteDefer(sh, phase, reportInputSeq)) {return null;}
+    // Judged-to-judged elapsed for the step credit - spans the same
+    // interval the jump measures, so defer chains can't under-report
+    // the rate a stall honestly earned (nor a forge over-claim it).
+    const repDtMs = sh.lastStepAt > 0 ? reportNow - sh.lastStepAt : repDtMs0;
+    sh.lastStepAt = reportNow;
+    sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
     const gapYoung = phase === 'gap-young';
     const dx0 = pos.x - s.pos.x, dy0 = pos.y - s.pos.y, dz0 = pos.z - s.pos.z;
     const distSq = dx0 * dx0 + dy0 * dy0 + dz0 * dz0;
