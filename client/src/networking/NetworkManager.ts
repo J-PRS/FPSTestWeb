@@ -1261,17 +1261,20 @@ this.sendDrops += 1;
     this.send({ type: 'teleport', position, rotation, velocity });
   }
 
-  sendPosition(position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, velocity: { x: number; y: number; z: number }, aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number }): void {
-    if (!this.isConnected()) {return;}
+  sendPosition(position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, velocity: { x: number; y: number; z: number }, aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number }, paintClaim?: { sent?: number }): boolean {
+    if (!this.isConnected()) {return false;}
 
     const now = Date.now();
 
     // Still-throttle: a truly parked player (no pos/vel/aim change) earns
     // a 4Hz heartbeat instead of 20Hz - identical truth, ~5x less server
     // reconcile/rewind work per idle player. Any wiggle (incl. aim -
-    // standing snipers still aim) returns to full rate instantly.
-    if (now - this.lastPositionSendTime < (this.isStill(position, rotation, velocity) ? this.STILL_SEND_INTERVAL : this.POSITION_SEND_INTERVAL)) {
-      return;
+    // standing snipers still aim) returns to full rate instantly. A
+    // painted-hit claim is evidence, not routine state: rapid volleys can
+    // out-produce the 4Hz heartbeat and expire before their report rides.
+    const still = paintClaim === undefined && this.isStill(position, rotation, velocity);
+    if (now - this.lastPositionSendTime < (still ? this.STILL_SEND_INTERVAL : this.POSITION_SEND_INTERVAL)) {
+      return false;
     }
 
     this.lastPositionSendTime = now;
@@ -1303,6 +1306,8 @@ this.sendDrops += 1;
     }));
 
     this.sendSideChannels(now);
+    if (paintClaim !== undefined) {paintClaim.sent = (paintClaim.sent ?? 0) + 1;}
+    return true;
   }
 
   /** Parked-player test for the still-throttle: pos drift <5cm, speed
