@@ -150,6 +150,7 @@ export interface Shadow {
   /** Divergence-forensics rate limiter - one 'shadow divergence' line/sec/player. */
   divLogAt?: number;
   reseatRefLogAt?: number;
+  adoptLogAt?: number;
   /** Step-count residue - simTicks counts MoveSim.STEP quanta; the
    *  fraction of a step dt didn't complete carries into the next tick. */
   acc: number;
@@ -478,9 +479,14 @@ export class MoveJudge {
     // and read every next report as phantom divergence.
     sh.seqStates.clear();
     // Adoption is world-truth moving to client claim - the event the
-    // whole enforcement posture rides on, so it is never silent. If
-    // honest play adopts often the convergence claims need re-measuring.
-    logger.warn('reseat adopted', { dist: adoptDist.toFixed(1), repJump: repJump.toFixed(1) });
+    // whole enforcement posture rides on, so it is never silent. It is
+    // also the NORMAL convergence path now (way-1: honest frozen offsets
+    // heal here instead of snapping), so the line is rate-limited per
+    // shadow - a flood would hide the refusals it exists to contrast.
+    if (wallNow() - (sh.adoptLogAt ?? 0) > 5000) {
+      sh.adoptLogAt = wallNow();
+      logger.warn('reseat adopted', { dist: adoptDist.toFixed(1), repJump: repJump.toFixed(1) });
+    }
     return true;
   }
 
