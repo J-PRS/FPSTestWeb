@@ -1264,3 +1264,44 @@ wrong-life truth - the narrow respawn-edge loss race (2 per soak-half
 measured). Real clients stop reporting when dead, so exposure is bounded
 to the race window; epoch-aware acknowledgement is its proper fix.
 
+## Postscript 25 - the wrong-life guard: physics closes the straggler class (2026-12-18, commits ef00d0c50 + 8f14e977b)
+
+Postscript 24's residual hole closed without any protocol change. The
+class: server-ordered discontinuities (respawns, corrections) leave
+in-flight pre-discontinuity reports racing the mute windows. Past the
+mute they read as continuous motion (the mutes broke the repJump chain),
+so the reseat would adopt the pre-discontinuity trajectory back into
+truth - corpse positions after a respawn, the pre-snap line after a
+correction - and the live client's reports then read as steps against
+it: dispute, correction, yank-back toward the player's own history.
+
+The guard is physics: for 1.5s after any reseat, a live client cannot
+be farther from the reseat point than 100m/s x elapsed + 25m (generous -
+covers an immediate post-spawn disc-jump at harsh-tier awareness lag).
+Continuous reports outside the bound are wrong-life truth and refuse
+adoption without arming anything; what fires instead is a correction
+pointing at the reseat point - a harmless nudge for the live client
+genuinely standing there. Once stragglers drain, live reports measure
+inside the bound and converge normally. Respawns anchor at the declared
+spawn; corrections anchor at the shadow (the snap target).
+
+Verified at harsh tier with the full way-1 stack (reseat + dispute +
+strike-gate + guard): 170s including a 37%-loss congestion burst
+(maxPing 2750ms) - corr=0, unpaid=0, phantom=0, zero rejects, zero
+reseat refusals server-side. Honest play never arms a dispute even in
+collapse conditions (source: `_tools/e2e/wanwtprobe.ts` GPU census, iso
+stack WAN_LAT=125 WAN_JIT=80 WAN_LOSS=3, 2026-12-18).
+
+The pre-resync scenario test inverted from documenting the hole to
+anti-regression: the 141m corpse straggler past the mute provably never
+adopts (shadow stays at spawn) and the firing correction is the benign
+spawn-side one.
+
+**Movement-truth closure state**: every measured correction class now
+has a structural answer - echo amplifier (verdict-before-reseed), mute-
+window step artifacts (epoch-aware repJump), fossil anchors (grace
+reseed), frozen offsets (continuous-motion reseat), teleport-then-coast
+(dispute), false kicks (strike-gate), wrong-life stragglers (this
+guard). What remains is freshness cost under congestion - physics, the
+next campaign.
+
