@@ -341,7 +341,16 @@ this.structEpoch += 1;
    *  shadow: pre-gameState frames still in flight are muted ~1 RTT. */
   markReseated(playerId: string): void {
     const sh = this.shadows.get(playerId);
-    if (sh) {sh.resyncAt = wallNow();}
+    if (!sh) {return;}
+    sh.resyncAt = wallNow();
+    // Arm the wrong-life guard at the shadow's own position: a correction
+    // snaps the client to (the led form of) this spot, so post-snap
+    // reports physically cluster near it - while pre-snap stragglers
+    // drifting in past the mute sit far outside. Without the anchor the
+    // stragglers would reseat-adopt the pre-correction trajectory back
+    // into truth, undying the correction they arrived too late to prevent.
+    const p = sh.sim.state.pos;
+    sh.resyncPos = { x: p.x, y: p.y, z: p.z };
   }
 
   /** Perk swap after track() baked the modifiers - role rebalance pins
