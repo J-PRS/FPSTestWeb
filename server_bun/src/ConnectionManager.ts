@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, SERVER_TICK_MS, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -125,6 +125,11 @@ export class ConnectionManager {
   /** Lane-alive probe for emit-time display ('ws+udp' scoreboard tier). */
   static udpLive: ((playerId: string) => boolean) | undefined;
   private topic?: string;
+  /** Room tick clock for declared reseat causality. Events emitted between
+   *  fanouts carry the NEXT tick as their floor: same-tick records may
+   *  already encode pre-reseat truth, while one dropped post-reseat tick
+   *  costs only 50ms. */
+  serverMsOf?: () => number;
   /** Pids whose socket took a subscribe (real uWS ws) -- adapters (wt/rtc
    *  lanes) never join the topic and keep per-conn sends. */
   private readonly pubbed = new Set<string>();
@@ -415,6 +420,10 @@ export class ConnectionManager {
     // Stamp in place -- every call site passes a fresh literal, so the
     // Object.assign({msg, ev}) clone was a throwaway per send (~1-2K/s).
     (msg as { ev?: number }).ev = seq;
+    const {type} = (msg as { type: string });
+    if ((type === 'teleport' || type === 'playerRespawn') && this.serverMsOf !== undefined) {
+      (msg as { reseatMs?: number }).reseatMs ??= this.serverMsOf() + SERVER_TICK_MS;
+    }
     const data = JSON.stringify(msg);
     if (!NO_JOURNAL_TYPES.has((msg as { type: string }).type)) {
       const volatile_ = VOLATILE_TYPES.has((msg as { type: string }).type);
@@ -610,7 +619,7 @@ export class ConnectionManager {
     else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
     else if (data[1] === WIRE_PROJBOUNCE) {ok = caps?.projbounceDup === 1;}
     else if (data[1] === WIRE_HIT) {ok = data.byteLength >= 19 && (data[14]! & 2) !== 0;} // seq flag
-    else if (data[1] === WIRE_JSON) {ok = capOk;} // teleport relay - caller already checked teleportDup
+    else if (data[1] === WIRE_JSON) {ok = capOk;} // reseat relay - caller already checked the type bit
     if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
     // One co-located copy still dies inside the same loss burst. Spaced

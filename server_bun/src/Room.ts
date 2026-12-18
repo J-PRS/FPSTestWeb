@@ -20,7 +20,7 @@ import { InfluenceMap } from './influenceMap.ts';
 import { hmHeight, hmChord, HM_WORLD_SCALE, type Heightfield } from '../../shared/heightfield.ts';
 import { beamSweepRay } from './beamSweep.ts';
 import type { BeamContact } from './CombatHandler.ts';
-import { NOISE_TTL_MS , type V4Last, encodeWidPos, encodeShotEv, WIRE_E_LANDED } from '../../shared/wire.ts';
+import { NOISE_TTL_MS , SERVER_TICK_MS, type V4Last, encodeWidPos, encodeShotEv, WIRE_E_LANDED } from '../../shared/wire.ts';
 import { RoomMoveSim } from './RoomMoveSim.ts';
 import { type MapSpec, resolveMapSpec } from '../../shared/mapSpec.ts';
 import { MODES, pickTeam, makeScores, type ModeId, type ModeSpec, type TeamScores, type TeamId } from '../../shared/teams.ts';
@@ -653,6 +653,7 @@ export class Room {
     // (same room, resumed) from TRANSITION (reminted) without guessing.
     this.epoch = epoch;
     this.connections.setTopic(`room:${name}`);
+    this.connections.serverMsOf = (): number => this.tickSeq * SERVER_TICK_MS;
     // A capped ready-hold releases through the same funnel as a real
     // 'ready' - dead seats re-arm their respawn instead of staying dead.
     this.players.holdCapRelease = (pid): void => this.releaseReady(pid);
