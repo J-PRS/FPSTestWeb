@@ -244,25 +244,43 @@ export class MoveClaims {
     // corrected position: post-snap reports measure small honest
     // deltas, stragglers stay tolerated by the grace itself.
     const inGrace = now < player.correctionGraceUntil;
-    if (!inGrace) {
+    // The pin alone was half the fix and looped worse (isofinal spec
+    // regression: corr=40 vs the zero-correction baseline): a skiing
+    // player covers 20-38m inside one grace window legitimately, so a
+    // frozen anchor reads that ordinary motion as a jump the moment
+    // grace expires - reject, reseat, re-freeze, forever. Distance-gate
+    // instead: during grace the anchor follows reports that stay NEAR
+    // the anchor (post-snap truth walking forward per-report), while far
+    // stragglers (the pre-correction trajectory, tens of meters off by
+    // definition) cannot drag it backwards. Below meaningful echo
+    // distances but far above per-report movement at any legit speed.
+    if (!inGrace || dist < 10) {
       player.lastPosCheckPos.x = msg.position.x;
       player.lastPosCheckPos.y = msg.position.y;
       player.lastPosCheckPos.z = msg.position.z;
     }
-    // Reject only genuine impossibilities: >50m in one report, or speed
-    // beyond any legit combination of skiing + knockback + jetpack.
-    // The window has to be a REAL window - position reports stream at
-    // 20Hz, so dt > ~0.5s means the report chain broke (transport blip,
-    // hidden tab, transport switch), and the accumulated distance over
-    // a dead interval isn't speed evidence (34s gap → 589m at 17m/s
-    // used to reject). Reseat the anchor and resume measuring.
-    // A correction we just sent snaps the client's reports onto sim
-    // truth - but reports emitted before the packet landed still come
-    // from the old trajectory and would all read as impossible speed.
-    // Mute the check while those in-flight reports drain (grace covers
-    // ~2 RTTs of stragglers).
+    return this.speedVerdict(playerId, player, dist, dt, speed, now);
+  }
+
+  /** Accept-or-reject verdict for one measured report delta. Rejects only
+   *  genuine impossibilities: >50m in one report, or speed beyond any
+   *  legit combination of skiing + knockback + jetpack. The window has
+   *  to be a REAL window - position reports stream at 20Hz, so dt > ~0.5s
+   *  means the report chain broke (transport blip, hidden tab, transport
+   *  switch), and accumulated distance over a dead interval isn't speed
+   *  evidence (34s gap -> 589m at 17m/s used to reject). Reseat the
+   *  anchor and resume measuring. A correction we just sent snaps the
+   *  client's reports onto sim truth - but reports emitted before the
+   *  packet landed still come from the old trajectory and would all
+   *  read as impossible speed, so grace mutes the check while those
+   *  in-flight stragglers drain. Grace-tolerated accepts must NOT reset
+   *  the reject streak: tolerated stragglers are evidence of neither
+   *  compliance nor defiance, and resetting on them meant the
+   *  force-accept-10 loop breaker could never trip mid-echo-storm. */
+  private speedVerdict(playerId: string, player: PlayerState, dist: number, dt: number, speed: number, now: number): boolean {
+    const inGrace = now < player.correctionGraceUntil;
     if (inGrace || dt > 0.5 || (dist <= 50 && speed <= 300)) {
-      player.consecutiveRejects = 0;
+      if (!inGrace) {player.consecutiveRejects = 0;}
       return true;
     }
     return this.noteReject(playerId, player, dist, dt, speed, now);
@@ -289,6 +307,12 @@ export class MoveClaims {
           position: validState.position,
           velocity: validState.velocity,
           rotation: validState.rotation,
+          // Without the input watermark the client cannot rewind-replay
+          // and hard-teleports instead: maximum snap violence plus
+          // guaranteed re-divergence - the echo loop's engine (every
+          // campaign census shows iseq=none on these). The watermark
+          // turns the snap into a coherent replay.
+          inputSeq: this.h.inputSeqOf?.(playerId),
         });
         // COMMIT the anchor: reseat the check point AT the corrected
         // position. We just told the client to teleport there - its
