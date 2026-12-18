@@ -1360,3 +1360,70 @@ design: a teleport inside a resync grace window hides inside the
 server's own discontinuity for up to ~1.5s - low value (post-respawn
 positions are near spawn anyway) and self-limiting since subsequent hops
 bank normally.
+
+## Postscript 27 - harsh-tier enforcement: the cheater's exile, verified; the horizon holds (2026-12-18)
+
+Postscript 26 verified the chain at moderate tier. The harsh-tier rerun
+(250ms+80j+3% shaped, live congestion bursts) answers the two questions
+that tier raises: does enforcement survive sparse judgment cadence, and
+does the honest majority stay clean when the judge can barely see.
+
+### The cheater's exile is total, and it is the right outcome
+
+cheatprobe memory-write hops (+150m x3, 15s apart) at harsh tier:
+
+- The first post-teleport judgment measured `repJump 452.5 in repDt
+  1581ms` (rate 286m/s - past REPORT_VEL_CAP, so valid evidence even
+  beyond the horizon) and refused. The jump compounds the correction
+  snap-back with the injected teleport because the cheatprobe client is
+  a real client that partially complies with corrections before the
+  next hop - the measurement is ugly but the direction is correct.
+- The dispute then did exactly what it was designed to do: every
+  subsequent report reads continuous (repJump 0.5-2.4m), adoption is
+  suppressed, and the shadow NEVER adopts the cheat position. Server
+  log shows the shadow free-running on stale input out to dist 460m+
+  while the client plays on - the cheat position never enters world
+  truth at any point.
+- Upstream plausibility rejects: 4, all on the cheater (impossible
+  speeds), zero on either honest probe in the same match.
+
+The neutering is complete in every dimension that matters: victims
+shooting the visible ghost hit the shadow (normal shooter doctrine -
+you hit what you see), while the cheater's own shots validate against
+server truth 460m away from where they actually stand and can never
+connect. The cheater is exiled from the game world while remaining
+in the match.
+
+### Honest play at the same tier, same minutes: untouched
+
+Both honest probes (the 30-min soak client and the cheatprobe's own
+pre-teleport baseline) produced zero refusals, zero strikes, zero cheat
+hooks, zero position rejects. The horizon fix (postscript: rate-aware
+evidence validity) holds at harsh tier - the false-positive class that
+refused honest stall catch-ups within 90s pre-fix is gone, and the
+catch-up adoptions (dist 106-126m, repJump 110-130 at multi-second
+judgment gaps = honest rates) now heal correctly instead of arming
+disputes against innocent players.
+
+### Documented limits, neither worth fixing now
+
+1. Strike starvation: the dispute deadlock means repeat teleports read
+   continuous after the first refusal, so strikes stop accumulating and
+   the kick never comes. The designed escalation path exists (upstream
+   plausibility rejects are perfect teleport evidence - impossible
+   speeds at report cadence, zero false positives in every live run)
+   but is unwired. Marginal value: the cheater is already fully
+   neutered; the kick would only free the slot.
+2. Compliance-after-mute: at harsh-tier RTTs (1.7-2.8s inflated) a
+   complying client's snap-back reports can land past the mute window
+   and read as a step. Only affects clients already in dispute - honest
+   clients never arm one (zero corrections in every honest census since
+   the pilot), so the hazard is theoretical.
+
+### What the harsh tier still costs: freshness, not truth
+
+The remaining degraded-network experience is not lies but staleness:
+congestion bursts inflate ping to 1.7-2.8s, victim positions age,
+rewind depth grows. That is the freshness-cost campaign - the volatile
+lane work is parallel-session territory, and the measurement harness
+(youth/vicCap/rewind census probes) is already in place to verify it.
