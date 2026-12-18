@@ -1655,10 +1655,26 @@ export function wireStateDebug(ctx: StateDebugContext): void {
   let hashCheckCount = 0;
 
   let hashMismatchCount = 0;
+  let hashStaleCount = 0;
 
   let lastSnapshotRequest = 0;
 
   const { checkObjectLanes } = wireReplicaLanes(ctx, logger);
+
+  // Point-in-time validation is only meaningful while the hash is fresh.
+  // Volatile combat copies can overtake a delayed reliable hash; comparing
+  // the live roster against seconds-old truth then manufactures exact-hit
+  // false positives and can trigger needless snapshot heals. A stale hash
+  // is evidence of lane delay, not of world divergence.
+  const staleHash = (tick: number, timestamp: number): boolean => {
+    const serverNow = networkManager.serverNowMs();
+    const hashAgeMs = serverNow === undefined || !Number.isFinite(timestamp) ? undefined : serverNow - timestamp;
+    const tickLag = networkManager.lastTickSeq >= 0 ? networkManager.lastTickSeq - tick : undefined;
+    if ((hashAgeMs === undefined || hashAgeMs <= 1000) && (tickLag === undefined || tickLag <= 20)) {return false;}
+    hashStaleCount += 1;
+    logger.debug(`[StateHash] stale hash skipped tick=${tick} age=${hashAgeMs === undefined ? '?' : Math.round(hashAgeMs)}ms lag=${tickLag ?? '?'} stale=${hashStaleCount}`);
+    return true;
+  };
 
 
   networkManager.onStateHash = (serverHash: string, tick: number, playerCount: number, _timestamp: number, replica?: Record<string, { hash: string; fields?: unknown[][] } | undefined>): void => {
@@ -1670,6 +1686,8 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     // report phantom desyncs.
 
     if (ctx.world?.playbackMode) {return;}
+
+    if (staleHash(tick, _timestamp)) {return;}
 
 hashCheckCount += 1;
 
@@ -1776,6 +1794,8 @@ hashMismatchCount += 1;
             mismatches: hashMismatchCount,
 
             matchRate: `${((1 - hashMismatchCount / hashCheckCount) * 100).toFixed(1)}%`,
+
+            staleHashes: hashStaleCount,
 
             // The last few health events often name the culprit directly -
 
