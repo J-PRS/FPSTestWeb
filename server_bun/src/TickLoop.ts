@@ -590,6 +590,10 @@ this.statusRepeatCount += 1;
       // stops replicating them. Hashing them makes the intended invisible
       // reclaim window read as a server-only zombie on every live client.
       if (room.sessions?.state(id) === 'grace') {continue;}
+      // Never-reported humans are outside the replicated roster too
+      // (tickRecords/inWorldRoster both gate them). Hashing one here only
+      // manufactures a server-only membership diff no client can heal.
+      if (!p.isBot && !p.hasReceivedPosition) {continue;}
       // Cloak visibility is recipient-dependent (enemies hide, teammates
       // ghost, fire briefly reveals), so no single global hash can include
       // the seat without leaking/false-mismatching someone. The comparable
