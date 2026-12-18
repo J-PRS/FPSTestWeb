@@ -42,7 +42,7 @@ for (const alts of Object.values(WILDCARD_SLOTS)) {for (const w of alts) {botWea
 for (const alts of BOT_ALT_SLOTS) {for (const list of Object.values(alts)) {for (const w of list) {botWeapons.add(w);}}}
 
 // Deploy kinds the brain's deployKind() table can emit + deployForce A/B.
-const BOT_DEPLOY_KINDS = new Set(['turret', 'mortar', 'cgturret', 'loiter', 'spider', 'jammer', 'motion', 'mine', 'drone', 'station', 'beacon', 'tether', 'pad', 'watersphere', 'shield', 'hopper']);
+const BOT_DEPLOY_KINDS = new Set(['turret', 'mortar', 'cgturret', 'loiter', 'spider', 'jammer', 'motion', 'mine', 'drone', 'station', 'medkit', 'beacon', 'tether', 'pad', 'watersphere', 'shield', 'hopper']);
 
 // Skills both rosters assign (per-class pools in botRoster/TeamBots).
 const BOT_SKILLS = new Set(['blink', 'dash', 'slam', 'warp', 'bounce', 'cloak', 'shield', 'medkit']);

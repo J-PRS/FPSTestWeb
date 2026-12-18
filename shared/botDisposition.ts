@@ -410,7 +410,9 @@ const DEPLOY_TABLE: Array<[number, string]> = [
   [0.995, 'drone'],
 ];
 function deployKind(roll: number, healthFrac: number): string {
-  if (healthFrac < 0.4) {return 'station';}
+  // Hurt builders drop healing: the station anchors a stand, the medkit
+  // serves skiers passing through - the roll picks the temperament.
+  if (healthFrac < 0.4) {return roll < 0.5 ? 'medkit' : 'station';}
   for (const [cap, kind] of DEPLOY_TABLE) {
     if (roll < cap) {return kind;}
   }
