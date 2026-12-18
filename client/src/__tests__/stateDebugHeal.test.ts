@@ -67,6 +67,17 @@ function localOnlyHash(ctx: StateDebugContext): string {
 describe('stateDebug admission hash scope', (): void => {
   beforeEach((): void => { vi.clearAllMocks(); });
 
+  it('skips stale point-in-time hashes instead of healing against old truth', (): void => {
+    const { nm } = mk();
+    nm.serverNowMs = (): number => 10_000;
+    let requested = false;
+    nm.sendSnapshotRequest = (): void => { requested = true; };
+    nm.onStateHash?.('zz', 1, 2, 8000);
+    expect(requested).toBe(false);
+    nm.onStateHash?.('zz', 1, 2, 9500);
+    expect(requested).toBe(true);
+  });
+
   it('unadmitted local seats are omitted from the player hash', (): void => {
     const { ctx, nm } = mk();
     ctx.localAdmitted = (): boolean => false;
