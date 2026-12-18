@@ -12,7 +12,7 @@ import { diagLines, fmt } from './diagDump.js';
 
 import type * as THREE from 'three';
 
-import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
+import { computeWireStateHash, replicaHash } from '../../../shared/stateHash.js';
 
 import { WORLD_MODEL, kindFieldDiffs, type WorldKindDecl } from '../../../shared/worldModel.js';
 
@@ -34,6 +34,7 @@ import { seedReplicaState } from '../game/netMelee.js';
 
 import { commitTarget } from '../../../shared/creatureSim.js';
 import { STATUS } from '../../../shared/status.js';
+import { SERVER_TICK_MS } from '../../../shared/wire.js';
 
 // the diff fires before any health-bearing tick record lands. Track
 
@@ -1656,6 +1657,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
 
   let hashMismatchCount = 0;
   let hashStaleCount = 0;
+  let hashCausalSkips = 0;
 
   let lastSnapshotRequest = 0;
 
@@ -1670,7 +1672,18 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     const serverNow = networkManager.serverNowMs();
     const hashAgeMs = serverNow === undefined || !Number.isFinite(timestamp) ? undefined : serverNow - timestamp;
     const tickLag = networkManager.lastTickSeq >= 0 ? networkManager.lastTickSeq - tick : undefined;
-    if ((hashAgeMs === undefined || hashAgeMs <= 1000) && (tickLag === undefined || tickLag <= 20)) {return false;}
+    if ((hashAgeMs === undefined || hashAgeMs <= 1000) && (tickLag === undefined || tickLag <= 20)) {
+      // Positions are outside the wire hash, but health/liveness still need
+      // causal freshness: a volatile hit can overtake this reliable hash and
+      // legitimately mutate state the hash predates. That is newer truth,
+      // not divergence, so validation would convict progress itself.
+      const hashTickMs = tick * SERVER_TICK_MS;
+      const newer = networkManager.recentEvents().find((e) => e.serverMs !== undefined && e.serverMs >= hashTickMs);
+      if (newer === undefined) {return false;}
+      hashCausalSkips += 1;
+      logger.debug(`[StateHash] causally contaminated hash skipped tick=${tick} event=${newer.type}@${newer.serverMs} skips=${hashCausalSkips}`);
+      return true;
+    }
     hashStaleCount += 1;
     logger.debug(`[StateHash] stale hash skipped tick=${tick} age=${hashAgeMs === undefined ? '?' : Math.round(hashAgeMs)}ms lag=${tickLag ?? '?'} stale=${hashStaleCount}`);
     return true;
@@ -1719,13 +1732,13 @@ hashCheckCount += 1;
 
     // shared/stateHash.ts owns the algorithm on both ends - an FNV over
 
-    // (id, rounded xyz, health, dead). The old client-side djb2 string
+    // (id, health bucket, dead). The old client-side djb2 string
 
     // hash could NEVER equal the server's FNV, so every check here was a
 
     // phantom mismatch that spammed snapshot requests and desync warns.
 
-    const localHashStr = computeStateHash(allPlayers);
+    const localHashStr = computeWireStateHash(allPlayers);
 
 
 
@@ -1796,6 +1809,7 @@ hashMismatchCount += 1;
             matchRate: `${((1 - hashMismatchCount / hashCheckCount) * 100).toFixed(1)}%`,
 
             staleHashes: hashStaleCount,
+      causalSkips: hashCausalSkips,
 
             // The last few health events often name the culprit directly -
 

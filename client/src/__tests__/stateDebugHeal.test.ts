@@ -4,7 +4,7 @@ import { NetworkManager } from '../networking/NetworkManager.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
 import type { Player } from '../entities/Player.js';
 import type { SnapshotPlayer } from '../../../shared/protocol.js';
-import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
+import { computeWireStateHash, replicaHash } from '../../../shared/stateHash.js';
 import { WORLD_MODEL } from '../../../shared/worldModel.js';
 import { STATUS } from '../../../shared/status.js';
 
@@ -61,7 +61,7 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
 }
 
 function localOnlyHash(ctx: StateDebugContext): string {
-  return computeStateHash(new Map([[ctx.networkManager.getLocalPlayerId(), { x: 0, y: 0, z: 0, health: 100, isDead: false }]]));
+  return computeWireStateHash(new Map([[ctx.networkManager.getLocalPlayerId(), { x: 0, y: 0, z: 0, health: 100, isDead: false }]]));
 }
 
 describe('stateDebug admission hash scope', (): void => {
@@ -78,12 +78,25 @@ describe('stateDebug admission hash scope', (): void => {
     expect(requested).toBe(true);
   });
 
+  it('skips hashes causally contaminated by newer health events', (): void => {
+    const { nm } = mk();
+    nm.serverNowMs = (): number => 10_000;
+    let requested = false;
+    nm.sendSnapshotRequest = (): void => { requested = true; };
+    nm.recentEvents = (): readonly { type: string; t: number; detail: string; serverMs?: number }[] => [{ type: 'playerHit', t: 9900, detail: 'hit', serverMs: 100 }];
+    nm.onStateHash?.('zz', 2, 2, 9500);
+    expect(requested).toBe(false);
+    nm.recentEvents = (): readonly { type: string; t: number; detail: string; serverMs?: number }[] => [{ type: 'playerHit', t: 9900, detail: 'hit', serverMs: 50 }];
+    nm.onStateHash?.('zz', 2, 2, 9500);
+    expect(requested).toBe(true);
+  });
+
   it('unadmitted local seats are omitted from the player hash', (): void => {
     const { ctx, nm } = mk();
     ctx.localAdmitted = (): boolean => false;
     let requested = false;
     nm.sendSnapshotRequest = (): void => { requested = true; };
-    nm.onStateHash?.(computeStateHash(new Map()), 1, 0, Date.now());
+    nm.onStateHash?.(computeWireStateHash(new Map()), 1, 0, Date.now());
     expect(requested).toBe(false);
   });
 
@@ -106,7 +119,7 @@ describe('stateDebug admission hash scope', (): void => {
     expect(requested).toBe(false);
 
     (player as unknown as { isCloaked: boolean }).isCloaked = true;
-    nm.onStateHash?.(computeStateHash(new Map()), 1, 2, Date.now());
+    nm.onStateHash?.(computeWireStateHash(new Map()), 1, 2, Date.now());
     expect(requested).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { computeStateHash } from '../../shared/stateHash.ts';
+import { computeStateHash, computeWireStateHash } from '../../shared/stateHash.ts';
 
 // The desync check only works if server and client hash identically - 
 // this pins the algorithm itself so neither end can silently drift
@@ -16,10 +16,11 @@ describe('computeStateHash', () => {
     expect(forward).toBe(backward);
   });
 
-  test('quantizes positions to integers', () => {
-    const a = computeStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]]);
-    const b = computeStateHash([['p', { x: 1.4, y: 0, z: 0, health: 50, isDead: false }]]);
+  test('wire validation ignores causally recipient-dependent positions', () => {
+    const a = computeWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]]);
+    const b = computeWireStateHash([['p', { x: 99.4, y: 20, z: -30, health: 50, isDead: false }]]);
     expect(a).toBe(b);
+    expect(computeStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(computeStateHash([['p', { x: 99.4, y: 20, z: -30, health: 50, isDead: false }]]));
   });
 
   test('echo-channel lag cannot trip the hash', () => {
@@ -50,7 +51,7 @@ describe('computeStateHash', () => {
       moveSim: { energyOf: () => 1 },
     };
     const fn = (TickLoop.prototype as unknown as { computeStateHash(room: unknown): string }).computeStateHash;
-    expect(fn(room)).toBe(computeStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
+    expect(fn(room)).toBe(computeWireStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
   });
 
   test('distinguishes state changes it claims to watch', () => {
@@ -58,6 +59,7 @@ describe('computeStateHash', () => {
       [['p', { x: 0, y: 0, z: 0, health: 50, isDead: false }]];
     const h = computeStateHash(base);
     expect(computeStateHash([['p', { x: 1, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(h);
+    expect(computeWireStateHash([['p', { x: 1, y: 0, z: 0, health: 50, isDead: false }]])).toBe(computeWireStateHash(base));
     // Health is hashed in ~4hp buckets (heal channels lag the wire) - 
     // 50->46 crosses a bucket boundary like a dropped hit does.
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 45, isDead: false }]])).not.toBe(h);

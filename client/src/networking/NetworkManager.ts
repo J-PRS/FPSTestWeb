@@ -1046,7 +1046,7 @@ this.sendDrops += 1;
 
   /** Ring of recent health-affecting events - read by the desync dump so a
    *  hash mismatch says WHICH event diverged, not just that one did. */
-  recentEvents(): readonly { type: string; t: number; detail: string }[] {
+  recentEvents(): readonly { type: string; t: number; detail: string; serverMs?: number }[] {
     return this.wireIn.recentEvents();
   }
 
