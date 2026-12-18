@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Create an isolated task worktree and link the heavy dependency folders that
-// git worktrees do not carry. Source files are isolated; dependency installs
-// are not, so dependency changes belong in the primary checkout.
-import { existsSync, lstatSync, mkdtempSync, mkdirSync, realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+// Create an isolated task worktree and link the heavy dependency/runtime
+// folders git worktrees do not carry. Source files are isolated; dependency
+// installs are not, so dependency changes belong in the primary checkout.
+import { existsSync, lstatSync, linkSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,33 @@ import { fileURLToPath } from 'node:url';
 import { acquireGitWriteLock } from './gitMutex.mjs';
 
 const DEP_LINKS = ['node_modules', 'client/node_modules', 'server_bun/node_modules'];
+const RUNTIME_DIR_LINKS = ['.openchamber', 'assets', '_assets', 'maps/t1', 'maps/t2'];
+
+function runtimeLinks(root) {
+  const trackedRows = runGit(['ls-files', '-z'], root).stdout.split('\0').filter(Boolean);
+  const tracked = new Set(trackedRows);
+  const hasTrackedContent = (rel) => trackedRows.some((row) => row === rel || row.startsWith(`${rel}/`));
+  const out = RUNTIME_DIR_LINKS.filter((rel) => existsSync(path.join(root, rel)) && !hasTrackedContent(rel));
+  const maps = path.join(root, 'maps');
+  if (existsSync(maps)) {
+    for (const name of readdirSync(maps)) {
+      const rel = `maps/${name}`;
+      if (name.endsWith('.bin') && !tracked.has(rel)) {out.push(rel);}
+    }
+  }
+  const models = path.join(root, 'client/public/assets/models');
+  if (existsSync(models)) {
+    for (const name of readdirSync(models)) {
+      const rel = `client/public/assets/models/${name}`;
+      if (/^class_.*\.glb$/.test(name) && !tracked.has(rel)) {out.push(rel);}
+    }
+  }
+  return out;
+}
+
+function sharedLinks(root) {
+  return [...DEP_LINKS, ...runtimeLinks(root)];
+}
 
 function usage() {
   return 'usage: node _tools/agentwt.mjs create <task-slug> [--base <ref>]\n' +
@@ -35,24 +62,32 @@ function absFrom(root, p) {
 
 function linkDeps(root, target) {
   const linked = [];
-  for (const rel of DEP_LINKS) {
+  for (const rel of sharedLinks(root)) {
     const src = path.join(root, rel);
     const dst = path.join(target, rel);
     if (!existsSync(src) || existsSync(dst)) {continue;}
     mkdirSync(path.dirname(dst), { recursive: true });
-    symlinkSync(realpathSync(src), dst, process.platform === 'win32' ? 'junction' : 'dir');
+    const directory = lstatSync(src).isDirectory();
+    // Windows file symlinks need a privilege plain hardlinks do not; runtime
+    // bins/models are immutable inputs, so sharing the inode is enough.
+    if (process.platform === 'win32' && !directory) {linkSync(realpathSync(src), dst);}
+    else {symlinkSync(realpathSync(src), dst, process.platform === 'win32' ? 'junction' : directory ? 'dir' : 'file');}
     linked.push(rel);
   }
   return linked;
 }
 
-function unlinkDeps(target) {
+function unlinkDeps(target, primary) {
   const unlinked = [];
-  for (const rel of DEP_LINKS) {
+  for (const rel of sharedLinks(primary)) {
     const dst = path.join(target, rel);
-    if (!existsSync(dst) || !lstatSync(dst).isSymbolicLink()) {continue;}
-    if (process.platform === 'win32') {rmdirSync(dst);}
-    else {unlinkSync(dst);}
+    if (!existsSync(dst)) {continue;}
+    if (lstatSync(dst).isSymbolicLink()) {
+      if (process.platform === 'win32') {rmdirSync(dst);}
+      else {unlinkSync(dst);}
+    } else {
+      unlinkSync(dst);
+    }
     unlinked.push(rel);
   }
   return unlinked;
@@ -117,7 +152,7 @@ async function remove(slug, { force = false, deleteBranch = false } = {}) {
   const lock = await acquireGitWriteLock(commonDir);
   try {
     if (existsSync(target)) {
-      const unlinked = unlinkDeps(target);
+      const unlinked = unlinkDeps(target, primary);
       if (unlinked.length) {console.log(`unlinked: ${unlinked.join(', ')}`);}
       const args = ['worktree', 'remove'];
       if (force) {args.push('--force');}
@@ -184,8 +219,14 @@ function selfTest() {
     mkdirSync(path.join(repo, 'node_modules'), { recursive: true });
     mkdirSync(path.join(repo, 'client', 'node_modules'), { recursive: true });
     mkdirSync(path.join(repo, 'server_bun', 'node_modules'), { recursive: true });
+    mkdirSync(path.join(repo, 'maps'), { recursive: true });
+    mkdirSync(path.join(repo, '.openchamber'), { recursive: true });
+    mkdirSync(path.join(repo, 'client', 'public', 'assets', 'models'), { recursive: true });
+    writeFileSync(path.join(repo, 'maps', 'terrain.bin'), 'terrain');
+    writeFileSync(path.join(repo, 'maps', 'tracked.bin'), 'tracked terrain');
+    writeFileSync(path.join(repo, 'client', 'public', 'assets', 'models', 'class_light.glb'), 'model');
     writeFileSync(path.join(repo, 'tracked.txt'), 'base\n');
-    runGit(['add', 'tracked.txt'], repo);
+    runGit(['add', 'tracked.txt', 'maps/tracked.bin'], repo);
     runGit(['commit', '-qm', 'base'], repo);
     const script = fileURLToPath(import.meta.url);
     const res = spawnSync(process.execPath, [script, 'create', 'test-task'], {
@@ -199,6 +240,10 @@ function selfTest() {
     for (const rel of DEP_LINKS) {
       if (!existsSync(path.join(target, rel))) {throw new Error(`missing dependency link: ${rel}`);}
     }
+    for (const rel of ['maps/terrain.bin', '.openchamber', 'client/public/assets/models/class_light.glb']) {
+      if (!existsSync(path.join(target, rel))) {throw new Error(`missing runtime link: ${rel}`);}
+    }
+    if (!existsSync(path.join(target, 'maps/tracked.bin'))) {throw new Error('worktree missing tracked terrain');}
     if (runGit(['show-ref', '--verify', '--quiet', 'refs/heads/agent/test-task'], repo, true).status !== 0) {
       throw new Error('task branch missing');
     }
@@ -213,6 +258,7 @@ function selfTest() {
       throw new Error('task branch survived --delete-branch');
     }
     if (!existsSync(path.join(repo, 'node_modules'))) {throw new Error('remove followed a dependency link into the primary checkout');}
+    if (!existsSync(path.join(repo, '.openchamber')) || !existsSync(path.join(repo, 'maps', 'terrain.bin'))) {throw new Error('remove followed a runtime link into the primary checkout');}
     console.log('agentwt self-test ok');
   } finally {
     rmSync(temp, { recursive: true, force: true });
