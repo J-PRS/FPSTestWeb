@@ -2,7 +2,7 @@
 // dev-watch restart countdown. Extracted from main.ts; the behavior is
 // dev-only but the boot file should not carry the DOM/poll plumbing.
 import { hudRegion } from '../ui/hud/regions.js';
-import { noteStale, staleCount } from './staleFiles.js';
+import { noteStale, staleCount, staleSplit } from './staleFiles.js';
 import type { ServerEndpoints } from '../networking/endpoints.js';
 
 let staleBadge: HTMLDivElement | null = null;
@@ -18,7 +18,14 @@ function paintStaleBadge(): void {
       'background:rgba(0,0,0,0.35);padding:3px 7px;border-radius:4px;';
     hudRegion('br').append(staleBadge);
   }
-  staleBadge.textContent = `⟳ ${stale} file${stale === 1 ? '' : 's'} changed`;
+  const { client, server } = staleSplit();
+  // Action-split readout: the server auto-restart watcher is off, so
+  // server-side staleness needs the badge to say it or it is invisible.
+  // Alt+R already does both jobs (rebuild + conditional server restart).
+  const parts: string[] = [];
+  if (client > 0) {parts.push(`${client} client`);}
+  if (server > 0) {parts.push(`${server} server`);}
+  staleBadge.textContent = `⟳ ${stale} file${stale === 1 ? '' : 's'} changed${parts.length > 0 ? ` (${parts.join(' + ')})` : ''}`;
   staleBadge.style.display = stale ? '' : 'none'; // a 0 badge is noise
 }
 

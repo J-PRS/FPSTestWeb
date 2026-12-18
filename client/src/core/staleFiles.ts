@@ -4,14 +4,29 @@
 // new code is waiting behind Ctrl+R.
 const files = new Set<string>();
 let count = 0;
+// Action-split tallies: client/src needs Ctrl+R (rebuild+reload),
+// server_bun/src needs a server restart, shared/ needs BOTH. Tracked
+// separately because the auto-restart watcher is off - stale server code
+// is invisible unless the badge says so.
+let clientCount = 0;
+let serverCount = 0;
 
 export function noteStale(paths: string[] | undefined, n: number): void {
   count += n;
   for (const f of paths ?? []) {
     // Keep just the repo-relative tail - full absolute paths bury the signal.
     const m = f.replace(/\\/g, '/').match(/(?:client|shared|server_bun|maps)\/.+$/);
-    files.add(m ? m[0] : f.split('/').pop() ?? f);
+    const rel = m ? m[0] : f.split('/').pop() ?? f;
+    if (files.has(rel)) {continue;}
+    files.add(rel);
+    // shared/ rebuilds into BOTH bundles - count it on each side.
+    if (rel.startsWith('client/') || rel.startsWith('shared/')) {clientCount += 1;}
+    if (rel.startsWith('server_bun/') || rel.startsWith('shared/')) {serverCount += 1;}
   }
+}
+
+export function staleSplit(): { client: number; server: number } {
+  return { client: clientCount, server: serverCount };
 }
 
 export function staleCount(): number {
