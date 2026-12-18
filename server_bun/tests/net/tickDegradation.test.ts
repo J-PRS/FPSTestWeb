@@ -21,9 +21,9 @@ import type { Heightfield } from '../../../shared/heightfield.ts';
 const field: Heightfield = (() => {
   const N = 32;
   const data = new Uint8Array(N * N);
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+  for (let z = 0; z < N; z++) {for (let x = 0; x < N; x++) {
     data[z * N + x] = Math.round(128 + 40 * Math.sin(x / 3) * Math.cos(z / 4));
-  }
+  }}
   return { size: 4, data, stride: N };
 })();
 
@@ -41,20 +41,20 @@ const sporty: BridgeScript = (tMs) => {
 };
 
 const p95 = (xs: number[]) => {
-  if (!xs.length) return 0;
-  const s = [...xs].sort((a, b) => a - b);
+  if (xs.length === 0) {return 0;}
+  const s = [...xs].toSorted((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]!;
 };
 
 const RUN_S = 8;
-const T = 30000;
+const T = 30_000;
 
 describe('netcode chaos: tick-rate degradation', () => {
   it('sustained 15Hz authority: corrections still converge, inputs all consumed', () => {
     const r = runBridge(field, { tick: { hz: 15 } }, sporty, RUN_S);
-    // Half cadence doubles the integration gap between authority echoes - 
-    // bounds relax accordingly but must still hold.
-    expect(r.corrections).toBeGreaterThan(0);
+    // Half cadence doubles the integration gap - the continuous-motion
+    // reseat absorbs it silently (zero snaps), error bounds still hold.
+    expect(r.snaps).toBe(0); // way-1: honest continuous motion never rubberbands
     expect(p95(r.postErr)).toBeLessThan(4);
     expect(r.maxSteadyErr).toBeLessThan(25);
     // Every input edge eventually reached the authority: no unhealed gap.
@@ -96,7 +96,7 @@ describe('netcode chaos: tick-rate degradation', () => {
     // This is the production heal path doing double duty under a slow tick.
     expect(r.inputsResent).toBeGreaterThan(0);
     expect(p95(r.postErr)).toBeLessThan(5);
-    expect(r.corrections).toBeGreaterThan(0);
+    expect(r.snaps).toBe(0); // loss+slow tick still never rubberbands honest motion
   }, T);
 
   it('back-to-back stalls: journal survives two freeze/resume cycles', () => {

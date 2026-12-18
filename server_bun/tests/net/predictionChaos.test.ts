@@ -46,7 +46,7 @@ const sporty: BridgeScript = (tMs) => {
 
 const p95 = (xs: number[]) => {
   if (xs.length === 0) {return 0;}
-  const s = [...xs].sort((a, b) => a - b);
+  const s = [...xs].toSorted((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]!;
 };
 
@@ -149,10 +149,14 @@ describe('netcode chaos: prediction convergence', () => {
       expect(r.durableEvs[i]).toBeGreaterThan(r.durableEvs[i - 1]!);
     }
     expect(new Set(r.durableEvs).size).toBe(r.durableEvs.length); // no dups
-    // Prediction free-ran for 2s of outage - the first post-reconnect
-    // correction must land a big snap, then steady-state error falls
-    // back under broadband bounds.
-    expect(r.snaps).toBeGreaterThan(0);
+    // Prediction free-ran for 2s of outage. Way-1: the post-reconnect
+    // position jump is self-admitted continuous motion (the step credit
+    // scales by the elapsed outage at legal speed), so the reseat
+    // absorbs it - the client never snaps. Pre-way-1 this asserted the
+    // opposite (a big correction snap on reconnect): rubberbanding the
+    // rejoining player was the old convergence mechanism, and its absence
+    // here is the smoothness contract the reseat bought.
+    expect(r.snaps).toBe(0);
     const tail = r.errSeries.slice(-120); // last ~2s of run
     expect(Math.max(0, ...tail)).toBeLessThan(15);
   }, T);

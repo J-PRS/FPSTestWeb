@@ -44,6 +44,16 @@ export interface Shadow {
    *  plausible() gate already rejects these upstream), while an honest
    *  drift shows a normal step beside a stuck shadow. */
   lastRepPos: Vec3Like | null;
+  /** Teleport dispute: armed when a step-function report refuses the
+   *  reseat (the jump IS the teleport evidence), cleared when the client
+   *  complies with the correction (dist returns inside tolerance) or a
+   *  server-ordered resync resets position truth. While armed the
+   *  continuous-motion reseat is suppressed - otherwise a teleport-
+   *  then-coast cheater's next continuous report adopts the cheat
+   *  position into world truth after a single strike. Honest frozen
+   *  offsets never arm it (no step evidence precedes them), so the
+   *  way-1 convergence property is untouched. */
+  dispute: boolean;
   // ---- Energy model ---------------------------------------------------
   // The wire `jet` bit is a claim the tank has fuel; the sim must model
   // the same economy or infinite-jet claims read as valid trajectories.
@@ -413,10 +423,10 @@ export class MoveJudge {
    *  strikes on honest play. Reseat when the report's own step is
    *  sub-severe - the client's motion stayed continuous and only the
    *  shadow is lost. A step-function report never reseats: that split
-   *  IS the teleport evidence. Past the severe bar only the impulse
-   *  window reseats - a shove the wire event never carried is
-   *  server-caused split, not client evidence. Authority mode keeps
-   *  sim truth - the correction is what reconverges that side. */
+   *  IS the teleport evidence. Way-1 (2026-12-18): authority mode no
+   *  longer exempts itself - the continuous-motion reseat is the
+   *  convergence mechanism in both modes, and the correction below is
+   *  the residue for step evidence only. */
   private maybeReseat(sh: Shadow, s: MoveState, pos: Vec3Like, repJump: number, severeM: number): boolean {
     // Authority parity (2026-12-18, the way-1 pilot): the mode no longer
     // exempts itself. The old authority bypass made corrections the ONLY
@@ -426,10 +436,10 @@ export class MoveJudge {
     // apart). Continuous-motion reseat is what closes the loop - small
     // divergences heal as they develop instead of snowballing into
     // severe strikes. The guards are the cheat evidence: a step-function
-    // report jump never reseats (that IS the teleport), and a past-
-    // severe offset without an impulse explanation still walks the
-    // correction path. Speed-rate cheating was never the shadow's job -
-    // the plausibility layer caps it upstream regardless.
+    // report jump never reseats (that IS the teleport) - and with the
+    // dist guard dropped, step evidence is the ONLY thing that ever
+    // walks the correction path now. Speed-rate cheating was never the
+    // shadow's job - the plausibility layer caps it upstream regardless.
     // Dist guard dropped in the way-1 pilot (2026-12-18): the measured
     // disease IS the large frozen offset - corrections fire at them but
     // never converge (client snaps, replay lands, offsets re-freeze),
@@ -448,8 +458,18 @@ export class MoveJudge {
         sh.reseatRefLogAt = wallNow();
         logger.warn('reseat refused', { repJump: repJump.toFixed(1), severeM: severeM.toFixed(1) });
       }
+      // Arm the dispute: until the client complies with the correction
+      // (dist back inside tolerance) continuous reports may not adopt -
+      // this refusal is proof the position stream is in contention.
+      sh.dispute = true;
       return false;
     }
+    // Dispute suppression: a continuous report is only adoption-eligible
+    // when no teleport dispute is outstanding. Honest frozen offsets
+    // never carry one (nothing step-like preceded them); a teleport-
+    // then-coast cheater does, and this is what keeps the cheat position
+    // out of world truth while strikes accumulate on any further hops.
+    if (sh.dispute) {return false;}
     s.pos = { x: pos.x, y: pos.y, z: pos.z };
     s.onGround = true;
     // Anchors captured pre-reseat replay over the discarded trajectory
@@ -520,7 +540,7 @@ export class MoveJudge {
     // blocking the exact reseat that would heal the divergence. The
     // jump is only meaningful between consecutively judged reports -
     // any muted gap breaks the chain, so drop the anchor.
-    if (phase === 'grace' || phase === 'stale-epoch') {sh.lastRepPos = null; return null;}
+    if (phase === 'grace' || phase === 'stale-epoch') {sh.lastRepPos = null; sh.dispute = false; return null;}
     if (phase === 'seed') {
       applySeed(sh, s, pos, velClamped);
       sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
@@ -540,7 +560,7 @@ export class MoveJudge {
     // shadow). If the squared distance is within tol², skip the tol
     // calculation entirely - the report is within tolerance.
     // tol is computed below; use a conservative 1m² threshold here.
-    if (distSq <= 1) {return null;}
+    if (distSq <= 1) {sh.dispute = false; return null;}
     let dist = Math.sqrt(distSq);
     const speed = dhypot2(s.vel.x, s.vel.z);
     // A client throttled below ~4fps sims slower than wall time (MAX_DT
@@ -552,7 +572,7 @@ export class MoveJudge {
     // deficit over the correction window; a teleport is still far past.
     const speed3d = dhypot3(s.vel.x, s.vel.y, s.vel.z);
     const tol = this.toleranceOf(sh, speed, speed3d, rttMs);
-    if (dist <= tol) {return null;}
+    if (dist <= tol) {sh.dispute = false; return null;}
     // Divergent against the live shadow - but the journal replay may
     // still line it up at the report's own epoch (the compare is the
     // benefit-of-the-doubt pass; it only lowers dist, so it can't change
@@ -563,8 +583,25 @@ export class MoveJudge {
       const d = dhypot3(pos.x - cmp.pos.x, pos.y - cmp.pos.y, pos.z - cmp.pos.z);
       if (d < dist) {dist = d;}
     }
-    if (dist <= tol) {return null;}
+    if (dist <= tol) {sh.dispute = false; return null;}
 
+    return this.verdictDivergent(sh, playerId, pos, yaw, {
+      dist, tol, repJump, repDtMs, speed3d, gapYoung, reportInputSeq, reportNow,
+      vel: opts.vel, phase,
+    });
+  }
+
+  /** The verdict path for an over-tolerance report - forensics, strike
+   *  bookkeeping, the reseat attempt, and the correction throttle. Cut
+   *  out of reconcile() for the complexity ratchet; the measurement
+   *  head (gating, repJump, tolerance, anchored compare) stays there. */
+  private verdictDivergent(sh: Shadow, playerId: string, pos: Vec3Like, yaw: number, v: {
+    dist: number; tol: number; repJump: number; repDtMs: number; speed3d: number;
+    gapYoung: boolean; reportInputSeq?: number; reportNow: number;
+    vel?: Vec3Like; phase: string;
+  }): (MoveState & { inputSeq: number }) | null {
+    const s = sh.sim.state;
+    const { dist, tol, repJump, repDtMs, speed3d, gapYoung, reportInputSeq, reportNow, phase } = v;
     // Divergence forensics (2026-12-18): the echo-loop primer hunt needs
     // the growth curve, not just the severe-end snapshot. Rate-limited
     // per player - one line per second at most, only past 20m where
@@ -575,7 +612,7 @@ export class MoveJudge {
     // offset the open-loop design never reclaims.
     if (dist > 20 && reportNow - (sh.divLogAt ?? 0) > 1000) {
       sh.divLogAt = reportNow;
-      this.logDivergence(playerId, s, pos, { vel: opts.vel, dist, tol, phase });
+      this.logDivergence(playerId, s, pos, { vel: v.vel, dist, tol, phase });
     }
 
     // Young-gap reports get corrected like any over-tolerance drift but
@@ -615,11 +652,8 @@ export class MoveJudge {
     // the client's motion stayed continuous and only the shadow is lost.
     // A step-function report (>severeM between reports) never reseats:
     // that split is the teleport evidence itself and the shadow must
-    // keep measuring it (documented intent: "over that we resync the
-    // sim to the report"). A divergence past the severe bar only reseats
-    // inside the impulse window - a shove the wire event never carried
-    // is server-caused split, not client evidence. Authority mode keeps
-    // sim truth - the correction below is what reconverges that side.
+    // keep measuring it. Way-1: both modes reseat continuous motion -
+    // the correction below rides step/dispute evidence only.
     if (this.maybeReseat(sh, s, pos, repJump, severeM)) {return null;} // healed - divergence reclaimed, no correction owed
     // Snap budget scales with speed: at cruise (~50m/s) a 5m offset is
     // 0.1s of travel - invisible; at standstill even 1.5m reads. The
@@ -668,7 +702,18 @@ export class MoveJudge {
         severeM: Math.round(severeM),
       };
       Object.assign(detail, credit);
-      this.noteSevere(sh, playerId, dist, severeM, detail);
+      // Way-1 strike semantics (2026-12-18): a continuous-motion report
+      // stream never banks, no matter how big the standing offset - the
+      // reseat adopts it as legitimate in the same breath, and the
+      // offset is a past-discontinuity artifact, not present evidence
+      // (measured: honest frozen offsets of 180m with vgap 0.0 - three
+      // such events in a minute would false-kick). The ONLY strike
+      // evidence left is the step function: repJump past the severe bar
+      // is the client moving further between two reports than physics
+      // and every credit explain - that is the teleport itself.
+      if ((credit?.repJump ?? 0) > severeM) {
+        this.noteSevere(sh, playerId, dist, severeM, detail);
+      }
     }
     // Mid-arc knockback skew is transient by construction - the severe
     // counter no longer banks inside the impulse window (above), but the

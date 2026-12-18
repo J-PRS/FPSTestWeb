@@ -37,7 +37,7 @@ const sporty = (phase: number) => (tMs: number) => {
   return { input, yaw: t * 1.5 + phase };
 };
 
-const p95 = (xs: number[]) => xs.length > 0 ? xs.slice().sort((a, b) => a - b)[Math.floor(xs.length * 0.95)]! : 0;
+const p95 = (xs: number[]) => xs.length > 0 ? xs.slice().toSorted((a, b) => a - b)[Math.floor(xs.length * 0.95)]! : 0;
 
 const strictlyIncreasing = (xs: number[]) => xs.every((v, i) => i === 0 || v > xs[i - 1]!);
 
@@ -68,8 +68,12 @@ test('4 clients on mixed links: every player converges, fanout is exactly-once',
     if (lossP === 0) {expect(c.durableEvs.length, `${id} ev coverage`).toBe(r.broadcasts);}
     else {expect(c.durableEvs.length, `${id} ev coverage`).toBeGreaterThan(r.broadcasts * (1 - lossP * 4));}
   }
-  // Somewhere in the roster corrections actually fired.
-  expect(totalSnaps).toBeGreaterThan(0);
+  // Way-1 inversion: pre-reseat this asserted corrections actually fired
+  // somewhere - they were the convergence mechanism. Now the strongest
+  // form of the contract is that nobody in the roster EVER snaps: the
+  // lossy/adverse clients move continuously (reseat absorbs), and the
+  // dropper's post-outage jump is self-admitted continuous motion.
+  expect(totalSnaps).toBe(0);
   // The dropper must have healed via replay after its 2s outage.
   const dropper = r.clients.get('dropper')!;
   const tailErr = dropper.errSeries.slice(-50);

@@ -72,9 +72,14 @@ describe('RoomMoveSim', () => {
     m.onCheat = () => flagged++;
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0); // seed
-    for (let i = 0; i < 5; i++) {m.reconcile('p1', { x: 100 + i, y: 0, z: 0 }, 0);}
+    // Way-1: the strike evidence is the report stream's own step - each
+    // discrete teleport is a 100m jump between consecutive reports.
+    // (Continuous motion, even a huge frozen offset, banks nothing - the
+    // reseat adopts it as legitimate in the same breath.)
+    for (let i = 0; i < 5; i++) {m.reconcile('p1', { x: 100 + i * 100, y: 0, z: 0 }, 0);}
     expect(flagged).toBe(1);
-    // A drift-scale reporter (honest ~15m) never trips the window.
+    // A drift-scale reporter (honest ~15m) never trips the window - the
+    // steps are sub-severe so the reseat follows it silently.
     m.track('p2', { x: 0, y: 0, z: 0 }, 0);
     m.reconcile('p2', { x: 1, y: 0, z: 0 }, 0);
     for (let i = 0; i < 5; i++) {m.reconcile('p2', { x: 20 + i * 3, y: 0, z: 0 }, 0);}
@@ -104,10 +109,16 @@ describe('RoomMoveSim', () => {
     // corpse spot. Past the window it must flag again.
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 6)).toBeNull();
     // New-epoch seq 7 outruns the consumed watermark (5): the in-flight
-    // gap grace (600ms from streak start) defers it; past the window the
-    // edge is provably lost and raw judging flags the stale spot again.
+    // gap grace (600ms from streak start) defers it. Past the window the
+    // report is judged raw - but way-1 reads it as CONTINUOUS motion
+    // (the mute windows broke the repJump chain, so no step evidence
+    // exists) and the reseat adopts rather than correcting. Residual
+    // hole, documented in the way-1 audit: a stray in-flight corpse
+    // report past every mute can adopt wrong-life truth into the shadow
+    // - real clients stop reporting when dead, so the exposure is the
+    // narrow loss-race window; the epoch-aware dispute design is the fix.
     await new Promise((r) => setTimeout(r, 620));
-    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).not.toBeNull();
+    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).toBeNull();
   });
 
   test('untrack drops the shadow; null field is a no-op', () => {
@@ -259,11 +270,13 @@ describe('RoomMoveSim', () => {
     for (let i = 0; i < 10; i++) {m.tick(0.05);}
     // First report is the spawn-landing seed - snaps the sim, never judges.
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0)).toBeNull();
-    // 4m off - inside the correction snap budget (max(1.4×tol, 2m)),
-    // past it: truth fires.
-    expect(m.reconcile('p1', { x: 4, y: 0, z: 0 }, 0)).not.toBeNull();
-    // Throttled at 100ms - an immediate second report doesn't refire.
-    expect(m.reconcile('p1', { x: 2, y: 0, z: 0 }, 0)).toBeNull();
+    // Way-1: small continuous offsets never correct - the reseat absorbs
+    // them. What still fires is the step function: an 80m jump between
+    // consecutive reports is teleport evidence in any mode.
+    expect(m.reconcile('p1', { x: 4, y: 0, z: 0 }, 0)).toBeNull(); // continuous drift - reseated silently
+    expect(m.reconcile('p1', { x: 84, y: 0, z: 0 }, 0)).not.toBeNull(); // 80m step - correction
+    // Throttled at 100ms - an immediate second step doesn't refire.
+    expect(m.reconcile('p1', { x: 164, y: 0, z: 0 }, 0)).toBeNull();
   });
 
   test('authority without a field falls back to judge (no sim, no flag)', () => {
@@ -381,9 +394,10 @@ describe('RoomMoveSim', () => {
     // Past the defer window the edge is provably lost - raw judging
     // resumes and teleport-scale departures still reach the latch.
     await new Promise((r) => setTimeout(r, 620));
-    m.reconcile('p1', { x: 130, y: 0, z: 0 }, 0, undefined, 10);
-    m.reconcile('p1', { x: 140, y: 0, z: 0 }, 0, undefined, 10);
-    m.reconcile('p1', { x: 150, y: 0, z: 0 }, 0, undefined, 10);
+    // Way-1: strikes ride step evidence - 150m jumps between reports.
+    m.reconcile('p1', { x: 280, y: 0, z: 0 }, 0, undefined, 10);
+    m.reconcile('p1', { x: 430, y: 0, z: 0 }, 0, undefined, 10);
+    m.reconcile('p1', { x: 580, y: 0, z: 0 }, 0, undefined, 10);
     expect(flagged).toBe(1);
   });
 
@@ -410,9 +424,11 @@ describe('RoomMoveSim', () => {
     for (let i = 0; i < 4; i++) {m.reconcile('p1', { x: 70 + i, y: 0, z: 0 }, 0, undefined, 9);}
     expect(flagged).toBe(0);
     // A real teleport is a step function - far past the linear credit.
+    // Each discrete hop banks; continuous coasting between them never
+    // would (the dispute suppression keeps it out of world truth instead).
     m.reconcile('p1', { x: 300, y: 0, z: 0 }, 0, undefined, 10);
-    m.reconcile('p1', { x: 310, y: 0, z: 0 }, 0, undefined, 10);
-    m.reconcile('p1', { x: 320, y: 0, z: 0 }, 0, undefined, 10);
+    m.reconcile('p1', { x: 520, y: 0, z: 0 }, 0, undefined, 10);
+    m.reconcile('p1', { x: 740, y: 0, z: 0 }, 0, undefined, 10);
     expect(flagged).toBe(1);
   });
 
@@ -446,9 +462,10 @@ describe('RoomMoveSim', () => {
     // Past the grace window the raw bars return: a real teleport still
     // banks three strikes and latches.
     await new Promise((r) => setTimeout(r, 2100));
+    // Way-1: banking rides the step evidence - three discrete 200m hops.
     m.reconcile('p1', { x: 200, y: 0, z: 0 }, 0, undefined, 21);
-    m.reconcile('p1', { x: 210, y: 0, z: 0 }, 0, undefined, 22);
-    m.reconcile('p1', { x: 220, y: 0, z: 0 }, 0, undefined, 23);
+    m.reconcile('p1', { x: 400, y: 0, z: 0 }, 0, undefined, 22);
+    m.reconcile('p1', { x: 600, y: 0, z: 0 }, 0, undefined, 23);
     expect(flagged).toBe(1);
   });
 
@@ -475,11 +492,13 @@ describe('RoomMoveSim', () => {
     m.reconcile('p1', { x: 100, y: 0, z: 0 }, 0);
     expect(flagged).toBe(0);
     expect(Math.round(s.pos.x)).toBe(100);
-    // A forged jump in the same instant: 300m step at an impossible rate
-    // - no credit, strikes bank on each report, no reseat.
+    // A forged jump in the same instant: 300m steps at an impossible
+    // rate - no credit covers them, strikes bank on each hop, and the
+    // dispute suppression means even the continuous coasting between
+    // hops never adopts the cheat position into the shadow.
     m.reconcile('p1', { x: 400, y: 0, z: 0 }, 0);
-    m.reconcile('p1', { x: 410, y: 0, z: 0 }, 0);
-    m.reconcile('p1', { x: 420, y: 0, z: 0 }, 0);
+    m.reconcile('p1', { x: 700, y: 0, z: 0 }, 0);
+    m.reconcile('p1', { x: 1000, y: 0, z: 0 }, 0);
     expect(flagged).toBe(1);
     expect(Math.round(s.pos.x)).toBe(100); // forged jump never reseats
   });
