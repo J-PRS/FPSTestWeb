@@ -48,6 +48,8 @@ Key constants:
 | `bolt` | PlasmaGun, MRV, belt nades | energy recipe shrunk to repeater scale |
 | `flak` | Flak | spherical ember bloom, thin cordite wisps |
 | `shellburst` | **Cannon, Gonne, Basilisk** | black-powder burst - see §4 |
+| `impact` | Impact grenade | teraflint shatter: white-teal core, cyan speedlines, dark crust slabs, molten chips |
+| `impactTipped` | longbow arrow carrying impact tip | impact recipe plus hot orange chunky ordnance streaks |
 
 `types.ts`, `explosion.ts`, and `lab/simKit.ts` each declare the vfx union -
 new variants must land in all three (plus the dispatch case + recipe method).
@@ -58,9 +60,13 @@ new variants must land in all three (plus the dispatch case + recipe method).
 Riot's VFX style guide cites a blast that under-shows its damage radius as the
 canonical *failure* - the visual must represent the real reach, or players
 can't trust it. In this codebase that means: ring/dome/edge elements are
-sized from `aoeRadius` (the `mult × 7.5` derivation), never eyeballed. Accents
-(chips, sparks, debris) that visibly overshoot the radius *lie* - keep free-
-flyers inside the envelope; only the telegraph may touch the edge.
+sized from `aoeRadius` (the `mult × 7.5` derivation), never eyeballed. Any
+accent that forms a continuous shell, cloud, fireball, or glow boundary beyond
+that radius lies. Thin kinetic accents are the deliberate exception: fast
+ordnance streaks, chips, and debris may cross the edge when they read as flying
+matter rather than area coverage AND the ring/shock already owns the boundary
+unambiguously. `impactTipped` uses that exception. If an accent could be read
+as the blast edge, keep it inside.
 
 ### Timing beats
 Per-layer lifetimes are the effect's progression (RoClicks recipe):
@@ -182,6 +188,59 @@ a beat of lag makes the wave feel like it travels.
 - [ ] Quarter-speed: every beat distinct, no lockstep layers?
 - [ ] Readable with bloom off (silhouette + color carry it)?
 - [ ] Reads at 60m+ (the ring/edge survives distance LOD)?
+- [ ] Does bright additive energy have dark backing/negative space?
+- [ ] Is there a real size hierarchy (few big slow pieces, many small fast pieces)?
+- [ ] Do heavy pieces visibly lose speed or hand off before sparks do?
+- [ ] Does the blast light terrain/players/smoke for a beat?
+
+## 3d. Chunky energy/plasma mass (2026-12-18 dig)
+
+"Chunky" is not "make the spark sprite bigger". Breakdowns of stylized frag
+and plasma explosions converge on mass hierarchy, contrast, and timing:
+
+- **Dark backing is what makes additive energy feel solid.** Pure cyan additive
+  glow lets the background show through, so it reads weightless. A few dark
+  charcoal/teal smoke or plasma blobs behind the hot core create negative
+  space; the bright shell then reads as luminous matter instead of transparent
+  glare. Small debris chunks are not a substitute for this backing mass.
+- **Use scale hierarchy, not uniform particles.** A few large slow plasma
+  lobes or chunks plus many small fast sparks reads as matter. Many same-size
+  sparks read as noise. If everything is the same size, increasing size only
+  makes the noise larger.
+- **Weight comes from deceleration.** Pro recipes launch core particles fast,
+  then use strong drag so heavy pieces nearly stop while sparks continue. Our
+  burst layers mostly use constant velocity plus gravity, so fake the same
+  read with short lifetimes and speed separation unless/until the batch grows
+  real drag.
+- **Use two spark species.** Long velocity-stretched streaks sell reach and
+  violence; smaller trailed or dotted sparks sell crackle and persistence.
+  They should not die on the same frame. The small species can outlive the
+  main flash slightly after the ring hands off.
+- **Flash and light are separate jobs.** The flash is a 2-3 frame white-hot
+  violence frame. The point light is what makes the explosion affect the
+  world: terrain, players, smoke, and debris all catch it for a beat. A blast
+  that has particles but no light often feels thin even when the particles
+  are good.
+- **Stagger by frames, not seconds.** Breakdowns separate shockwave, flash,
+  core, ring, and sparks by only a few frames. Those tiny offsets prevent the
+  blast reading as one synchronized pop. If two layers visibly move together,
+  merge or offset them.
+- **Plasma needs fill/lobes.** After the flash, large slow gas lobes or residue
+  should briefly swell while brightness falls. This is the energy version of
+  powder smoke: mass grows while intensity decays.
+- **Complementary accents add density.** Cyan plasma with a controlled hot
+  orange/gold accent reads thicker than cyan alone. The accent should be a
+  minority layer; if it becomes the dominant color, the weapon identity is
+  lost.
+- **Do not confuse chunk with AoE.** Area-implying pieces stay honest to the
+  damage envelope. Long streak overshoot is allowed only because it is thin,
+  kinetic, directional matter and the ring/shock remains visibly in charge of
+  the area read.
+
+For energy/plasma recipes, the cheapest high-value test package is usually:
+point light, dark backing puffs, 5-8 large slow lobes, a restrained number of
+thick stretched streaks, and a second smaller spark species. Add those before
+making any existing sprite bigger.
 
 ## 4. `shellburst` - the black-powder recipe
 
@@ -250,6 +309,20 @@ hard-coded per weapon.
   outpace smoke, stretched-spark texture trick, fillrate > count limits,
   one-material fire+smoke with emissive-first erosion, shader-faked
   flipbook frames. realtimevfx.com (threads 16021, 1767, 11742, 27577)
+- Atif, *Stylized Frag Launcher Explosion breakdown* - 18-layer anatomy:
+  shockwave first, 2-3 frame flash, high-drag burst core, two spark species,
+  frame-level timing separation.
+  realtimevfx.com/t/stylized-frag-launcher-explosion-overwatch-inspiration-breakdown-posted/1894/21
+- ParticleFX Studio, *Plasma Explosion* - layer order for readable plasma:
+  white flash, gas lobes feeding the body, dense streak sparks, then two
+  shock rings offset by roughly 90ms.
+  particlefx.studio/effects/plasma-explosion
+- Pocketwatch Games, *Particle Effects in Tooth and Tail* - burst/debris/fill
+  as the minimum explosion anatomy; the fill layer is what gives mass after
+  the initial flash. blog.pocketwatchgames.com/post/131699475691/nonstop-explosive-action-action-action-particle
+- 80 Level, *VFX Production Philosophy of RAGE 2* - complementary color
+  contrast inside weapon effects; monochrome energy reads flatter.
+  80.lv/articles/006sdf-001gdc-vfx-production-for-rage-2
 - Trilithon Games, *Shockwave you can see* - measured blast growth
   r ∝ t^0.4, refraction-shell thickness/stretch limits, camera-crossing
   ring, distance-delayed audio/shake. trilithon.games/devlog/shockwave-you-can-see/
