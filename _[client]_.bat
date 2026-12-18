@@ -18,4 +18,4 @@ netstat -ano | findstr ":5400.*LISTENING" >nul && (timeout /t 1 /nobreak >nul & 
 
 echo Starting client (no auto-reload - Ctrl+R when you want new code)...
 cd /d "%CLIENT_DIR%"
-npm run dev:noreload
+npm run dev
