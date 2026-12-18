@@ -432,6 +432,11 @@ this.handlerThrows += 1;
 
   private onProjSpawn(data: Uint8Array): void {
     const s = decodeProjSpawn(data);
+    // Volatile spawn/gone copies are intentionally unordered. If the
+    // terminal edge won the race, a late pre-death spawn must not resurrect
+    // the corpse as a zombie shell - the gone edge's confirmation path has
+    // already run once, and the reliable copy is only redundant ordering.
+    if (s && this.projGoneDupes.has(s.projId)) {return;}
     if (s && this.projSpawnDupe(s)) {return;}
     const ownerId = s ? this.wireIds.get(s.ownerWireId) : undefined;
     if (s && !ownerId) {this.pendingWidEvents.push({ at: Date.now(), proj: s }); this.drainPendingWidEvents(); return;}
@@ -1135,6 +1140,7 @@ dropCensus.total += 1;
       return (): void => { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, at: k.at }); };
     }
     const s = p.proj!;
+    if (this.projGoneDupes.has(s.projId)) {return (): void => undefined;}
     const ownerId = this.wireIds.get(s.ownerWireId);
     if (!ownerId) {return null;}
     return (): void => { this.h.onProjectileCreated?.(`sp-${s.projId}`, ownerId, s.position, s.velocity, s.weaponType, s.shotId, s.pellet, s.age, s.t, s.variant, s.bloomSeq); };
