@@ -573,6 +573,8 @@ export type ServerMessage =
   // waiting on the 5s hash probe. pos is the server body position,
   // consumed only when a revive reseats the body.
   | { type: 'yourHealth'; health: number; armor?: number; dead?: boolean; pos?: Vec3;
+      /** Server has admitted this seat to the replicated world roster. */
+      inWorld?: boolean;
       /** Room tick-ms at emission - causal ordering against point-in-time hashes. */
       serverMs?: number }
   // Your own banked LG charge - own tick records exclude the carrier, so

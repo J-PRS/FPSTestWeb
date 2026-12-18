@@ -18,6 +18,7 @@ function sendHealth(room: Room, playerId: string, p: PlayerState, now: number): 
     type: 'yourHealth', health: p.health, armor: p.armor,
     dead: p.isDead,
     pos: { x: p.position.x, y: p.position.y, z: p.position.z },
+    inWorld: p.hasReceivedPosition,
     serverMs: room.tickSeq * SERVER_TICK_MS,
   });
 }
