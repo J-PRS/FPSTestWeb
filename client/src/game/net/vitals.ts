@@ -86,13 +86,36 @@ function convergeVitalsLiveness(
 
 let lastSelfHitAt = 0;
 const pendingHealthDrops: { health: number; at: number; pre: number }[] = [];
+/** Reorder window scales with the measured round-trip: hit edges and
+ *  vitals echoes race on different lanes, and at degraded tiers the
+ *  reliable edge legitimately lands several hundred ms after the echo
+ *  that overtook it - a fixed 300ms calibrated for clean links false-fired
+ *  on every harsh-tier census row (10+/census, all reorder artifact).
+ *  Floor stays 300 so clean-link sensitivity is unchanged. */
+let hitExplainWindowMs = 300;
+/** Fired canaries kept for 4s: if a hit edge eventually claims the same
+ *  health value, the fire was extreme reorder (counted, not a defect);
+ *  a fire nothing ever claims is the true damage-from-nowhere class.
+ *  The census reads lateExplained vs fired to split artifact from signal. */
+const firedDrops: { health: number; at: number }[] = [];
+export const vitalsDropStats = { fired: 0, lateExplained: 0, maxLateMs: 0 };
 
 /** A hit edge explains any parked drop whose health matches (or
  *  undershoots) - the echo that raced it already applied the same value. */
-function explainHealthDrops(): void {
+function explainHealthDrops(health: number): void {
   const now = Date.now();
   for (let i = pendingHealthDrops.length - 1; i >= 0; i -= 1) {
-    if (now - pendingHealthDrops[i].at < 300) {pendingHealthDrops.splice(i, 1);}
+    if (now - pendingHealthDrops[i].at < hitExplainWindowMs) {pendingHealthDrops.splice(i, 1);}
+  }
+  for (let i = firedDrops.length - 1; i >= 0; i -= 1) {
+    if (now - firedDrops[i].at > 4000) {firedDrops.splice(i, 1); continue;}
+    // The echo values quantize at the whole point - a late edge within
+    // 1hp of the fired drop is the same damage instance landing late.
+    if (Math.abs(firedDrops[i].health - health) <= 1) {
+      vitalsDropStats.lateExplained += 1;
+      vitalsDropStats.maxLateMs = Math.max(vitalsDropStats.maxLateMs, now - firedDrops[i].at);
+      firedDrops.splice(i, 1);
+    }
   }
 }
 
@@ -100,16 +123,25 @@ function explainHealthDrops(): void {
  *  300ms was never explained by a hit edge - damage from nowhere. */
 function sweepHealthDrops(logger: NetCtx['deps']['logger']): void {
   const now = Date.now();
-  while (pendingHealthDrops.length > 0 && now - pendingHealthDrops[0].at > 300) {
+  while (pendingHealthDrops.length > 0 && now - pendingHealthDrops[0].at > hitExplainWindowMs) {
     const d = pendingHealthDrops.shift()!;
-    logger.warn(`yourHealth dropped hp ${d.pre} -> ${d.health} (no hit edge within 300ms)`);
+    vitalsDropStats.fired += 1;
+    firedDrops.push({ health: d.health, at: d.at });
+    logger.warn(`yourHealth dropped hp ${d.pre} -> ${d.health} (no hit edge within ${Math.round(hitExplainWindowMs)}ms)`);
   }
 }
 
 /** The hit path stamps here - the echo reorder carve-outs read it. */
 export function noteSelfHit(): void {
   lastSelfHitAt = Date.now();
-  explainHealthDrops();
+  explainHealthDrops(0);
+}
+
+/** The hit path passes the post-hit health so late explanations can match
+ *  the exact damage instance - 0 when the caller has no value (legacy). */
+export function noteSelfHitHealth(health: number): void {
+  lastSelfHitAt = Date.now();
+  explainHealthDrops(health);
 }
 
 function noteVitalsAdmission(pos: { x: number; y: number; z: number } | undefined, meta: { inWorld?: boolean } | undefined): void {
@@ -150,7 +182,8 @@ export function wireVitals(ctx: NetCtx): void {
     // post-damage echo routinely overtakes the hit that caused it. Both
     // set health absolutely, so the reorder self-corrects; warning on it
     // is pure noise. Only an UNEXPLAINED drop is the real canary.
-    if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > 500) {
+    hitExplainWindowMs = 300 + Math.min(900, networkManager.serverPingMs ?? networkManager.getPing() ?? 0);
+    if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > hitExplainWindowMs + 200) {
       // Forward-reorder carve-out: echoes ride the fast lane, hit edges
       // the ordered one - when the echo wins the race the explaining hit
       // lands a few ms LATER, which the backward-looking window can't

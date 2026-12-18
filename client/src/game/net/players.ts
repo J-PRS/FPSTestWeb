@@ -25,7 +25,7 @@ import { markLocalSeated, isSessionVeiled } from './world.js';
 import { msSinceRebase } from './resync.js';
 import { setIntel } from '../intel.js';
 import type { NetCtx } from './ctx.js';
-import { wireVitals, noteSelfHit, noteRespawnEdge } from './vitals.js';
+import { wireVitals, noteSelfHitHealth, noteRespawnEdge } from './vitals.js';
 import { fxJobSample } from '../loopPerf.js';
 import { ammoEchoCensus } from '../../networking/claimLedger.js';
 
@@ -652,7 +652,7 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
     return;
   }
   player.health = health;
-  noteSelfHit();
+  noteSelfHitHealth(health);
   // Point the damage arc at the shooter's last known position
   deps.lazyHud().showDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
   sfx.playerHurt();
@@ -1003,7 +1003,7 @@ function wirePlayerCombat(ctx: NetCtx): void {
     const journal = inputSeq === undefined ? [] : nm().inputsAfter(inputSeq, nm().getPing());
     recCorrection(err, nm().getPing(), journal.length, journal.length === 0);
     if (journal.length === 0) {
-      probeCorr(err, _seq, 0, Math.hypot(player.vel.x, player.vel.y, player.vel.z), true);
+      probeCorr(err, _seq, 0, Math.hypot(player.vel.x, player.vel.y, player.vel.z), true, inputSeq);
       player.pos.set(position.x, position.y, position.z);
       player.vel.set(velocity.x, velocity.y, velocity.z);
       // Render ease hides the jolt - the camera eases the jump over
@@ -1044,7 +1044,7 @@ function wirePlayerCombat(ctx: NetCtx): void {
     player.noteRenderSnap(new THREE.Vector3(st.pos.x - prePos.x, st.pos.y - prePos.y, st.pos.z - prePos.z));
     noteLocalSnap();
     player.syncMovement();
-    probeCorr(err, _seq, journal.length, Math.hypot(st.vel.x, st.vel.y, st.vel.z), false);
+    probeCorr(err, _seq, journal.length, Math.hypot(st.vel.x, st.vel.y, st.vel.z), false, inputSeq);
     logger.info(`Correction replayed: ${err.toFixed(2)}m err, ${journal.length} inputs from seq ${inputSeq}`);
   };
 

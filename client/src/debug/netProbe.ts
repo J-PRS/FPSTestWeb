@@ -63,13 +63,13 @@ function push(kind: NetEvt['kind'], line: string): void {
 
 /** A server correction fired. `err` = metres between our predicted pos
  *  and the authoritative state BEFORE the snap - the rubberband size. */
-export function corr(err: number, seq: number, journalLen: number, vel: number, snap: boolean): void {
+export function corr(err: number, seq: number, journalLen: number, vel: number, snap: boolean, inputSeq?: number): void {
   const ping = stats?.getPing() ?? -1;
 corrCount += 1;
   corrErrSum += err;
   corrErrMax = Math.max(corrErrMax, err);
   corrWindow.push(performance.now());
-  const line = `corr#${seq} err=${err.toFixed(2)}m journal=${journalLen} vel=${vel.toFixed(1)}m/s ping=${ping}ms${snap ? ' SNAP' : ' rew+replay'}`;
+  const line = `corr#${seq} err=${err.toFixed(2)}m journal=${journalLen} iseq=${inputSeq ?? 'none'} vel=${vel.toFixed(1)}m/s ping=${ping}ms${snap ? ' SNAP' : ' rew+replay'}`;
   push('corr', line);
   // Corrections ≥0.5m already take the snap path - make the delta
   // searchable in the buffer/ship lane, not just panel-visible.
