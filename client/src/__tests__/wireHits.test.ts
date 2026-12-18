@@ -3,6 +3,7 @@
  *  zombie guard (a playerHit with health<=0 must NOT revive a predicted-
  *  dead seat - the kill wire owns the death) and the alive-proof revive
  *  (server says we live, un-die to its health). */
+import * as THREE from 'three';
 import { describe, it, expect, vi } from 'vitest';
 import { makeDeps, feed } from './netHarness.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
@@ -151,6 +152,37 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     expect(row.d).toBeGreaterThanOrEqual(0);
     expect(row.d).toBeLessThan(3);
     expect(row.sc).toContain('ro0.0');
+  });
+
+  it('exact-miss victimhit warnings wait for the delayed terminal corpse', async (): Promise<void> => {
+    const h = makeDeps();
+    const { victimHitProx } = await import('../game/parity.js');
+    victimHitProx.length = 0;
+    const shooterPos = new THREE.Vector3(20, 5, 0);
+    h.world.remotePlayers.set('BOT-X', {
+      pos: shooterPos, position: shooterPos, velocity: new THREE.Vector3(), wirePosition: shooterPos.clone(),
+      lastUpdateTime: Date.now(), viewLagMs: 0, renderDelayMs: 0, isDead: false,
+    } as never);
+    // Hit first, spawn+destroy second: independent lanes can present the
+    // exact shell as missing for a beat. The warn must use the same retry
+    // scan as the census instead of convicting the transient exact-miss.
+    feed(h.nm, {
+      type: 'playerHit', shooterId: 'BOT-X', targetId: 'tester-local',
+      damage: 35, health: 65, armor: 0, shotId: 'pull-60',
+    } as unknown as ServerMessage);
+    expect(h.calls.log.some((line): boolean => line.includes('victimhit-big'))).toBe(false);
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-60', ownerId: 'BOT-X',
+      position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
+      weaponType: 0, age: 0.2, shotId: 'pull-60',
+    } as unknown as ServerMessage);
+    feed(h.nm, {
+      type: 'projectileDestroyed', projectileId: 'sp-60',
+      position: { x: 0.5, y: 5, z: 0.5 }, age: 0.4, hit: true,
+    } as unknown as ServerMessage);
+    await new Promise((resolve): void => { setTimeout(resolve, 170); });
+    expect(h.calls.log.some((line): boolean => line.includes('victimhit-big'))).toBe(false);
+    expect(victimHitProx[victimHitProx.length - 1]?.d).toBeLessThan(3);
   });
 
   it('detonations truth-snap while planted corpses keep continuity', async (): Promise<void> => {

@@ -409,8 +409,8 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${opts.hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, opts.hitShotId);
-  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, vc: victimContext(deps, opts.victimId) });
-  maybeWarnVictimHit(deps, shooterId, pos, scan, opts.localId, opts.hitShotId);
+  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, vc: victimContext(deps, opts.victimId) },
+    (resolved, at) => maybeWarnVictimHit(deps, shooterId, at, resolved, opts.localId, opts.hitShotId));
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
   // scan uses, so the picture IS the measurement.
@@ -472,7 +472,7 @@ function inferredVictimWt(shooterId: string, hitShotId: string | undefined): num
   return wtForShot(hitShotId) ?? lastWeaponByPlayer.get(shooterId)?.wt;
 }
 
-function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }): void {
+function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }, afterScan?: (scan: ShellScan, pos: THREE.Vector3) => void): void {
   const { hitShotId, gd, vc } = opts;
   if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
   // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
@@ -484,12 +484,14 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
     noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
+    afterScan?.(scan, pos);
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
     noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
+    afterScan?.(retry, victimNow);
   }, 150);
 }
 
