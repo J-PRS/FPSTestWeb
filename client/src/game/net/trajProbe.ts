@@ -12,7 +12,7 @@ export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransi
 
 type Pos3 = { x: number; y: number; z: number };
 
-export const snapToContact = (p: Projectile, at?: { x: number; y: number; z: number }): number => {
+export const snapToContact = (p: Projectile, at?: { x: number; y: number; z: number }, truthFirst = false): number => {
   if (!at || !Number.isFinite(at.x + at.y + at.z)) {return -1;}
   const preSnap = Math.hypot(p.pos.x - at.x, p.pos.y - at.y, p.pos.z - at.z);
   // Death-snap continuity: zeroing the offset here teleported the mesh
@@ -20,14 +20,18 @@ export const snapToContact = (p: Projectile, at?: { x: number; y: number; z: num
   // masked by the blast flash when the shell vaporizes, but plainly
   // visible on sticks. Re-seed the offset so rendered is CONTINUOUS at
   // the snap instant; the death-fade update decays it into the blast
-  // point as the shell shrinks out.
+  // point as the shell shrinks out. Player-hit deaths are the exception:
+  // damage feedback lands in the same instant, so preserving several
+  // meters of visible separation is worse than one authoritative snap.
   const rx = p.rendered.x, ry = p.rendered.y, rz = p.rendered.z;
   p.pos.set(at.x, at.y, at.z);
   p.prevPos.copy(p.pos);
   p.hitPoint.copy(p.pos);
   p.hitPointValid = true; // the blast renders HERE, not a stale sweep point
-  p.renderOffset.set(rx - at.x, ry - at.y, rz - at.z);
-  noteRenderOffset('death', p.renderOffset.length());
+  const visualGap = Math.hypot(rx - at.x, ry - at.y, rz - at.z);
+  if (truthFirst) {p.renderOffset.set(0, 0, 0);}
+  else {p.renderOffset.set(rx - at.x, ry - at.y, rz - at.z);}
+  noteRenderOffset(truthFirst ? 'deathHit' : 'death', visualGap);
   p.rendered.copy(p.pos).add(p.renderOffset);
   // No noteTeleport here: snapToContact is always a death snap (every
   // caller explodes the shell next), and a stopped host never emits - so
