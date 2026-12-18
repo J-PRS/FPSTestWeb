@@ -50,12 +50,20 @@ export const ENERGY = {
   // priced against the jet tank so a trick always trades mobility.
   skillCost: 30,
   shieldDmgPerEnergy: 10, // absorbed damage burns this much of a point
+  // Universal access, cost-scaled (doctrine 2026-12-17): every frame may
+  // cloak, the heavier chassis pays more for the hiding. Lenient reading -
+  // heavy stays viable-but-expensive; the strict x2/x4 impractical reading
+  // is one number away if playtests convict the cloaked heavy.
+  cloakClassMult: { light: 1, medium: 1.5, heavy: 2 },
 } as const;
 
-/** Cloak drain per second at a given horizontal speed (m/s). */
-export function cloakDrainPerSec(speed: number): number {
+/** Cloak drain per second at a given horizontal speed (m/s), scaled by
+ *  armor class when the caller knows it. Unknown/absent classes pay the
+ *  light baseline - never punish a shape the table can't see. */
+export function cloakDrainPerSec(speed: number, cls?: string): number {
   const t = Math.min(Math.max(speed, 0) / ENERGY.cloakDrainSpeedMps, 1);
-  return ENERGY.cloakDrainMin + (ENERGY.cloakDrainMax - ENERGY.cloakDrainMin) * t;
+  const mult = cls ? (ENERGY.cloakClassMult as Record<string, number>)[cls] ?? 1 : 1;
+  return (ENERGY.cloakDrainMin + (ENERGY.cloakDrainMax - ENERGY.cloakDrainMin) * t) * mult;
 }
 
 

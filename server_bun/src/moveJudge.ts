@@ -80,6 +80,9 @@ export interface Shadow {
   skillSuppressRegen: boolean;
   /** For ante deduction on 0→1 bit transitions. */
   lastStatus: number;
+  /** Armor tier - scales the cloak upkeep (class-cost doctrine); class
+   *  swaps rewrite it through applyClassScale. */
+  armorClass: string;
   /** inputMove ordering - change-only events on unordered transports
    *  (RTC/WT datagrams) can land out of order; regressions are dropped. */
   lastInputSeq: number;

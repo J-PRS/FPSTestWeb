@@ -70,6 +70,8 @@ export interface SkillsCtx {
   // Energy is Player-owned - skills spend/drain through these so cloak
   // and jets share the one pool with no duplicated state.
   energy(): number;
+  /** Tier actually in effect - prices class-scaled channels (cloak). */
+  armorClass(): string;
   /** Atomic check+deduct: false leaves the pool untouched. */
   spendEnergy(n: number): boolean;
   /** Mirrors the instant-skill ante on the server shadow (skillUse claim). */

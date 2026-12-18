@@ -528,6 +528,7 @@ export class Room {
     const st = CLASS_STATS[cls ?? 'medium'];
     this.moveSim.setSpeedScale(playerId, st?.speedScale ?? 1);
     this.moveSim.setBody(playerId, st?.mass ?? 1, st?.eyeHeight ?? 1.8, st?.radius ?? classCapsule().radius);
+    this.moveSim.setArmorClass(playerId, cls ?? 'medium');
   }
 
   /** A reclaiming client's declared class, applied to the seat now  -  the

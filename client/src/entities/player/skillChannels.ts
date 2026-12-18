@@ -45,7 +45,7 @@ export class SkillChannels {
     // Horizontal speed prices the upkeep: sitting still is nearly free,
     // running full tilt burns ~10x - slower is sneakier.
     const speed = Math.hypot(this.ctx.vel.x, this.ctx.vel.z);
-    this.ctx.drainEnergy(cloakDrainPerSec(speed) * dt);
+    this.ctx.drainEnergy(cloakDrainPerSec(speed, this.ctx.armorClass()) * dt);
     if (this.ctx.energy() <= 0) {this.setCloak(false);} // tank dry - surface
   }
 

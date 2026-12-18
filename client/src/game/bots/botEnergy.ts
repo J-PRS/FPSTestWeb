@@ -49,7 +49,7 @@ export function applyStatus(b: GameBot, claim: number, dt: number): void {
     };
     drain(STATUS.MEND, ENERGY.mendDrain);
     drain(STATUS.SHIELD, ENERGY.shieldDrain);
-    drain(STATUS.CLOAK, cloakDrainPerSec(Math.hypot(b.velocity.x, b.velocity.z)));
+    drain(STATUS.CLOAK, cloakDrainPerSec(Math.hypot(b.velocity.x, b.velocity.z), b.armorClass));
     // Mend channel heals - the wire rate (shared/status.ts).
     if (b.status & STATUS.MEND) {b.botHp = Math.min(b.botMaxHp, b.botHp + MEND_HP_PER_SEC * dt);}
     // Regenerator - the server's per-player trickle, same rate.

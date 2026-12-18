@@ -39,6 +39,7 @@ export function buildSkillsCtx(p: Player, terrain: Terrain, scene: THREE.Scene):
     netHeals: (): boolean => p.serverOwnsHealth?.() ?? false,
     shieldAbsorb: (dmg): void => { p.energy = Math.max(0, p.energy - dmg); if (p.energy <= 0) {p.status.setShielded(false);} },
     energy: (): number => p.energy,
+    armorClass: (): string => p.appliedClass,
     spendEnergy: (n): boolean => { if (p.energy < n) {return false;} p.energy -= n; return true; },
     skillUsed: (): void | undefined => p.onSkillUse?.(),
     drainEnergy: (n): void => { p.energy = Math.max(0, p.energy - n); },

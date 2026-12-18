@@ -258,6 +258,7 @@ this.structEpoch += 1;
       // report is the authoritative landing spot (client picks its own
       // spawn point); comparing would flag a phantom join divergence.
       seeded: false,
+      armorClass: armorClass ?? 'medium',
       energy: ENERGY.max * mods.energyMax, energyMax: mods.energyMax,
       jetDrain: mods.jetDrain, jetRegen: mods.jetRegen, energyRegen: mods.energyRegen,
       jetWanted: false, jetLockT: 0, skillDrainPerSec: 0, skillSuppressRegen: false, lastStatus: 0,
@@ -280,6 +281,13 @@ this.structEpoch += 1;
       this.setBody(playerId, st.mass, st.eyeHeight, st.radius);
       this.setSpeedScale(playerId, st.speedScale);
     }
+  }
+
+  /** Armor tier on the shadow - prices cloak upkeep. Rewrite on every
+   *  class application or a heavy keeps paying light rates after swap. */
+  setArmorClass(playerId: string, cls: string): void {
+    const sh = this.shadows.get(playerId);
+    if (sh) {sh.armorClass = cls;}
   }
 
   untrack(playerId: string): void {
@@ -516,7 +524,7 @@ this.structEpoch += 1;
 
     const hSpeed = dhypot2(sh.sim.state.vel.x, sh.sim.state.vel.z);
     sh.skillDrainPerSec =
-      (status & STATUS.CLOAK ? cloakDrainPerSec(hSpeed) : 0) +
+      (status & STATUS.CLOAK ? cloakDrainPerSec(hSpeed, sh.armorClass) : 0) +
       (status & STATUS.SHIELD ? ENERGY.shieldDrain : 0) +
       (status & STATUS.MEND ? ENERGY.mendDrain : 0);
     sh.skillSuppressRegen = sh.skillDrainPerSec > 0;

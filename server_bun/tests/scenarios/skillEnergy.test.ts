@@ -21,9 +21,10 @@ describe('scenario: skill energy on the shadow sim', () => {
     const afterAnte = room.moveSim.energyOf(p.id)!;
 
     // Held cloak burns the speed-priced drain - a pinned player sits at
-    // the 1/s floor; regen is suppressed while any skill drain is active.
+    // the floor; regen is suppressed while any skill drain is active. The
+    // shadow defaults to medium, so the class-cost doctrine scales it.
     room.moveSim.tick(1);
-    expect(room.moveSim.energyOf(p.id)!).toBeCloseTo(afterAnte - cloakDrainPerSec(0), 5);
+    expect(room.moveSim.energyOf(p.id)!).toBeCloseTo(afterAnte - cloakDrainPerSec(0, 'medium'), 5);
 
     // Drop the bit: drain stops and the tank refills.
     room.messages.handleMessage(p.id, {
@@ -48,5 +49,16 @@ describe('scenario: skill energy on the shadow sim', () => {
     });
     room.moveSim.tick(0); // drain → ante
     expect(room.moveSim.energyOf(p.id)).toBe(0); // ante floored at zero, never negative
+  });
+
+  it('cloak upkeep scales by armor class - the heavy pays double the light', () => {
+    // Universal access, cost-scaled (doctrine 2026-12-17): cloak is never
+    // class-locked, but the heavier chassis pays more per second for it.
+    expect(cloakDrainPerSec(0, 'light')).toBeCloseTo(cloakDrainPerSec(0), 5);
+    expect(cloakDrainPerSec(0, 'heavy')).toBeCloseTo(cloakDrainPerSec(0, 'light') * 2, 5);
+    expect(cloakDrainPerSec(0, 'medium')).toBeGreaterThan(cloakDrainPerSec(0, 'light'));
+    expect(cloakDrainPerSec(0, 'medium')).toBeLessThan(cloakDrainPerSec(0, 'heavy'));
+    // Motion pricing still stacks on top: a sprinting heavy pays the most.
+    expect(cloakDrainPerSec(100, 'heavy')).toBeCloseTo(cloakDrainPerSec(100, 'light') * 2, 5);
   });
 });
