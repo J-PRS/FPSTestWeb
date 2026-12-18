@@ -310,6 +310,20 @@ export class NetworkManager {
     this.localPlayerId = playerId;
   }
 
+  /** Manual lane reseat - the fps-net settings row flipped mid-session.
+   *  Same shape as the tab-wake reseat: the transport drops, the session
+   *  veil covers the churn, the grace-slot reclaim keeps seat/score, and
+   *  the fresh worker constructs with the NEW tier pick. No-op offline. */
+  reseatLane(reason: string): void {
+    if (!this.onlineExpected || !this.lastUrl) {return;}
+    logger.info('manual lane reseat', { reason });
+    const url = this.lastUrl;
+    this.ws?.disconnect();
+    this.ws = null;
+    this.connected = false;
+    this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+  }
+
   /** `makeTransport` swaps the wire: P2P passes a factory that builds a
    *  LoopbackTransport (host) or DataChannelTransport (guest) instead of
    *  a real WebSocket. Same callbacks, same protocol, different pipe. */
@@ -346,6 +360,9 @@ export class NetworkManager {
   /** Repeat-nack cadence: the first hole asks immediately; repeats only
    *  refresh a recovery that itself may still be retransmitting. */
   private static readonly TICK_NACK_MS = 500;
+  /** One jitter-scale window of reorder tolerance before a gap may nack.
+   *  Cheap compared to the ~750ms staggered cadence the nack replaces. */
+  private static readonly TICK_NACK_REORDER_MS = 150;
   private lastUrl: string | null = null;
   private lastFactory: TransportFactory | undefined;
   private lastResolveUrl: (() => Promise<string | null>) | undefined;
@@ -679,9 +696,16 @@ export class NetworkManager {
       if (this.ws?.tier === 'wt') {this.benchWt(120_000);}
       this.jsonLaneReconnects += 1;
       if (this.jsonLaneReconnects >= 3) {
-        logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
-        window.location.reload();
-        return;
+        // Controlled localhost probes must survive multi-second WAN
+        // blackholes without losing their accumulation frame. Production
+        // keeps the full reload: a lane this dead is unrecoverable junk.
+        const harness = urlParams.has('noreload') && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (!harness) {
+          logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
+          window.location.reload();
+          return;
+        }
+        this.jsonLaneReconnects = 0;
       }
     }
     this.rebuildLane();
@@ -787,17 +811,34 @@ export class NetworkManager {
    *  a full-record window instead of waiting out the ~750ms staggered
    *  full cadence. Throttled: a torn link nacks every frame otherwise. */
   private lastNackAt = 0;
+  private pendingNackHoles = 0;
+  private nackTimer: ReturnType<typeof setTimeout> | null = null;
   public onTickGap(skipped: number): void {
     const now = Date.now();
     this.telemetry.onSeqGap(now, skipped);
     if (now - this.lastNackAt < NetworkManager.TICK_NACK_MS) {return;}
-    this.lastNackAt = now;
-    this.send({ type: 'tickNack' });
+    // Reorder tolerance before asking: unordered lanes fill most holes
+    // within a jitter window, and an eager nack re-arms server-side tick
+    // duplication for holes that were never lost - half of the harsh-tier
+    // congestion feedback loop (the other half: QUIC interval loss reads
+    // high for the same reason). Hold one window, then ask only if holes
+    // are still open. The send carries no seqs, so hole-count precision
+    // is only a gate, not a payload.
+    this.pendingNackHoles += skipped;
+    if (this.nackTimer) {return;}
+    this.nackTimer = setTimeout((): void => {
+      this.nackTimer = null;
+      if (this.pendingNackHoles <= 0) {this.pendingNackHoles = 0; return;}
+      this.pendingNackHoles = 0;
+      this.lastNackAt = Date.now();
+      this.send({ type: 'tickNack' });
+    }, NetworkManager.TICK_NACK_REORDER_MS);
   }
 
   /** wireIn hook: a counted-miss seq arrived late - cancel the loss. */
   public onSeqReorder(count: number): void {
     this.telemetry.onSeqReorder(Date.now(), count);
+    this.pendingNackHoles = Math.max(0, this.pendingNackHoles - count);
   }
 
   private noteDrop(type: string): void {
