@@ -8,7 +8,7 @@
 
 import { Logger, type ChildLogger } from './Logger.js';
 
-import { diagLines, fmt } from './diagDump.js';
+import { diagLines, fmt, stateHashDiag } from './diagDump.js';
 
 import type * as THREE from 'three';
 
@@ -1660,8 +1660,17 @@ export function wireStateDebug(ctx: StateDebugContext): void {
   let hashCausalSkips = 0;
 
   let lastSnapshotRequest = 0;
+  let playerHashStreak = 0;
 
   const { checkObjectLanes } = wireReplicaLanes(ctx, logger);
+
+  const requestSnapshot = (reason: 'player' | 'object'): void => {
+    lastSnapshotRequest = Date.now();
+    stateHashDiag.requests += 1;
+    if (reason === 'player') {stateHashDiag.reqPlayer += 1;}
+    else {stateHashDiag.reqObject += 1;}
+    networkManager.sendSnapshotRequest();
+  };
 
   // Point-in-time validation is only meaningful while the hash is fresh.
   // Volatile combat copies can overtake a delayed reliable hash; comparing
@@ -1681,10 +1690,14 @@ export function wireStateDebug(ctx: StateDebugContext): void {
       const newer = networkManager.recentEvents().find((e) => e.serverMs !== undefined && e.serverMs >= hashTickMs);
       if (newer === undefined) {return false;}
       hashCausalSkips += 1;
+      stateHashDiag.causal += 1;
+      playerHashStreak = 0;
       logger.debug(`[StateHash] causally contaminated hash skipped tick=${tick} event=${newer.type}@${newer.serverMs} skips=${hashCausalSkips}`);
       return true;
     }
     hashStaleCount += 1;
+    stateHashDiag.stale += 1;
+    playerHashStreak = 0;
     logger.debug(`[StateHash] stale hash skipped tick=${tick} age=${hashAgeMs === undefined ? '?' : Math.round(hashAgeMs)}ms lag=${tickLag ?? '?'} stale=${hashStaleCount}`);
     return true;
   };
@@ -1705,8 +1718,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     // Object lanes are still version-stable and may validate/heal.
     if (hashV3 === undefined) {
       if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
-        lastSnapshotRequest = Date.now();
-        networkManager.sendSnapshotRequest();
+        requestSnapshot('object');
       }
       return;
     }
@@ -1714,6 +1726,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     if (staleHash(tick, _timestamp)) {return;}
 
 hashCheckCount += 1;
+    stateHashDiag.checks += 1;
 
     // A persistent lane desync earns a world-state replay, not just a
 
@@ -1728,9 +1741,7 @@ hashCheckCount += 1;
     // roster replay that heals it - one request heals every lane at once.
     if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
 
-      lastSnapshotRequest = Date.now();
-
-      networkManager.sendSnapshotRequest();
+      requestSnapshot('object');
 
     }
 
@@ -1755,6 +1766,7 @@ hashCheckCount += 1;
 
     if (localHashStr === hashV3) {
 
+      playerHashStreak = 0;
       logger.debug(`[StateHash] OK tick=${tick} hash=${hashV3} players=${playerCount}`);
 
       return;
@@ -1764,8 +1776,20 @@ hashCheckCount += 1;
 
 
 hashMismatchCount += 1;
+    stateHashDiag.mismatches += 1;
+    playerHashStreak += 1;
 
     logger.debug(`[StateHash] MISMATCH tick=${tick} server=${hashV3} client=${localHashStr}`);
+
+    // Edge-only hashes still cross unordered volatile/reliable lanes. One
+    // mismatch can be an edge or admission copy in flight; persistence
+    // across two hash checks is the replication failure worth a costly
+    // world-state replay. Object lanes already use this streak rule.
+    if (playerHashStreak < 2) {
+      stateHashDiag.transient += 1;
+      logger.debug(`[StateHash] player mismatch tick=${tick} (transient - edge/admission in flight)`);
+      return;
+    }
 
     const now = Date.now();
 
@@ -1775,21 +1799,18 @@ hashMismatchCount += 1;
 
     if (now - lastSnapshotRequest < SNAPSHOT_COOLDOWN_MS) {
 
+      stateHashDiag.cooldown += 1;
       logger.debug(`[StateHash] MISMATCH tick=${tick} (cooldown, skipping detailed check)`);
 
       return;
 
     }
 
-    lastSnapshotRequest = now;
-
-
-
     // Request full snapshot from server for detailed comparison
 
     const clientPlayers = new Map(allPlayers);
 
-    networkManager.sendSnapshotRequest();
+    requestSnapshot('player');
 
 
 
@@ -1809,6 +1830,7 @@ hashMismatchCount += 1;
 
         if (significantDiffs.length > 0) {
 
+          stateHashDiag.desync += 1;
           const hiddenTab = typeof document !== 'undefined' && document.hidden;
           const desyncLog = hiddenTab ? logger.info.bind(logger) : logger.warn.bind(logger);
           desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${hashV3} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
@@ -1834,6 +1856,7 @@ hashMismatchCount += 1;
 
         } else {
 
+          stateHashDiag.combatLag += 1;
           logger.debug(`[StateHash] Hash mismatch tick=${tick}: ${transientCount} health echo(s) + ${transientDeadCount} liveness flip(s) in flight, no persistent diffs (combat lag)`);
 
         }
@@ -1842,6 +1865,7 @@ hashMismatchCount += 1;
 
       } else {
 
+        stateHashDiag.noDiff += 1;
         logger.info(`[StateHash] Hash mismatch tick=${tick} but positions within tolerance (network lag)`);
 
       }

@@ -58,8 +58,10 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
   let requested = false;
   const origSend = nm.sendSnapshotRequest.bind(nm);
   nm.sendSnapshotRequest = (): void => { requested = true; origSend(); };
-  // Deliberately-mismatched server hash - 'zz' can't equal a computed FNV.
+  // One mismatch can be an edge in flight; the second consecutive check
+  // is the persistent replication failure that earns the snapshot.
   nm.onStateHash?.(hashMsg(1, serverPlayers.length + 1, Date.now(), 'zz'));
+  nm.onStateHash?.(hashMsg(2, serverPlayers.length + 1, Date.now(), 'zz'));
   expect(requested).toBe(true);
   nm.onSnapshot?.(serverPlayers, Date.now());
 }
@@ -79,6 +81,8 @@ describe('stateDebug admission hash scope', (): void => {
     nm.onStateHash?.(hashMsg(1, 2, 8000, 'zz'));
     expect(requested).toBe(false);
     nm.onStateHash?.(hashMsg(1, 2, 9500, 'zz'));
+    expect(requested).toBe(false);
+    nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
     expect(requested).toBe(true);
   });
 
@@ -92,6 +96,8 @@ describe('stateDebug admission hash scope', (): void => {
     expect(requested).toBe(false);
     nm.recentEvents = (): readonly { type: string; t: number; detail: string; serverMs?: number }[] => [{ type: 'playerHit', t: 9900, detail: 'hit', serverMs: 50 }];
     nm.onStateHash?.(hashMsg(2, 2, 9500, 'zz'));
+    expect(requested).toBe(false);
+    nm.onStateHash?.(hashMsg(3, 2, 9500, 'zz'));
     expect(requested).toBe(true);
   });
 
