@@ -407,7 +407,9 @@ export class WebTransportGameTransport implements GameTransport {
 // here - the worker process hosts exactly one game connection.
 let noRotatePin = false;
 
-export async function tryWebTransport(config: ConnectionConfig, opts?: { norotate?: boolean }): Promise<GameTransport | null> {
+function fmtErr(err: unknown): string { return err instanceof Error ? err.message : String(err); }
+
+export async function tryWebTransport(config: ConnectionConfig, opts?: { norotate?: boolean; handshakeMs?: number }): Promise<GameTransport | null> {
   if (opts?.norotate) {noRotatePin = true;}
   if (typeof WebTransport === 'undefined') {return null;}
   // WT runs on its own QUIC port - ask /wthash (plain HTTP on the WS port)
@@ -418,7 +420,7 @@ export async function tryWebTransport(config: ConnectionConfig, opts?: { norotat
     // Bounded - a flapping tunnel left this fetch hanging forever, which
     // stalled the whole re-probe and the session never recovered.
     const info = await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json();
-    if (!info?.enabled || !info.port || !info.sha256) {return null;}
+    if (!info?.enabled || !info.port || !info.sha256) { logger.warn('wt wthash not enabled'); return null; }
     // WT needs a direct UDP path to host:port. Through any forward proxy
     // (quick tunnel, CDN) HTTPS rides :443 but the QUIC port is never
     // forwarded - probing it burns the 3s timeout AND churns the WS lane
@@ -443,15 +445,20 @@ export async function tryWebTransport(config: ConnectionConfig, opts?: { norotat
       // The probe IS the session - don't handshake twice. Cap must cover a
       // COLD first handshake (~2.5-3.2s measured: no resumption ticket +
       // self-signed cert path); warm dials resume 0-RTT in ~200ms.
-      await Promise.race([wt.ready, new Promise((_, rej): NodeJS.Timeout => setTimeout(rej, 4500))]);
-    } catch {
+      // 4.5s covers a cold loopback dial but not a real 250ms+ link: the
+      // handshake is 2+ round trips before loss, so high-latency players
+      // could never reach WT at all. Pinned measurement passes more.
+      await Promise.race([wt.ready, new Promise((_, rej): NodeJS.Timeout => setTimeout(rej, opts?.handshakeMs ?? 4500))]);
+    } catch (error) {
       // A losing probe otherwise leaks a pending session (Chrome caps at
       // 64 - reconnects exhausted it before the miss cache existed).
       wt.close();
+      logger.warn('wt handshake probe failed', { err: fmtErr(error) });
       return null;
     }
     return new WebTransportGameTransport(config, wt);
-  } catch {
+  } catch (error) {
+    logger.warn('wt probe setup failed', { err: fmtErr(error) });
     return null;
   }
 }

@@ -48,7 +48,14 @@ function muteable(config: ConnectionConfig): { config: ConnectionConfig; arm(): 
  *  the session layer's bug source once - muteable/gen/flap-breaker/miss-
  *  cache now hold that fault line, so the ladder is the default again. */
 async function pinnedTier(want: string | null | undefined, config: ConnectionConfig, opts?: TierOpts): Promise<GameTransport> {
-  if (want === 'wt') {return (await tryWebTransport(config, opts)) ?? new WebSocketConnection(config);}
+  // A pinned tier must not silently substitute another transport - the
+  // pin exists for lane-attributed measurement, and a quiet WS fallback
+  // corrupts every census that trusts it. Fail the join loudly instead.
+  if (want === 'wt') {
+    const wt = await tryWebTransport(config, Object.assign({}, opts, { handshakeMs: 15_000 }));
+    if (!wt) {throw new Error('net=wt pinned but the WebTransport handshake failed');}
+    return wt;
+  }
   logger.info('tier: WebSocket');
   return new WebSocketConnection(config);
 }

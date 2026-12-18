@@ -25,9 +25,17 @@ down)
   # next spawn then died to takeover protection (isows1/isows2 measured
   # a dying stack because of this). netstat+taskkill is what e2e env.ts
   # uses for the same reason.
+  # /T tree-kills: the listener's bun process is a child of the sh wrapper
+  # and vice-versa survivors re-hold the port. Retry until the port is
+  # free - a survivor means the next spawn dies to takeover protection and
+  # the whole run measures a zombie (isopin3/4 hit exactly this).
   for port in 8200 9643; do
-    pid=$(netstat -ano 2>/dev/null | grep -E "[:.]$port " | grep LISTEN | awk '{print $NF}' | head -1)
-    if [ -n "$pid" ] && [ "$pid" != "0" ]; then cmd //c "taskkill /F /PID $pid" >/dev/null 2>&1; fi
+    for attempt in 1 2 3; do
+      pid=$(netstat -ano 2>/dev/null | grep -E "[:.]$port " | grep LISTEN | awk '{print $NF}' | head -1)
+      if [ -z "$pid" ] || [ "$pid" = "0" ]; then break; fi
+      cmd //c "taskkill /F /T /PID $pid" >/dev/null 2>&1
+      sleep 1
+    done
   done
   rm -f _scratch/isoserver.pid
   node _tools/procs.mjs --kill "wanproxy|udpproxy" >/dev/null 2>&1
