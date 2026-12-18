@@ -818,14 +818,16 @@ export class ConnectionManager {
     }
   }
 
-  /** A declared teleport must beat the volatile tick carrying the reseat.
-   *  The reliable copy is the ordered fallback; capable clients dedupe the
+  /** A declared reseat must beat the volatile tick carrying it. The
+   *  reliable copy is the ordered fallback; capable clients dedupe the
    *  identical ev, so the path-diverse copies are idempotent. */
-  private relayTeleportVolatile(type: string, data: string, excludePlayerId?: string): void {
-    if (type !== 'teleport') {return;}
+  private relayReseatVolatile(type: string, data: string, excludePlayerId?: string): void {
+    if (type !== 'teleport' && type !== 'playerRespawn') {return;}
     const bin = encodeWireJson(data);
     this.connections.forEach((ws, pid): void => {
-      if (pid !== excludePlayerId && ws.readyState === 1 && ws.data.clientCaps?.teleportDup === 1) {
+      const caps = ws.data.clientCaps;
+      const capable = type === 'teleport' ? caps?.teleportDup === 1 : caps?.respawnDup === 1;
+      if (pid !== excludePlayerId && ws.readyState === 1 && capable) {
         this.sendRedundantVolatile(pid, ws, bin, true);
       }
     });
@@ -834,7 +836,7 @@ export class ConnectionManager {
   broadcast(msg: ServerMessage, excludePlayerId?: string): void {
     const f = this.frame(msg, undefined, excludePlayerId);
     const {type} = (msg as { type: string });
-    this.relayTeleportVolatile(type, f.data, excludePlayerId);
+    this.relayReseatVolatile(type, f.data, excludePlayerId);
     if (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has(type))) {
       const bin = encodeWireJson(f.data);
       for (const pid of this.connections.keys()) {

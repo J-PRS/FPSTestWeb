@@ -4,12 +4,13 @@ import { WireIn } from '../networking/wireIn.js';
 import { encodeBatch, encodeHit, encodeKill, encodeProjGone, encodeProjSpawn, encodeWireJson } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][] } {
   const kills: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
   const hits: any[][] = [];
   const teleports: any[][] = [];
+  const respawns: any[][] = [];
   const host = {
     noteRx(): void { return; },
     resetJsonLaneCounter(): void { return; },
@@ -25,13 +26,15 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     getLocalPlayerId(): string { return 'local'; },
     confirmClaimHit(): void { return; },
     patchRemotePlayer(): void { return; },
+    upsertRemotePlayer(): void { return; },
     onPlayerKill: (...args: any[]): void => { kills.push(args); },
     onProjectileCreated: (...args: any[]): void => { created.push(args); },
     onProjectileDestroyed: (...args: any[]): void => { destroyed.push(args); },
     onPlayerHit: (...args: any[]): void => { hits.push(args); },
     onRemoteTeleport: (...args: any[]): void => { teleports.push(args); },
+    onPlayerRespawn: (...args: any[]): void => { respawns.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -117,6 +120,23 @@ describe('wire-id event/gameState race', (): void => {
     wire.resetForReconnect();
     wire.message(edge);
     expect(teleports).toHaveLength(3);
+  });
+
+  it('dedupes respawn copies in the same per-player reseat order as teleports', (): void => {
+    const { wire, teleports, respawns } = makeWire();
+    const respawn = {
+      type: 'playerRespawn', playerId: 'target', internalId: 'target', ev: 50,
+      position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 },
+    } as unknown as ServerMessage;
+    wire.message(respawn);
+    wire.message(respawn);
+    expect(respawns).toHaveLength(1);
+    const olderTeleport = {
+      type: 'teleport', playerId: 'target', ev: 49,
+      position: { x: 10, y: 60, z: 2 }, velocity: { x: 0, y: 0, z: 0 },
+    } as unknown as ServerMessage;
+    wire.message(olderTeleport);
+    expect(teleports).toHaveLength(0); // causally before the respawn already applied
   });
 
   it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {

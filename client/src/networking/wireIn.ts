@@ -84,10 +84,10 @@ export class WireIn {
    *  resumeSeq on a token-carrying join so the server replays only the
    *  missed frames. */
   private lastEv = 0;
-  /** Highest reliable ev applied for a teleport per player. Volatile
+  /** Highest reliable ev applied for a reseat per player. Volatile
    *  copies intentionally overtake the reliable lane; exact same-ev
    *  copies must never re-seat the body twice after it has moved on. */
-  private readonly teleportEvs = new Map<string, number>();
+  private readonly reseatEvs = new Map<string, number>();
   /** Reconnect grace lets the server replay in-flight playerHit events -
    *  seq is per-room monotonic so a stale re-delivery can't double-apply.
    *  Reset on disconnect/gameState: a new room's seq restarts at 1, and a
@@ -149,7 +149,7 @@ export class WireIn {
     this.projSpawnDupeRing.length = 0;
     this.projGoneDupes.clear();
     this.projBounceAges.clear();
-    this.teleportEvs.clear();
+    this.reseatEvs.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -274,7 +274,7 @@ this.handlerThrows += 1;
     // a stale watermark from the old room.
     if (data?.type === 'gameState') {
       if (ev !== undefined) {this.lastEv = ev;}
-      this.teleportEvs.clear();
+      this.reseatEvs.clear();
       if (typeof data.sessionToken === 'string') {this.h.acceptSessionToken(data.sessionToken);}
     }
     if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {
@@ -619,11 +619,7 @@ this.handlerThrows += 1;
     claimAck: (data): void => this.h.ackClaim(data),
     teleport: (data): void | undefined => {
       const {ev} = (data as ServerMessage & { ev?: number });
-      if (ev !== undefined) {
-        const last = this.teleportEvs.get(data.playerId);
-        if (last !== undefined && ev <= last) {return undefined;}
-        this.teleportEvs.set(data.playerId, ev);
-      }
+      if (this.reseatDuplicate(data.playerId, ev)) {return undefined;}
       return this.h.onRemoteTeleport?.(data.playerId, data.position, data.velocity);
     },
     ballSpawn: (data): void | undefined => this.h.onBallSpawn?.(data),
@@ -956,7 +952,16 @@ dropCensus.total += 1;
     this.h.onPlayerLeft?.(data.playerId);
   }
 
+  private reseatDuplicate(playerId: string, ev: number | undefined): boolean {
+    if (ev === undefined) {return false;}
+    const last = this.reseatEvs.get(playerId);
+    if (last !== undefined && ev <= last) {return true;}
+    this.reseatEvs.set(playerId, ev);
+    return false;
+  }
+
   private handlePlayerRespawn(data: Extract<ServerMessage, { type: 'playerRespawn' }>): void {
+    if (this.reseatDuplicate(data.playerId, (data as ServerMessage & { ev?: number }).ev)) {return;}
     // Update REMOTE player in storage (local player respawn handled by callback)
     if (data.position) {
       this.h.upsertRemotePlayer(data.playerId, Object.assign({}, (rowPatch(WORLD_MODEL.player.events!.playerRespawn!, data as unknown as Record<string, unknown>) as Partial<RemotePlayerState>), {velocity: { x: 0, y: 0, z: 0 },isDead: false,health: data.health ?? 100}));

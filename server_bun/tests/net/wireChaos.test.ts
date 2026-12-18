@@ -624,6 +624,26 @@ describe('redundant projectile lifecycle relays', () => {
     expect(legacy.volatile).toEqual([]);
   });
 
+  it('respawn edges follow their own reseat capability bit', () => {
+    const cm = new ConnectionManager();
+    const ws = new VolatileWs('a');
+    ws.data.clientCaps = { respawnDup: 1 };
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    cm.broadcast({ type: 'playerRespawn', playerId: 'bot', internalId: 'bot', position: { x: 1, y: 2, z: 3 }, rotation: { yaw: 0, pitch: 0 } } as ServerMessage);
+    expect(ws.volatile.length).toBe(1);
+    expect(decodeWireJson(ws.volatile[0]!)).toContain('playerRespawn');
+    cm.flushOutboxes();
+    expect(ws.sentRaw.length).toBe(1);
+
+    const legacyCm = new ConnectionManager();
+    const legacy = new VolatileWs('b');
+    legacyCm.register('b', asWs(legacy));
+    legacyCm.beginCollect();
+    legacyCm.broadcast({ type: 'playerRespawn', playerId: 'bot', internalId: 'bot', position: { x: 1, y: 2, z: 3 }, rotation: { yaw: 0, pitch: 0 } } as ServerMessage);
+    expect(legacy.volatile).toEqual([]);
+  });
+
   it('seq-carrying hit edges get spaced volatile copies without a lifecycle capability bit', () => {
     const cm = new ConnectionManager();
     const ws = new VolatileWs('a');
