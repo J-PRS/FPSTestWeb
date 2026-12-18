@@ -357,7 +357,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const MAX = ConnectionManager.JOURNAL_MAX, CHUNK = ConnectionManager.JOURNAL_EVICT_CHUNK;
     const dropped = CHUNK + 1;
     for (let i = 0; i < MAX + CHUNK + 1; i++) {
-      cm.broadcast({ type: 'ping', t: i } as ServerMessage); // consumes ev but never journals
+      cm.broadcast({ type: 'ping', timestamp: i } as ServerMessage); // consumes ev but never journals
       cm.broadcast({ type: 'chat', playerId: 'x', text: `${i}` } as ServerMessage);
     }
     let gap = -1;

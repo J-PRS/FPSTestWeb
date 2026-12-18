@@ -4,7 +4,7 @@
 import { launchClient, closeClient } from './browser.ts';
 
 const SECS = Number(process.argv[2] ?? 120);
-const c = await launchClient(`http://localhost:5500/?room=headhunt-1&autopilot=1&debug=1&noreload=1&server=127.0.0.1:${process.env.ISO_TARGET ?? '8100'}&net=${process.env.ISO_NET ?? 'wt'}`, {
+const c = await launchClient(`http://localhost:5500/?room=headhunt-1&autopilot=1&debug=1&noreload=1&server=127.0.0.1:${process.env.ISO_TARGET ?? '8100'}&net=${process.env.ISO_NET ?? "wt"}${process.env.ISO_EXTRA ?? ""}`, {
 });
 c.page.on('error', (e) => console.log(`[page CRASH] ${String(e).slice(0, 200)}`));
 c.page.browser().on('disconnected', () => console.log('[browser DISCONNECTED]'));
