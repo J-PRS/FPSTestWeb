@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -81,8 +81,12 @@ const tickBinaryKind = (kind: number | undefined): boolean =>
  *  Ticks and keyframes are superseding refresh state: replaying a hundred
  *  stale copies after a 5s blackout would manufacture the rubberband the
  *  hold exists to prevent. Durable JSON/binary facts stay in order. */
-const holdsOutboxFrame = (frame: Uint8Array): boolean =>
-  !tickBinaryKind(frame[1]) && frame[1] !== WIRE_PROJBOUNCE;
+const holdsOutboxFrame = (frame: Uint8Array): boolean => {
+  if (tickBinaryKind(frame[1]) || frame[1] === WIRE_PROJBOUNCE) {return false;}
+  if (frame[1] !== WIRE_JSON) {return true;}
+  const type = /"type":"([^"]+)/.exec(decodeWireJson(frame) ?? '')?.[1];
+  return type === undefined || (type !== 'stateHash' && !VOLATILE_TYPES.has(type));
+};
 /** Cosmetic lines -- notices, chat, warns. Their truth (scores, roster,
  *  gates) reseeds through the reclaim's gameState; the text itself is
  *  presentation, and replaying it re-fires banners + TTS from a dead

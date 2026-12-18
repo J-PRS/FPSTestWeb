@@ -454,6 +454,8 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(1);
     cm.broadcast(left);
     expect(ws.sentRaw.length).toBe(1);
+    cm.beginCollect();
+    cm.broadcast({ type: 'playerHit', targetId: 'a', shooterId: 'x', damage: 1, health: 99 } as ServerMessage);
 
     ws.buffered = 1024;
     for (let i = 0; i < 4; i += 1) {cm.flushOutboxes();}
@@ -461,6 +463,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const held = ws.sentRaw[1]!;
     const text = held instanceof Uint8Array ? decodeWireJson(held) : held;
     expect(text).toContain('playerLeft');
+    expect(text).not.toContain('playerHit');
   });
 
   it('critical broadcast JSON bypasses unattributable topic fanout', () => {
