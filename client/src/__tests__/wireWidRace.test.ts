@@ -81,6 +81,23 @@ describe('wire-id event/gameState race', (): void => {
     expect(kills[0][1]).toBe('target');
   });
 
+  it('suppresses a pre-death spawn that loses the unordered volatile race to its gone edge', (): void => {
+    const { wire, created, destroyed } = makeWire();
+    wire.message(gameState(1));
+    wire.binary(encodeProjGone({ projId: 11, age: 0.6, position: { x: 3, y: 4, z: 5 }, shotId: 'shot1' }));
+    expect(destroyed).toHaveLength(1);
+    wire.binary(encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.1, t: 999, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' }));
+    expect(created).toHaveLength(0);
+  });
+
+  it('keeps a wid-parked spawn suppressed when its terminal edge lands before the roster', (): void => {
+    const { wire, created } = makeWire();
+    wire.binary(encodeProjSpawn({ projId: 12, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.1, t: 999, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' }));
+    wire.binary(encodeProjGone({ projId: 12, age: 0.6, position: { x: 3, y: 4, z: 5 }, shotId: 'shot1' }));
+    wire.message(gameState(1));
+    expect(created).toHaveLength(0);
+  });
+
   it('dedupes exact redundant spawn relays without suppressing a fresh replay stamp', (): void => {
     const { wire, created } = makeWire();
     wire.message(gameState(1));
@@ -103,6 +120,9 @@ describe('wire-id event/gameState race', (): void => {
     expect(destroyed).toHaveLength(2);
   });
 
+});
+
+describe('wire lifecycle ordering', (): void => {
   it('dedupes exact redundant teleport copies by reliable ev', (): void => {
     const { wire, teleports } = makeWire();
     const edge = {
