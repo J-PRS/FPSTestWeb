@@ -1703,3 +1703,39 @@ clean up until either echo transit shrinks (volatile lane) or replicas
 stop extrapolating through bounces (the C6 render-behind candidate).
 The phantom popterrain class (postscript 30) is the hit-validity cost
 of the same chaos window - one mechanism, two symptoms.
+
+## Postscript 32 - the C6 render-behind question, evidence for the decision (2026-12-18)
+
+The A/B pilot attempt (`wanwtprobe.ts` vs a `c6interp=1` variant, both
+harsh tier 125+80j+3%) surfaced three decision-relevant facts:
+
+1. **The C6 path is dormant dead code.** `interpWire` (Projectile.ts,
+   landed c97b5aa12 on 2026-12-09) is never called from anywhere - the
+   keyframe buffer fills but the render path was never wired into the
+   update loop. The `?c6interp` param engages nothing; interp=0 in the
+   census confirms zero shells ever entered the mode. Both A/B runs
+   therefore measured the SAME forward-snap path.
+
+2. **Which is itself a variance measurement**: identical code, two
+   harsh censuses, jerksWire 13 vs 28. Wire jerk counts swing 2x
+   run-to-run on network noise and weapon-mix exposure. Any future
+   A/B on this class needs repetition, not single runs.
+
+3. **The magnitude verdict shaping the decision**: jerksSim 0-1 at
+   harsh tier in both runs - the sim-space teleport machine is dead.
+   Residual jerksWire (13-28 per 180s across ALL visible enemy shells)
+   is renderOffset blend noise - cosmetic, one micro-jerk per 7-14s.
+   Render-behind would eliminate it at the cost of permanent 100-200ms
+   visual latency on every enemy shell, which makes dodging strictly
+   harder - a real gameplay cost against a cosmetic gain.
+
+**Recommendation: decline the render-behind upheaval as filed.** The
+2026-12-09 measurements that motivated it (50-71deg velocity flips)
+predate the volatile bounce keyframes + monotone admission + spaced
+redundancy that have since landed - the jerk machine they described is
+already dead, killed by correction density rather than interpolation.
+The residual class is blend cosmetics, improvable inside the
+forward-snap paradigm without latency cost (smaller offset absorption
+windows, velocity-aware blending). interpWire should either be wired
+in as a debug-only comparison mode or deleted - dead render paths in
+the hottest file in the client are cost without information.
