@@ -96,7 +96,7 @@ export class NetworkManager {
   private players: Map<string, RemotePlayerState> = new Map();
   // oxlint-disable-next-line max-params -- wire-event signature, mandated by the hit payload
   public onPlayerHit: ((shooterId: string, targetId: string, damage: number, health: number, armor?: number, predicted?: boolean, shotId?: string, gd?: number) => void) | null = null;
-  public onPlayerKill: ((shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }) => void) | null = null;
+  public onPlayerKill: ((shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number }; preReseat?: boolean }) => void) | null = null;
   public onPlayerRespawn: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, armorClass?: string) => void) | null = null;
   public onPlayerJump: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
   public onPlayerJetpack: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;

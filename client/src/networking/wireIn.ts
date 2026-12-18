@@ -114,7 +114,7 @@ export class WireIn {
    *  MISSING DAMAGE INSTANCE. Park them until the next 'wireIds' mint or
    *  same-epoch gameState resolves the ids; orphans past the staleness
    *  window drop with a warn. */
-  private readonly pendingWidEvents: { at: number; hit?: { shooterWid: number; targetWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number }; kill?: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }; proj?: ReturnType<typeof decodeProjSpawn> }[] = [];
+  private readonly pendingWidEvents: { at: number; hit?: NonNullable<ReturnType<typeof decodeHit>>; kill?: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number }; serverMs?: number }; proj?: ReturnType<typeof decodeProjSpawn> }[] = [];
   /** False before this connection's first gameState. WT carries events
    *  and gameState on independent ordered lanes, so post-seed events can
    *  legitimately win the race to the client; expiring them before the
@@ -270,6 +270,17 @@ this.handlerThrows += 1;
     }
   }
 
+  private healthDetail(d: Record<string, unknown>): string {
+    const hp = typeof d.health === 'number' ? ` hp${Math.round(d.health)}` : '';
+    const tick = typeof d.serverMs === 'number' ? ` t${d.serverMs}` : '';
+    return `${d.shooterId ?? d.playerId ?? ''}→${d.targetId ?? ''} ${d.damage ?? ''}${hp}${tick}`;
+  }
+
+  private noteHealthEvent(data: ServerMessage): void {
+    if (this.recentHealthEvents.length >= 24) {this.recentHealthEvents.shift();}
+    this.recentHealthEvents.push({ type: data.type, t: Date.now(), detail: this.healthDetail(data as Record<string, unknown>) });
+  }
+
   /** Per-message bookkeeping that isn't dispatch: ev watermark, session
    *  token capture, health-event ring, declared-verb field check. */
   private noteWireMeta(data: ServerMessage): void {
@@ -290,11 +301,7 @@ this.handlerThrows += 1;
       this.reseatAppliedFloors.clear();
       if (typeof data.sessionToken === 'string') {this.h.acceptSessionToken(data.sessionToken);}
     }
-    if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {
-      if (this.recentHealthEvents.length >= 24) {this.recentHealthEvents.shift();}
-      const d = data as Record<string, unknown>;
-      this.recentHealthEvents.push({ type: data.type, t: Date.now(), detail: `${d.shooterId ?? d.playerId ?? ''}→${d.targetId ?? ''} ${d.damage ?? ''}` });
-    }
+    if (WireIn.HEALTH_EVENT_TYPES.has(data.type)) {this.noteHealthEvent(data);}
     // Declared entity verbs get the inbound field check - a packet that
     // drops a declared field warns here instead of desyncing silently.
     const decl = verbForType(data.type);
@@ -374,7 +381,7 @@ this.handlerThrows += 1;
     const targetId = this.wireIds.get(h.targetWid);
     const shooterId = this.resolveShooterId(h.shooterWid);
     if (!targetId || !shooterId) {this.pendingWidEvents.push({ at: Date.now(), hit: h }); this.drainPendingWidEvents(); return;}
-    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane } as never); }
+    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, serverMs: h.serverMs } as never); }
     catch (error) {this.handlerThrows += 1; logger.warn(`wire-hit subframe failed: ${error instanceof Error ? error.message : String(error)}`);}
   }
 
@@ -405,7 +412,7 @@ this.handlerThrows += 1;
     const k = decodeKnock(data);
     const targetId = k ? this.wireIds.get(k.wid) : undefined;
     if (k && targetId) {
-      try { this.message({ type: 'knockback', targetId, position: k.pos, force: k.force, pull: k.pull, yank: k.yank }); }
+      try { this.message({ type: 'knockback', targetId, position: k.pos, force: k.force, pull: k.pull, yank: k.yank, serverMs: k.serverMs }); }
       catch (error) {this.handlerThrows += 1; logger.warn(`wire-knock failed: ${error instanceof Error ? error.message : String(error)}`);}
     }
   }
@@ -416,7 +423,7 @@ this.handlerThrows += 1;
     const shooterId = k ? this.resolveShooterId(k.shooterWid) : undefined;
     if (k && (!targetId || !shooterId)) {this.pendingWidEvents.push({ at: Date.now(), kill: k }); this.drainPendingWidEvents(); return;}
     if (k && targetId && shooterId) {
-      try { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, direct: k.direct, at: k.at }); }
+      try { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, direct: k.direct, at: k.at, serverMs: k.serverMs }); }
       catch (error) {this.handlerThrows += 1; logger.warn(`wire-kill failed: ${error instanceof Error ? error.message : String(error)}`);}
     }
   }
@@ -623,7 +630,10 @@ this.handlerThrows += 1;
     // rung weapon. Prediction only - the server gate is the law.
     gunRung: (data): void | undefined => this.h.onGunRung?.(data.rung, data.wt),
     playerKill: (data): void => this.handlePlayerKill(data),
-    knockback: (data): void | undefined => this.h.onKnockback?.(data.position, data.force, data.pull, data.yank),
+    knockback: (data): void | undefined => {
+      if (this.eventPreReseat(data.targetId, data.serverMs)) {dedupCensus.knockPreReseatDrops += 1; return undefined;}
+      return this.h.onKnockback?.(data.position, data.force, data.pull, data.yank);
+    },
     jump: (data): void | undefined => this.h.onPlayerJump?.(data.playerId, data.position),
     jetpack: (data): void | undefined => this.h.onPlayerJetpack?.(data.playerId, data.position),
     projectileCreated: (data): void | undefined => this.h.onProjectileCreated?.(data.projectileId, data.ownerId, data.position, data.velocity, data.weaponType, data.shotId, data.pellet, data.age, data.t, data.variant, data.bloomSeq),
@@ -1059,6 +1069,14 @@ dropCensus.total += 1;
     return true;
   }
 
+  private eventPreReseat(targetId: string, serverMs: number | undefined): boolean {
+    const floor = this.reseatFloors.get(targetId);
+    // One-tick slack: reseatMs is the next frame boundary, so a same-tick
+    // hit is causally ambiguous. Older hits are guaranteed pre-reseat and
+    // must not rewrite the fresh life's health/vitals after a lane delay.
+    return serverMs !== undefined && floor !== undefined && serverMs + SERVER_TICK_MS < floor;
+  }
+
   private handlePlayerHit(data: Extract<ServerMessage, { type: 'playerHit' }>): void {
     if (!this.hitSeqGate(data.seq)) {return;}
     // Ghost-delta surface: the server credited this hit on a rewind ghost
@@ -1082,6 +1100,10 @@ dropCensus.total += 1;
     // damage the client never predicted).
     const wasPredicted = hasPendingEcho(data.targetId);
     if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId, (data as { lane?: string }).lane);}
+    if (this.eventPreReseat(data.targetId, (data as { serverMs?: number }).serverMs)) {
+      dedupCensus.hitPreReseatDrops += 1;
+      return;
+    }
     checkHit(data.shotId, data.targetId, data.seq, data.damage);
     recHit(data.shooterId, data.targetId, data.damage, wasPredicted);
     if (data.targetId === this.h.getLocalPlayerId()) {this.h.lastHealthEventAt = Date.now();}
@@ -1112,9 +1134,13 @@ dropCensus.total += 1;
     // Update REMOTE player state (local player death handled by callback).
     // Same phantom-row guard as hits - a kill for a departed target must
     // not mint a stub corpse.
-    this.h.patchRemotePlayer(data.targetId, { isDead: true, health: 0 });
-    noteVictimDeath(data.targetId);
-    this.h.onPlayerKill?.(data.shooterId, data.targetId, { weapon: data.weapon, air: data.air, steal: data.steal, at: data.at });
+    const preReseat = this.eventPreReseat(data.targetId, (data as { serverMs?: number }).serverMs);
+    if (preReseat) {dedupCensus.killPreReseatDrops += 1;}
+    if (!preReseat) {
+      this.h.patchRemotePlayer(data.targetId, { isDead: true, health: 0 });
+      noteVictimDeath(data.targetId);
+    }
+    this.h.onPlayerKill?.(data.shooterId, data.targetId, { weapon: data.weapon, air: data.air, steal: data.steal, at: data.at, preReseat });
   }
 
   private widEventMissing(p: (typeof this.pendingWidEvents)[number]): number[] {
@@ -1172,14 +1198,14 @@ dropCensus.total += 1;
       const shooterId = p.hit.shooterWid === 0 ? 'environment' : this.wireIds.get(p.hit.shooterWid);
       if (!targetId || !shooterId) {return null;}
       const h = p.hit;
-      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd }); };
+      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, serverMs: h.serverMs }); };
     }
     const k = p.kill;
     if (k) {
       const targetId = this.wireIds.get(k.targetWid);
       const shooterId = k.shooterWid === 0 ? 'environment' : this.wireIds.get(k.shooterWid);
       if (!targetId || !shooterId) {return null;}
-      return (): void => { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, at: k.at }); };
+      return (): void => { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, at: k.at, serverMs: k.serverMs }); };
     }
     const s = p.proj!;
     if (this.projGoneDupes.has(s.projId)) {return (): void => undefined;}

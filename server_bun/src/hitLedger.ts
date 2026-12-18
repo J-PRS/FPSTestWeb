@@ -254,7 +254,8 @@ export class HitLedger {
     const atPos = c.playerManager.getPlayer(targetId)?.position;
     const at = atPos ? { x: atPos.x, y: atPos.y, z: atPos.z } : undefined;
     if (tw !== undefined && sw !== undefined && c.deps.wireCast) {
-      c.deps.wireCast(encodeKill({ shooterWid: sw, targetWid: tw, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at }), true);
+      const serverMs = (c.deps as { tickMsOf?: () => number }).tickMsOf?.();
+      c.deps.wireCast(encodeKill({ shooterWid: sw, targetWid: tw, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at, serverMs }), true);
     } else {
       c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerKill', 'targetId', targetId, { shooterId, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at }) as ServerMessage);
     }
