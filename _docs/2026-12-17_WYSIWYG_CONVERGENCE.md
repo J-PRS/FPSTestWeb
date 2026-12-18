@@ -1556,3 +1556,62 @@ campaign: webglcontextlost forced an unconditional reload - headless
 GPU Chrome resets the GPU process occasionally, noreload never covered
 it. The harness escape now extends to the GL reload. First zero-failed-
 capture runs at both tiers since.
+
+## Postscript 30 - the victim-rewind hypothesis, REFUTED by measurement (2026-12-18)
+
+With births exact, the next suspect for the corpse-class phantom
+residual was victim rewind-vs-render gap: the rewound victim position
+the server validates against vs the ghost the shooter actually painted.
+The journal algebra even suggested a mechanism - victim journal entries
+stamp at report ARRIVAL walltime, so victim uplink jitter warps the
+epoch mapping by jitter x victim-speed (2-5m at ski speeds, harsh
+tier).
+
+The measurement says no. The victimhit-worst row of the moderate
+census (probe: `_scratch/wanwtprobe.ts 200` against the iso stack
+75ms+60j+1%, capture t200): a 21.36m phantom disc hit shows victim
+wireAge 81ms (fresh), renderGap 1.0m, victim speed 16.8m/s - the
+victim pipeline is healthy in the worst row, not the marginal ones.
+The actual failure signature: `popterrain` - the server shell clipped
+terrain 21m from the victim where the client's painted arc flew
+through. Ghost divergence gd=0: the rewind agreed with the paint
+exactly; the ARC diverged, not the victim.
+
+### What this refocuses
+
+The remaining shooting-lane pain is shell-arc terrain-pop divergence -
+the projectile replica/integration chaos class (C6 in
+`_docs/UPHEAVAL/CANDIDATES.md`), plus the Sticky-weapon measurement
+artifact (stuck victims run from the explosion point, inflating
+blast-class excess: bxAvg 7.49m vs exact-contact sxAvg 1.44m, of which
+sx>2m only 1 of 9). Victim rewind joins muzzle rewind in the closed
+column. Two caveats on the census itself:
+
+- The probe's WT session died at end-of-run (ageS 180.8), and the
+  reconnect transition fired corrections with err 67-79m at thin
+  journal - lane-transition rejoin is a movement-truth edge worth one
+  look, but the corrections are the adoption transient, not steady
+  state.
+- phantom=12 in this run vs 1 in the earlier clean moderate run is
+  weapon-mix variance plus end-of-run contamination (Cannon/Sticky
+  heavy: w14 x4, w18 x6). Census verdicts need weapon-mix control or
+  repetition before action - the variance is that large.
+
+### The shooting-lane closure state
+
+| layer | status |
+|---|---|
+| muzzle birth time | closed - exact at both tiers (postscript 29) |
+| victim rewind | closed - refuted as a gap, healthy in worst rows |
+| shell-arc terrain divergence | OPEN - the last pain, C6 echo/chaos |
+| bloom-cone fan sync | open - wt6 dv 70-119 m/s clusters |
+| lane-transition rejoin corrections | open - edge, low priority |
+
+The shell-arc class is where the echo lane meets the integration
+replica: the client arc and server arc integrate the same birth but
+diverge over 1-2s of chaotic flight near terrain, and by the time the
+echo lands the bind can only pick one truth. This is the strongest
+evidence yet for the input-stream birth anchoring branch of the
+postscript 28 fork (or the parallel session's volatile-lane echo work):
+the arc divergence grows superlinearly with echo delay, so every ms of
+echo latency improvement pays double.
