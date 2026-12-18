@@ -6,7 +6,7 @@
  * "what leaves the room this tick".
  */
 import type { Room } from './Room.ts';
-import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V5, tickEncodeScratch, v4Last, sparseV4Record, type TickEncodeScratch, type WireTickPlayer } from '../../shared/wire.ts';
+import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V5, tickEncodeScratch, v4Last, sparseV4Record, type TickEncodeScratch, type TickReseat, type WireTickPlayer } from '../../shared/wire.ts';
 import { QuietCadence } from './tickQuiet.ts';
 import { STATUS, SHOOT_REVEAL_S } from '../../shared/status.ts';
 import { lgChargeAt } from '../../shared/combat.ts';
@@ -1035,6 +1035,27 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     return score;
   }
 
+  /** Recent declared-reseat floors for the wire ids actually present in
+   *  this frame. The trailer makes post-reseat records self-describing on
+   *  the unordered volatile lane; entries cost bytes only while reorder
+   *  risk exists. */
+  private reseatTrailer(room: Room, records: Uint8Array[], seq: number): TickReseat[] | undefined {
+    let out: TickReseat[] | undefined;
+    for (const [pid, wid] of room.wireIds) {
+      const floorTick = room.connections.reseatFloorOf(pid, seq);
+      if (floorTick === undefined) {continue;}
+      const lo = wid & 0xFF, hi = wid >>> 8;
+      let present = false;
+      for (const rec of records) {
+        if (rec.length >= 2 && rec[0] === lo && rec[1] === hi) {present = true; break;}
+      }
+      if (!present) {continue;}
+      if (out === undefined) {out = [];}
+      out.push({ wireId: wid, floorTick });
+    }
+    return out;
+  }
+
   /** Recovery fulls get a bounded ordered-lane backup and one rollup count. */
   private recoveryBackup(room: Room, recipientId: string, seq: number, intro: boolean): boolean {
     const introAt = room.introPlayers.get(recipientId);
@@ -1077,7 +1098,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       WIRE_TICK_V5,
       // Per-conn arena -- the queued view survives until flush; a shared
       // one aliases every queued frame to the last-encoded.
-      { into: c.room.connections.frameArenaFor(c.recipientId), quiet },
+      { into: c.room.connections.frameArenaFor(c.recipientId), quiet, reseats: this.reseatTrailer(c.room, this.scratchOthers, c.seq) },
     );
     // Dropped frames surface as tickSeq gaps client-side -- count them
     // here so a consumer that can't drain reads as rising loss, not
@@ -1132,7 +1153,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       const quiet = this.quiet.count(room, id);
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
-      const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
+      const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet, reseats: this.reseatTrailer(room, all, seq) });
       const recoveryFull = this.recoveryBackup(room, id, seq, intro);
       const st = room.connections.sendBinaryToPlayer(id, frame, true, recoveryFull, recoveryFull);
       if (st === 'sent' || st === 'sparse') {

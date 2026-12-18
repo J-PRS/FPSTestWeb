@@ -206,6 +206,16 @@ describe('tick frame round-trip', (): void => {
     expect(decodeTickFrame(encodeTickFrame(77, 900, 41, [], WIRE_TICK_V4))!.quiet).toBe(0);
   });
 
+  it('v5 reseat-floor trailers round-trip without disturbing record decode', (): void => {
+    const frame = encodeTickFrame(77, 900, 41, [], WIRE_TICK_V5, { quiet: 4, reseats: [{ wireId: 9, floorTick: 880 }] });
+    expect(frame.length).toBe(24);
+    const decoded = decodeTickFrame(frame)!;
+    expect(decoded.count).toBe(0);
+    expect(decoded.quiet).toBe(4);
+    expect(decoded.reseats).toEqual([{ wireId: 9, floorTick: 880 }]);
+    expect(decodeTickFrame(encodeTickFrame(77, 900, 41, [], WIRE_TICK_V5, { quiet: 4 }))!.reseats).toBeUndefined();
+  });
+
   it('rejects truncated frames', (): void => {
     const p = encodeTickPlayer({
       playerId: 'a', position: { x: 0, y: 0, z: 0 },

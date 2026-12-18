@@ -135,6 +135,18 @@ export class ConnectionManager {
    *  already encode pre-reseat truth, while one dropped post-reseat tick
    *  costs only 50ms. */
   serverMsOf?: () => number;
+  /** Recent declared-reseat floor per victim, in room tick units. Tick
+   *  frames carry the table for a few seconds so even a datagram that
+   *  beats every redundant declared edge still self-classifies as
+   *  post-reseat truth instead of an impossible jump. */
+  private readonly reseatTickFloors = new Map<string, { floorTick: number; untilTick: number }>();
+
+  reseatFloorOf(playerId: string, tickSeq: number): number | undefined {
+    const r = this.reseatTickFloors.get(playerId);
+    if (r === undefined) {return undefined;}
+    if (tickSeq > r.untilTick) {this.reseatTickFloors.delete(playerId); return undefined;}
+    return r.floorTick;
+  }
   /** Pids whose socket took a subscribe (real uWS ws) -- adapters (wt/rtc
    *  lanes) never join the topic and keep per-conn sends. */
   private readonly pubbed = new Set<string>();
@@ -427,7 +439,13 @@ export class ConnectionManager {
     (msg as { ev?: number }).ev = seq;
     const {type} = (msg as { type: string });
     if ((type === 'teleport' || type === 'playerRespawn') && this.serverMsOf !== undefined) {
-      (msg as { reseatMs?: number }).reseatMs ??= this.serverMsOf() + SERVER_TICK_MS;
+      const floorMs = this.serverMsOf() + SERVER_TICK_MS;
+      (msg as { reseatMs?: number }).reseatMs ??= floorMs;
+      const {playerId} = (msg as { playerId?: string });
+      if (playerId !== undefined) {
+        const floorTick = Math.ceil(floorMs / SERVER_TICK_MS);
+        this.reseatTickFloors.set(playerId, { floorTick, untilTick: floorTick + 120 });
+      }
     }
     const data = JSON.stringify(msg);
     if (!NO_JOURNAL_TYPES.has((msg as { type: string }).type)) {

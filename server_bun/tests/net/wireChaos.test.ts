@@ -623,6 +623,8 @@ describe('redundant projectile lifecycle relays', () => {
     const edge = JSON.parse(decodeWireJson(ws.volatile[0]!) ?? '{}') as { type?: string; reseatMs?: number };
     expect(edge.type).toBe('teleport');
     expect(edge.reseatMs).toBe(1050);
+    expect(cm.reseatFloorOf('bot', 21)).toBe(21);
+    expect(cm.reseatFloorOf('bot', 142)).toBeUndefined();
     cm.flushOutboxes();
     expect(ws.sentRaw.length).toBe(1);
     cm.flushOutboxes();

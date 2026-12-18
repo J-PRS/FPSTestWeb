@@ -14,6 +14,7 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
   const updates: any[][] = [];
   const host = {
     noteRx(): void { return; },
+    tickArrived(): void { return; },
     resetJsonLaneCounter(): void { return; },
     acceptSessionToken(): void { return; },
     dropClaims(): void { return; },
@@ -173,6 +174,19 @@ describe('wire lifecycle ordering', (): void => {
     expect(updates).toHaveLength(0);
     inner.applyTickPlayerUpdate(row, 5000);
     expect(updates).toHaveLength(1);
+  });
+
+  it('uses a tick-carried reseat floor to snap when the declared edge loses the volatile race', (): void => {
+    const { wire, teleports, updates } = makeWire();
+    wire.message(gameState(1));
+    const row = { playerId: 'target', position: { x: 20, y: 60, z: 2 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 }, health: 100, isDead: false };
+    const inner = wire as unknown as { handleTickUpdate(data: unknown): void };
+    inner.handleTickUpdate({ updates: [row], count: 1, tickSeq: 100, reseats: [{ wireId: 9, floorTick: 100 }] });
+    expect(teleports).toHaveLength(1);
+    expect(updates).toHaveLength(1);
+    inner.handleTickUpdate({ updates: [row], count: 1, tickSeq: 101, reseats: [{ wireId: 9, floorTick: 100 }] });
+    expect(teleports).toHaveLength(1);
+    expect(updates).toHaveLength(2);
   });
 
   it('out-of-order hit copies wait for the ordered seq instead of eating the missing hit', (): void => {
