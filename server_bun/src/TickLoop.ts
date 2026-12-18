@@ -35,11 +35,14 @@ export interface TickOps {
  *  suppression) and the low-rate state-hash/status broadcast. Owns no
  *  room state -- rooms live in the directory map GameServer passes in;
  *  teardown (idle reap, grace expiry) is delegated via onRemove. */
-const emitLane = <T extends { id: number }>(kind: WorldKindDecl, roster: T[]): { hash: string; fields: unknown[][]; } | undefined =>
-  roster.length > 0
-    ? { hash: replicaHash(kind, roster.map((e): [number, Record<string, unknown>] => [e.id, e] as [number, Record<string, unknown>])),
-        fields: kindFields(kind, roster) }
-    : undefined;
+// Empty rosters still emit: omitting the lane made a client ghost
+// replica invisible to the audit exactly when the server had nothing
+// left to compare - the drain-to-empty stranding class the flag lane
+// already documented. An empty lane hashes identical on both ends, so
+// honest clients cost nothing.
+export const emitLane = <T extends { id: number }>(kind: WorldKindDecl, roster: T[]): { hash: string; fields: unknown[][]; } | undefined =>
+  ({ hash: replicaHash(kind, roster.map((e): [number, Record<string, unknown>] => [e.id, e] as [number, Record<string, unknown>])),
+      fields: kindFields(kind, roster) });
 
 export class TickLoop {
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -511,8 +514,9 @@ this.metrics.tickErrors += 1;
     // §4.7 replica lanes -- one emit body per kind instead of five copies:
     // hash the roster + ship per-id fields for the client's diff pass,
     // both generated from the kind's declaration so emit and diff can't
-    // drift apart. Omitted where the roster is empty -- a room without
-    // that kind doesn't emit a meaningless constant.
+    // drift apart. Empty rosters still emit (see emitLane) - a ghost
+    // replica on a drained lane is exactly the desync the audit exists
+    // to catch.
     // Hash the committed wire regime, not the live sim derivative --
     // enraged/targetId re-derive inside each integrator and churn on
     // healthy links; only last-segment state is comparable across ends.
