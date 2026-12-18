@@ -40,6 +40,8 @@ describe('scenario: state hash tags, never consumes, tickSeq', () => {
     expect(hashes[0]!.tick).toBe(seq0 + 2);
     expect(hashes[1]!.tick).toBe(seq0 + 3);
     expect(hashes[0]!.hashV2).toBeTruthy();
-    expect(hashes[0]!.hashV2).not.toBe(hashes[0]!.hash);
+    expect(hashes[0]!.hashV3).toBeTruthy();
+    expect(hashes[0]!.hashV3).not.toBe(hashes[0]!.hashV2);
+    expect(hashes[0]!.hashV3).not.toBe(hashes[0]!.hash);
   });
 });

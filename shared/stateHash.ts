@@ -1,9 +1,11 @@
 // The wire's desync checksum: an order-insensitive FNV-1a over player
 // state, shared by server (TickLoop) and client (stateDebug). Wire
-// validation uses computeWireStateHash: positions are excluded there
-// because each recipient sees a different causally delayed tick view, so
-// a global position hash cannot be compared honestly after reordering.
-// computeStateHash keeps positions for deterministic replay/test harnesses.
+// validation uses computeWireStateHash: positions and continuously
+// regenerating health are excluded there because each recipient applies
+// those echo lanes at a different causally delayed time. Only membership
+// and liveness are edge-state facts a point-in-time hash can compare
+// honestly. computeStateHash keeps positions+health for deterministic
+// replay/test harnesses.
 
 /** Every hashed wire field declares its sync channel - how the client's value
  *  reaches parity with the server's:
@@ -11,14 +13,14 @@
  *    edge - reliable atomic events (liveness). Rare and discrete; exact
  *           comparison - a missed edge event IS the desync we want.
  *    echo - server-owned continuous state the client NEVER predicts
- *           (health: heal channels tick server-side but echo at ~2Hz).
- *           The client is always up to one echo-interval stale, so this
- *           channel hashes at bucket granularity: lag can't cross a
- *           bucket, a dropped hit always can.
+ *           (health). Snapshot diffs tolerate echo lag in bucket units,
+ *           but a point-in-time aggregate hash cannot compare it honestly
+ *           across unordered tick/reliable lanes, so echo state stays out
+ *           of the wire hash.
  *
- *  Positions are sim-channel state and intentionally stay out of the wire
- *  hash: one global aggregate cannot name the tick each recipient had
- *  causally applied when a delayed hash arrives.
+ *  Positions are sim-channel state and stay out for the same reason:
+ *  one global aggregate cannot name the tick each recipient had causally
+ *  applied when a delayed hash arrives.
  */
 import type { WorldKindDecl } from './worldModel.ts';
 export type SyncChannel = 'sim' | 'edge' | 'echo';
@@ -40,7 +42,7 @@ export interface HashablePlayer {
   isDead: boolean;
 }
 
-function computePlayerHash(players: Iterable<[string, HashablePlayer]>, includePosition: boolean): string {
+function computePlayerHash(players: Iterable<[string, HashablePlayer]>, includePosition: boolean, includeHealth: boolean): string {
   // Sum of per-player FNVs - addition is commutative, so roster order
   // (which differs across a reconnect) can't alias. A single rolling
   // hash over [A,B] vs [B,A] would read the same players as different
@@ -56,13 +58,14 @@ function computePlayerHash(players: Iterable<[string, HashablePlayer]>, includeP
         ph ^= v & 0xFF_FF; ph = Math.imul(ph, 0x01_00_01_93) >>> 0;
       }
     }
-    for (const v of [
+    const vals = [p.isDead ? 1 : 0];
+    if (includeHealth) {
       // The wire carries health as a u16 - the replica can only ever hold
       // Math.round(truth). Hash the wire value on both ends or a float hp
       // straddling a bucket edge (35.9 room vs 36 wire) desyncs forever.
-      Math.floor(Math.round(p.health) / ECHO_QUANTUM),
-      p.isDead ? 1 : 0,
-    ]) {
+      vals.unshift(Math.floor(Math.round(p.health) / ECHO_QUANTUM));
+    }
+    for (const v of vals) {
       ph ^= v & 0xFF_FF; ph = Math.imul(ph, 0x01_00_01_93) >>> 0;
     }
     h = (h + ph) >>> 0;
@@ -72,12 +75,19 @@ function computePlayerHash(players: Iterable<[string, HashablePlayer]>, includeP
 
 /** Full deterministic player hash for replay/test harnesses. */
 export function computeStateHash(players: Iterable<[string, HashablePlayer]>): string {
-  return computePlayerHash(players, true);
+  return computePlayerHash(players, true, true);
 }
 
-/** The wire validation hash: causally comparable server-owned state only. */
+/** Rolling-deploy compatibility: the first wire hash still included
+ *  quantized health. Keep emitting it for clients already loaded while a
+ *  server/client pair rolls out; new clients prefer the causal hash. */
+export function computeLegacyWireStateHash(players: Iterable<[string, HashablePlayer]>): string {
+  return computePlayerHash(players, false, true);
+}
+
+/** The wire validation hash: causally comparable edge state only. */
 export function computeWireStateHash(players: Iterable<[string, HashablePlayer]>): string {
-  return computePlayerHash(players, false);
+  return computePlayerHash(players, false, false);
 }
 
 /* ── Replica hashes - generated from the world model ──────────────────

@@ -1690,7 +1690,8 @@ export function wireStateDebug(ctx: StateDebugContext): void {
   };
 
 
-  networkManager.onStateHash = (_legacyHash: string, tick: number, playerCount: number, _timestamp: number, hashV2?: string, replica?: Record<string, { hash: string; fields?: unknown[][] } | undefined>): void => {
+  networkManager.onStateHash = (data): void => {
+    const { tick, playerCount, timestamp: _timestamp, replica, hashV3 } = data;
 
     // During demo playback the world shows the replay, not the live wire -
 
@@ -1702,7 +1703,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
 
     // A rolling-deploy old server has no causally comparable player hash.
     // Object lanes are still version-stable and may validate/heal.
-    if (hashV2 === undefined) {
+    if (hashV3 === undefined) {
       if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
         lastSnapshotRequest = Date.now();
         networkManager.sendSnapshotRequest();
@@ -1742,7 +1743,7 @@ hashCheckCount += 1;
 
     // shared/stateHash.ts owns the algorithm on both ends - an FNV over
 
-    // (id, health bucket, dead). The old client-side djb2 string
+    // (id, dead). The old client-side djb2 string
 
     // hash could NEVER equal the server's FNV, so every check here was a
 
@@ -1752,9 +1753,9 @@ hashCheckCount += 1;
 
 
 
-    if (localHashStr === hashV2) {
+    if (localHashStr === hashV3) {
 
-      logger.debug(`[StateHash] OK tick=${tick} hash=${hashV2} players=${playerCount}`);
+      logger.debug(`[StateHash] OK tick=${tick} hash=${hashV3} players=${playerCount}`);
 
       return;
 
@@ -1764,7 +1765,7 @@ hashCheckCount += 1;
 
 hashMismatchCount += 1;
 
-    logger.debug(`[StateHash] MISMATCH tick=${tick} server=${hashV2} client=${localHashStr}`);
+    logger.debug(`[StateHash] MISMATCH tick=${tick} server=${hashV3} client=${localHashStr}`);
 
     const now = Date.now();
 
@@ -1810,7 +1811,7 @@ hashMismatchCount += 1;
 
           const hiddenTab = typeof document !== 'undefined' && document.hidden;
           const desyncLog = hiddenTab ? logger.info.bind(logger) : logger.warn.bind(logger);
-          desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${hashV2} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
+          desyncLog(`[StateHash] DESYNC DETECTED tick=${tick} hash=${hashV3} vs ${localHashStr} | ${significantDiffs.join('; ')}`, {
 
             checks: hashCheckCount,
 

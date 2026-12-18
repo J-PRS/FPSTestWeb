@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { computeStateHash, computeWireStateHash } from '../../shared/stateHash.ts';
+import { computeStateHash, computeWireStateHash, computeLegacyWireStateHash } from '../../shared/stateHash.ts';
 
 // The desync check only works if server and client hash identically - 
 // this pins the algorithm itself so neither end can silently drift
@@ -16,10 +16,12 @@ describe('computeStateHash', () => {
     expect(forward).toBe(backward);
   });
 
-  test('wire validation ignores causally recipient-dependent positions', () => {
+  test('wire validation ignores causally recipient-dependent positions and health echoes', () => {
     const a = computeWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]]);
     const b = computeWireStateHash([['p', { x: 99.4, y: 20, z: -30, health: 50, isDead: false }]]);
     expect(a).toBe(b);
+    expect(computeWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]])).toBe(computeWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 80, isDead: false }]]));
+    expect(computeLegacyWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(computeLegacyWireStateHash([['p', { x: 1.2, y: 0, z: 0, health: 80, isDead: false }]]));
     expect(computeStateHash([['p', { x: 1.2, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(computeStateHash([['p', { x: 99.4, y: 20, z: -30, health: 50, isDead: false }]]));
   });
 
@@ -50,8 +52,12 @@ describe('computeStateHash', () => {
       sessions: { state: (id: string) => ({ live: 'active', graced: 'grace' } as Record<string, string>)[id] },
       moveSim: { energyOf: () => 1 },
     };
-    const fn = (TickLoop.prototype as unknown as { stateHashRows(room: unknown): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> }).stateHashRows;
+    const fn = (TickLoop.prototype as unknown as { stateHashRows(room: unknown, includeGrace?: boolean): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> }).stateHashRows;
     expect(computeWireStateHash(fn.call(TickLoop.prototype, room))).toBe(computeWireStateHash([['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }]]));
+    expect(computeWireStateHash(fn.call(TickLoop.prototype, room, true))).toBe(computeWireStateHash([
+      ['live', { x: 1, y: 2, z: 3, health: 50, isDead: false }],
+      ['graced', { x: 9, y: 9, z: 9, health: 50, isDead: false }],
+    ]));
   });
 
   test('distinguishes state changes it claims to watch', () => {
@@ -60,9 +66,10 @@ describe('computeStateHash', () => {
     const h = computeStateHash(base);
     expect(computeStateHash([['p', { x: 1, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(h);
     expect(computeWireStateHash([['p', { x: 1, y: 0, z: 0, health: 50, isDead: false }]])).toBe(computeWireStateHash(base));
-    // Health is hashed in ~4hp buckets (heal channels lag the wire) - 
-    // 50->46 crosses a bucket boundary like a dropped hit does.
+    // Health stays in the deterministic replay hash but is outside the
+    // causally comparable wire hash.
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 45, isDead: false }]])).not.toBe(h);
+    expect(computeWireStateHash([['p', { x: 0, y: 0, z: 0, health: 45, isDead: false }]])).toBe(computeWireStateHash(base));
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 50, isDead: true }]])).not.toBe(h);
     expect(computeStateHash([['q', { x: 0, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(h);
     expect(computeStateHash([])).not.toBe(h); // membership counts
