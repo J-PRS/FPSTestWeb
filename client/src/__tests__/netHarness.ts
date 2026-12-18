@@ -40,6 +40,8 @@ export interface NmWithDispatch {
 
   getPlayers(): Map<string, RemotePlayerState>;
 
+  upsertRemotePlayer(playerId: string, patch: Partial<RemotePlayerState>): void;
+
   lastHealthEventAt: number;
 
 }

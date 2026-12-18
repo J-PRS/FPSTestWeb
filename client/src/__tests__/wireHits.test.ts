@@ -10,10 +10,10 @@ import type { ServerMessage } from '../../../shared/protocol.js';
 vi.mock('../game/sfx.js', () => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
 vi.mock('../player/PlayerModel.js', () => ({ PlayerModel: class { readonly stub = true; } }));
 
-function hitMsg(health: number): ServerMessage {
+function hitMsg(health: number, seq?: number): ServerMessage {
   return {
     type: 'playerHit', shooterId: 'BOT-X', targetId: 'tester-local',
-    damage: 35, health, armor: 0,
+    damage: 35, health, armor: 0, seq,
   } as unknown as ServerMessage;
 }
 
@@ -58,6 +58,54 @@ describe('victim-side hit edges (wire level)', (): void => {
     expect(player.isDead).toBe(true);
     expect(h.calls.hud).toContain('hide');
     expect(h.calls.hud).toContain('setDeathOverlay');
+  });
+
+  it('reordered hit copies still give feedback without resurrecting vitals', (): void => {
+    const h = makeDeps();
+    const player = h.player as { health: number };
+    feed(h.nm, hitMsg(80, 5));
+    expect(player.health).toBe(80);
+    expect(h.calls.hud.filter((c): boolean => c === 'showDamage')).toHaveLength(1);
+    feed(h.nm, hitMsg(90, 3));
+    expect(h.calls.hud.filter((c): boolean => c === 'showDamage')).toHaveLength(2);
+    expect(player.health).toBe(80); // feedback yes, stale fast-path vitals no
+    feed(h.nm, hitMsg(90, 3));
+    expect(h.calls.hud.filter((c): boolean => c === 'showDamage')).toHaveLength(2); // exact dupes still dedupe
+  });
+
+  it('late hits cannot resurrect shielded health or a predicted-dead seat', (): void => {
+    const h = makeDeps();
+    const player = h.player as { health: number; isDead: boolean; isShielded: boolean };
+    player.isShielded = true;
+    feed(h.nm, hitMsg(80, 5));
+    expect(player.health).toBe(80);
+    feed(h.nm, hitMsg(90, 3));
+    expect(player.health).toBe(80);
+
+    player.isShielded = false;
+    player.isDead = true;
+    feed(h.nm, hitMsg(90, 4));
+    expect(player.isDead).toBe(true);
+    expect(player.health).toBe(80);
+  });
+
+  it('late remote hits cannot unkill a roster corpse', (): void => {
+    const h = makeDeps();
+    h.nm.upsertRemotePlayer('BOT-V', { id: 'BOT-V' } as never);
+    const row = h.nm.getPlayers().get('BOT-V')!;
+    const remoteHit = (health: number, seq: number): ServerMessage => ({
+      type: 'playerHit', shooterId: 'BOT-X', targetId: 'BOT-V', damage: 35, health, armor: 0, seq,
+    }) as unknown as ServerMessage;
+    row.isDead = true;
+    row.health = 0;
+    feed(h.nm, remoteHit(40, 5));
+    expect(row.isDead).toBe(false); // fresh hits remain the lost-respawn alive proof
+    expect(row.health).toBe(40);
+    row.isDead = true;
+    row.health = 0;
+    feed(h.nm, remoteHit(90, 3));
+    expect(row.isDead).toBe(true); // reordered history is feedback, not present-tense life proof
+    expect(row.health).toBe(0);
   });
 });
 
