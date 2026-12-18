@@ -15,6 +15,9 @@ import type { DeployBeacon } from '../entities/DeployBeacon.js';
 import type { DeployTether } from '../entities/DeployTether.js';
 import type { DeployWatersphere } from '../entities/DeployWatersphere.js';
 import type { DeployPad } from '../entities/DeployPad.js';
+import type { DeployMedkit } from '../entities/DeployMedkit.js';
+import { pickupBurst } from '../entities/PickupModel.js';
+import { powerup } from '../core/sfx/player.js';
 import type { DeployLoiter } from '../entities/DeployLoiter.js';
 import type { DeploySpider } from '../entities/DeploySpider.js';
 import type { DeployJammer } from '../entities/DeployJammer.js';
@@ -314,6 +317,35 @@ export class DeployAdopter {
     const {hurt} = item;
     item.hurt = (dmg): void => { hurt(dmg); if (s.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
+  }
+
+  /** Medkit dock - offline mirror of the server's tickMedkit: once the
+   *  charge is materialized, a hurt friendly body inside the grab sphere
+   *  consumes it for the flat heal; the orb's regen clock paces the next
+   *  one and the dock dies dry after the last. Mirror ceiling (same as
+   *  the station's owner-only mirror): offline consumption covers the
+   *  LOCAL PLAYER only - bot vitals aren't readable through DeployOwner,
+   *  so a bot's dock is visual-only solo. Connected the wire owns all of
+   *  it: medkitUse drives the orb, server health arrives on the tick. */
+  adoptMedkit(m: DeployMedkit, owner?: DeployOwner): void {
+    const def = DEPLOY_ITEMS.medkit;
+    let left = def.charges!;
+    const item = this.mkItem('medkit', m, owner, (dt): void => {
+      m.update(dt);
+      if (this.deps.lazyNetworkManager().isConnected() || !m.chargeReady()) {return;}
+      const p = this.deps.lazyPlayer();
+      // Own plants only - the owner-only reading of a teamless room,
+      // and the only vitals the offline mirror can honestly gate.
+      if (owner || p.isDead || p.health >= p.maxHealth) {return;}
+      const dx = p.pos.x - m.pos.x, dy = p.pos.y - m.pos.y, dz = p.pos.z - m.pos.z;
+      if (dx * dx + dy * dy + dz * dz >= def.triggerDist! * def.triggerDist!) {return;}
+      p.heal(def.chargeHeal! / p.maxHealth);
+      left -= 1;
+      m.use('local', left);
+      pickupBurst(new THREE.Vector3(m.pos.x, m.pos.y + 1, m.pos.z), 'heal');
+      powerup('heal');
+      if (left <= 0) {this.host.killItem(item);}
+    }, { use: (pid, l): void => m.use(pid, l) });
   }
 
   /** Targeting beacon - no behavior of its own; the item record exists so

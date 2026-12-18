@@ -15,6 +15,7 @@ import { DeployBeacon } from '../entities/DeployBeacon.js';
 import { DeployTether } from '../entities/DeployTether.js';
 import { DeployWatersphere } from '../entities/DeployWatersphere.js';
 import { DeployPad } from '../entities/DeployPad.js';
+import { DeployMedkit } from '../entities/DeployMedkit.js';
 import { DeployLoiter } from '../entities/DeployLoiter.js';
 import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
@@ -40,6 +41,8 @@ import { fxPuffStream } from '../effects/vfx.js';
 import { structureNormalAt } from './structureSpecs.js';
 import type { DeployDeps,Item } from './deployables.js';
 import { spawnDeployCrumble } from '../effects/deployCrumble.js';
+import { pickupBurst } from '../entities/PickupModel.js';
+import { powerup } from '../core/sfx/player.js';
 
 import type { DeployRockets } from './deployRockets.js';
 import { noteBlastEvent } from './parity.js';
@@ -119,6 +122,7 @@ const REMOTE_SPEC: Partial<Record<DeployKind, {
   tether:      { make: (s, t, p) => new DeployTether(s, t, p) },
   watersphere: { make: (s, t, p) => new DeployWatersphere(s, t, p) },
   pad:         { make: (s, t, p) => new DeployPad(s, t, p) },
+  medkit:      { make: (s, t, p) => new DeployMedkit(s, t, p) },
   loiter:      { make: (s, t, p) => new DeployLoiter(s, t, p) },
   spider:      { make: (s, t, p) => new DeploySpider(s, t, p),      scans: true },
   jammer:      { make: (s, t, p) => new DeployJammer(s, t, p) },
@@ -257,6 +261,7 @@ export class RemoteDeployables {
       dispose: (): void => b.dispose(this.deps.scene),
       v: b, owner, flash: typeof bFlash === 'function' ? (bFlash as () => void).bind(b) : undefined,
       boing: typeof (b as unknown as { boing?: unknown }).boing === 'function' ? ((b as unknown as { boing: () => void }).boing).bind(b) : undefined,
+      use: typeof (b as unknown as { use?: unknown }).use === 'function' ? ((b as unknown as { use: (pid: string, left: number) => void }).use).bind(b) : undefined,
       dive: typeof (b as unknown as { dive?: unknown }).dive === 'function' ? ((b as unknown as { dive: (p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }) => void }).dive).bind(b) : undefined,
       hop: typeof (b as unknown as { hopFrom?: unknown }).hopFrom === 'function' ? ((b as unknown as { hopFrom: (p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }) => void }).hopFrom).bind(b) : undefined,
       land: typeof (b as unknown as { landAt?: unknown }).landAt === 'function' ? ((b as unknown as { landAt: (p: { x: number; y: number; z: number }) => void }).landAt).bind(b) : undefined,
@@ -749,6 +754,15 @@ export class RemoteDeployables {
     this.byId.get(id)?.boing?.();
     this.deps.lazyEffects().spawnBounce(v, _boingDir.set(n.x, n.y, n.z).normalize());
     sfx.bounce();
+  }
+
+  /** Medkit charge grabbed - empty the orb replica for its regen beat
+   *  and paint the pickup burst at the dock. The heal itself is the
+   *  server's wire health; this layer is the orb state + the feel. */
+  medkitUse(id: number, pos: { x: number; y: number; z: number }, pid: string, left: number): void {
+    this.byId.get(id)?.use?.(pid, left);
+    pickupBurst(new THREE.Vector3(pos.x, pos.y + 1, pos.z), 'heal');
+    if (pid === this.deps.lazyNetworkManager().getLocalPlayerId()) {powerup('heal');}
   }
 
   /** Inventory station channel flare - invUse/invBreak/invDone ride the

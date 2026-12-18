@@ -14,7 +14,7 @@ import { appendFileSync } from 'node:fs';
 import { weaponStats } from './weaponStats.ts';
 import { aoeDamage } from '../../shared/combat.ts';
 import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN, WeaponType } from '../../shared/weapons.ts';
-import { tickCg, tickDrone, tickHopper, tickInvstation, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
+import { tickCg, tickDrone, tickHopper, tickInvstation, tickJammer, tickLoiter, tickMedkit, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, DEPLOY_HP, type DeployKind } from '../../shared/deployables.ts';
 import { DEPLOY_ITEMS, deploySolid, type WaterDome } from '../../shared/deployItems.ts';
@@ -45,6 +45,7 @@ const TICK_SPEC: Record<string, { tick: (room: RoomDeployables, d: Deployed, dt:
   jammer:      { tick: (r, d, dt) => tickJammer(r, d, dt) },
   motion:      { tick: (r, d, dt) => tickMotion(r, d, dt) },
   hopper:      { tick: (r, d, dt) => tickHopper(r, d, dt),      standsDown: true },
+  medkit:      { tick: (r, d, dt) => tickMedkit(r, d, dt) },
 };
 
 export type { DeployKind } from '../../shared/deployables.ts';
@@ -79,6 +80,9 @@ export interface Deployed {
   respawnT: number;
   /** Jump pad's per-body re-trigger cooldown (pid → sim-ms last launch). */
   padHits?: Map<string, number>;
+  /** Medkit dock charges remaining - undefined until the first spend,
+   *  the tick seeds it from the row so plant needs no bespoke init. */
+  medkitCharges?: number;
   /** Inventory station's open channel: the rooted player, the refit
    *  deadline (sim ms), and the pin they must stay near. */
   invUse?: { pid: string; endAt: number; pin: Vec3 };

@@ -23,7 +23,9 @@ function acquireVariant(source: THREE.Material, rim: number): THREE.Material {
     const material = source.clone();
     material.transparent = true;
     material.opacity = 0.28;
-    material.depthWrite = false;
+    // depthWrite inherited from the source on purpose: a depth-writing
+    // ghost self-occludes, so bodies read as fading shells instead of
+    // x-ray soup. The old explicit false was cargo-culted ghost habit.
     entry = { material, refs: 0 };
     variantCache.set(key, entry);
   }

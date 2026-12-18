@@ -9,7 +9,7 @@
 import { WeaponType } from './weaponTable.ts';
 import { WEAPONS } from './weaponRows.ts';
 
-export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion' | 'hopper' | 'invstation'
+export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion' | 'hopper' | 'invstation' | 'medkit'
   // Authored-only base assets - cap 0 means a player can never plant one;
   // they exist only via the map spec `deploys` block.
   | 'generator' | 'sensor' | 'baseturret';
@@ -85,6 +85,13 @@ export interface DeployItemDef {
   minDwell?: number;
   /** Fixed flight time of the hopper's solved hop arc (hopper). */
   hopT?: number;
+  /** Medkit dock charge facts - the consume economy BOTH ends replay:
+   *  server owns the heal, the client replays the orb empty/full read. */
+  charges?: number;
+  /** Seconds from a consume until the next charge materializes (medkit). */
+  chargeRegenS?: number;
+  /** Flat hp per charge grab (medkit) - matches the world heal pickup. */
+  chargeHeal?: number;
 }
 
 export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
@@ -162,6 +169,17 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // Base assets are fat targets - a generator is the raid's main prize,
   // so it soaks far more splash than a field plant. Authored ttl is
   // ignored: base gear runs on the respawn clock, not the decay clock.
+  // Medkit dock - the UT-pad answer to the Healing Pad's slow regen: a
+  // thrown dispenser that materializes one floating charge at a time
+  // (heal 50 flat, same budget as the world pickup). Team-only grab,
+  // full-HP refused; enemies can't use it but can kill it. hp 60
+  // survives splash chips but folds to two of anything or one heavy
+  // alpha. No collision by design: consumption is skiing through the
+  // charge, not a use key. Cap 1 recycles the old dock, armS is the
+  // post-landing unfold before the first charge, triggerDist the grab
+  // sphere around the dock base. Row position: appended after every
+  // shipped kind - the demo lane indexes kinds by table order.
+  medkit:  { label: 'Medkit Dock', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 0.4 },
   generator: { label: 'Generator', cap: 0, hp: 400, ttlS: 0, cost: 0, bodyR: 2.8, bodyH: 4.4 },
   sensor:    { label: 'Sensor',    cap: 0, hp: 120, ttlS: 0, cost: 0, range: 120, fireInterval: 2, bodyR: 1.2, bodyH: 9.8 },
   // Base turret - heavier than a field turret: longer reach, and its
@@ -174,7 +192,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
 // chases its owner (a static hull would punt the owner it shadows) and
 // the nugget never becomes an item. Everything else you can't walk
 // through; the barrier's dome stays walk-through by design above.
-const NOSOLID = new Set<DeployKind>(['drone', 'nugget', 'watersphere', 'tether', 'pad', 'loiter', 'spider']);
+const NOSOLID = new Set<DeployKind>(['drone', 'nugget', 'watersphere', 'tether', 'pad', 'loiter', 'spider', 'medkit']);
 export function deploySolid(kind: DeployKind): boolean { return !NOSOLID.has(kind); }
 
 // Watersphere dome drag on PROJECTILES - a shell wading through the

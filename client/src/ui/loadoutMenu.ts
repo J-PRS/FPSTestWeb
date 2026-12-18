@@ -205,7 +205,10 @@ pack.cell.append(ui.packDrop.el);
 const skill = mkCellDom(kitRowB);
 ui.skillLabel = skill.cap;
 ui.skillDrop = mkDropFn(
-  SKILL_ORDER.map((s): { v: SkillId; label: string; } => ({ v: s, label: s[0].toUpperCase() + s.slice(1) })).toSorted(byLabel),
+  // Display names, not raw ids: 'medkit' reads as a pickup item while the
+  // skill is an active channel - the rest of the game (HUD MENDING, the
+  // toggleMend channel, STATUS.MEND) already calls it Mend.
+  SKILL_ORDER.map((s): { v: SkillId; label: string; } => ({ v: s, label: SKILL_DISPLAY[s] ?? s[0].toUpperCase() + s.slice(1) })).toSorted(byLabel),
   (v): void => {
     deps.lazyPlayer().setSkill(v as SkillId);
     announceGear(deps);
@@ -257,6 +260,8 @@ function announceGear(deps: LoadoutDeps): void {
   if (!g) {return;}
   deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2, g.skill);
 }
+
+const SKILL_DISPLAY: Partial<Record<SkillId, string>> = { medkit: 'Mend' };
 
 const byLabel = (a: { label: string }, b: { label: string }): number => a.label.localeCompare(b.label);
 

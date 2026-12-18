@@ -70,6 +70,10 @@ export function wireDeployables(ctx: NetCtx): void {
     if (!Number.isFinite(pos.x + pos.y + pos.z + n.x + n.y + n.z)) {deps.logger.warn(`padBoing #${id} dropped: non-finite payload`); return;}
     mgr().padBoing(id, pos, n);
   };
+  networkManager.onMedkitUse = (id, pos, pid, left): void => {
+    if (!Number.isFinite(pos.x + pos.y + pos.z + left)) {deps.logger.warn(`medkitUse #${id} dropped: non-finite payload`); return;}
+    mgr().medkitUse(id, pos, pid, left);
+  };
   networkManager.onInvUse = (id, pid, pos, durS): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + durS)) {deps.logger.warn(`invUse #${id} dropped: non-finite payload`); return;}
     mgr().invChannel(id, true);

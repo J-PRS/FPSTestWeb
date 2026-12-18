@@ -26,6 +26,7 @@ import { DeployBeacon } from '../entities/DeployBeacon.js';
 import { DeployTether } from '../entities/DeployTether.js';
 import { DeployWatersphere } from '../entities/DeployWatersphere.js';
 import { DeployPad } from '../entities/DeployPad.js';
+import { DeployMedkit } from '../entities/DeployMedkit.js';
 import { DeployLoiter } from '../entities/DeployLoiter.js';
 import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
@@ -122,7 +123,7 @@ interface Pod {
 }
 
 type PodBody = DeployTurret | DeployMortar | DeployCg | DeployStation
-  | DeployDrone | DeployShield | DeployBeacon | DeployTether | DeployWatersphere | DeployPad | DeployLoiter | DeploySpider
+  | DeployDrone | DeployShield | DeployBeacon | DeployTether | DeployWatersphere | DeployPad | DeployLoiter | DeploySpider | DeployMedkit
   | DeployInvstation
   | DeployJammer | DeployMotion | Hopper;
 
@@ -145,6 +146,7 @@ const SEATED: Partial<Record<DeployKind, {
   tether:      { make: (s, t, p) => new DeployTether(s, t, p),      adopt: (a, b, o) => a.adoptTether(b as DeployTether, o) },
   watersphere: { make: (s, t, p) => new DeployWatersphere(s, t, p), adopt: (a, b, o) => a.adoptWatersphere(b as DeployWatersphere, o) },
   pad:         { make: (s, t, p) => new DeployPad(s, t, p),         adopt: (a, b, o) => a.adoptPad(b as DeployPad, o) },
+  medkit:      { make: (s, t, p) => new DeployMedkit(s, t, p),      adopt: (a, b, o) => a.adoptMedkit(b as DeployMedkit, o) },
   loiter:      { make: (s, t, p) => new DeployLoiter(s, t, p),      adopt: (a, b, o) => a.adoptLoiter(b as DeployLoiter, o) },
   spider:      { make: (s, t, p) => new DeploySpider(s, t, p),      adopt: (a, b, o) => a.adoptSpider(b as DeploySpider, o) },
   jammer:      { make: (s, t, p) => new DeployJammer(s, t, p),      adopt: (a, b, o) => a.adoptJammer(b as DeployJammer, o) },
@@ -181,6 +183,9 @@ export interface Item {
   flash?: () => void;
   /** Launch fired - the pad's squash snap (padBoing / offline mirror). */
   boing?: () => void;
+  /** Charge grabbed - the medkit orb empties for its regen (medkitUse /
+   *  offline mirror); left=0 means dry, no refill. */
+  use?: (pid: string, left: number) => void;
   /** Munition committed its dive - swoop visual (loiterDive / offline). */
   dive?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void;
   /** Hopper hop/land wire events - ballistic arc adoption / seat correction. */
@@ -514,7 +519,7 @@ export class Deployables {
       // origin and reads as a broken kiosk, and the anchor pillar owns
       // the vertical slack either way (user 2026-12-16).
       if (pod.kind !== 'drone' && pod.kind !== 'watersphere' && pod.kind !== 'invstation') {
-        const sn = pod.kind === 'pad' ? structureNormalAt(pod.pos.x, pod.pos.y, pod.pos.z, _sn) : null;
+        const sn = pod.kind === 'pad' || pod.kind === 'medkit' ? structureNormalAt(pod.pos.x, pod.pos.y, pod.pos.z, _sn) : null;
         seated.group.quaternion.setFromUnitVectors(_UP, sn ?? n);
       }
       seated.group.scale.setScalar(1); // snap any unfolding tail to done
@@ -814,6 +819,7 @@ export class Deployables {
   hopperShot(id: number, owner: string, vx: number, vy: number, vz: number): void { this.remotes.hopperShot(id, owner, vx, vy, vz); }
   remoteMineBoom(id: number, pos: { x: number; y: number; z: number }): void { this.remotes.mineBoom(id, pos); }
   padBoing(id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }): void { this.remotes.padBoing(id, pos, n); }
+  medkitUse(id: number, pos: { x: number; y: number; z: number }, pid: string, left: number): void { this.remotes.medkitUse(id, pos, pid, left); }
   /** Channel flare on whichever visual owns the wire id - own plants
    *  live in the local items list, everyone else's in the replica map. */
   invChannel(id: number, active: boolean): void {

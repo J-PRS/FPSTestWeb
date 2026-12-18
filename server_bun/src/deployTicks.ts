@@ -58,6 +58,9 @@ export function tickDrone(r: RoomDeployables, d: Deployed, dt: number): void {
       if (p.isDead || pid === d.owner) {continue;}
       if (dTeam && p.team === dTeam) {continue;}
       if (p.protectedUntil > simNow()) {continue;}
+      // The escort drone is sensor-guided too - blind to cloak like the
+      // sentryFoe gate, reopened only by the target's own gunfire.
+      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -153,6 +156,39 @@ export function tickPad(r: RoomDeployables, d: Deployed, _dt: number): void {
         pos: { x: d.pos.x, y: d.pos.y, z: d.pos.z },
         nx: dv.x / sp, ny: dv.y / sp, nz: dv.z / sp,
       }) as ServerMessage);
+    }
+  }
+
+  /** Medkit dock: fireCd doubles as the arm timer, then as the charge
+   *  regen clock - while it reads <= 0 a charge is materialized and the
+   *  grab scan runs. First friendly hurt body in the sphere takes it:
+   *  flat chargeHeal hp, one charge spent, regen starts; a pileup queues
+   *  on the regen clock because only one charge exists at a time.
+   *  Teamless rooms mean owner-only (same reading as the jammer). The
+   *  full-HP refusal is the hog gate: consuming IS being hurt. Dry after
+   *  the last charge - a silent removal, the dock is spent not killed. */
+export function tickMedkit(r: RoomDeployables, d: Deployed, dt: number): void {
+    d.fireCd -= dt;
+    if (d.fireCd > 0) {return;}
+    const def = DEPLOY_ITEMS.medkit;
+    const tr2 = def.triggerDist! * def.triggerDist!;
+    const dTeam = r.teamOf(d);
+    for (const [pid, p] of r.room.players.getAllPlayers()) {
+      if (p.isDead) {continue;}
+      if (dTeam === undefined ? pid !== d.owner : p.team !== dTeam) {continue;}
+      if (p.health >= p.maxHealth) {continue;}
+      const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
+      if (dx * dx + dy * dy + dz * dz >= tr2) {continue;}
+      healPool(p, def.chargeHeal!);
+      p.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
+      d.medkitCharges = (d.medkitCharges ?? def.charges!) - 1;
+      const left = d.medkitCharges;
+      r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'medkitUse', 'id', d.id, {
+        pos: { x: d.pos.x, y: d.pos.y, z: d.pos.z }, pid, left,
+      }) as ServerMessage);
+      if (left <= 0) { r.remove(d.id); return; }
+      d.fireCd = def.chargeRegenS!;
+      return;
     }
   }
 
@@ -440,6 +476,9 @@ export function tickTurret(r: RoomDeployables, d: Deployed, dt: number): void {
       if (p.isDead || pid === d.owner) {continue;}
       if (dTeam && p.team === dTeam) {continue;}
       if (p.protectedUntil > simNow()) {continue;}
+      // The escort drone is sensor-guided too - blind to cloak like the
+      // sentryFoe gate, reopened only by the target's own gunfire.
+      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -469,6 +508,9 @@ export function tickCg(r: RoomDeployables, d: Deployed, dt: number): void {
       if (p.isDead || pid === d.owner) {continue;}
       if (dTeam && p.team === dTeam) {continue;}
       if (p.protectedUntil > simNow()) {continue;}
+      // The escort drone is sensor-guided too - blind to cloak like the
+      // sentryFoe gate, reopened only by the target's own gunfire.
+      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -498,7 +540,14 @@ const SENTRY_KNOCKBACK = DEPLOY_ITEMS.baseturret.knockback!;
 function sentryFoe(d: Deployed, dTeam: string | undefined, pid: string, p: PlayerState): boolean {
   if (p.isDead || pid === d.owner) {return false;}
   if (dTeam && p.team === dTeam) {return false;}
-  return p.protectedUntil <= simNow();
+  if (p.protectedUntil > simNow()) {return false;}
+  // Sensor-guided weapons can't see cloak - same predicate the pulse
+  // sensor uses. Only his own shots re-open him for SHOOT_REVEAL_S.
+  // Without this a turret's tracers converging on thin air leak the
+  // cloaked position the wire protocol works to hide. Proximity MINES
+  // deliberately keep their dumb trigger - area denial isn't sensing.
+  if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {return false;}
+  return true;
 }
 
 // Nearest living non-owner non-teammate in range with clear LOS from

@@ -227,6 +227,14 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         { name: 'owner', wire: 'str', channel: 'edge' },
         { name: 'pos', wire: 'vec3', channel: 'sim' },
       ],
+      // Medkit dock charge consumed - pid names the healed body (pickup
+      // flash + gulp sfx), left is the server's charges-remaining truth
+      // so the orb replica never drifts from the dispenser's economy.
+      medkitUse: [
+        { name: 'pos', wire: 'vec3', channel: 'sim' },
+        { name: 'pid', wire: 'str', channel: 'edge' },
+        { name: 'left', wire: 'num', channel: 'edge' },
+      ],
       // Jump pad discharge - the whoosh/dust burst rides the launch
       // direction so the blast reads along the body's actual arc.
       padBoing: [
