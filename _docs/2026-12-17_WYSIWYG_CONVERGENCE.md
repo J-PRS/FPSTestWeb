@@ -1913,3 +1913,61 @@ The shooting/networking campaign is measurably complete. Remaining
 work is parallel-owned (volatile lane) or measurement-harness quality
 (headless rAF gaps make deep-tier censuses inherently noisy - a
 headed-mode census rig would sharpen every future verdict).
+
+## Postscript 36 - victim-feedback lane: a TRUE positive surfaces (2026-12-18)
+
+The vitals canary work (parallel-landed as c30cbaa85/63633088d/4658d36e7
+- adaptive reorder window, monotone hp adoption, late-explain telemetry)
+turned the victim-feedback noise floor into a real measurement, and the
+first clean census (`wanwtprobe.ts 120`, iso harsh 125ms+80j+3%,
+`_scratch/iso_verify2.out`) convicted a genuine defect:
+
+```
+hitvis: dropFired=10 dropLate=0 dropLateMax=0ms
+yourHealth dropped hp 125 -> 105 -> 45 -> 20 -> 5 (windows 614-696ms)
+"Local player hit for" logs in census: 0
+"binary wid event orphaned" (hit kind): 0
+```
+
+The elimination chain, each step evidenced:
+
+1. Not reorder: zero late explanations in 4s windows (dropLate=0) -
+   hit edges never arrive AT ALL, however long you wait.
+2. Not wid-roster orphaning: zero `wid event orphaned` rows of hit
+   kind - the edges are not expiring in the pending queue; they never
+   reach the client in any form.
+3. Not echo-disorder manufacturing the drops: the monotone-adoption
+   gate was live in this build; stale echoes cannot write health
+   backwards anymore. The health descent is real server-side damage.
+4. Hit edges flow fine for OTHER victims: 30 victimProxScan ghost-hit
+   warns on bot targets in the same census - the lane decodes; only
+   edges targeting the LOCAL seat are absent.
+
+Verdict: damage the server applies to the local player produces no
+playerHit edge reaching that player at harsh tier - victim-side hit
+feedback (damage arc, hurt sfx, directional feedback) is silently
+absent exactly when network conditions are worst. This is a true
+anti-WYSIWYG defect in the victim-feedback lane, not measurement noise.
+
+### Suspect ranking for the next investigator
+
+1. Server binary hit emission: `encodeHit` needs the victim's wid -
+   if owner-wid minting for human seats lags or churns at degraded
+   tiers (see 026a64552 echo exact owner roster admission), the binary
+   encode fails and the fallback path is the suspect interface. Check
+   what happens when wireHit returns false at harsh tier - does the
+   JSON fallback actually broadcast?
+2. The seq-dedupe on volatile hit copies: dupe=25 in the same census -
+   if the monotone seq is shared across victims, reordered copies of
+   DIFFERENT hits can mask each other; check the dedupe key scope.
+3. pendingWidEvents pre-seed parking: ttl 1500ms post-seed - hits
+   during the first seconds after join would expire silently as
+   orphans... except orphans log, and there are zero. Eliminated but
+   kept for completeness.
+
+### Interim state of the canary itself
+
+The adaptive window + monotone adoption + late-explain telemetry are
+landed and unit-tested (vitalsLiveness 10/10). The canary now means
+what it says: a fire IS damage the victim never learned about. Every
+future census reads victim-feedback health directly off dropFired.
