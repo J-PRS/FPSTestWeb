@@ -109,7 +109,7 @@ export class BlastVariants {
       this.h.spawnGroundRing(pos, mult * 0.7, terrain, staticRing);
       return true;
     }
-    if (vfx === 'impact') {
+    if (vfx === 'impact' || vfx === 'impactTipped') {
       // Impact nade - a 60-direct contact warhead, NOT a repeater tick:
       // full-power concussion snap in a tight envelope (user 2026-12-17:
       // the shared 'bolt' half-size recipe read as a joke). The identity
@@ -118,7 +118,7 @@ export class BlastVariants {
       // comes apart. mult already carries the AoE-honest sizeScale, so
       // dome/ring reach tracks the damage edge like every blast here.
       this.h.spawnFlash(pos, mult);
-      this.impactNade(pos, mult, directHit);
+      this.impactNade(pos, mult, directHit, vfx === 'impactTipped');
       this.h.allocShock(pos, 0xFF_FF_FF, 0.28, 4.5 * mult * 0.8, 0.4);
       this.h.allocShock(pos, this.h.hasTint ? this.h.tint : 0x44_FF_EE, 0.45, 6 * mult * 0.8, 0.55);
       this.electricSparks(pos, mult);
@@ -496,7 +496,7 @@ export class BlastVariants {
    *  white-teal core, dark gunmetal slabs tumbling out on hard arcs, and
    *  molten chips off the freshly cracked faces. Concussion reads as
    *  speedlines: dense fast fan, gone in a third of a second. */
-  private impactNade(pos: THREE.Vector3, mult: number, directHit: boolean): void {
+  private impactNade(pos: THREE.Vector3, mult: number, directHit: boolean, tipped = false): void {
     const dh = directHit ? 1.2 : 1;
     this.h.spawnBurst(pos, { // white-teal hot core - the blast heart
       count: 30, countMult: mult,
@@ -536,6 +536,17 @@ export class BlastVariants {
       gravity: -14,
       r1: 0.5, g1: 1, b1: 0.92, r2: 0.15, g2: 0.5, b2: 0.45, kind: 'glow', stagger: 0.07,
     });
+    if (tipped) {
+      this.h.spawnBurst(pos, { // chunky embers - mass near the core; speed x life stays inside the 5m damage edge
+        count: 24, countMult: mult,
+        elvBase: 0.2, elvSpan: Math.PI,
+        spdMin: 5, spdMax: 16, spdBoost: dh, vy: 4,
+        lifeMin: 0.18, lifeVar: 0.08, lifeBoost: 1,
+        sizeMin: 0.12, sizeVar: 0.13, sizeBoost: 1,
+        gravity: -22,
+        r1: 1, g1: 0.9, b1: 0.55, r2: 1, g2: 0.45, b2: 0.1, kind: 'glow', stagger: 0.05,
+      });
+    }
   }
 
   private electricSparks(pos: THREE.Vector3, mult: number): void {

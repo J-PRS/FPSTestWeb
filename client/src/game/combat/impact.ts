@@ -795,6 +795,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
   const bloom = p.directHit ? directHitAoeBonus(weaponType) : 1;
   const tipStats = tipWt === undefined ? undefined : getWeaponStats(tipWt);
+  const tipCfg = tipWt === undefined ? undefined : getProjectileConfig(tipWt);
 
   // Untracked client-local children (cluster bomblets) skip the claim -
 
@@ -864,11 +865,11 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
     sendAOE,
 
-    explosionTint: (tipWt === undefined ? undefined : getProjectileConfig(tipWt)?.damageColor) ?? p.config.damageColor,
+    explosionTint: tipCfg?.damageColor ?? p.config.damageColor,
 
     // The recipe is the tip's too - weaponType stays the host's for
     // attribution, so blastFx's config lookup alone would never find it.
-    vfx: tipWt === undefined ? undefined : getProjectileConfig(tipWt)?.vfx,
+    vfx: tipCfg?.vfx === 'impact' ? 'impactTipped' : tipCfg?.vfx,
 
       vfxRadius: (tipStats === undefined ? p.explosionRadius : tipStats.aoeRadius * AOE_VFX_SCALE) * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1), // dome/ring/scorch track the damage edge - an unscaled paint read as a blast far outside the real aoe under sharpshooter
 
@@ -931,7 +932,9 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
   const wakeOnly = !p.directHit && Boolean(p.hitBall || p.hitPlayerId);
   const toned = wakeOnly && (p.config === DISC_CONFIG || p.config === BOLT_CONFIG);
   const sizeScale = (tipCfg?.explosionRadius ?? p.explosionRadius) / EXPLOSION_VFX_RADIUS * (toned ? 0.55 : 1);
-  deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, p.directHit, p.age, deps.lazyTerrain(), sizeScale, tipCfg?.damageColor ?? p.config.damageColor, toned ? 'bolt' : (tipCfg?.vfx ?? p.config.vfx)));
+  const tipVfx = tipCfg?.vfx === 'impact' ? 'impactTipped' : tipCfg?.vfx;
+  const vfxKind = toned ? 'bolt' : (tipVfx ?? p.config.vfx);
+  deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, p.directHit, p.age, deps.lazyTerrain(), sizeScale, tipCfg?.damageColor ?? p.config.damageColor, vfxKind));
 
   // burstShards: the ball comes APART in the blast - a spherical shard
   // burst on top of the dome so the shell's mass visibly goes somewhere.
