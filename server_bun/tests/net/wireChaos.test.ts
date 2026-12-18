@@ -40,9 +40,11 @@ describe('netcode chaos: wire layer', () => {
     expect(cm.reclaimGap).toBe(0);
   });
 
-  it('dead-lane uplink stall nudges do not replay into the replacement lane', () => {
+  it('dead-lane nudges and superseding world pictures do not replay into the replacement lane', () => {
     const cm = new ConnectionManager();
-    cm.sendToPlayer('a', { type: 'uplinkStall' } as ServerMessage);
+    for (const type of ['uplinkStall', 'intel', 'projRoster', 'snapshot', 'ballRoster', 'crawlRoster', 'pickupRoster']) {
+      cm.broadcast({ type } as ServerMessage);
+    }
     cm.broadcast({ type: 'chat', playerId: 'x', text: 'truth' } as ServerMessage);
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
