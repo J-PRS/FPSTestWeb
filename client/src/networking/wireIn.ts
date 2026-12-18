@@ -628,7 +628,7 @@ this.handlerThrows += 1;
       // NOT lastHealthEventAt: the vitals echo is continuous 2Hz state,
       // not edge traffic - stamping it would hold the liveness freshness
       // gates closed forever (they exist to detect reordering EDGES).
-      this.h.onYourHealth?.(data.health, data.armor, data.dead, data.pos);
+      this.h.onYourHealth?.(data.health, data.armor, data.dead, data.pos, data.serverMs);
     },
     yourCharge: (data): void | undefined => this.h.onYourCharge?.(data.charge),
     yourAmmo: (data): void | undefined => this.h.onYourAmmo?.(data.ammo, data.at),

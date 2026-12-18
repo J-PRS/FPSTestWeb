@@ -60,6 +60,9 @@ export interface StateDebugContext {
    *  the shared world yet; server hash/snapshot omit it in the same window. */
   localAdmitted?: () => boolean;
 
+  /** Server tick-ms of the newest divergent owner-vitals liveness claim. */
+  localVitalsMs?: () => number | undefined;
+
   /** HUD death overlay/visibility - the local liveness heal mirrors the
    *  respawn edge's HUD writes. Optional: devTools ctx has no HUD. */
   hud?: { hide(): void; show(): void; setDeathOverlay(on: boolean): void };
@@ -402,6 +405,21 @@ function noteEchoRace(id: string, isDead: boolean, health: number | undefined, n
 
 
 
+
+function hashFresh(timestamp: number, tick: number, serverNow: number | undefined, lastTickSeq: number): boolean {
+  const hashAgeMs = serverNow === undefined || !Number.isFinite(timestamp) ? undefined : serverNow - timestamp;
+  const tickLag = lastTickSeq >= 0 ? lastTickSeq - tick : undefined;
+  return (hashAgeMs === undefined || hashAgeMs <= 1000) && (tickLag === undefined || tickLag <= 20);
+}
+
+function causalContamination(events: readonly { type: string; serverMs?: number }[], vitalsMs: number | undefined, hashTickMs: number): { type: string; serverMs?: number } | undefined {
+  const newer = events.find((e) => e.serverMs !== undefined && e.serverMs >= hashTickMs);
+  const vitalsNewer = vitalsMs !== undefined && vitalsMs >= hashTickMs;
+  if (newer === undefined && !vitalsNewer) {return undefined;}
+  return vitalsNewer && (newer?.serverMs ?? -1) <= (vitalsMs ?? -1)
+    ? { type: 'vitals', serverMs: vitalsMs }
+    : newer;
+}
 
 function playerHashMismatchNote(ctx: StateDebugContext, networkManager: NetworkManager, allPlayers: Map<string, { isDead: boolean }>, tick: number): string {
   let deadRows = 0;
@@ -1687,24 +1705,22 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     const serverNow = networkManager.serverNowMs();
     const hashAgeMs = serverNow === undefined || !Number.isFinite(timestamp) ? undefined : serverNow - timestamp;
     const tickLag = networkManager.lastTickSeq >= 0 ? networkManager.lastTickSeq - tick : undefined;
-    if ((hashAgeMs === undefined || hashAgeMs <= 1000) && (tickLag === undefined || tickLag <= 20)) {
-      // Positions are outside the wire hash, but health/liveness still need
-      // causal freshness: a volatile hit can overtake this reliable hash and
-      // legitimately mutate state the hash predates. That is newer truth,
-      // not divergence, so validation would convict progress itself.
-      const hashTickMs = tick * SERVER_TICK_MS;
-      const newer = networkManager.recentEvents().find((e) => e.serverMs !== undefined && e.serverMs >= hashTickMs);
-      if (newer === undefined) {return false;}
-      hashCausalSkips += 1;
-      stateHashDiag.causal += 1;
+    if (!hashFresh(timestamp, tick, serverNow, networkManager.lastTickSeq)) {
+      hashStaleCount += 1;
+      stateHashDiag.stale += 1;
       playerHashStreak = 0;
-      logger.debug(`[StateHash] causally contaminated hash skipped tick=${tick} event=${newer.type}@${newer.serverMs} skips=${hashCausalSkips}`);
+      logger.debug(`[StateHash] stale hash skipped tick=${tick} age=${hashAgeMs === undefined ? '?' : Math.round(hashAgeMs)}ms lag=${tickLag ?? '?'} stale=${hashStaleCount}`);
       return true;
     }
-    hashStaleCount += 1;
-    stateHashDiag.stale += 1;
+    // Positions are outside the wire hash, but liveness still needs causal
+    // freshness: a volatile hit or owner-vitals echo can overtake this
+    // reliable hash and legitimately mutate state the hash predates.
+    const cause = causalContamination(networkManager.recentEvents(), ctx.localVitalsMs?.(), tick * SERVER_TICK_MS);
+    if (cause === undefined) {return false;}
+    hashCausalSkips += 1;
+    stateHashDiag.causal += 1;
     playerHashStreak = 0;
-    logger.debug(`[StateHash] stale hash skipped tick=${tick} age=${hashAgeMs === undefined ? '?' : Math.round(hashAgeMs)}ms lag=${tickLag ?? '?'} stale=${hashStaleCount}`);
+    logger.debug(`[StateHash] causally contaminated hash skipped tick=${tick} event=${cause.type}@${cause.serverMs} skips=${hashCausalSkips}`);
     return true;
   };
 

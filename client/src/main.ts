@@ -76,7 +76,7 @@ import type { SoloConquest } from './game/soloConquest.js';
 import { MODES , type ModeId, TEAM_COLORS } from '../../shared/teams.js';
 import { noteObjectBirth } from './core/compileHook.js';
 import { firstTerrain, probeBootMap, bootPrimeTerrain, bootPrimedPreset, bootApplySavedMap, armSessionVeil, type MapSnapshot } from './game/net/world.js';
-import { vitalsAdmission } from './game/net/vitals.js';
+import { vitalsAdmission, vitalsLivenessServerMs } from './game/net/vitals.js';
 
 import { resolveMapSpec, parseMapSpecJson, type MapSpec } from '../../shared/mapSpec.js';
 import { seatKits } from '../../shared/structKits.js';
@@ -1505,6 +1505,7 @@ init().then(async (): Promise<void> => {
     projectiles: world.projectiles,
     getLastSentPos: remotes.getLastSentPos,
     localAdmitted: vitalsAdmission,
+    localVitalsMs: vitalsLivenessServerMs,
     world,
     teamBots: (): TeamBots | null => teamBots,
     viewModel,
