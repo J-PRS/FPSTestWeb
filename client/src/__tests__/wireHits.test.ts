@@ -104,4 +104,25 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     expect(row.d).toBeLessThan(3);
     expect(row.sc).toContain('ro0.0');
   });
+
+  it('detonations truth-snap while planted corpses keep continuity', async (): Promise<void> => {
+    const h = makeDeps();
+    const spawn = async (id: string, shot: string): Promise<any> => {
+      feed(h.nm, {
+        type: 'projectileCreated', projectileId: id, ownerId: 'BOT-X',
+        position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
+        weaponType: 0, age: 0.2, shotId: shot,
+      } as unknown as ServerMessage);
+      const shell = h.world.projectiles.find((p: any): boolean => p.shotId === shot) as any;
+      shell.renderOffset.set(4, 0, 0);
+      shell.rendered.copy(shell.pos).add(shell.renderOffset);
+      return shell;
+    };
+    const boom = await spawn('sp-56', 'pull-56');
+    feed(h.nm, { type: 'projectileDestroyed', projectileId: 'sp-56', position: { x: 0.5, y: 5, z: 0.5 }, age: 0.4 } as unknown as ServerMessage);
+    expect(boom.renderOffset.length()).toBe(0);
+    const planted = await spawn('sp-57', 'pull-57');
+    feed(h.nm, { type: 'projectileDestroyed', projectileId: 'sp-57', position: { x: 0.5, y: 5, z: 0.5 }, age: 0.4, planted: true } as unknown as ServerMessage);
+    expect(planted.renderOffset.length()).toBeGreaterThan(0);
+  });
 });
