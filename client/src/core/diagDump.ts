@@ -69,9 +69,11 @@ export const stateHashDiag = {
   cooldown: 0,
   stale: 0,
   causal: 0,
+  warmup: 0,
   desync: 0,
   combatLag: 0,
   noDiff: 0,
+  lastMismatch: '',
 };
 
 /** Chrome-only JS heap gauge - absent in Firefox/Safari, so the line
@@ -568,7 +570,7 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // Netcode census - corrections/claim verdicts answer "why did it
   // rubberband / why didn't that hit land" before the row dumps.
   lines.push(...netProbeLines());
-  lines.push(`statehash: chk=${stateHashDiag.checks} mm=${stateHashDiag.mismatches} transient=${stateHashDiag.transient} req=${stateHashDiag.requests} playerReq=${stateHashDiag.reqPlayer} objReq=${stateHashDiag.reqObject} cool=${stateHashDiag.cooldown} stale=${stateHashDiag.stale} causal=${stateHashDiag.causal} desync=${stateHashDiag.desync} combatLag=${stateHashDiag.combatLag} noDiff=${stateHashDiag.noDiff}`);
+  lines.push(`statehash: chk=${stateHashDiag.checks} mm=${stateHashDiag.mismatches} transient=${stateHashDiag.transient} req=${stateHashDiag.requests} playerReq=${stateHashDiag.reqPlayer} objReq=${stateHashDiag.reqObject} cool=${stateHashDiag.cooldown} stale=${stateHashDiag.stale} causal=${stateHashDiag.causal} warm=${stateHashDiag.warmup} desync=${stateHashDiag.desync} combatLag=${stateHashDiag.combatLag} noDiff=${stateHashDiag.noDiff} last=${stateHashDiag.lastMismatch || '-'}`);
   // Prediction-parity ledger - misses where wire truth disagreed with a
   // local prediction (blast echoes, pickup rests, unprompted shoves).
   lines.push(...parityLines());
