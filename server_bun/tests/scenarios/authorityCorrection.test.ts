@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, firstPlayer } from './harness.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
-import type { Vec3 } from '../../src/types.ts';
 
 // Authority mode: the move shadow IS the position truth - a divergent
 // report earns the client a correction carrying the sim's state.
@@ -34,11 +33,16 @@ describe('scenario: move-authority corrections', () => {
       type: 'position', position: { x: 5, y: 31, z: 0 },
       velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, seq: 2, inputSeq: 2,
     } as never);
+    // Way-1 pilot (2026-12-18): continuous-motion divergence RESEATS the
+    // shadow instead of correcting - the report step (5m) is sub-severe,
+    // so the split is stale-shadow artifact, not teleport evidence. The
+    // correction path only survives for step-function jumps and large
+    // unexplained offsets. No snap ships, and the shadow now sits on the
+    // report - that feedback is what keeps small divergences from
+    // freezing into permanent offsets.
     const corr = sent.filter((m) => m.type === 'correction');
-    expect(corr.length).toBe(1);
-    const c = corr[0] as { position: Vec3; inputSeq: number };
-    expect(c.position.x).toBeCloseTo(0, 5); // corrected to where the sim says they are
-    expect(c.inputSeq).toBeDefined(); // replay anchor for the client's rollback
+    expect(corr.length).toBe(0);
+    expect(room.moveSim.simState(p.id)?.pos.x).toBeCloseTo(5, 5);
   });
 
   it('a stale-epoch report (pre-respawn replay) is not judged', () => {

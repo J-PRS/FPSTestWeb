@@ -254,17 +254,18 @@ export class MoveClaims {
     // 0.050s'). While grace runs the anchor stays pinned at the
     // corrected position: post-snap reports measure small honest
     // deltas, stragglers stay tolerated by the grace itself.
-    const inGrace = now < player.correctionGraceUntil;
-    // The pin alone was half the fix and looped worse (isofinal spec
-    // regression: corr=40 vs the zero-correction baseline): a skiing
-    // player covers 20-38m inside one grace window legitimately, so a
-    // frozen anchor reads that ordinary motion as a jump the moment
-    // grace expires - reject, reseat, re-freeze, forever. Distance-gate
-    // instead: during grace the anchor follows reports that stay NEAR
-    // the anchor (post-snap truth walking forward per-report), while far
-    // stragglers (the pre-correction trajectory, tens of meters off by
-    // definition) cannot drag it backwards. Below meaningful echo
-    // distances but far above per-report movement at any legit speed.
+    // Grace reseed is UNCONDITIONAL again (2026-12-18): the distance
+    // gate could never catch up after a server-ordered teleport - post-
+    // respawn reports cluster at the spawn and never come within 10m of
+    // the pre-death anchor, so the instant grace expired the next report
+    // measured the full respawn distance as fresh 'speed' and rejected
+    // (isoway1f: sim == report exactly, anchor 144m behind - the client
+    // was honest, the anchor was a fossil). Grace never rejects anyway,
+    // so following the stream costs nothing; what matters is where the
+    // anchor sits when grace ENDS, and the end-of-grace stream is the
+    // post-snap trajectory. Stragglers dragging it backward mid-grace
+    // is the lesser evil now that verdict-before-reseed keeps a reject
+    // from poisoning anything.
     // Verdict BEFORE reseed (2026-12-18): reseeding first meant a
     // REJECTED far report dragged the anchor onto the rejected position
     // - the next legit report then measured the full snap distance
@@ -272,7 +273,7 @@ export class MoveClaims {
     // positions forever. That is the self-sustaining half of the echo
     // loop. Only accepted reports may move the anchor.
     const accept = this.speedVerdict(playerId, player, { dist, dt, speed }, now, msg);
-    if (accept && (!inGrace || dist < 10)) {
+    if (accept) {
       player.lastPosCheckPos.x = msg.position.x;
       player.lastPosCheckPos.y = msg.position.y;
       player.lastPosCheckPos.z = msg.position.z;
