@@ -73,7 +73,7 @@ const VOLATILE_TYPES = new Set([
 // the roster/snapshot frames are superseding world pictures: the reclaim's
 // fresh worldState is the only copy that can be true, so replaying a
 // seconds-old one is pure visual pollution.
-const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState', 'uplinkStall', 'intel', 'projRoster', 'snapshot', 'ballRoster', 'crawlRoster', 'pickupRoster']);
+const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState', 'uplinkStall', 'intel', 'projRoster', 'snapshot', 'ballRoster', 'crawlRoster', 'pickupRoster', 'deployRoster']);
 const VOLATILE_TTL_MS = 3000;
 /** Binary edges whose loss cannot be papered over by a later periodic
  *  state echo. Projectile keyframes intentionally stay absent: they are

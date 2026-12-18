@@ -693,6 +693,7 @@ this.handlerThrows += 1;
     projStick: (data): void | undefined => this.h.onProjStick?.(data.projectileId, data.playerId ?? null, data.off ?? null, data.position ?? null),
     spearCollect: (data): void | undefined => this.h.onSpearCollect?.(data.ownerId, data.position),
     deploySpawn: (data): void | undefined => this.h.onDeploySpawn?.(data.id, data.owner, data.kind, data.pos, data.team),
+    deployRoster: (data): void | undefined => this.h.onDeployRoster?.(data.rows),
     deployGone: (data): void | undefined => this.h.onDeployGone?.(data.id, data.cause),
     deployDown: (data): void | undefined => this.h.onDeployDown?.(data.id, data.kind, data.team, data.respawnS),
     deployUp: (data): void | undefined => this.h.onDeployUp?.(data.id),

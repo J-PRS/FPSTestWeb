@@ -1142,7 +1142,12 @@ export class Room {
     // Deployables join the worldState replay: only edges streamed before,
     // so a mid-game joiner saw a compound it never spawned  -  permanent
     // DEPLOY/flag/pickup hash desyncs until something happened to change.
-    if (ambient) {this.sims.push({ name: 'deploy', tick: (dt): void => this.deployables.tick(dt), worldState: (): ServerMessage[] => this.deployables.snapshot().map((d) => ({ type: 'deploySpawn', id: d.id, owner: d.owner, kind: d.kind, pos: d.pos, team: d.team }) as ServerMessage) });}
+    // Same roster lesson as pickups one block up: the replay is ONE
+    // deployRoster frame, not per-row deploySpawn edges - the client
+    // reconcile reaps replicas whose deployGone it missed (reconnect
+    // blackout, alt-tab), which additive spawns could never remove
+    // (the persistent #id:stranded deploy-hash desync loop).
+    if (ambient) {this.sims.push({ name: 'deploy', tick: (dt): void => this.deployables.tick(dt), worldState: (): ServerMessage[] => [{ type: 'deployRoster', rows: this.deployables.snapshot() }] });}
     // Live shells replay as spawn edges on join/resync: the client purges
     // volatile fx on a rebase, and without the replay nothing reseeds
     // in-flight ordnance - every resync permanently blinded the client to

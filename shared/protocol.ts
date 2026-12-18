@@ -518,6 +518,11 @@ export type ServerMessage =
   // as pickupRoster, applied to the shell population.
   | { type: 'projRoster'; ids: string[] }
   | { type: 'deploySpawn'; id: number; owner: string; kind: DeployKind; pos: Vec3; team?: TeamId }
+  // Authoritative deployable roster replay (resync/snapshot heal) - same
+  // shape as pickupRoster: the client reseats every row AND reaps replicas
+  // the server no longer has; the per-row deploySpawn replay it replaces
+  // could only add, so a missed deployGone stranded the replica forever.
+  | { type: 'deployRoster'; rows: { id: number; owner: string; kind: DeployKind; pos: Vec3; hp?: number; armor?: number; team?: TeamId }[] }
   | { type: 'deployGone'; id: number; cause?: string }
   // Base-asset lifecycle - authored gear goes DOWN (not gone) on death
   // and back UP on respawn/repair; clients paint wreck→live transitions.

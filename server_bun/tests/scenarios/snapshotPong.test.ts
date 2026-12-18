@@ -85,7 +85,12 @@ describe('scenario: ping/snapshot', () => {
     // could never remove.
     const roster = toA.find((m) => m.type === 'pickupRoster') as { rows: { id: number }[] } | undefined;
     expect(roster?.rows.length).toBeGreaterThan(0);
-    expect(toA.some((m) => m.type === 'deploySpawn')).toBe(true);
+    // Deploys replay as one membership-complete roster frame - same
+    // lesson as pickups: additive deploySpawn edges could never reap a
+    // replica whose deployGone the client missed (the persistent
+    // stranded-deploy desync loop).
+    const depRoster = toA.find((m) => m.type === 'deployRoster') as { rows: { id: number }[] } | undefined;
+    expect(depRoster?.rows.length).toBeGreaterThan(0);
   });
 
   it('resync replays the join payload - gameState + local state, requester only', () => {
