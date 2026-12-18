@@ -1,5 +1,116 @@
 #!/usr/bin/env bash
 # Pre-push: fast gate (lint + typecheck). Full gate is `bash _tools/check.sh`.
+# Validate the committed artifact, not unrelated foreign worktree edits: in a
+# shared checkout a dirty file must neither block nor mask the push.
 # Bypass with `git push --no-verify` when needed.
-set -e
-exec bash _tools/check.sh --fastest
+set -euo pipefail
+
+remote_name=${1:-origin}
+mkdir -p _tools/health
+ACTIVE_WT=""
+
+pspath() {
+  local p=$1
+  [[ $p = /* ]] || p="$PWD/$p"
+  cygpath -w "$p" 2>/dev/null | sed "s/'/''/g"
+}
+
+unlink_junction() {
+  local link win
+  link=$1
+  [ -e "$link" ] || return 0
+  win=$(pspath "$link")
+  powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$win' -Force).Delete()" >/dev/null 2>&1 || true
+}
+
+cleanup_worktree() {
+  [ -n "$ACTIVE_WT" ] || return 0
+  unlink_junction "$ACTIVE_WT/node_modules"
+  unlink_junction "$ACTIVE_WT/client/node_modules"
+  unlink_junction "$ACTIVE_WT/server_bun/node_modules"
+  git worktree remove --force "$ACTIVE_WT" >/dev/null 2>&1 || true
+  ACTIVE_WT=""
+}
+trap cleanup_worktree EXIT
+
+is_zero() {
+  [[ "$1" =~ ^0+$ ]]
+}
+
+artifact_matches_primary() {
+  local local_sha=$1
+  [ "$local_sha" = "$(git rev-parse HEAD)" ] || return 1
+  git diff --quiet || return 1
+  git diff --cached --quiet || return 1
+  # Untracked source files can mask a missing committed dependency. Generated
+  # asset/scratch trees outside source roots are irrelevant to the artifact.
+  [ -z "$(git ls-files --others --exclude-standard -- client/src server_bun/src shared | head -1)" ] || return 1
+  return 0
+}
+
+link_node_modules() {
+  local rel link target linkwin targetwin
+  rel=$1
+  link="$ACTIVE_WT/$rel"
+  target="$PWD/$rel"
+  [ -d "$target" ] || return 0
+  [ ! -e "$link" ] || return 0
+  linkwin=$(pspath "$link")
+  targetwin=$(pspath "$target")
+  powershell.exe -NoProfile -Command "New-Item -ItemType Junction -Path '$linkwin' -Target '$targetwin' -Force | Out-Null" >/dev/null
+}
+
+run_artifact_check() {
+  local base=$1 head=$2
+  export CHECK_DIFF_BASE=$base
+  export CHECK_DIFF_HEAD=$head
+  if artifact_matches_primary "$head"; then
+    bash _tools/check.sh --fastest
+    return
+  fi
+
+  ACTIVE_WT=$(mktemp -d _tools/health/prepush.XXXXXX)
+  rmdir "$ACTIVE_WT"
+  git worktree add --detach "$ACTIVE_WT" "$head" >/dev/null 2>&1 || {
+    cat >&2 <<EOF
+pre-push: failed to create an isolated worktree for $head.
+EOF
+    exit 1
+  }
+  link_node_modules node_modules
+  link_node_modules client/node_modules
+  link_node_modules server_bun/node_modules
+  (
+    cd "$ACTIVE_WT"
+    bash _tools/check.sh --fastest
+  )
+  cleanup_worktree
+}
+
+validate_ref() {
+  local local_ref=$1 local_sha=$2 remote_ref=$3 remote_sha=$4 base
+  if is_zero "$local_sha"; then
+    return 0
+  fi
+  if ! is_zero "$remote_sha"; then
+    base=$remote_sha
+  else
+    base=""
+    for candidate in "refs/remotes/$remote_name/master" "refs/remotes/$remote_name/main" origin/master origin/main; do
+      if git rev-parse --verify -q "$candidate" >/dev/null 2>&1; then
+        base=$(git merge-base "$local_sha" "$candidate" 2>/dev/null || true)
+        [ -n "$base" ] && break
+      fi
+    done
+    if [ -z "$base" ]; then
+      echo "pre-push: no merge base for new ref $local_ref; push the first branch with --no-verify after manual validation" >&2
+      exit 1
+    fi
+  fi
+  echo "pre-push: validating $local_ref artifact ${local_sha:0:9} against ${base:0:9}"
+  run_artifact_check "$base" "$local_sha"
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  validate_ref "$local_ref" "$local_sha" "$remote_ref" "$remote_sha"
+done

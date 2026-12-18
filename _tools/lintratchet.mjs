@@ -24,6 +24,8 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
 const WORKTREE = process.argv.includes('--worktree');
+const RANGE_AT = process.argv.indexOf('--range');
+const RANGE = RANGE_AT >= 0 ? [process.argv[RANGE_AT + 1], process.argv[RANGE_AT + 2]] : null;
 const SELFTEST = process.argv.includes('--selftest');
 if (process.env.LINTRATCHET === 'off' && !SELFTEST) {process.exit(0);}
 
@@ -31,7 +33,11 @@ const req = createRequire(new URL('../client/package.json', import.meta.url));
 const ts = req('typescript');
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8' });
-const diffArgs = WORKTREE ? ['diff', 'HEAD'] : ['diff', '--cached'];
+if (RANGE && (!RANGE[0] || !RANGE[1])) {
+  console.error('lintratchet: --range requires BASE HEAD');
+  process.exit(2);
+}
+const diffArgs = RANGE ? ['diff', RANGE[0], RANGE[1]] : WORKTREE ? ['diff', 'HEAD'] : ['diff', '--cached'];
 
 let files = [];
 let changedRanges = new Map();

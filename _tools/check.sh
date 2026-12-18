@@ -41,7 +41,16 @@ if [ "$JSON" -eq 1 ]; then
   trap "rc=\$?; mkdir -p _tools/health; printf '{\"gate\":\"%s\",\"exitCode\":%d,\"mode\":\"$MODE\",\"ts\":\"%s\"}\n' \"\$GATE\" \"\$rc\" \"\$(date -u +%FT%TZ)\" > _tools/health/verdict.json" EXIT
 fi
 
-CHANGED=$(git diff --name-only HEAD -- '*.ts' '*.tsx' | sort -u)
+# Default scope is the mutable worktree. Hooks validating a committed
+# artifact pass CHECK_DIFF_BASE/CHECK_DIFF_HEAD so foreign dirty files in the
+# shared checkout cannot launder into (or falsely block) that artifact.
+RATCHET_MODE=(--worktree)
+if [ -n "${CHECK_DIFF_BASE:-}" ] && [ -n "${CHECK_DIFF_HEAD:-}" ]; then
+  CHANGED=$(git diff --name-only "$CHECK_DIFF_BASE" "$CHECK_DIFF_HEAD" -- '*.ts' '*.tsx' | sort -u)
+  RATCHET_MODE=(--range "$CHECK_DIFF_BASE" "$CHECK_DIFF_HEAD")
+else
+  CHANGED=$(git diff --name-only HEAD -- '*.ts' '*.tsx' | sort -u)
+fi
 if [ -z "$CHANGED" ]; then
   echo "check: no changed ts/tsx files - nothing to verify"
   exit 0
@@ -59,13 +68,17 @@ if [ "$N" -gt 100 ]; then
   exit 1
 fi
 
-# Root cleanliness gates - each first-party root has its own committed
-# index_root.txt. Generated/gitignored entries are excluded; unignored new
-# entries fail until intentionally indexed or moved. Cheap; every check mode.
+# Root cleanliness is a worktree-hygiene gate, not a property of the pushed
+# commit: intentional local runtime roots (.openchamber/assets/server run
+# dirs) never exist in a clean artifact worktree. Artifact validation skips it.
 GATE=rootcheck
-node utils/_rootcheck.mjs
-node utils/_rootcheck.mjs --scope client
-node utils/_rootcheck.mjs --scope server_bun
+if [ -n "${CHECK_DIFF_BASE:-}" ] && [ -n "${CHECK_DIFF_HEAD:-}" ]; then
+  echo "check: artifact range mode - skipping worktree root inventory"
+else
+  node utils/_rootcheck.mjs
+  node utils/_rootcheck.mjs --scope client
+  node utils/_rootcheck.mjs --scope server_bun
+fi
 # shared/ is exempt - it's a flat sim library by design, not a clutter target.
 
 # Moat ratchet - no client->server_bun imports outside the gated P2P
@@ -110,7 +123,7 @@ fi
 # Debt ratchet: fail when the diff touches code carrying lint warnings
 # (function-scoped rules blame the whole function). Same gate pre-commit runs.
 GATE=lintratchet
-node _tools/lintratchet.mjs --worktree || exit 1
+node _tools/lintratchet.mjs "${RATCHET_MODE[@]}" || exit 1
 
 # tsgo (native tsc) is ~3x faster for the same tsconfig; tsc is the fallback.
 GATE=typecheck
