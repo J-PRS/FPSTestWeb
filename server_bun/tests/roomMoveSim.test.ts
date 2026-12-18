@@ -110,15 +110,13 @@ describe('RoomMoveSim', () => {
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 6)).toBeNull();
     // New-epoch seq 7 outruns the consumed watermark (5): the in-flight
     // gap grace (600ms from streak start) defers it. Past the window the
-    // report is judged raw and reads as CONTINUOUS motion (the mutes
-    // broke the repJump chain) - but the wrong-life guard refuses the
-    // adoption: 141m from the resync point at <1.5s is more than any
-    // live client can physically cover, so the corpse straggler can never
-    // resurrect wrong-life truth into the shadow. What fires instead is
-    // a correction pointing at spawn - a harmless nudge for the live
-    // client, which is genuinely there.
+    // report reads as CONTINUOUS motion - but at 141m from the resync
+    // point inside 1.5s it is past the physics bound any live client can
+    // cover, so the wrong-life judgment gate mutes it entirely: no
+    // adoption, no verdict, no noise correction (the live client is at
+    // spawn anyway - a correction there would be pure churn).
     await new Promise((r) => setTimeout(r, 620));
-    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).not.toBeNull();
+    expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 7)).toBeNull();
     // The shadow never adopted the corpse position - truth stays at spawn.
     expect(Math.round(m.simPos('p1')!.x)).toBe(100);
   });
@@ -503,6 +501,45 @@ describe('RoomMoveSim', () => {
     m.reconcile('p1', { x: 1000, y: 0, z: 0 }, 0);
     expect(flagged).toBe(1);
     expect(Math.round(s.pos.x)).toBe(100); // forged jump never reseats
+  });
+
+  test('post-resync jump chain stays seated - a teleport inside the churn still banks', async () => {
+    // cheatprobe regression (2026-12-18, live-verified): the grace phase
+    // used to null the jump anchor even though resync seats it at server
+    // truth - the first post-window judgment measured repJump 0.0, the
+    // continuous cheat reports read as clean motion, and the reseat
+    // ADOPTED the teleported position into world truth: zero refusals on
+    // three memory-write teleports. The chain must stay seated: wrong-
+    // life-window reports past the physics bound mute (they cannot be
+    // live truth), and the first judgment past the window still measures
+    // the step against the spawn-seated anchor - refuse, never adopt.
+    const m = new RoomMoveSim(flat);
+    let flagged = 0;
+    m.onCheat = () => flagged++;
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0); // seed
+    // Server-ordered discontinuity: respawn reseats truth at the origin.
+    m.resync('p1', { x: 0, y: 0, z: 0 }, 0);
+    const s = m.simState('p1')!;
+    // Cheater teleports +150 inside the post-resync window: outside the
+    // physics bound, so the report mutes entirely - no verdict, no
+    // adoption, no chain commit.
+    expect(m.reconcile('p1', { x: 150, y: 0, z: 0 }, 0)).toBeNull();
+    expect(Math.round(s.pos.x)).toBe(0);
+    // Past the window the report stream is continuous FROM the cheat
+    // position - but the chain never went blind: the first judgment
+    // measures the step against the spawn-seated anchor, refuses, and
+    // the correction machinery engages (non-null verdict).
+    await new Promise((r) => setTimeout(r, 1600));
+    expect(m.reconcile('p1', { x: 150, y: 0, z: 0 }, 0)).not.toBeNull();
+    expect(Math.round(s.pos.x)).toBe(0); // dispute suppression: never adopted
+    // Two more discrete hops bank the remaining strikes - serial
+    // teleporters latch the cheat hook even when the first hop hides
+    // inside the resync churn.
+    m.reconcile('p1', { x: 300, y: 0, z: 0 }, 0);
+    m.reconcile('p1', { x: 450, y: 0, z: 0 }, 0);
+    expect(flagged).toBe(1);
+    expect(Math.round(s.pos.x)).toBe(0);
   });
 
   test('speed-scaled tolerance absorbs ski-speed drift but not teleports', () => {

@@ -362,7 +362,7 @@ export class MoveJudge {
    *  discriminator: velocity adoption re-syncs every judged report, so
    *  a zero vgap with large dist means a frozen positional offset the
    *  open-loop design never reclaims - the measured signature so far. */
-  private logDivergence(playerId: string, s: MoveState, pos: Vec3Like, m: { vel: Vec3Like | undefined; dist: number; tol: number; phase: string }): void {
+  private logDivergence(playerId: string, s: MoveState, pos: Vec3Like, m: { vel: Vec3Like | undefined; dist: number; tol: number; phase: string; repJump?: number; repDtMs?: number }): void {
     const { vel, dist, tol, phase } = m;
     const vgap = vel ? dhypot3(vel.x - s.vel.x, vel.y - s.vel.y, vel.z - s.vel.z).toFixed(1) : '?';
     logger.warn('shadow divergence', {
@@ -371,6 +371,7 @@ export class MoveJudge {
       repPos: `${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}`,
       simVel: `${s.vel.x.toFixed(1)},${s.vel.y.toFixed(1)},${s.vel.z.toFixed(1)}`,
       repVel: vel ? `${vel.x.toFixed(1)},${vel.y.toFixed(1)},${vel.z.toFixed(1)}` : '?',
+      repJump: m.repJump?.toFixed(1), repDt: m.repDtMs?.toFixed(0),
       phase,
     });
   }
@@ -470,31 +471,6 @@ export class MoveJudge {
     // then-coast cheater does, and this is what keeps the cheat position
     // out of world truth while strikes accumulate on any further hops.
     if (sh.dispute) {return false;}
-    // Wrong-life guard (2026-12-18): for a short window after a declared
-    // resync, physics bounds how far a LIVE client can be from the resync
-    // point (speed x elapsed + margin, generously tuned for immediate
-    // disc-jumps). A continuous report outside the bound is an in-flight
-    // corpse straggler past the mute window - honest in origin, but
-    // adopting it would resurrect wrong-life truth into the shadow and
-    // the next live spawn report would read as a step, arming a dispute
-    // and yanking the honest client back toward its own corpse. Refuse
-    // adoption without arming anything: the report stream is continuous,
-    // so once the stragglers drain the live spawn reports measure inside
-    // the bound and converge normally.
-    if (sh.resyncPos) {
-      const sinceResync = wallNow() - sh.resyncAt;
-      if (sinceResync < 1500) {
-        const bound = 25 + 100 * (sinceResync / 1000);
-        const rx = pos.x - sh.resyncPos.x, ry = pos.y - sh.resyncPos.y, rz = pos.z - sh.resyncPos.z;
-        if (dhypot3(rx, ry, rz) > bound) {
-          if (wallNow() - (sh.reseatRefLogAt ?? 0) > 1000) {
-            sh.reseatRefLogAt = wallNow();
-            logger.warn('reseat guard-refused', { sinceResync: sinceResync.toFixed(0), off: dhypot3(rx, ry, rz).toFixed(1), bound: bound.toFixed(1) });
-          }
-          return false;
-        }
-      }
-    }
     const adoptDist = dhypot3(pos.x - s.pos.x, pos.y - s.pos.y, pos.z - s.pos.z);
     s.pos = { x: pos.x, y: pos.y, z: pos.z };
     s.onGround = true;
@@ -560,17 +536,17 @@ export class MoveJudge {
     sh.lastReportAt = reportNow;
     s.yaw = yaw; // facing is client truth - sim only needs it for input dir
     const phase = this.gatePhase(sh, reportInputSeq);
-    // Epoch-aware repJump (2026-12-18): muted reports never reach
-    // trackRepJump, so lastRepPos survives from BEFORE whatever the
-    // mute was hiding - a respawn's corpse position, a correction's
-    // pre-snap trajectory. The first judged report after the window
-    // then measures a step against that stale anchor and reads the
-    // SERVER-ORDERED discontinuity as client teleport evidence
-    // (measured: repJump 266 in 88ms across a respawn boundary),
-    // blocking the exact reseat that would heal the divergence. The
-    // jump is only meaningful between consecutively judged reports -
-    // any muted gap breaks the chain, so drop the anchor.
-    if (phase === 'grace' || phase === 'stale-epoch') {sh.lastRepPos = null; sh.dispute = false; return null;}
+    // Muted phases leave the jump anchor untouched: the resync paths
+    // seat it at server truth (moveResync/markReseated), which IS the
+    // correct chain restart - the first post-window report measures its
+    // jump against the reseat point and reads continuous for compliant
+    // clients. Nulling it here (the old epoch-aware fix) blinded the
+    // chain exactly when enforcement needs it live: every correction
+    // nulls the anchor, so a teleport's step evidence can never be
+    // measured inside the correction-grace churn the teleport itself
+    // generates (cheatprobe 2026-12-18: repJump 0.0 on every divergent
+    // judgment, zero refusals on three memory-write teleports).
+    if (phase === 'grace' || phase === 'stale-epoch') {return null;}
     if (phase === 'seed') {
       applySeed(sh, s, pos, velClamped);
       sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
@@ -585,6 +561,19 @@ export class MoveJudge {
     // the 150m jump is measured-and-discarded, and the next report reads
     // continuous - zero refusals on a memory-write teleport (measured
     // live, cheatprobe 2026-12-18: 3x 150m hops, not one refusal).
+    // Wrong-life judgment gate: inside the post-resync window a report
+    // outside the physics bound cannot be live truth (the client is
+    // physically at or near the reseat point) - it is a dead life's
+    // straggler, muted entirely: no chain commit, no verdict, no
+    // correction. Judging it would fire corrections at positions the
+    // live client never stood in and measure corpse-side jumps as steps.
+    if (sh.resyncPos) {
+      const sinceResync = reportNow - sh.resyncAt;
+      if (sinceResync < 1500) {
+        const bound = 25 + 100 * (sinceResync / 1000);
+        if (dhypot3(pos.x - sh.resyncPos.x, pos.y - sh.resyncPos.y, pos.z - sh.resyncPos.z) > bound) {return null;}
+      }
+    }
     const repJump = sh.lastRepPos ? dhypot3(pos.x - sh.lastRepPos.x, pos.y - sh.lastRepPos.y, pos.z - sh.lastRepPos.z) : 0;
     if (noteDefer(sh, phase, reportInputSeq)) {return null;}
     // Judged-to-judged elapsed for the step credit - spans the same
@@ -652,7 +641,7 @@ export class MoveJudge {
     // offset the open-loop design never reclaims.
     if (dist > 20 && reportNow - (sh.divLogAt ?? 0) > 1000) {
       sh.divLogAt = reportNow;
-      this.logDivergence(playerId, s, pos, { vel: v.vel, dist, tol, phase });
+      this.logDivergence(playerId, s, pos, { vel: v.vel, dist, tol, phase, repJump, repDtMs });
     }
 
     // Young-gap reports get corrected like any over-tolerance drift but

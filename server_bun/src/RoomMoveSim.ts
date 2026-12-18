@@ -351,6 +351,12 @@ this.structEpoch += 1;
     // into truth, undying the correction they arrived too late to prevent.
     const p = sh.sim.state.pos;
     sh.resyncPos = { x: p.x, y: p.y, z: p.z };
+    // Seat the jump chain at the correction truth - the post-snap reports
+    // cluster here, so the first post-grace judgment reads continuous for
+    // a compliant client while a re-teleport still steps against a live
+    // anchor (matches the moveResync seating; without it the chain is
+    // blind exactly when the correction churn needs it sharpest).
+    sh.lastRepPos = { x: p.x, y: p.y, z: p.z };
   }
 
   /** Perk swap after track() baked the modifiers - role rebalance pins
