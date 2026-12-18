@@ -540,10 +540,19 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     // most expensive message per byte a client can send. Legit uses are
     // join-time and a rare manual resync.
     limit: { maxCount: 3, windowMs: 5000 },
-    validate: (): { success: true; data: { type: "snapshotRequest"; }; } => {
-      return { success: true, data: { type: 'snapshotRequest' } };
+    validate: (obj): { success: true; data: { type: "snapshotRequest"; why?: "player" | "object" | "manual" }; } => {
+      const why = obj.why === 'player' || obj.why === 'object' || obj.why === 'manual' ? obj.why : undefined;
+      return { success: true, data: { type: 'snapshotRequest', why } };
     },
-    handle: (h, id): void => { h.hb('snapreq'); h.handleSnapshotRequest(id); },
+    handle: (h, id, m): void => {
+      h.hb('snapreq');
+      h.hb(`snapreq.${(m as { why?: string }).why ?? 'legacy'}`);
+      let seat = 'other';
+      if (id.startsWith('nb')) {seat = 'netbot';}
+      else if (id.startsWith('player_')) {seat = 'human';}
+      h.hb(`snapreq.${seat}`);
+      h.handleSnapshotRequest(id);
+    },
   },
 
   // Deliberate respawn - `hold` (the L bind) parks the corpse for

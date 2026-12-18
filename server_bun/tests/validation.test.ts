@@ -46,6 +46,7 @@ describe('validateMessage coverage', () => {
       ['shotFired', { shotId: 's1', pos: { x: 1, y: 32, z: 0 } }, ['shotId', 'pos']],
       ['aoeShot', { projectileId: 'proj_2', excludeTargetId: 'p2', power: 1, directHit: true }, ['projectileId', 'excludeTargetId', 'power', 'directHit']],
       ['inputMove', { seq: 9 }, ['seq']],
+      ['snapshotRequest', { why: 'player' }, ['why']],
       ['creatureHit', { kx: 0, ky: 0.5, kz: 0.86 }, ['kx', 'ky', 'kz']],
       ['switchRoom', { room: 'duel', mode: 'dm', map: 'arena', bots: 4 }, ['room', 'mode', 'map', 'bots']],
     ];

@@ -197,6 +197,7 @@ export class NetworkManager {
   /** Server's jump pad discharged - launch FX only; the body's new
    *  velocity arrives through the normal sim/impulse channel. */
   public onPadBoing: ((id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }) => void) | null = null;
+  public onMedkitUse: ((id: number, pos: { x: number; y: number; z: number }, pid: string, left: number) => void) | null = null;
   public onInvUse: ((id: number, pid: string, pos: { x: number; y: number; z: number }, durS: number) => void) | null = null;
   public onInvBreak: ((id: number, pid: string) => void) | null = null;
   public onInvDone: ((id: number, pid: string, cls: string, perk: string, perk2: string) => void) | null = null;
@@ -1707,8 +1708,8 @@ this.sendDrops += 1;
     this.send(msg);
   }
 
-  sendSnapshotRequest(): void {
-    this.send({ type: 'snapshotRequest' });
+  sendSnapshotRequest(why: 'player' | 'object' | 'manual' = 'manual'): void {
+    this.send({ type: 'snapshotRequest', why });
   }
 
   /** Spawn gate: the server holds the body off-world until this lands -

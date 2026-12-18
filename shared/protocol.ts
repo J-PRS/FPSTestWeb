@@ -245,7 +245,7 @@ export type ClientMessage =
   // Tribes flag toss - the carrier hurls the objective along their look
   // dir (teammate hand-off or ditching it away from a collapsing defense).
   | { type: 'throwFlag' }
-  | { type: 'snapshotRequest' }
+  | { type: 'snapshotRequest'; why?: 'player' | 'object' | 'manual' }
   // Roster-fill request: the projRoster heartbeat diff found live shells
   // this client never replicated (spawn edge dropped in an unseated/
   // hidden window, join mid-flight) - the server re-emits their create
@@ -549,6 +549,11 @@ export type ServerMessage =
   // Jump pad discharged - launch FX only; the body's new velocity
   // arrives through the normal sim channel. nx/ny/nz = launch dir.
   | { type: 'padBoing'; id: number; pos: Vec3; nx: number; ny: number; nz: number }
+  // Medkit dock charge consumed - pid names the healed body (burst +
+  // gulp), left is the server's charges-remaining truth so orb replicas
+  // never drift from the dispenser's economy. The heal itself arrives
+  // through the normal health channel.
+  | { type: 'medkitUse'; id: number; pos: Vec3; pid: string; left: number }
   // Inventory station channel edges - invUse pins the user for the
   // channel window, invBreak ends it early with nothing applied,
   // invDone carries the server-installed class/perks for the refit.

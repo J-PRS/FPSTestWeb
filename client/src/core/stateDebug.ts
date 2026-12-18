@@ -1690,7 +1690,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     stateHashDiag.requests += 1;
     if (reason === 'player') {stateHashDiag.reqPlayer += 1;}
     else {stateHashDiag.reqObject += 1;}
-    networkManager.sendSnapshotRequest();
+    networkManager.sendSnapshotRequest(reason);
   };
 
   const objectLaneNeedsReplay = (tick: number, replica: Record<string, { hash: string; fields?: unknown[][] } | undefined> | undefined): boolean =>
