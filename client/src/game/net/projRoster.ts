@@ -11,7 +11,7 @@ import type { Projectile } from '../../projectiles/Projectile.js';
 import type { NetCtx } from './ctx.js';
 import { volatileVisualsSeated } from './resync.js';
 
-type KillFn = (deps: NetCtx['deps'], replica: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined) => void;
+type KillFn = (deps: NetCtx['deps'], replica: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined, hit?: boolean) => void;
 
 export function wireProjRoster(ctx: NetCtx, remoteProjectiles: Map<string, Projectile>, kill: KillFn): void {
   const { deps, networkManager } = ctx;

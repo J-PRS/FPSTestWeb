@@ -9,8 +9,8 @@ import { registerDiag } from '../core/fxDiag.js';
 /** Render-offset provenance. The peak alone cannot distinguish a death
  *  contact snap, an authority reseat, and a deliberate muzzle splice. */
 export const renderOffsetObs = {
-  counts: { birth: 0, echo: 0, keyframe: 0, death: 0 },
-  peaks: { birth: 0, echo: 0, keyframe: 0, death: 0 },
+  counts: { birth: 0, echo: 0, keyframe: 0, death: 0, deathHit: 0 },
+  peaks: { birth: 0, echo: 0, keyframe: 0, death: 0, deathHit: 0 },
 };
 
 export type RenderOffsetCause = keyof typeof renderOffsetObs.counts;
