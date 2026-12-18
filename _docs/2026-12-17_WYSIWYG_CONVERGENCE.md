@@ -1669,3 +1669,37 @@ means the popterrain phantom class (postscript 30) is substantially
 explained by bloom-desynced shells clipping terrain the painted shell
 cleared, NOT by residual birth-position error. The bloom resync pilot
 may close most of the remaining phantom count in one move.
+
+### Postscript 31 addendum - WRONG DIAGNOSIS, corrected same-day: the wt6 outliers are bounce chaos, not bloom
+
+The flak row kills the bloom theory: `burst 9, pelletSpread 0.1` and
+NO bloomMax/spreadBase/bloomRate - flak has no bloom cone at all, so
+bloomAim is a no-op for it and seed desync cannot be the mechanism.
+Re-reading the outlier rows with clear eyes:
+
+- `srvAge 0.10-0.12 vs replica age 0.74-0.93, ce/et 645-818ms` - the
+  echo spent most of a second in transit; the replica free-ran that
+  entire window uncorrected.
+- Flak shards are `terrainBounce, maxBounces 3` - a lobbed shard
+  bounces within the first few hundred ms. The dv 60-112 m/s direction
+  disagreement is POST-BOUNCE divergence: the replica integrated a path
+  that bounced at a different phase than the server shard (or not at
+  all). This is the C6 chaos class verbatim (filed 2026-12-09:
+  "frame-vs-tick stepping differences amplify at terrain contact"),
+  still alive after the fixed-cell grid because grid SIZE parity does
+  not produce grid PHASE parity, and bounce outcomes are chaotic in
+  phase.
+- The amplifier is echo transit: 645-818ms at the moderate tier is the
+  window the replica integrates blind. The volatile-lane keyframe work
+  (parallel session) attacks exactly this window - denser corrections
+  cap the chaos accumulation.
+
+What survives of postscript 31: birthErr 1.0m exactness stands (birth
+chain closed), the bloom-seq fragility analysis stands for weapons
+that DO bloom (chaingun class - bloomSync probes/resyncs in the census
+are real but small), and the census-noise conclusion inverts: the wt6
+outlier pollution is echo-window chaos, so splice numbers will not
+clean up until either echo transit shrinks (volatile lane) or replicas
+stop extrapolating through bounces (the C6 render-behind candidate).
+The phantom popterrain class (postscript 30) is the hit-validity cost
+of the same chaos window - one mechanism, two symptoms.
