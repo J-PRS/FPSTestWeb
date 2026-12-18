@@ -1427,3 +1427,77 @@ congestion bursts inflate ping to 1.7-2.8s, victim positions age,
 rewind depth grows. That is the freshness-cost campaign - the volatile
 lane work is parallel-session territory, and the measurement harness
 (youth/vicCap/rewind census probes) is already in place to verify it.
+
+## Postscript 28 - the projectile birth-time disease, decomposed live (2026-12-18)
+
+The movement chain is silent (corr=0 again, harsh tier 200s, zero failed
+captures), so the census finally isolates the shooting lane's own
+violation: **bind-splice avg 24.9m, along-track 22.5m** - server shells
+are born at the wrong point ALONG their own arc. Not aim error, not
+origin error (lateral only 5.9m): birth-TIME error.
+
+### The decomposition, one probe row
+
+`20.7/15.3m w6 sa362 ce84 la634 bw644 alS20.2 et84 co-380`:
+
+- replica age at bind: **la 634ms**; echo transit: **et 84ms** - so the
+  true uplink transit of the fire claim was ~550ms (634-84)
+- server age at echo stamp: **sa 362ms** - the server's fast-forward
+  measured the same transit as only 362ms
+- the ~190ms shortfall IS the splice: shell speed x 190ms along the arc,
+  and it matches youthAvg -122ms (server shells systematically young)
+  and the clock offset co -380ms (same magnitude, same sign)
+
+Cross-check from the server log the same minutes: `lag window inflated`
+lines show raw 550-2000ms, corrected all the way down, `capped:1`,
+lagMs pinned at a constant 372.7ms - **the anti-forgery cap bites
+exactly when the honest lossy client needs depth**. True transit 550ms,
+granted 362ms: the shell is born 190ms young and stays young for its
+whole life (both sides fly deterministic arcs after birth, so the error
+never heals - it only gets re-measured when the echo re-anchors the
+replica, visibly jerking it ~20m: shellobs jerks=17 own in 200s).
+
+### What this costs the player at 23% loss (blackout-inflated)
+
+- own shells visibly warp ~20m shortly after birth (the echo reseat)
+- phantom=4 all GrenadeLauncher inflight-class: slow shells amplify
+  time error into big positional error; the server shell hits victims
+  the painted arc never contacts
+- unpaid=1, ord=4 - same root, different edges
+
+At moderate loss this is all fine (hitvis GOOD in every moderate
+census) - the disease is congestion-specific, which is exactly the
+degraded-network tier the doctrine says must stay smooth.
+
+### The design fork (next hunt - not started)
+
+The birth-age chain depends on wall-clock synchronization across a
+congested wire: per-claim transit measurement, clock bias correction,
+anti-forgery cap. All three inputs go noisy exactly together. The
+candidate directions, in rough order of ambition:
+
+1. **Cap re-examination** (cheapest): the cap protects against
+   aged-shell spawn cheats (shell born deep into flight = no dodge
+   time). But the arc is deterministic from the muzzle - the cheater
+   can only age, not redirect. The true exposure of a 600-800ms cap
+   may be small, and honest need reaches 550ms+ in blackout tails.
+   Risk: tails beyond cap still diverge; this moves the cliff, doesn't
+   remove it.
+2. **Min-filtered stream anchoring**: movement reports ride the same
+   lane at 30Hz; their client-timestamp vs arrival-time stream gives a
+   continuously filtered transit estimate with far more samples than
+   per-claim measurement. The fire claim's age interpolates from the
+   stream instead of measuring itself. Congestion noise is shared but
+   the filter sees through reordering spikes that poison single claims.
+3. **Input-stream birth anchoring** (the upheaval): the fire claim
+   references the client's input-stream position (seq/sim-time the
+   movement stream already establishes); the server derives birth age
+   from the stream mapping, not wall clocks at all. Retires the whole
+   clock-sync dependency for the projectile lane - the same pattern
+   that closed the movement lane. Cost: protocol change + the stream
+   itself is lossy, needs the same epoch-care the movement lane learned.
+
+Filed here rather than CANDIDATES.md because the evidence chain is
+convergence-doc-native; cross-reference C6 (wire-driven shells) - the
+birth-time disease is upstream of everything C6 measures, and any C6
+pilot should measure splice-before/after as its first falsifier.
