@@ -350,6 +350,22 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(MAX);
   });
 
+  it('unjournaled sequence holes do not inflate reclaimGap', () => {
+    const cm = new ConnectionManager();
+    const ws = new FakeWs('a');
+    cm.register('a', asWs(ws));
+    const MAX = ConnectionManager.JOURNAL_MAX, CHUNK = ConnectionManager.JOURNAL_EVICT_CHUNK;
+    const dropped = CHUNK + 1;
+    for (let i = 0; i < MAX + CHUNK + 1; i++) {
+      cm.broadcast({ type: 'ping', t: i } as ServerMessage); // consumes ev but never journals
+      cm.broadcast({ type: 'chat', playerId: 'x', text: `${i}` } as ServerMessage);
+    }
+    let gap = -1;
+    cm.onReclaimGap = (_pid, missed) => { gap = missed; };
+    cm.replayTo('a', asWs(ws), 0);
+    expect(gap).toBe(dropped);
+  });
+
   it('tick frames shed at backlog while reliable lane still queues', () => {
     const cm = new ConnectionManager();
     const ws = new FakeWs('a');
