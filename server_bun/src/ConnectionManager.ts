@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -33,13 +33,12 @@ const HELD_GRACE_TICKS = 60;
  *  way, so nothing the client could have decoded is lost. */
 const INTRO_DRAIN_FLOOR = 32 * 1024;
 
-/** Drowned-client drain: tick frames shed at 256KB, but reliable frames
- *  (joins, kills, chat, handshakes) queue into the transport buffer
- *  unconditionally -- a reader that never drains parks megabytes of
- *  stale truth per socket with no one watching. Past this mark we start
- *  the clock; a socket still drowned after SLOW_FOR_MS is closed so the
- *  client reconnects through grace instead of buffering seconds-old
- *  state it can never render honestly. */
+/** Drowned-client drain: tick frames shed at 256KB because they are
+ *  superseding state. Durable reliable truth must instead drain or die
+ *  with the socket - silently skipping it inside the window manufactures
+ *  missing joins/leaves/hits while the connection still looks healthy.
+ *  Past this mark we start the clock; a socket still drowned after
+ *  SLOW_FOR_MS is closed so the client reclaims through grace. */
 const DROWN_BYTES = 4 * 1024 * 1024;
 const SLOW_FOR_MS = 5000;
 
@@ -71,6 +70,19 @@ const VOLATILE_TYPES = new Set([
 // journaling it spends roster-sized replay bytes for nothing.
 const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState']);
 const VOLATILE_TTL_MS = 3000;
+/** Binary edges whose loss cannot be papered over by a later periodic
+ *  state echo. Projectile keyframes intentionally stay absent: they are
+ *  superseding refresh state, while spawn/gone/hit are causal facts. */
+const holdsCriticalBinary = (kind: number | undefined): boolean =>
+  kind === WIRE_PROJSPAWN || kind === WIRE_PROJGONE || kind === WIRE_HIT;
+const tickBinaryKind = (kind: number | undefined): boolean =>
+  kind === WIRE_TICK || kind === WIRE_TICK_V1 || kind === WIRE_TICK_V3 || kind === WIRE_TICK_V4 || kind === WIRE_TICK_V5;
+/** Frames worth preserving when a drowned socket's ordered batch is held.
+ *  Ticks and keyframes are superseding refresh state: replaying a hundred
+ *  stale copies after a 5s blackout would manufacture the rubberband the
+ *  hold exists to prevent. Durable JSON/binary facts stay in order. */
+const holdsOutboxFrame = (frame: Uint8Array): boolean =>
+  !tickBinaryKind(frame[1]) && frame[1] !== WIRE_PROJBOUNCE;
 /** Cosmetic lines -- notices, chat, warns. Their truth (scores, roster,
  *  gates) reseeds through the reclaim's gameState; the text itself is
  *  presentation, and replaying it re-fires banners + TTS from a dead
@@ -78,6 +90,10 @@ const VOLATILE_TTL_MS = 3000;
  *  line, an F5 doesn't dump the stale feed. Kill/deploy/flag edges stay
  *  durable -- killCounts ride their deltas with no snapshot echo. */
 const COSMETIC_TTL = new Map<string, number>([['matchNotice', 15_000], ['chat', 15_000], ['serverWarn', 15_000]]);
+/** Broadcast JSON whose loss is undesirable but not world-truth critical.
+ *  Everything outside this set and outside VOLATILE_TYPES is a durable
+ *  lifecycle/edge fact and must drain-or-close rather than silently vanish. */
+const NONCRITICAL_BROADCAST_JSON = new Set(['matchNotice', 'chat', 'serverWarn', 'stateHash']);
 /** FPS_WIRESPY=1 -- emit-time wire forensics (which pids a keepalive/
  *  broadcast actually targets). Hoisted once: env reads on a per-frame
  *  hot path cost a map lookup every send. */
@@ -201,16 +217,33 @@ export class ConnectionManager {
       // so a steady fleet allocates zero outbox objects per tick.
       if (q.length === 0) {continue;}
       const ws = this.connections.get(pid);
-      if (ws && ws.readyState === 1 && ((this.flushCount & 3) !== 0 || this.drownCheck(pid, ws) === 'ok')) {
-        const t0 = process.hrtime.bigint();
-        const status = this.sendWire(pid, ws, q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
-        this.sendsNs += Number(process.hrtime.bigint() - t0);
-        this.sendsCount += 1;
-        if (status === 0) {
-          this.reliableDropped += 1;
-          this.onReliableDropped?.(pid);
-          try { ws.close(1011, 'reliable drop'); } catch { /* already closing */ }
+      if (!ws || ws.readyState !== 1) {q.length = 0; continue;}
+      // A socket already marked drowned must not lose the durable control
+      // events sharing this batch. Hold the whole ordered batch until the
+      // next drain sample; if the socket never drains, the drown clock
+      // closes it and reclaim replays the journal instead of pretending
+      // the frames were delivered. The buffered-byte probe still runs only
+      // every fourth flush - the 5s window does not need 20Hz reads.
+      const marked = ws.data?.slowSince !== undefined;
+      const held = (marked && (this.flushCount & 3) !== 0)
+        || ((this.flushCount & 3) === 0 && this.drownCheck(pid, ws) !== 'ok');
+      if (held) {
+        let w = 0;
+        for (const frame of q) {
+          if (holdsOutboxFrame(frame)) {q[w] = frame; w += 1;}
         }
+        q.length = w;
+        if (w > 0) {this.onReliableHeld?.(pid);}
+        continue;
+      }
+      const t0 = process.hrtime.bigint();
+      const status = this.sendWire(pid, ws, q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
+      this.sendsNs += Number(process.hrtime.bigint() - t0);
+      this.sendsCount += 1;
+      if (status === 0) {
+        this.reliableDropped += 1;
+        this.onReliableDropped?.(pid);
+        try { ws.close(1011, 'reliable drop'); } catch { /* already closing */ }
       }
       q.length = 0;
     }
@@ -288,6 +321,15 @@ export class ConnectionManager {
    *  evaporates. Counted like drowned sockets. */
   reliableDropped = 0;
   onReliableDropped?: (playerId: string) => void;
+  /** Durable reliable frames deferred because their socket is inside the
+   *  short drown window. Dropping them silently manufactures zombies and
+   *  missing lifecycle truth; holding them until drain-or-close preserves
+   *  the same ordered truth TCP would have delivered. */
+  onReliableHeld?: (playerId: string) => void;
+  /** Transient cues intentionally skipped while drowned. Unlike durable
+   *  facts, a seconds-late jump/flash is visual pollution even when it
+   *  eventually arrives. */
+  onVolatileDrowned?: (playerId: string) => void;
 
   /** Raw buffered-amount sample per reliable send -- the room folds it
    *  into a bufMax gauge. Drown only fires past the cap; this surfaces
@@ -297,8 +339,8 @@ export class ConnectionManager {
   /** Reliable-lane sends all funnel through here on the way to a socket.
    *  A transient spike (reclaim replay burst) just starts the clock and
    *  drains under the hysteresis; a dead reader holds the mark and gets
-   *  closed -- skip sending into a socket already past the mark so the
-   *  buffered byte count doesn't balloon while the clock runs. */
+   *  closed. While marked, durable frames wait server-side instead of
+   *  either inflating the transport buffer or vanishing silently. */
   private drownCheck(playerId: string, ws: ServerWebSocket<WebSocketData>): 'ok' | 'drowned' {
     const buffered = (ws as unknown as { getBufferedAmount?(): number }).getBufferedAmount?.() ?? 0;
     // Sockets without a data slot (test mocks) can't carry the mark --
@@ -503,18 +545,34 @@ export class ConnectionManager {
     // depth into the clock instead of the wire. Direct sends hit the
     // transport's datagram sniff instead.
     const t = (msg as { type: string }).type;
+    const ws = this.connections.get(playerId);
+    const marked = ws?.data?.slowSince !== undefined;
+    if (marked && VOLATILE_TYPES.has(t)) {
+      this.onVolatileDrowned?.(playerId);
+      return;
+    }
     if (t !== 'ping' && t !== 'pong' && t !== 'srvPing'
         && (this.collecting || (this.ticksRunning && VOLATILE_TYPES.has(t)))) {
       this.push(playerId, encodeWireJson(f.data));
       wireTx(playerId, f.data.length, f.kind);
       return;
     }
-    const ws = this.connections.get(playerId);
     if (WIRESPY && (msg as { type?: string }).type === 'ping') {
       logger.warn('wirespy pingTick', { playerId, wsFound: Boolean(ws), rs: ws?.readyState });
     }
-    if (ws && ws.readyState === 1 && this.drownCheck(playerId, ws) === 'ok') {
+    if (!ws || ws.readyState !== 1) {return;}
+    if (this.drownCheck(playerId, ws) === 'ok') {
       this.sendReliable(playerId, ws, f.data, f.kind);
+      return;
+    }
+    // A just-closed drowned socket heals through reclaim replay. While it
+    // is merely inside the drain window, durable facts join the ordered
+    // outbox instead of vanishing; transient cues are the one droppable class.
+    if (ws.readyState === 1 && !VOLATILE_TYPES.has(t)) {
+      this.push(playerId, encodeWireJson(f.data));
+      wireTx(playerId, f.data.length, f.kind);
+    } else if (ws.readyState === 1) {
+      this.onVolatileDrowned?.(playerId);
     }
   }
 
@@ -710,14 +768,17 @@ export class ConnectionManager {
       return;
     }
     // publish() can't exclude a socket -- an excluded broadcast pays the
-    // per-conn path like the JSON version does.
-    if (exclude === undefined && ConnectionManager.publishFns.size > 0 && this.topic && this.pubbed.size > 0) {
+    // per-conn path like the JSON version does. Causal combat edges pay it
+    // too: topic fanout cannot attribute a backpressured drop to one socket,
+    // and silently losing spawn/gone/hit is worse than the fanout saving.
+    const critical = holdsCriticalBinary(data[1]);
+    if (!critical && exclude === undefined && ConnectionManager.publishFns.size > 0 && this.topic && this.pubbed.size > 0) {
       for (const pub of ConnectionManager.publishFns) {pub(this.topic, data);}
     }
     const sweepNow = this.pubbed.size > 0 ? wallNow() : 0; // one broadcast-wide sample; the drown gate has a 250ms cadence
     this.connections.forEach((ws, pid): void => {
       if (pid === exclude) {return;}
-      if (exclude === undefined && this.pubbed.has(pid)) {
+      if (!critical && exclude === undefined && this.pubbed.has(pid)) {
         // Published -- keep the drown clock fed anyway: a dead reader on
         // the topic lane queues the same bytes without a per-conn drop
         // signal to catch it early.
@@ -725,7 +786,13 @@ export class ConnectionManager {
         this.drownSweep(pid, ws, sweepNow);
         return;
       }
-      if (ws.readyState === 1 && this.drownCheck(pid, ws) === 'ok') {this.sendReliable(pid, ws, data, kind);}
+      if (ws.readyState !== 1) {return;}
+      if (this.drownCheck(pid, ws) === 'ok') {this.sendReliable(pid, ws, data, kind); return;}
+      if (critical && ws.readyState === 1) {
+        this.push(pid, data);
+        wireTx(pid, data.byteLength, kind);
+        this.onReliableHeld?.(pid);
+      }
     });
   }
 
@@ -737,7 +804,13 @@ export class ConnectionManager {
     if (ws0 && ws0.readyState === 1) {this.sendRedundantVolatile(playerId, ws0, data);}
     if (this.collecting || (this.ticksRunning && journaled === 'volatile')) {this.push(playerId, data); wireTxBin(playerId, data.byteLength, data[1]!); return;}
     const ws = this.connections.get(playerId);
-    if (ws && ws.readyState === 1 && this.drownCheck(playerId, ws) === 'ok') {this.sendReliable(playerId, ws, data, BIN_KIND[data[1]!]!);}
+    if (!ws || ws.readyState !== 1) {return;}
+    if (this.drownCheck(playerId, ws) === 'ok') {this.sendReliable(playerId, ws, data, BIN_KIND[data[1]!]!); return;}
+    if (holdsCriticalBinary(data[1]) && ws.readyState === 1) {
+      this.push(playerId, data);
+      wireTxBin(playerId, data.byteLength, data[1]!);
+      this.onReliableHeld?.(playerId);
+    }
   }
 
   broadcast(msg: ServerMessage, excludePlayerId?: string): void {
@@ -754,7 +827,9 @@ export class ConnectionManager {
     if (WIRESPY && (msg as { type?: string }).type === 'projectileCreated') {
       logger.warn('wirespy broadcast', { type: 'projectileCreated', conns: [...this.connections.keys()] });
     }
-    if (ConnectionManager.publishFns.size > 0 && this.topic && excludePlayerId === undefined && this.pubbed.size > 0) {
+    const {type} = (msg as { type: string });
+    const critical = !VOLATILE_TYPES.has(type) && !NONCRITICAL_BROADCAST_JSON.has(type);
+    if (!critical && ConnectionManager.publishFns.size > 0 && this.topic && excludePlayerId === undefined && this.pubbed.size > 0) {
       for (const pub of ConnectionManager.publishFns) {pub(this.topic, f.data);}
       const sweepNow = wallNow(); // one broadcast-wide sample; the drown gate has a 250ms cadence
       this.connections.forEach((ws, pid): void => {
@@ -769,8 +844,17 @@ export class ConnectionManager {
     }
     this.connections.forEach((ws, pid): void => {
       if (excludePlayerId !== undefined && pid === excludePlayerId) {return;}
-      if (ws.readyState === 1 && this.drownCheck(pid, ws) === 'ok') {
+      if (ws.readyState !== 1) {return;}
+      if (this.drownCheck(pid, ws) === 'ok') {
         this.sendReliable(pid, ws, f.data, f.kind);
+        return;
+      }
+      if (critical && ws.readyState === 1) {
+        this.push(pid, encodeWireJson(f.data));
+        wireTx(pid, f.data.length, f.kind);
+        this.onReliableHeld?.(pid);
+      } else if (ws.readyState === 1 && VOLATILE_TYPES.has(type)) {
+        this.onVolatileDrowned?.(pid);
       }
     });
   }
