@@ -532,7 +532,10 @@ target.deaths += 1;
     player.lastValidPosition = Object.assign({}, spawn);
     player.lastValidVelocity = { x: 0, y: 0, z: 0 };
     player.lastValidRotation = { yaw: 0, pitch: 0 };
-    player.hasReceivedPosition = false;
+    // World admission survives respawn: the server just placed the body
+    // at a known spawn, so this is unlike initial join/menu state where
+    // no in-world position truth exists yet. lastPosCheck* below still
+    // re-anchors movement validation at that spawn.
     player.lastPosCheckTime = wallMs(0);
     player.lastPosCheckPos = Object.assign({}, spawn);
     player.consecutiveRejects = 0;

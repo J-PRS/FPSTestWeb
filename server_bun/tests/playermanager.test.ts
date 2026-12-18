@@ -126,6 +126,20 @@ describe('PlayerManager', () => {
     expect(player?.health).toBe(125);
   });
 
+  it('keeps world admission across respawn before the first fresh position report', () => {
+    const pm = new PlayerManager();
+    pm.addPlayer('alice'); pm.breakShield('alice');
+    const p = pm.getPlayer('alice')!;
+    p.hasReceivedPosition = true;
+    pm.applyDamage('alice', 150);
+    pm.respawnPlayer('alice');
+    // Spawn is server truth, not a menu/lobby default: a previously
+    // admitted player must remain replicated there even before the owning
+    // client's first post-respawn report. Clearing admission here made the
+    // state hash count a seat no roster/snapshot could ever heal.
+    expect(p.hasReceivedPosition).toBe(true);
+  });
+
   it('applies a banked classUpdate only on respawn', () => {
     const pm = new PlayerManager();
     pm.addPlayer('alice', undefined, 'none', 'medium');
