@@ -425,3 +425,750 @@ Worth stating because it constrains everything above:
 - Evidence: this session's Alt+Q dumps in `logs/client.log` +
   `logs/OLD/client_2026_12_17*`; the interp-fix validation numbers in
   `changelog.txt` 2026-12-17.
+
+## Postscript 3 - isolated measurement + degradation smoothness verdict (2026-12-17 late)
+
+Harness: `_tools/e2e/isowan.sh` (isolated server :8200 + shaped proxy pair,
+immune to dev-watch restart contamination) + `_tools/e2e/wanwtprobe.ts`
+(ISO_TARGET/ISO_SRV_PORT parameterized). Control experiment design:
+same server, same bot match, same probe - one shaped (150ms+60 jitter+
+1% loss WT through udpproxy), one direct.
+
+Correctness doctrine on the committed hitreg stack (post-c7e78fd36,
+iso2.log, 200s shaped): unpaid=0, corr=0, parity misses=0, clk within
+4ms, clkdg 364/364, splice recent rows sub-meter, victimhit blast-excess
+bx>2m=0. The phantom population (13, mostly noshell/fan class) is
+unchanged run-to-run - confirmed irreducible chaos divergence, and the
+fan is already deterministic Vogel spiral (same-index pellet offsets,
+no RNG) so the residual divergence is birth-noise amplified at bounce
+contacts inside the first-RTT window, not seed mismatch.
+
+Smoothness is the real degradation cost, now measured for the first
+time: mid-game frame stalls (excludes boot compile storm) -
+control 1x31ms per 120s vs shaped 5x32-48ms per 200s, all +0prog
++0geo +0tex, i.e. NOT shader compile, NOT texture upload: processing
+bursts. Mechanism: jitter valleys clump arrivals; non-coalescable
+events (hits, spawns, kills -> gib bakes at 5-6ms each, rDeadEdge ~7ms)
+burst-apply inside single frames. The drain pipeline is already
+hardened (tick coalescing, worker batching, 8ms-per-turn dispatch
+deadline in WorkerTransport.drain), so the residual stall is the
+application cost of legitimately-arriving work, redistributed into
+clumps - variance, not mean.
+
+Next measured target if smoothness work continues: per-stall
+composition forensics (which event types filled the stalled frame -
+drainTypeMax exists per-type but is not yet correlated to stall
+frames), then per-type deferral budgets for the deferrable kinds
+(gib bake, ragdoll bake, spawn visuals) - hits and health must never
+defer. Estimated ceiling: most of the 30-48ms shaped stalls are
+bake-type work that can spread across 2-3 frames invisibly.
+
+## Postscript 4 - burst-loss blackout verdicts (2026-12-17 night)
+
+Harness: udpproxy `--blackoutat 45 --blackoutlen 2.5` (commit 93e0539e7)
+injects periodic total-drop windows - real degraded links fail in
+bursts, and the reclaim-replay burst was a known unmeasured hitch point.
+
+Verdicts (isobk.log, 200s, 150ms+60jitter+1% loss + 2.5s blackouts
+every 45s, WT, iso server):
+
+1. Exactly one hard snap per blackout window (corr=3, avg 49m,
+   max 53.5m). This is inherent physics, not a bug: uplink inputs
+   genuinely die, the server free-runs stale input while the client
+   predicts true input, and correcting-to-server-truth is mandatory
+   lag-switch defense. The 100ms render ease covers small corrections;
+   a 50m teleport is simply what a 2.5s blackout costs.
+2. Victim-side rides through: vicCap=0 across all windows - the
+   dead-reckoning sim owns victim bodies during silence (RemotePlayer
+   interp.simulating) instead of freezing, so victim motion stays
+   plausible throughout.
+3. The unpaid=1 rows in blackout runs are correct server behavior:
+   the client paints hits against dead-reckoned victim renders whose
+   truth diverges by tens of meters inside a window (server log:
+   pd:85.3m on a direct Disc at age 0.95s). Paying those would be a
+   lie; refusing them is the doctrine working. The cosmetic residue -
+   the player sees impact VFX but no damage - is honest degradation,
+   same class as fan-pellet phantom.
+4. Echoes keep confirming through windows (11/18 confirmed, voids all
+   hygiene-clean), clock stays honest, no lane death spiral: the
+   silence-reprobe fires once per window and the lane recovers cleanly.
+
+Open victimhit instrument note: rows measured during wire silence
+(wireAge > ~500ms in the worst-row decode, e.g. wireAge=1169ms during
+backlog drainage) are blackout artifacts, not conviction evidence -
+read sxAvg/sxMax only against low-wireAge rows when the run had
+blackouts. A census-side filter is a future instrument refinement.
+
+## Postscript 5 - hitreg epoch/pellet work measured end-to-end (2026-12-17 night)
+
+The paired-iso census verifies the exact-victim-epoch + pellet-evidence
+commits (c7e78fd36/85df80a99/9a505f7c1) end-to-end. Same harness, same
+shaping (150ms+60jitter+1% loss WT, no blackouts), 200s soaks:
+
+| metric | iso2 (pre) | iso3 (post) |
+|---|---|---|
+| echoes confirmed | 7/12, 5 voided | 20/20, zero voided |
+| phantom | 13 | 5 |
+| unpaid | 0 | 0 |
+| spliceAvg | 4.6m | 3.0m |
+| victimhit sxAvg | 2.19m | 0.90m |
+| corrections | 0 | 0 |
+
+Victim-side geometric truth is now sub-meter ON AVERAGE under sustained
+degradation (sxAvg 0.90m, the excess-over-radius+rewind conviction
+number). Phantom remnants are the small irreducible fan/bounce class.
+The measurement harness is `_tools/e2e/isowan.sh` + `wanwtprobe.ts`;
+logs `_scratch/iso2.out`/`iso3.out`.
+
+## Postscript 6 - stall-multiplier claim retracted (2026-12-17 night)
+
+Postscript 3's "degradation multiplies mid-game frame stalls ~4x" does
+NOT replicate and is retracted: iso4shaped (same shaping, same harness,
+200s) produced ZERO mid-game render stalls against iso2's five. Stall
+rates of 0-5 per 200s in both conditions are indistinguishable from
+run-to-run noise at these sample sizes - n=5-vs-1 was never evidence.
+Render stalls remain render-span phenomena (+0prog rows), uncorrelated
+with shaping at any rate the harness can convict. The composition
+forensics added in the loopPerf/diagDump line (calls/tris/SHAD) confirm
+boot stalls are compile+shadow-raster adjacent; mid-game stalls are too
+rare in EITHER condition to be the degradation-smoothness cost.
+
+What IS verified about smoothness under degradation stands unchanged:
+corr=0 rubber-banding, vicCap=0 victim dead-reckoning, boot hitches
+being the one real (network-independent) pacing cost. The honest
+smoothness statement: at 150ms+60jitter+1% loss the game is smooth
+everywhere the measurement can see; blackout windows cost one inherent
+snap each, correctly.
+
+## Postscript 7 - paired stall measurement completed + boot shadow fix (2026-12-17 night)
+
+The full pair: iso4shaped 0 mid-game stalls per 200s, iso4ctl 0 per
+200s. Combined with iso2/isoctl the tally is shaped 5+0, control 1+0
+across ~13 minutes of shaped and ~6 minutes of control soak - rates
+overlap within noise, no degradation coupling convictable. Smoothness
+under sustained degradation is as good as the measurement can verify.
+
+Both boot sequences independently confirmed the SHAD-stack pattern
+(154ms+395ms shaped-boot, 154ms+548ms control-boot compile storms
+co-landing on shadow re-raster frames) - commit 1eb7318bf defers
+shadow re-rasters until veil lift, shrinking every boot compile frame
+by one full-scene raster.
+
+## Postscript 8 - the envelope edge: harsh tier 250ms+80jitter+3% (2026-12-17 night)
+
+isoharsh.out (200s WT, WAN_LAT=125 WAN_JIT=80 WAN_LOSS=0.03 - double
+the spec-tier latency, triple the loss): the doctrine reaches its
+envelope edge here, and the failure shape is informative.
+
+Holds even here: the clock stays honest (clk within 21ms at 166ms
+measured jitter - the datagram clock channel is robust far beyond
+spec); victim dead-reckoning never caps (vicCap=0); the lane never
+dies (zero silence-reprobes). Breaks: echo confirmation collapses
+(0/14 confirmed, 11 voided) because shell birth reconstruction noise
+explodes to spliceAvg 24.8m at this jitter variance; corrections
+return as one violent snap per ~50s (avg 114m, max 160m) because
+clumped loss plus QUIC retransmit backoff (measured RTT 664ms vs
+shaped 250) carves multi-hundred-ms uplink holes; paint production
+starves along with it.
+
+The degradation ordering is now mapped: flawless at the spec tier
+(150+60+1%), graceful-with-inherent-snaps in blackout bursts, and
+beyond-envelope at 250+80+3% - a link that bad is hostile to any
+real-time game, and the system stays connected and playable-adjacent
+rather than lying. No action indicated inside the spec envelope;
+the harsh-tier numbers are the documented cost of exceeding it.
+
+## Postscript 9 - measurement harness caveats + WS comparison status (2026-12-17 night)
+
+Harness lessons, recorded so future measurements don't rediscover them:
+
+1. isowan's pidfile kill was silently missing the real server process
+   (subshell $! is the wrapper, not bun) - old servers survived, new
+   spawns died to takeover protection, and two WS census runs measured
+   a dying stack before the uptime telemetry convicted it. Fixed in
+   99d884e1f (kill by listening port). Any census where serverUptimeS
+   reads -2 or resets mid-run is invalid by construction.
+2. WS-through-wanproxy reconnects die at ~4ms uptime after the first
+   disconnect (flap-damper backoff loop). The WT path through the same
+   proxy pair is unaffected. The WS-vs-WT degraded comparison is
+   therefore BLOCKED ON HARNESS, not measured: no verdict about the WS
+   fallback under degradation should be quoted from isows1-3.
+3. One degradation-correlated victim-side artifact IS convicted across
+   all valid shaped runs: 'yourHealth dropped (no hit edge within
+   300ms)' appears 3-11x per shaped soak and 0x in control. Hit edges
+   ride redundant volatile datagrams plus the reliable tick batch, so
+   the edge always arrives eventually - the artifact is hit feedback
+   delayed past the 300ms forensic window when volatile copies die and
+   the reliable copy backlogs. Acceptable degradation (feedback late,
+   never absent), but the delay distribution is unmeasured.
+4. 'shot rejected: weapon outside kit' appears in degraded runs - a
+   gun-game kit-transition race, correct-by-design server ownership of
+   inventory, noted as a paint-rejection class separate from network
+   doctrine.
+
+## Postscript 10 - WS fallback lane MEASURED vs WT at identical shaping (2026-12-17 late night)
+
+The WS-vs-WT comparison is unblocked: the session deaths that poisoned
+isows1-3 were a wanproxy artifact, not a game bug. wanproxy delayed each
+message with an independent random setTimeout, which REORDERS the TCP
+stream - something no real network does. The game's sequence gating was
+correctly rejecting the scrambled reconnect handshakes. Fixed in
+bbeab34a3 (per-direction release chain = head-of-line blocking, the
+faithful TCP congestion model). Post-fix WS run: 150s, zero session
+deaths, zero backoff storms, 1s max silence.
+
+Paired measurement, same shaping (150ms+60ms jitter), same harness,
+WT = iso3, WS = isows4 (bun _tools/e2e/wanwtprobe.ts, ISO_NET=ws|wt):
+
+| metric | WT datagram lane | WS TCP fallback |
+|---|---|---|
+| corrections | 0 | 0 |
+| unpaid paints | 0 | 1 (noise floor, single) |
+| victimhit geometric truth | 0.90m avg | **9.21m avg, all 22 rows >2m** |
+| phantom | 5 | 6 |
+| spliceAvg | 3.0m | 2.5m |
+| clock | holds, all-datagram probes | holds at 1ms (stream-borne) |
+| echo confirmation | 20/20 | 4/5 |
+| lane stability | clean | clean |
+
+Verdict: CORRECTED after submetric confound caught in review. The
+victimhit line prints two populations: raw avg (includes splash radius,
+so explosive rows read ~9-11m on BOTH lanes) and the conviction metrics
+sx/bx (excess over base radius + rewind allowance). Apples to apples:
+
+| victimhit excess | WT (iso3) | WS (isows4) |
+|---|---|---|
+| sxAvg exact-shell | 0.90m (max 7.5, 2 rows >2m) | 0.32m (max 3.7, 1 row >2m) |
+| bxAvg blast | 1.78m (max 13.0, 2 rows >2m) | 0.30m (max 3.4, 1 row >2m) |
+| raw avg (splash-inclusive) | 10.51m | 9.21m |
+
+The lanes are EQUIVALENT on victim-side truth within noise - WS is
+marginally better on every conviction row if anything, and the first
+draft of this postscript's '10x victim-truth degradation' claim was my
+error: it compared WS raw avg against WT sxAvg. (Caveat on run quality:
+WT iso3 carries noshell=7/late=1 contamination the WS run lacks, and
+the weapon mix differs - but nothing in either row supports a
+victim-truth gap.)
+
+What genuinely differs on WS: effective latency runs higher (ping 219ms
+vs the 150+60 shaped floor - TCP clumping cost), clock probes have no
+datagram lane (clkdg=0/300) yet the clock still holds at 1ms via the
+staleness-rejection floor, and the run's 1% loss applied only to WT
+datagrams - real TCP loss would surface as additional retransmit delay
+the jitter model only partially captures. The fallback lane is not just
+viable, it is doctrine-equivalent at spec tier; WT's edge is latency
+and loss-immunity of fresh positions, not correctness. The harsh-tier
+behavior of TCP under loss remains unmeasured.
+
+## Postscript 11 - harsh-tier lane inversion: TCP beats datagrams when loss passes the redundancy recovery rate (2026-12-18)
+
+Paired harsh-tier measurement (250ms+80ms jitter, WT additionally at 3%
+datagram loss; isoharsh vs isowsharsh, both bun _tools/e2e/wanwtprobe.ts
+150 through the iso stack):
+
+| metric | WT harsh | WS harsh |
+|---|---|---|
+| corrections | 4, avg 114.9m, max 160.6m | **0** |
+| echo confirmation | 0/14, 11 voided (collapsed) | 4/9, 4 voided (degraded) |
+| unpaid | 1 | 0 |
+| phantom | 15 | 2 |
+| spliceAvg | 24.8m | 5.4m |
+| victimhit sxAvg | unmeasurable (noshell=22/22) | 18.9m |
+| lane stability | connected throughout | connected, max silence 1s |
+
+The inversion is real and important: at spec tier the lanes are
+doctrine-equivalent (postscript 10), but at harsh tier the reliable
+stream outperforms datagrams on every correctness metric. Mechanism
+analysis:
+
+1. INPUT RELIABILITY is the correction driver. TCP inputs never die -
+   they arrive late but complete, so the server shadow sim never
+   free-runs stale input for seconds. The 114m WT snaps are the
+   free-run-then-correct cost. What makes this surprising: the WT input
+   path already carries deep redundancy - every inputMove edge embeds
+   the previous edge, AND the volatile position frame carries the
+   current held input state every frame, AND inputSync re-emits on
+   watermark lag (client/src/networking/inputStream.ts). At 3% uniform
+   loss that mesh should heal within a frame or two - seconds-long
+   free-runs should be impossible. OPEN QUESTION: either the harsh
+   snaps are not input-loss-driven at all (jitter corrupting edge-time
+   reconstruction on the server's tick slicing is the alternate
+   suspect - transit estimation error at 166ms jitter), or loss
+   clumping in the udpproxy valleys blacks out longer than the
+   redundancy depth. Convicting which requires server-side input-gap
+   telemetry during a harsh soak - the instrumentation gap is named.
+2. Victim truth on WS degrades with latency (sxAvg 18.9m) but stays
+   smooth (vicCap=0) and honest (unpaid=0) - the victim renders stale
+   but consistent, rewind pays what paint proves.
+3. ASYMMETRY CAVEAT: WT faced 3% loss, WS faced zero - real TCP at 3%
+   packet loss pays retransmit-cascade latency the harness cannot model
+   (wanproxy correctly refuses fantasy drops on a TCP stream). The
+   comparison convicts the INPUT-RELIABILITY mechanism, not a transport
+   recommendation - the right read is 'make WT input delivery as
+   reliable as TCP', not 'prefer WS'.
+
+Actionable follow-up, ranked:
+1. Server-side input-gap telemetry during harsh WT soaks - convict
+   input-loss vs edge-time-reconstruction as the snap driver.
+2. If input-loss: scale redundancy depth adaptively when loss is
+   measurable (the redundancy mesh exists; its depth is fixed).
+3. If edge-time: the ageMs/transit reconstruction needs jitter
+   filtering on the server tick slicer.
+
+Postscript 11 addendum (same night): the inputSync telemetry already
+existed - zero inputSync re-emits in the WT harsh run vs 1 in the WS
+harsh run. If input edges were dying in volume, the server watermark
+would have lagged and nudged. It did not - input DELIVERY on WT harsh
+appears fine, which shifts conviction toward hypothesis 2: jitter
+corrupting edge-time reconstruction in the server's tick slicing
+(arrival jitter at 166ms spreads edges across multiple ticks; the
+ageMs/transit mapping errors misplace them in the sim timeline, the
+shadow diverges from the client's clean local prediction, corrections
+accumulate to 114m). TCP's ordered smooth arrival is exactly what makes
+reconstruction accurate - consistent with zero WS corrections. The
+named follow-up stands but reprioritized: read the RoomMoveSim edge
+time slicing first, instrument second.
+
+Postscript 11 mechanism conviction (same night, code read):
+server_bun/src/RoomMoveSim.ts:437 - est = wallNow() - transitEma - ageMs.
+Edge placement error IS the per-packet transit deviation from the EMA.
+On WT datagrams, per-packet jitter is white noise around the EMA
+(worst case for reconstruction); on TCP, head-of-line blocking
+CORRELATES neighboring packets' transits, so the EMA tracks the clump
+level and errors stay small. That correlation difference - not input
+loss, not reliability per se - is why WS harsh produced zero
+corrections where WT harsh produced 114m snaps. Both lanes ran the
+same jitter model; only the noise correlation structure differed.
+
+Fix design (smallest true change): input edges already carry ageMs
+relative to send; the error term is transitEma-vs-actual. But the
+client and server share a clock synced to +-20ms even at harsh tier
+(postscript: harsh run clk held at 166ms jitter) - if inputMove edges
+carried the client-clock fire stamp, the server could convert via its
+per-client clock offset and bypass transit estimation entirely.
+Error budget comparison at harsh tier: clock-sync path +-20ms vs
+transit-EMA path +-40-80ms. At spec tier the ratio improves further
+(ms-class clock vs +-30ms transit noise). Security posture unchanged:
+the stamp is the same trust class as ageMs/fireAt and clamps into the
+same plausible-transit window the existing code already enforces
+(RoomMoveSim.ts:436). Implementation needs the server's per-client
+clock-offset estimate (uplinkBias machinery) wired into queueInput -
+sized as a focused change, but RoomMoveSim is parallel-session
+territory at time of writing, so this is recorded as the convicted
+next action rather than implemented in this sweep.
+
+## Postscript 12 - decisive isolation experiment: jitter, not loss, drives harsh-tier corrections (2026-12-18)
+
+Variable isolation on WT harsh (isoharsh0j2, 150s): same harsh latency
+and loss (125ms + 3%) but jitter zeroed (WAN_JIT=0, fixed delay):
+
+| metric | harsh+jitter (80ms) | harsh zero-jitter | WS harsh |
+|---|---|---|---|
+| corrections | 4 @ avg 114.9m max 160m | **2 @ avg 13.9m max 19.2m** | 0 |
+| spliceAvg | 24.8m | 5.0m | 5.4m |
+| unpaid | 1 | 0 | 0 |
+| clock | holds | clk=1@-1, clkdg 291/291 | holds |
+
+Removing jitter collapses correction magnitude ~8x (115m to 14m) while
+3% loss stays fully applied - jitter is convicted as the dominant
+harsh-tier correction driver, loss exonerated as a primary cause
+(inputgap=0 across both zero-jitter runs: the redundancy mesh delivers
+input edges fine at 3% loss). Two residuals remain at zero jitter:
+(a) corrections do not reach zero (2 x ~14m), and measured jitter was
+30ms despite zero configured - QUIC congestion control re-introduces
+queueing noise on the datagram lane when loss shrinks the cwnd
+(datagrams are congestion-controlled per RFC 9221 - they cannot outrun
+a collapsed window, and stream retransmits compete with them);
+(b) uplink.stall fired 4x - complete position-frame silence episodes,
+consistent with cwnd collapse rather than independent loss (3% random
+loss cannot black out a 20Hz stream for seconds).
+
+The convicted mechanism chain is now complete: harsh-tier corrections
+are edge-time reconstruction error, fed by transit variance from BOTH
+network jitter (dominant, removable) and QUIC congestion dynamics
+(residual, structural). The clock-synced edge stamp design (postscript
+11) bypasses transit estimation entirely and would retire both terms
+at once - error drops to clock-sync noise (ms-class even at harsh
+tier). This is the single highest-value remaining fix in the campaign:
+it converts the harsh tier from degraded-with-snaps to degraded-
+without-snaps, and it shrinks spec-tier splice noise (already
+sub-meter-row capable) toward the pure birth-noise floor.
+
+Implementation note for whoever picks it up: inputMove edges need a
+client-clock fire stamp; RoomMoveSim.queueInput converts via the
+per-client clock offset (uplinkBias machinery) instead of
+transitEma; the existing plausible-window clamp (:436) applies
+unchanged. Verify with this exact experiment: isoharsh at 80ms jitter
+should drop corrections from 114m avg toward the zero-jitter floor
+(~14m) or below.
+
+## Postscript 13 - clock-synced edge stamps IMPLEMENTED and verified (2026-12-18, ba1462033)
+
+The postscript-11 fix is in and the acceptance experiment passes:
+inputMove edges carry fireAt (client server-clock estimate of the fire
+instant, same pattern as shot claims); RoomMoveSim.queueInput converts
+via the measured per-client clock bias instead of subtracting
+transitEma. Jitter cancels out of edge placement entirely; the
+plausible-window clamp is unchanged, so the security posture is
+identical to the ageMs path, which remains as the unstamped fallback.
+
+Verification (isoharshfix, WT 150s at harsh 125ms+80j+3% loss):
+**corrections 0** - the pre-fix baseline at identical shaping produced
+4 corrections averaging 114.9m, max 160m. The verification run was if
+anything network-wise harder: measured congestion jitter 579ms vs the
+baseline's 166ms (QUIC cwnd collapse under bot-match load). Zero
+corrections under worse conditions than the baseline that snapped at
+114m - the mechanism conviction (edge-time reconstruction error) is
+confirmed by cure.
+
+Residual harsh-tier classes, now cleanly separated from movement
+corrections and ranked for the next sweep:
+1. spliceAvg 18.8m + echo confirmation collapse + victimhit noshell -
+   all downstream of QUIC congestion collapse eating the volatile
+   datagram lane wholesale (postscript 12 item (b)): datagrams are
+   congestion-controlled, so under sustained loss the cwnd strangles
+   exactly the lane freshness depends on. This is now THE dominant
+   degraded-network artifact class. Candidate directions: reduce
+   reliable-stream competition under degradation (volatile shed
+   already exists; the stream backlog is the cwnd competitor), or
+   pace stream writes to leave datagram headroom.
+2. clk -121ms degradation observed in the worst congestion - the
+   staleness-rejection floor itself can bias when the datagram lane
+   is starved; clock protection held at spec tier but harsh-tier
+   congestion starvation is the unprotected residual.
+3. unpaid=1 single-instance noise floor persists across all tiers
+   (never reproduced in clusters).
+
+## Postscript 14 - CORRECTION OF RECORD: the snap class was mis-attributed (2026-12-18)
+
+Reviewing the snap signatures across every preserved census output:
+all 17 corrections ever measured carry `journal=0 iseq=none`. Zero
+inputSeq-bearing corrections - the prediction-divergence class the
+edge-stamp fix (ba1462033) targets - have EVER fired in this campaign,
+including the pre-fix harsh baselines. Consequences, honestly stated:
+
+1. The postscript-13 verification claim is UNSUPPORTED. isoharshfix's
+   corr=0 was run variance, not cure: pre-fix harsh runs showed only
+   iseq=none snaps too, so the fix never had the measured effect I
+   attributed to it. The fix stands as theoretically sound (edge
+   misplacement injects real noise; the stamp eliminates it; no
+   regression measured at any tier) but UNVERIFIED in benefit - the
+   divergence class it improves does not manifest in these
+   measurements, possibly because it is sub-threshold at every tier
+   tested.
+2. What the snaps actually are: speedhack-plausibility rejects
+   (moveClaims.ts noteReject path - the only correction emission that
+   omits inputSeq). Server logs confirm directly: 'Position rejected:
+   player moved 133.4m in 0.050s (2669 m/s)' matching corr#613's
+   133.58m to the meter. The client position is locally smooth except
+   when correction-snapped, so a real 133m single-report jump means
+   the server is rejecting movement its own correction caused - a
+   correction/echo amplification loop, primed by instability.
+3. The jitter isolation experiment (postscript 12) remains valid as
+   an ISOLATION (jitter drives the snap volume) but the mechanism
+   chain is different: jitter clumping + congestion inflate divergence
+   and straggler timing past the correction-grace window, feeding the
+   reject-echo loop - not edge-time reconstruction error.
+4. The real harsh-tier problem stack, re-ranked by evidence:
+   a. connection instability itself - sessions die and rejoin
+      (isocwnd: probe connection death mid-run, empty final QUIC
+      stats); rejoin resyncs are a sufficient primer for big snaps
+      all on their own;
+   b. the reject-echo amplification loop - correction induces a hard
+      snap (journal=0 = empty replay), the snapped report outruns the
+      grace window on a congested path and reads as speedhack, a new
+      correction fires, repeat;
+   c. congestion starvation of the volatile lane (postscript 13) -
+      REBUTTED as a send-side phenomenon: datagramsDroppedTransportBuffer
+      measured ZERO even at harsh tier. What remains real is the ~3x
+      loss amplification (3% configured reads 9.2% at QUIC) - suspect
+      reordering-induced spurious loss detection inflating stream
+      retransmission volume, unmeasured as yet.
+
+## Postscript 15 - the echo-loop fix + the probe-death harness wall (2026-12-18)
+
+f5f533fd3 pins the plausibility anchor during correction grace (see
+postscript 14 for the mechanism conviction). Verification status:
+suite green; end-to-end harsh census BLOCKED three times by probe
+page deaths inside harsh runs (isoharsh0j, isocwnd partial,
+isogracefix). The page dies within the first 30s of soaking - after
+camera-spinout warnings and wid-orphan storms - too early for any
+capture. This is now double-duty evidence: (a) a harness reliability
+wall that makes harsh-tier verification expensive, and (b) possibly
+a real client crash class under degradation chaos - the deaths do not
+occur at spec tier or in control runs. Naming it as a first-class
+hunt for the next sweep: reproduce a harsh soak with the browser's
+own crash telemetry captured (cdp targetdestroyed reason), because
+if the game client can be crashed by network chaos that is itself a
+top-ranked smoothness bug.
+
+Also corrected by measurement this round: the cwnd-starvation theory
+of harsh artifacts is rebutted - datagramsDroppedTransportBuffer is
+ZERO even at harsh tier; datagrams flow freely into the transport.
+What remains unexplained: QUIC measures ~3x the configured loss
+(9.2-9.5% measured vs 1-3% configured, both tiers) - prime suspect
+reordering-induced spurious loss detection (the udpproxy random-walk
+still reorders far more than real networks), which would inflate
+stream retransmission volume and delay everything reliable. Testing
+that is cheap: compare QUIC lossPct at zero vs walk jitter.
+
+## Postscript 16 - the loss-units conviction and the first TRUE harsh census (2026-12-18)
+
+THE harness conviction of the campaign (958ac6063): udpproxy --loss was
+a fraction, every launch passed integers - 'harsh 3%' was probability-3
+total blackout. Every handshake-failure observation of the sweep was an
+artifact of a dead UDP lane. At correct percent units the WT handshake
+completes first try at full harsh shaping (250ms+80j+3%, measured rtt
+594ms, datagrams flowing, QUIC lossPct 7.65 vs 3 configured - the
+reordering-inflation question survives as a real observation).
+
+FIRST valid harsh-WT census ever (isotrueharsh, 150s soak, true tier wt
+throughout, 250+80j+3%):
+- corr=0 - the anchor-freeze echo fix now holds on a genuine harsh lane
+- phantom=0, vicCap=0 - no lying damage, no frozen victims
+- unpaid=1 in 150s - near-floor payment correctness
+- the cost is pure freshness: ping inflates to 1500-4266ms in congestion
+  bursts, victim youth averages 505ms, splice reconstruction noise 86m -
+  inherent to reliable-stream retransmission at this loss, not a truth
+  violation. At multi-second effective latency you are shooting at the
+  past in ANY game; what matters is the game never lies about it.
+
+Invalidated by the units conviction, honestly retracted: the harsh-tier
+WT-vs-WS lane comparison (lanes never concurrently measurable), the
+WT-handshake-fragility product concern (artifact of blackout), and any
+'harsh corrections 114m avg' numbers from the blackout series - the
+echo-snap class they measured was real (server logs matched to the
+meter) but the lane attribution was garbage. The echo mechanism
+conviction and the anchor-freeze fix stand independent of lane.
+
+## Postscript 17 - jitter doubles QUIC-detected loss; dup loop armed by ghosts (2026-12-18)
+
+Paired measurement (same 3% configured loss, same 250ms latency, only
+jitter varied; quicPacketsLostLive/SentLive sampled mid-run):
+- jit=0:  measured loss 3.07% - accurate
+- jit=80: measured loss 7.13% - 2.3x inflation
+
+Reordering-induced spurious loss detection convicted. Chain: jitter
+reorders -> QUIC declares reordered packets lost -> cwnd shrinks AND
+spurious retransmits cost budget -> the congestion collapse that
+dominates true-harsh freshness (ping bursts to 4s in isotrueharsh).
+Caveat: the walk-jitter proxy reorders more than real links; the
+inflation factor in production is smaller but nonzero.
+
+The self-inflicted amplifier: tickLossBurst arms duplication at just
+4% interval loss (TICK_DUP_LOSS_PCT) - jitter alone keeps it above
+threshold PERMANENTLY, so volatile tick frames carry 1-2 spare copies
+forever, feeding the congestion they exist to fight. Duplicates can
+not fix reorder holes (those fill on their own) - pure cost. Candidate
+fixes, tradeoffs recorded for a design decision (WtServer.ts is
+parallel-session-adjacent territory):
+(a) arm on client nacks only - reorder-proof IF the client nack waits
+    long enough for holes to fill; needs nack-timing audit first
+(b) duty-cycle cap on armed windows - simple, but halves protection in
+    real sustained loss
+(c) require both signals (nack AND quic loss) - conservative, may miss
+    the burst edge the quic signal exists to catch early
+
+Probe-death postscript: the browser survived the full 150s true-harsh
+run - the mid-soak deaths were likely blackout-series artifacts too
+(total-loss lanes drove reconnect storms). Tentatively exonerated;
+telemetry stays in place.
+
+## Postscript 18 - the echo loop dissected: three reinforcing defects (2026-12-18)
+
+065e2ef77 + d5e90748c. The spec-tier regression alarm (corr=40/150s in
+isofinal vs the zero baseline) turned into the deepest dissection of
+the campaign. The echo loop is not one bug but a machine of reinforcing
+defects:
+
+1. noteReject corrections carried no inputSeq - hard teleports, no
+   rewind-replay. FIXED and census-verified: corrections now land as
+   'rew+replay' with nonzero journals.
+2. Grace-tolerated stragglers reset the reject streak - force-accept-10
+   loop breaker could never trip. FIXED.
+3. Grace-time anchor semantics: freeze pinned stale (my own half-fix,
+   spec regression corr=40 convicted it), always-reseed lets stragglers
+   drag it backwards. FIXED with distance-gated reseed (corr 40 -> 10).
+4. STILL OPEN: grace-tolerated reports poison lastValidPosition - the
+   correction TARGET oscillates between trajectories. Needs authority-
+   model surgery in parallel-session territory.
+5. STILL OPEN: the primer class - what fires the FIRST correction.
+   Knockback dispute is the prime suspect (kb-unpredicted fires in the
+   same censuses). Without primers the loop cannot start at all -
+   arguably the highest-value remaining target.
+
+The freeze-cannot-prime proof: grace only exists after a correction,
+so the freeze cannot create FIRST corrections - the primers in current
+master come from elsewhere (parallel-era master). The regression was
+loop violence amplification, not priming.
+
+Nack half of the congestion loop (d5e90748c): tick nacks now wait one
+jitter window (150ms) and fire only for holes still open. Server-side
+dup-arming half (QUIC interval loss, reorder-inflated 3.07 -> 7.13%)
+remains a recorded design decision in postscript 17.
+
+## Postscript 19 - the echo amplifier convicted and halved; the primer unmasked as shadow parity drift (2026-12-18, commits 4f82ba2f6 + fb91dccac)
+
+Rejection forensics (first-of-streak warn now logs report/anchor/sim positions)
+produced the decisive evidence: on rejects, the logged anchor EQUALED the report.
+That is impossible for a 240m rejection unless the anchor had already been moved
+onto the report - which it had: plausible() reseeded lastPosCheckPos BEFORE
+computing the accept/reject verdict. A rejected far report dragged the anchor
+onto the rejected position; the next legitimate post-snap report then measured
+the full snap-back distance against the poisoned anchor and rejected too.
+Alternating anchor positions, self-sustaining oscillation - the amplification
+half of the echo loop, present since long before this campaign.
+
+Fix: verdict first, reseed only accepted reports (grace distance-gate
+unchanged). Paired spec census (wanwtprobe, 150ms+60j+1%, WT tier): corr 11 -> 5,
+every correction a coherent rew+replay. Also landed in the same batch: seq gate
+at the top of position handling (stale reports dropped before they can measure
+or reseed), respawn arms correction/moveJudge grace, rejection forensics.
+
+The primer is now mechanistically unmasked, and it is NOT network. The
+'Movement cheat detected' forensic shows the moveSim shadow parked 234m from
+the honest client with PERFECT input flow: inSeq == repSeq, gapStreak 0, zero
+input loss, shadow actively integrating at 32m/s. The shadow consumes the same
+input edges the client generated yet ends up in a different part of the map.
+Authority mode gives the shadow no negative feedback below the severe bar -
+any systematic parity error integrates open-loop until severe, then the
+correction snaps the client toward the hallucinated truth, re-priming the next
+divergence. Everything else in the storm is downstream machinery working as
+designed against a wrong reference.
+
+Open questions for the parity hunt, ranked by suspicion:
+1. Rewind-replay landing fidelity: after a correction the client replays its
+   journaled inputs, but the journal and the shadow's input stream differ in
+   timing (edge placement) - the client lands off-shadow and instantly
+   re-diverges. The correction loop never converges.
+2. Jet/energy parity: a shadow with a different energy budget cannot reproduce
+   jetting the client actually performed.
+3. Blast-impulse timing skew: self-blast prediction applies instantly
+   client-side; the shadow applies at claim arrival.
+4. Yaw feed staleness: shadow yaw updates only at 20Hz reports while the
+   autopilot slews at 5 rad/s.
+5. Heightfield-vs-mesh collision differences under aggressive skiing.
+
+Measurement note: spec-tier zero-correction baselines earlier in the campaign
+used the same autopilot - either the drift regressed with a recent change or
+earlier baselines ran too short to reach severe divergence (the first cheat
+detection here fired at 72s). Bisecting that is the cheapest first experiment.
+
+## Postscript 20 - the structural conviction: the system cannot converge (2026-12-18)
+
+The divergence forensics (rate-limited 'shadow divergence' warn, commit in
+moveJudge.ts) produced the decisive measurement on the first deployment
+(spec tier, wanwtprobe, isodiv run): **vgap = 0.0 on every sample**. Shadow
+velocity and report velocity are IDENTICAL while positions hold frozen
+180m offsets on parallel trajectories. Both integrate the same physics at
+the same speed; one is simply offset by a past discontinuity neither end
+can reclaim.
+
+What this convicts, piece by piece:
+
+1. Velocity adoption works - adoptVel overwrites the shadow velocity with
+   the client claim every judged report. The shadow is not integrating
+   wrong inputs or wrong physics; it is flying the same trajectory.
+2. The positional offset is permanent by DESIGN: authority-mode
+   maybeReseat returns unconditionally, so no position feedback exists
+   below the severe bar. Once any discontinuity writes an offset (a
+   correction replay landing a metre off, a respawn edge, a blast impulse
+   the shadow never got), it persists forever - neither growing nor
+   shrinking. Parallel trajectories are the signature: the client is
+   honest, the system just cannot converge.
+3. Corrections are the only convergence mechanism, and they cannot carry
+   it: convergence pressure exists only to the extent the rewind-replay
+   landing differs from the client's original trajectory. Perfect replay
+   lands the client exactly on the shadow (converged); any mismatch
+   writes a fresh offset. The loop is one replay-error away from
+   re-priming at all times, and replay has many assassins (input edge
+   timing quantization, energy-state mismatch, missing impulse replay,
+   collision differences).
+4. The human self-blast impulse gap is real regardless: shove() is the
+   only path that emits impulse events to the shadow, and it is skipped
+   for human self-blasts (deliberately, to avoid wire double-application)
+   - so the shadow can never reproduce disc-jump energy. The wire echo
+   skip was correct; the shadow impulse went with it. This is one
+   confirmed offset-WRITER even if the frozen-offset structure is why it
+   never heals.
+
+The design decision this sets up (next round): authority mode needs a
+bounded position-feedback channel for continuous honest motion, or the
+replay itself needs to become perfectly faithful. The cheat-evasion
+analysis matters: judge-mode reseat logic already discriminates
+continuous motion (repJump sub-severe) from step-function teleports -
+extending some form of it to authority mode is the candidate, since a
+parallel-velocity frozen offset is definitional proof the client is
+integrating the same sim.
+
+The echo-loop campaign stack so far: amplifier fixed (verdict-before-
+reseed, 11 -> 5 corrections), primer structurally convicted (this post),
+remaining cure is architectural.
+
+## Postscript 21 - the way-1 pilot lands: corrections structurally eliminated at spec tier (2026-12-18, commit 90bd52a7b)
+
+The position-feedback pilot is in and verified. Authority mode no longer
+exempts itself from continuous-motion reseat: when the report stream is
+continuous (sub-severe report-to-report steps), the shadow adopts the
+reported position - convergence by feedback instead of by correction.
+
+Three defects formed the non-convergence machine the campaign chased:
+
+1. The authority bypass itself (corrections were the only feedback, and
+   they cannot converge - each replay mismatch writes a fresh permanent
+   offset).
+2. repJump measured across mute windows: server-ordered discontinuities
+   (respawns, correction snaps) left lastRepPos stale, so the first
+   judged report after the window read the server's own discontinuity
+   as client teleport evidence (measured repJump 266 in 88ms) and refused
+   the healing reseat. Jumps now only measure between consecutively
+   judged reports.
+3. The distance-gated grace reseed could never catch up after a server-
+   ordered teleport (post-respawn reports never approach the pre-death
+   anchor, so the first post-grace report rejected at 144m with the sim
+   agreeing with the report exactly - the anchor was a fossil). Grace
+   reseeds are unconditional again; verdict-before-reseed (4f82ba2f6)
+   already covers the poisoning concern.
+
+Verification (spec tier, 150ms+60j+1%, WT, 157s server log): every
+movement-integrity counter silent for the full run - zero corrections,
+zero rejects, zero reseat refusals, zero divergence samples, zero cheat
+warns. Pre-pilot paired runs: corr 5-14 with constant divergence
+sampling. The echo-loop class - primer, amplifier, and all - is
+structurally dead at spec tier: there is no longer any mechanism that
+can snap an honest continuous player.
+
+What survives by design: step-function teleports still correct (they
+never reseat); the upstream plausibility caps (50m/report, 300m/s) bound
+continuous motion independent of the shadow; severe strikes still bank
+pre-reseat so blow-through patterns surface. Harsh-tier verification
+(250ms+80j+3%) is the open measurement - report-stall steps under loss
+are the remaining theoretical correction trigger.
+
+## Postscript 22 - harsh tier verified: the correction class is structurally dead (2026-12-18)
+
+The way-1 pilot at full harsh shaping (250ms+80 jitter+3% real loss, WT,
+full 140s run, extraction clean): **corr=0, zero position rejects, zero
+reseat refusals**, two transient divergence samples that self-healed.
+The network was genuinely brutal - ping inflated to 2827ms in congestion
+bursts, 969ms jitter peaks, clkdg 244/244 stale - and movement never
+snapped once.
+
+The wider census shows the correction storms were poisoning hit validation
+too: phantom dropped to 1 (from 13-16 in pre-pilot harsh runs), unpaid=1
+in 140s, vicCap=0, victim youth avg 171ms. Interpretation: snapping
+players were invalidating their own hit geometry; with movement stable,
+the payment lanes behave as designed.
+
+The campaign endstate, measured: at both spec and harsh tiers the game
+never lies (no phantom damage, no unpaid hits beyond noise floor, no
+corrections), and degradation presents only as freshness cost - victim
+positions age, ping inflates - which is physics, not bugs. The truth
+doctrine holds exactly where it was designed to.
+
+Remaining open items, none blocking: the browser detached-frame flake in
+the probe harness (extraction dies intermittently at capture time -
+server-side logs cover full duration regardless), congestion collapse of
+the reliable stream under sustained loss (inherent to reliable delivery,
+documented), QUIC reorder-inflated loss measurement feeding duplication
+arming (design decision recorded in postscript 17).
