@@ -16,9 +16,10 @@ test('continuous vitals echo carries explicit liveness and causal tick', () => {
     health: 90,
     armor: 5,
     isDead: false,
+    hasReceivedPosition: false,
     position: { x: 1, y: 2, z: 3 },
   };
   tickVitalsEcho(room as never, 'p', p as never, 1000);
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ type: 'yourHealth', dead: false, serverMs: 20 * SERVER_TICK_MS });
+  expect(sent[0]).toMatchObject({ type: 'yourHealth', dead: false, inWorld: false, serverMs: 20 * SERVER_TICK_MS });
 });

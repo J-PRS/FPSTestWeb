@@ -11,8 +11,8 @@ import { resetVitalsAdmission, vitalsAdmission, vitalsLivenessServerMs } from '.
 vi.mock('../game/sfx.js', () => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
 vi.mock('../player/PlayerModel.js', () => ({ PlayerModel: class { readonly stub = true; } }));
 
-function vitalsMsg(dead: boolean | undefined, health = 100, pos = { x: 50, y: 5, z: 50 }, serverMs?: number): ServerMessage {
-  return { type: 'yourHealth', health, armor: 0, dead, pos, serverMs } as unknown as ServerMessage;
+function vitalsMsg(dead: boolean | undefined, health = 100, pos = { x: 50, y: 5, z: 50 }, serverMs?: number, inWorld?: boolean): ServerMessage {
+  return { type: 'yourHealth', health, armor: 0, dead, pos, serverMs, inWorld } as unknown as ServerMessage;
 }
 
 describe('vitals echo liveness convergence', (): void => {
@@ -69,10 +69,18 @@ describe('vitals echo liveness convergence', (): void => {
     expect(player.isDead).toBe(false);
   });
 
-  it('only pos-bearing continuous echoes mark spawn admission', (): void => {
+  it('server inWorld owns hash admission; legacy pos echoes keep the rolling fallback', (): void => {
     const h = makeDeps();
     feed(h.nm, { type: 'yourHealth', health: 100, armor: 0 } as unknown as ServerMessage);
     expect(vitalsAdmission()).toBe(false);
+    feed(h.nm, vitalsMsg(undefined, 100, { x: 50, y: 5, z: 50 }, undefined, false));
+    expect(vitalsAdmission()).toBe(false);
+    feed(h.nm, vitalsMsg(undefined, 100, { x: 50, y: 5, z: 50 }, undefined, true));
+    expect(vitalsAdmission()).toBe(true);
+  });
+
+  it('legacy pos-bearing vitals mark admission when inWorld is absent', (): void => {
+    const h = makeDeps();
     feed(h.nm, vitalsMsg(undefined));
     expect(vitalsAdmission()).toBe(true);
   });

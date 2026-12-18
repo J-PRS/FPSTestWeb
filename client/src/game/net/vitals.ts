@@ -112,6 +112,17 @@ export function noteSelfHit(): void {
   explainHealthDrops();
 }
 
+function noteVitalsAdmission(pos: { x: number; y: number; z: number } | undefined, meta: { inWorld?: boolean } | undefined): void {
+  // New servers say exactly when the first position report admitted this
+  // seat to the hash/world roster. Pre-inWorld servers cannot, so a
+  // pos-bearing echo keeps the legacy approximation during rolling deploys.
+  if (meta?.inWorld === true || (pos && meta?.inWorld === undefined)) {vitalsAdmitted = true;}
+}
+
+function noteVitalsLivenessClaim(player: { isDead: boolean }, dead: boolean | undefined, serverMs: number | undefined): void {
+  if (dead !== undefined && dead !== player.isDead && serverMs !== undefined) {vitalsLivenessMs = serverMs;}
+}
+
 /** Wire the vitals echo handler: hp adoption + liveness convergence. */
 export function wireVitals(ctx: NetCtx): void {
   const { deps, networkManager } = ctx;
@@ -119,13 +130,13 @@ export function wireVitals(ctx: NetCtx): void {
   // Server-healed hp (regen perk, mend channel, regen powerup) - arrives
   // at ~2Hz while a channel is live; adopt it wholesale, the server owns
   // these sources so its value can only ever be right.
-  networkManager.onYourHealth = (health, armor, dead, pos, serverMs): void => {
+  networkManager.onYourHealth = (health, armor, dead, pos, meta): void => {
     if (deps.world.playbackMode) {return;}
     // Only the continuous post-release echo carries pos; direct pickup/heal
     // echoes do not, so they cannot impersonate spawn admission.
-    if (pos) {vitalsAdmitted = true;}
+    noteVitalsAdmission(pos, meta);
     const player = deps.lazyPlayer();
-    if (dead !== undefined && dead !== player.isDead && serverMs !== undefined) {vitalsLivenessMs = serverMs;}
+    noteVitalsLivenessClaim(player, dead, meta?.serverMs);
     convergeVitalsLiveness(dead, pos, ctx);
     // A NaN echo would silently poison HUD + regen math - the
     // 'hp=NaN' bug class lands here. Named, dropped.
