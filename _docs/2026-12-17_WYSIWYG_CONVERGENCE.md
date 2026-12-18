@@ -1615,3 +1615,57 @@ evidence yet for the input-stream birth anchoring branch of the
 postscript 28 fork (or the parallel session's volatile-lane echo work):
 the arc divergence grows superlinearly with echo delay, so every ms of
 echo latency improvement pays double.
+
+## Postscript 31 - the bloom-seed desync, convicted live (2026-12-18)
+
+The wt6 fan-cluster class decoded completely (`_scratch/wanwtprobe.ts 150`,
+iso 75ms+60j+1%, 2026-12-18 13:31 run). Every bind-splice outlier in the
+census - all 20 - is the same anatomy:
+
+```
+wt=6 shot=sxwf1y5q birthErr=1.0m dv=107.4m/s(along=89.7,perp=59.2) spd=91
+```
+
+- **birthErr is exactly 1.0m in every row** - birth POSITION is dead
+  exact. The whole postscript 28-29 birth-time chain is closed for real.
+- **dv 60-112 m/s, perp-heavy** - the server shell flies a DIFFERENT
+  DIRECTION at the same speed from the same muzzle. At spd ~90 a dv of
+  110 is a ~75deg direction disagreement: total scatter desync.
+- Zero non-wt6 outliers. The class is bloom-cone weapons only.
+
+### The mechanism
+
+`bloomAim` (CombatHandler) seeds the cone from
+`jitter01(idSeed(playerId) ^ seq)` where seq is a SERVER-SIDE count of
+received claims; the client predicts the same counter per pull. The
+design is brute-force-safe (the CSGO random_seed hole is closed because
+the claimed shotId is ignored for seeding) but fragile exactly where
+measured: one lost or refused-but-predicted shot desyncs the counters
+PERMANENTLY - every subsequent bloom weapon shot scatters differently
+for the rest of the session. The fan cluster is what one desynced
+volley looks like: ten shells, one pull, all wrong.
+
+### The design tension (filed for the pilot)
+
+| seeding | security | loss behavior |
+|---|---|---|
+| server seq (current) | brute-force-safe | one loss = session desync |
+| claimed shotId | grindable - client mints nonces, can skip forward to centered seeds even with monotonic enforcement | self-healing |
+
+The recommended pilot: keep the server-seq security posture, add
+**authoritative resync** - the server rides its current bloom counter
+on an existing periodic channel (echo batch or clientStats ack), the
+client hard-adopts it. Desync collapses from session-length to one
+sync period, zero security change, a few wire bytes. Alternatives
+(claim-carried pull numbers, contiguity enforcement) all either punish
+honest loss or reopen the grind hole.
+
+### Census consequence
+
+spliceAvg numbers to date are polluted by this class: the wt6 outliers
+sit at 41-64m while everything else binds inside ~2m. With the bloom
+class excluded the birth chain measures essentially exact - which also
+means the popterrain phantom class (postscript 30) is substantially
+explained by bloom-desynced shells clipping terrain the painted shell
+cleared, NOT by residual birth-position error. The bloom resync pilot
+may close most of the remaining phantom count in one move.
