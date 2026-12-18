@@ -169,7 +169,7 @@ export interface RoomInfo {
    *  sim; teleport/respawn resync it; inputMove feeds it. */
   /** Returns false when the event is stale (seq regression on an
    *  unordered transport) - the handler then skips its side effects. */
-  moveInput?: (playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number) => boolean | void;
+  moveInput?: (playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number, fireAt?: number) => boolean | void;
   /** Reports reconcile the sim; a non-null return is the sim's truth when
    *  the report diverged past tolerance - send it back as a correction. */
   moveReport?: (playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number) => { pos: Vec3; vel: Vec3; inputSeq: number; onGround: boolean } | null;
@@ -834,8 +834,8 @@ export class MessageHandler {
   moveReport(playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number): { pos: Vec3; vel: Vec3; inputSeq: number; onGround: boolean; } | null {
     return this.roomInfo.moveReport?.(playerId, pos, yaw, vel, inputSeq, rttMs) ?? null;
   }
-  moveInput(playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number): boolean | void {
-    return this.roomInfo.moveInput?.(playerId, input, status, seq, ageMs);
+  moveInput(playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number, fireAt?: number): boolean | void {
+    return this.roomInfo.moveInput?.(playerId, input, status, seq, ageMs, fireAt);
   }
   inputSeqOf(playerId: string): number { return this.roomInfo.inputSeqOf?.(playerId) ?? -1; }
   moveResync(playerId: string, pos: Vec3, yaw: number): void { this.roomInfo.moveResync?.(playerId, pos, yaw); }

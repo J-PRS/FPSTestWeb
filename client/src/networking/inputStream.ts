@@ -18,7 +18,7 @@ export class InputStream {
   // re-emits exactly this (the change-only stream's current edge).
   private lastInputState: MoveInput | null = null;
   private lastInputRotation: MoveRotation = { yaw: 0, pitch: 0 };
-  private lastSentEdge: { seq: number; t: number; input: MoveInput; rotation: MoveRotation } | null = null;
+  private lastSentEdge: { seq: number; t: number; input: MoveInput; rotation: MoveRotation; fireAt?: number } | null = null;
   private inputJournal: { seq: number; t: number; input: MoveInput }[] = [];
   private static readonly INPUT_JOURNAL_MAX = 128;
 
@@ -36,7 +36,7 @@ export class InputStream {
     if (this.inputJournal.length > InputStream.INPUT_JOURNAL_MAX) {this.inputJournal.shift();}
   }
 
-  sendMove(input: MoveInput, rotation: MoveRotation, send: (m: ClientMessage) => void): void {
+  sendMove(input: MoveInput, rotation: MoveRotation, send: (m: ClientMessage) => void, serverNow?: number): void {
     const key = `${input.forward},${input.right},${input.jump},${input.ski},${input.jet ?? 0},${input.sprint ?? 0},${input.status ?? 0}`;
     if (key === this.lastSentInput) {return;}
     this.lastSentInput = key;
@@ -50,13 +50,20 @@ export class InputStream {
     // ageMs stamps each edge with "fired N ms before send" - the server
     // slices its tick window by real edge times, so a press+release
     // inside one tick holds for the true fraction, not ~half.
+    // fireAt stamps the edge in the client's server-clock estimate: the
+    // server converts via measured clock bias and jitter cancels out of
+    // edge placement entirely - unlike the ageMs path, whose error is
+    // per-packet transit noise. The prev copy keeps its ORIGINAL fireAt
+    // (retransmission doesn't move the fire instant); ageMs still ages
+    // for the fallback path.
     const tNow = performance.now();
-    const prev = this.lastSentEdge ? { seq: this.lastSentEdge.seq, ageMs: tNow - this.lastSentEdge.t, input: Object.assign({}, this.lastSentEdge.input), rotation: Object.assign({}, this.lastSentEdge.rotation) } : undefined;
+    const fireAt = serverNow !== undefined && Number.isFinite(serverNow) ? serverNow : undefined;
+    const prev = this.lastSentEdge ? { seq: this.lastSentEdge.seq, ageMs: tNow - this.lastSentEdge.t, fireAt: this.lastSentEdge.fireAt, input: Object.assign({}, this.lastSentEdge.input), rotation: Object.assign({}, this.lastSentEdge.rotation) } : undefined;
     this.journal(seq, input);
     this.lastInputState = Object.assign({}, input);
     this.lastInputRotation = Object.assign({}, rotation);
-    this.lastSentEdge = { seq, t: tNow, input: Object.assign({}, input), rotation: Object.assign({}, rotation) };
-    send(Object.assign({}, {seq, ageMs: 0, input, rotation}, (prev ? { prev } : {}), {type: 'inputMove' as const}));
+    this.lastSentEdge = { seq, t: tNow, input: Object.assign({}, input), rotation: Object.assign({}, rotation), fireAt };
+    send(Object.assign({}, {seq, ageMs: 0, fireAt, input, rotation}, (prev ? { prev } : {}), {type: 'inputMove' as const}));
   }
 
   /** Hard-tolerance answer: the server's consumed input watermark fell
@@ -68,7 +75,7 @@ export class InputStream {
     const seq = this.inputSeq;
     this.journal(seq, this.lastInputState);
     logger.info(`inputSync: re-emitting input at seq ${seq} (server consumed ${lastSeq})`);
-    send({ type: 'inputMove', seq, input: Object.assign({}, this.lastInputState), rotation: this.lastInputRotation });
+    send({ type: 'inputMove', seq, fireAt: this.lastSentEdge?.fireAt, input: Object.assign({}, this.lastInputState), rotation: this.lastInputRotation });
   }
 
   /** Journal entries with seq > `after` - what the server hadn't consumed
