@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_HIT } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch, MAGIC, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -496,6 +496,18 @@ describe('redundant projectile lifecycle relays', () => {
     expect(capable.ws.volatile.length).toBe(1);
     capable.flush();
     expect(capable.ws.sentRaw.length).toBe(1);
+  });
+
+  it('bounce keyframes follow their own capability bit', () => {
+    const cm = new ConnectionManager();
+    const ws = new VolatileWs('a');
+    ws.data.clientCaps = { projbounceDup: 1 };
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    cm.broadcastBinaryReliable(new Uint8Array([MAGIC, WIRE_PROJBOUNCE, 1, 2, 3]));
+    expect(ws.volatile.length).toBe(1);
+    cm.flushOutboxes();
+    expect(ws.sentRaw.length).toBe(1);
   });
 
   it('seq-carrying hit edges get spaced volatile copies without a lifecycle capability bit', () => {

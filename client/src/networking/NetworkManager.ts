@@ -764,7 +764,7 @@ export class NetworkManager {
       // wireIn dedupes identical redundant spawn edges by projId+stamp;
       // net/projectiles keeps monotone gone tombstones so path-diverse
       // spawn/gone copies can never resurrect a shell out of order.
-      caps: { projspawnDup: 1, projgoneDup: 1, paintEvidence: 1 },
+      caps: { projspawnDup: 1, projgoneDup: 1, projbounceDup: 1, paintEvidence: 1 },
       ...joinCreationHints(),
       // Instagib defaults ride the server's seat() when the joiner never
       // persisted a skill/perk pick - settings.get can't tell unset from

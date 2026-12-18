@@ -561,6 +561,7 @@ this.d.ops.joins += 1;
     const out: NonNullable<WebSocketData['clientCaps']> = {};
     if (raw.projspawnDup === 1) {out.projspawnDup = 1;}
     if (raw.projgoneDup === 1) {out.projgoneDup = 1;}
+    if (raw.projbounceDup === 1) {out.projbounceDup = 1;}
     if (raw.paintEvidence === 1) {out.paintEvidence = 1;}
     return Object.keys(out).length > 0 ? out : undefined;
   }

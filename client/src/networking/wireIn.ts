@@ -144,6 +144,7 @@ export class WireIn {
     this.projSpawnDupes.clear();
     this.projSpawnDupeRing.length = 0;
     this.projGoneDupes.clear();
+    this.projBounceAges.clear();
     this.wireRosterSeeded = false;
     this.wireEpochKey = undefined;
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -420,8 +421,23 @@ this.handlerThrows += 1;
     }
   }
 
+  /** Monotone per-shell keyframe admission. Keyframes are superseding
+   *  state and may ride redundant unordered volatile copies: exact copies,
+   *  spaced retries, and older datagrams must never rewind a newer reseat. */
+  private projBounceAges = new Map<number, number>();
+
+  private projBounceStale(b: NonNullable<ReturnType<typeof decodeProjBounce>>): boolean {
+    const last = this.projBounceAges.get(b.projId);
+    if (last !== undefined && b.age <= last + 1e-6) {recWireIn('bin:projbounceDup', 0); return true;}
+    this.projBounceAges.delete(b.projId);
+    this.projBounceAges.set(b.projId, b.age);
+    if (this.projBounceAges.size > 512) {this.projBounceAges.delete(this.projBounceAges.keys().next().value!);}
+    return false;
+  }
+
   private onProjBounce(data: Uint8Array): void {
     const b = decodeProjBounce(data);
+    if (b && this.projBounceStale(b)) {return;}
     if (b) {
       try { this.h.onProjectileBounced?.(`sp-${b.projId}`, b.position, b.velocity, b.age, b.t); }
       catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for projBounce: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);}

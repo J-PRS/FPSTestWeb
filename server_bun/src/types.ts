@@ -50,7 +50,7 @@ export interface WebSocketData {
    *  adapters; caps like wt binLane must key off this truth. */
   socketTransport?: TransportKind;
   /** Sanitized client capability bits from the join handshake. */
-  clientCaps?: { projspawnDup?: 1; projgoneDup?: 1; paintEvidence?: 1 };
+  clientCaps?: { projspawnDup?: 1; projgoneDup?: 1; projbounceDup?: 1; paintEvidence?: 1 };
 }
 
 export interface AimGhostReport { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string; viewLagMs?: number }

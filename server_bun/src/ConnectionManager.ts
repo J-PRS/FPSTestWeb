@@ -3,7 +3,7 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
  *  drain must not queue them unboundedly -- a stalled connection otherwise
@@ -546,6 +546,7 @@ export class ConnectionManager {
     let ok = false;
     if (data[1] === WIRE_PROJSPAWN) {ok = caps?.projspawnDup === 1;}
     else if (data[1] === WIRE_PROJGONE) {ok = caps?.projgoneDup === 1;}
+    else if (data[1] === WIRE_PROJBOUNCE) {ok = caps?.projbounceDup === 1;}
     else if (data[1] === WIRE_HIT) {ok = data.byteLength >= 19 && (data[14]! & 2) !== 0;} // seq flag
     if (!ok) {return;}
     if (this.sendVolatileDirect(playerId, ws, data)) {wireTxBin(playerId, data.byteLength, data[1]!);}
@@ -565,7 +566,7 @@ export class ConnectionManager {
   }
 
   private sendRedundantVolatileBroadcast(data: Uint8Array, exclude?: string): void {
-    if (data[1] !== WIRE_PROJSPAWN && data[1] !== WIRE_PROJGONE && data[1] !== WIRE_HIT) {return;}
+    if (data[1] !== WIRE_PROJSPAWN && data[1] !== WIRE_PROJGONE && data[1] !== WIRE_PROJBOUNCE && data[1] !== WIRE_HIT) {return;}
     this.connections.forEach((ws, pid): void => {
       if (pid !== exclude && ws.readyState === 1) {this.sendRedundantVolatile(pid, ws, data);}
     });
