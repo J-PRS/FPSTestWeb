@@ -1,12 +1,13 @@
 /* oxlint-disable typescript/no-explicit-any -- test host is a deliberate wire seam stub */
 import { describe, expect, it } from 'vitest';
 import { WireIn } from '../networking/wireIn.js';
-import { encodeBatch, encodeHit, decodeHit, encodeKill, decodeKill, encodeKnock, decodeKnock, encodeProjGone, encodeProjSpawn, encodeTickFrame, encodeTickPlayerV4, encodeWireJson, tickEncodeScratch, v4Last, WIRE_TICK_V5 } from '../../../shared/wire.js';
+import { encodeBatch, encodeHit, decodeHit, encodeKill, decodeKill, encodeKnock, decodeKnock, encodeProjBounce, encodeProjGone, encodeProjSpawn, encodeTickFrame, encodeTickPlayerV4, encodeWireJson, tickEncodeScratch, v4Last, WIRE_TICK_V5 } from '../../../shared/wire.js';
 import { PROTOCOL_VERSION, type ServerMessage } from '../../../shared/protocol.js';
 
-function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][]; updates: any[][]; knocks: any[][] } {
+function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed: any[][]; hits: any[][]; teleports: any[][]; respawns: any[][]; updates: any[][]; knocks: any[][]; bounces: any[][] } {
   const kills: any[][] = [];
   const knocks: any[][] = [];
+  const bounces: any[][] = [];
   const created: any[][] = [];
   const destroyed: any[][] = [];
   const hits: any[][] = [];
@@ -38,8 +39,9 @@ function makeWire(): { wire: WireIn; kills: any[][]; created: any[][]; destroyed
     onPlayerRespawn: (...args: any[]): void => { respawns.push(args); },
     onPlayerUpdate: (...args: any[]): void => { updates.push(args); },
     onKnockback: (...args: any[]): void => { knocks.push(args); },
+    onProjectileBounced: (...args: any[]): void => { bounces.push(args); },
   };
-  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns, updates, knocks };
+  return { wire: new WireIn(host as never), kills, created, destroyed, hits, teleports, respawns, updates, knocks, bounces };
 }
 
 function gameState(roomEpoch = 1, wireIds: Record<number, string> = { 7: 'shooter', 9: 'target' }): ServerMessage {
@@ -110,6 +112,15 @@ describe('wire-id event/gameState race', (): void => {
     expect(created).toHaveLength(1);
     wire.binary(encodeProjSpawn({ projId: 11, ownerWireId: 7, weaponType: 5, pellet: 0, age: 0.2, t: 1001, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 }, shotId: 'shot1' }));
     expect(created).toHaveLength(2);
+  });
+
+  it('suppresses keyframes that lose the unordered race to a terminal gone edge', (): void => {
+    const { wire, bounces } = makeWire();
+    wire.binary(encodeProjGone({ projId: 11, age: 0.2, position: { x: 1, y: 2, z: 3 }, shotId: 'shot1' }));
+    wire.binary(encodeProjBounce({ projId: 11, age: 0.19, t: 1000, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 } }));
+    expect(bounces).toHaveLength(0);
+    wire.binary(encodeProjBounce({ projId: 12, age: 0.19, t: 1000, position: { x: 1, y: 2, z: 3 }, velocity: { x: 4, y: 5, z: 6 } }));
+    expect(bounces).toHaveLength(1);
   });
 
   it('dedupes redundant terminal gone relays and clears lifecycle dedupe on reconnect', (): void => {

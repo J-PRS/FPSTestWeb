@@ -475,6 +475,10 @@ this.handlerThrows += 1;
 
   private onProjBounce(data: Uint8Array): void {
     const b = decodeProjBounce(data);
+    // A terminal gone edge supersedes every in-flight keyframe. Even a
+    // genuinely newer pre-death row is obsolete once the corpse/death
+    // presentation has been chosen; applying it can only rewind a zombie.
+    if (b && this.projGoneDupes.has(b.projId)) {return;}
     if (b && this.projBounceStale(b)) {return;}
     if (b) {
       try { this.h.onProjectileBounced?.(`sp-${b.projId}`, b.position, b.velocity, b.age, b.t); }
