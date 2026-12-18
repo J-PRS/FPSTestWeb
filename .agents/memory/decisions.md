@@ -205,4 +205,5 @@ youth-splice ratio check rule
 - 2026-12-18: evidence queues must increment send counts only after the transport admits the frame, because marking selection as sent lets render-rate scheduling starve urgent reports behind a heartbeat throttle
 - 2026-12-18: bounded evidence maps must refresh insertion order on redundant reports, because timestamp-only refreshes still let capacity eviction discard the freshest copy first
 - 2026-12-18: multi-edge payments must carry the logical shot and lane through every continuation, because treating a partial-upgrade edge as a new hit manufactures phantom/unpaid verdicts even when the damage itself is correct
+- 2026-12-18: negative shot verdicts must void prediction state by shot rather than confirm it by victim, because a victimless reject otherwise manufactures both an unpaid real-victim stamp and a phantom empty-victim confirm
 2026-12-18 - healthbar squish: chose live renormalization over sticky scale - instantaneous EHP truth beats monotonic erosion; green-segment growth while armor strips is the accepted price, total length is the honest read (mockup experiment verdict, user decision)

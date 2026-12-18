@@ -3,7 +3,7 @@ import {
   kbEchoHorizon, kbStampDeadline, kbMissFields, projWireAt,
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
-  noteShellFate, parityLines, parityProbes, hitvisRing, sweepDamageEchoes, voidPendingEchoes,
+  noteShellFate, parityLines, parityProbes, hitvisRing, sweepDamageEchoes, voidPendingEchoes, voidDamageEchoShot,
   noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -193,6 +193,16 @@ describe('damage echo ledger', (): void => {
 });
 
 describe('damage echo preconfirm ordering', (): void => {
+  it('a shot verdict voids every pending stamp for that shell instead of manufacturing phantom victimless debt', (): void => {
+    const v = vid();
+    const voidsBefore = parityProbes.echoesVoided ?? 0;
+    expectDamageEcho(v, 14, { wt: 23, shotId: 'reject-shot' });
+    expect(voidDamageEchoShot('reject-shot', 'reject')).toBe(1);
+    expect(hasPendingEcho(v)).toBe(false);
+    expect(parityProbes.echoesVoided ?? 0).toBe(voidsBefore + 1);
+    expect(hitvisRing.at(-1)).toMatchObject({ kind: 'void-reject', victim: v, shotId: 'reject-shot' });
+  });
+
   it('a top-up edge without a pending stamp is a payment continuation, not phantom damage', (): void => {
     voidPendingEchoes();
     const v = vid();
