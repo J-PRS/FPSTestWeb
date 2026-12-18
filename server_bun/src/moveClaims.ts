@@ -74,6 +74,17 @@ export class MoveClaims {
     // inside the judge gates idle-reaps an actively-talking player.
     player.lastSeen = now;
     player.lastClaimAt = now;
+    // Seq-stale stragglers die here, before they can measure. The
+    // echo-loop primer: a position frame emitted just before death
+    // lands AFTER the respawn reseat (lastSeq survives respawn by
+    // design, but only updatePosition consulted it - downstream of the
+    // measurement). Corpse-side coordinates diffed against the fresh
+    // spawn anchor read as 150-200m of impossible speed, firing the
+    // first correction of every echo storm (server logs: 'moved 172.6m
+    // in 0.050s' with no prior corrections). updatePosition already
+    // drops these; the measurement and the input carry must not see
+    // them either - a stale frame would also re-arm held keys.
+    if (msg.seq !== undefined && player.lastSeq !== 0 && msg.seq <= player.lastSeq) {return;}
     if (!this.plausible(playerId, player, msg, now)) {return;}
 
     this.carryInput(playerId, player, msg, now);
@@ -254,12 +265,19 @@ export class MoveClaims {
     // stragglers (the pre-correction trajectory, tens of meters off by
     // definition) cannot drag it backwards. Below meaningful echo
     // distances but far above per-report movement at any legit speed.
-    if (!inGrace || dist < 10) {
+    // Verdict BEFORE reseed (2026-12-18): reseeding first meant a
+    // REJECTED far report dragged the anchor onto the rejected position
+    // - the next legit report then measured the full snap distance
+    // against the poisoned anchor and rejected too, alternating anchor
+    // positions forever. That is the self-sustaining half of the echo
+    // loop. Only accepted reports may move the anchor.
+    const accept = this.speedVerdict(playerId, player, dist, dt, speed, now, msg);
+    if (accept && (!inGrace || dist < 10)) {
       player.lastPosCheckPos.x = msg.position.x;
       player.lastPosCheckPos.y = msg.position.y;
       player.lastPosCheckPos.z = msg.position.z;
     }
-    return this.speedVerdict(playerId, player, dist, dt, speed, now);
+    return accept;
   }
 
   /** Accept-or-reject verdict for one measured report delta. Rejects only
@@ -277,19 +295,21 @@ export class MoveClaims {
    *  the reject streak: tolerated stragglers are evidence of neither
    *  compliance nor defiance, and resetting on them meant the
    *  force-accept-10 loop breaker could never trip mid-echo-storm. */
-  private speedVerdict(playerId: string, player: PlayerState, dist: number, dt: number, speed: number, now: number): boolean {
+  private speedVerdict(playerId: string, player: PlayerState, m: { dist: number; dt: number; speed: number }, now: number, msg?: Extract<ClientMessage, { type: 'position' }>): boolean {
+    const { dist, dt, speed } = m;
     const inGrace = now < player.correctionGraceUntil;
     if (inGrace || dt > 0.5 || (dist <= 50 && speed <= 300)) {
       if (!inGrace) {player.consecutiveRejects = 0;}
       return true;
     }
-    return this.noteReject(playerId, player, dist, dt, speed, now);
+    return this.noteReject(playerId, player, m, now, msg);
   }
 
   // Reject bookkeeping: heartbeat, first-of-streak warn + correction,
   // then force-accept past 10 so a fighting client resyncs instead of
   // ping-ponging corrections forever.
-  private noteReject(playerId: string, player: PlayerState, dist: number, dt: number, speed: number, now: number): boolean {
+  private noteReject(playerId: string, player: PlayerState, m: { dist: number; dt: number; speed: number }, now: number, msg?: Extract<ClientMessage, { type: 'position' }>): boolean {
+    const { dist, dt, speed } = m;
     player.consecutiveRejects += 1;
     this.h.hb('posrej');
     this.h.hbMax('posrejSpeed', speed);
@@ -298,7 +318,19 @@ export class MoveClaims {
     // the same divergence (unique text also defeats logger burst-collapse),
     // so per-reject logging is ~20 warns/s of pure noise per offender.
     if (player.consecutiveRejects === 1) {
-      logger.warn(`Position rejected: ${playerId} moved ${dist.toFixed(1)}m in ${dt.toFixed(3)}s (${speed.toFixed(0)} m/s)`);
+      // Primer forensics: the three positions that decide everything.
+      // report=what the client claims now, anchor=what it is measured
+      // against (last accepted), sim=server truth. If report sits near
+      // sim but far from anchor, the anchor was poisoned/stale; if
+      // report is far from both, the client genuinely teleported
+      // (undeclared warp); respawnAge ties or clears the respawn race.
+      const anchor = player.lastPosCheckPos;
+      const sim = player.position;
+      logger.warn(`Position rejected: ${playerId} moved ${dist.toFixed(1)}m in ${dt.toFixed(3)}s (${speed.toFixed(0)} m/s)`, {
+        report: msg?.position, anchor, sim,
+        reportSimGap: msg ? Math.hypot(msg.position.x - sim.x, msg.position.y - sim.y, msg.position.z - sim.z).toFixed(1) : '?',
+        graceLeft: Math.max(0, player.correctionGraceUntil - wallMs(now)).toFixed(0),
+      });
       const validState = this.h.playerManager.getLastValidState(playerId);
       if (validState) {
         this.h.sendToPlayer(playerId, {

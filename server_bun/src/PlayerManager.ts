@@ -538,6 +538,15 @@ target.deaths += 1;
     // re-anchors movement validation at that spawn.
     player.lastPosCheckTime = wallMs(0);
     player.lastPosCheckPos = Object.assign({}, spawn);
+    // The respawn IS a server-committed teleport: the client learns of
+    // it ~RTT/2 late, and reports its still-dead client emitted from
+    // the corpse site in that window arrive here AFTER the reseat -
+    // corpse-to-spawn distance reads as impossible speed and fires the
+    // first correction of every echo storm (isofinal/isoiseq server
+    // logs: 'moved 172.6m in 0.050s' hard on respawn edges). Mute the
+    // plausibility judge for the same straggler window corrections use;
+    // post-spawn reports measure small honest deltas from here.
+    player.correctionGraceUntil = wallMs(wallNow() + CONFIG.reportGraceMs);
     player.consecutiveRejects = 0;
     // Rewind buffer: corpse-side samples must not survive the respawn -
     // hit validation and muzzle checks would rewind to the death site.

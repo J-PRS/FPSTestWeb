@@ -18,7 +18,7 @@ function laneErrors(kind: WorldKindDecl, roster: Iterable<{ id: number }>): stri
     for (let i = 0; i < required.length; i++) {
       // Slot i+1 - row[0] is the id. Required means "writer must fill
       // it"; null is only ever the absent-fallback for those.
-      if (row[i + 1] == null) errs.push(`${kind.kind}#${row[0]}.${required[i]!.name}`);
+      if (row[i + 1] == null) {errs.push(`${kind.kind}#${row[0]}.${required[i]!.name}`);}
     }
   }
   return errs;
@@ -64,7 +64,7 @@ describe('producer-side wire conformance', () => {
     for (const p of players) {
       const r = p as unknown as Record<string, unknown>;
       for (const f of required) {
-        if (!(f.name in r) || r[f.name] == null) errs.push(`${p.id ?? '?'}.${f.name}`);
+        if (!(f.name in r) || r[f.name] == null) {errs.push(`${p.id ?? '?'}.${f.name}`);}
       }
     }
     expect(errs, `declared player fields unresolved - writer missing: ${errs.join(', ')}`).toEqual([]);
@@ -88,7 +88,10 @@ describe('producer-side wire conformance', () => {
       position: { x: 0, y: 60, z: 0 },
       rotation: { yaw: 0, pitch: 0 },
       velocity: { x: 0, y: 0, z: 0 },
-      seq: 1, inputSeq: 1, ping: 120,
+      // seq must clear the seat's consumed watermark: handlePosition now
+      // drops seq-stale stragglers before measuring (the echo-loop
+      // primer fix), and a stepped bot seat already sits at lastSeq~10.
+      seq: 1000, inputSeq: 1, ping: 120,
     });
     const ch = room2.moveSim.transitChannelsOf(pid2);
     expect(ch.client, 'rttMs stranded between handler and shadow - clientTransitEma never populated').toBeGreaterThan(0);
