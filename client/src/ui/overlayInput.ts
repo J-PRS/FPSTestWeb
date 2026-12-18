@@ -8,7 +8,6 @@ import { isCapturing, matchCode } from '../core/keybinds.js';
 import { enableLockFallback } from '../core/lockFallback.js';
 import { wireLoadoutBar } from './loadoutMenu.js';
 import { wireLabButton } from '../lab/labView.js';
-import { consumeSkyPanelUnlock } from './skyPanel.js';
 
 export interface OverlayInputDeps {
   overlay: HTMLElement;
@@ -43,9 +42,6 @@ function wireLockChangeOverlay(rendererCanvas: HTMLElement, deps: OverlayInputDe
   if (document.pointerLockElement === rendererCanvas) {
     setOverlay(false);
   } else if (deps.isGameStarted()) {
-    // The F2 sky panel undocks the mouse on purpose - that unlock is not
-    // an ESC, so it must not open the menu.
-    if (consumeSkyPanelUnlock()) {return;}
     // Browsers reserve ESC for exiting pointer lock - its keydown never reaches
     // the page while locked. So treat any lock exit (ESC, alt-tab, browser UI)
     // as "open the menu", same as Krunker.

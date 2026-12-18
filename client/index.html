@@ -102,6 +102,24 @@
     <div id="loadout-bar"></div>
     <div id="menu-side">
       <div class="btn-row">
+        <!-- Sky picker - debug-mode dev surface at the menu top. skyPanel.ts
+             reveals it while fps-debug is on and wires the buttons live;
+             hidden means it never exists for regular players. -->
+        <div id="sky-pick" hidden>
+          <div class="section-label">SKY</div>
+          <div class="btn-pair">
+            <button id="sky-atmo" class="tog"><span>ATMOSPHERIC</span></button>
+            <button id="sky-vol" class="tog"><span>VOLUMETRIC</span></button>
+          </div>
+          <div class="field-row">
+            <span>CLOUDS</span>
+            <span class="vol-wrap"><input id="sky-cov" type="range" min="0" max="0.6" step="0.01" value="0.18" /><span id="sky-cov-val" class="vol-val"></span></span>
+          </div>
+          <div class="field-row">
+            <span>STEPS</span>
+            <span class="vol-wrap"><input id="sky-steps" type="range" min="8" max="48" step="1" value="16" /><span id="sky-steps-val" class="vol-val"></span></span>
+          </div>
+        </div>
         <div class="section-label">PROFILE</div>
         <div class="field-row">
           <span>NAME</span>
