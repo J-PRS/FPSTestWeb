@@ -127,6 +127,11 @@ _tools/e2e/_boot*.ts
 # e2e soak/chaos dumps + regenerable terrain binaries — scratch output.
 # NOTE: bins/txts already tracked stay tracked; this only hides new ones.
 _tools/e2e/*.txt
+_tools/e2e/out/
+# Legacy root-level probe dumps; new probes write _tools/e2e/out/.
+_tools/e2e/*-series.json
+_tools/e2e/*-dump.json
+_tools/e2e/_census-out.json
 maps/*.bin
 
 # Soak/session captures — generated output, not source

@@ -8,7 +8,7 @@
 // Run: E2E_GPU=1 bun _tools/e2e/objsoak.ts [--mins 8]  (spawns :8005)
 import { launchClient, closeClient } from './browser.ts';
 import { execSync, spawn } from 'node:child_process';
-import { openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, writeFileSync } from 'node:fs';
 
 const PORT = '8005';
 const MINS = Number(process.argv[process.argv.indexOf('--mins') + 1] || 8);
@@ -115,7 +115,7 @@ try {
     series.push({ min: m, total: c.total, keys: c.keys });
     console.log(`  min ${m}: total=${c.total}`);
   }
-  try { writeFileSync('_tools/e2e/objsoak-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
+  try { mkdirSync('_tools/e2e/out', { recursive: true }); writeFileSync('_tools/e2e/out/objsoak-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
   if (series.length < 3) {
     console.log('OBJSOAK INCONCLUSIVE - too few censuses');
     process.exitCode = 1;

@@ -193,3 +193,4 @@ timestamped-paint wire: chose u32-truncated epoch ms + modular re-expansion at n
 - 2026-12-18: short censuses (2-5min) over 30min soaks - the repo sweep machinery reaps repo-rooted iso processes indistinguishably from zombies, and every defect this campaign found surfaced within minutes anyway
 youth-splice ratio check rule
 - 2026-12-18: deploy freshness stamps belong in dist output, not tracked public source, because prebuild rewriting public/version.txt made every build manufacture repo dirt without carrying source truth
+- 2026-12-18: e2e probe evidence belongs under _tools/e2e/out/, never beside the probe source, because generated series/dumps otherwise masquerade as untracked work in every multi-agent git inventory

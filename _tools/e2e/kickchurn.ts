@@ -8,7 +8,7 @@
 // Run: E2E_GPU=1 bun _tools/e2e/kickchurn.ts  (spawns :8009)
 import { launchClient, closeClient } from './browser.ts';
 import { execSync, spawn } from 'node:child_process';
-import { openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, writeFileSync } from 'node:fs';
 
 const PORT = '8009';
 const TOKEN = 'kickprobe';
@@ -151,7 +151,7 @@ try {
     const dS = c.spriteN - c0.spriteN;
     console.log(`cyc ${cyc}: kick=${victim} (${String(kickRes).slice(0, 30)}) total=${c.total} (+${dT}) meshes +${dM} sprites +${dS}`);
   }
-  try { writeFileSync('_tools/e2e/kickchurn-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
+  try { mkdirSync('_tools/e2e/out', { recursive: true }); writeFileSync('_tools/e2e/out/kickchurn-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
 
   // Verdict: totals trend + key-level movers across the whole series.
   const first = series[0]!, last = series[series.length - 1]!;

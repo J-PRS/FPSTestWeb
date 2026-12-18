@@ -13,7 +13,7 @@
 // Run: E2E_GPU=1 bun _tools/e2e/wakecycle.ts  (spawns :8010)
 import { launchClient, closeClient } from './browser.ts';
 import { execSync, spawn } from 'node:child_process';
-import { openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, writeFileSync } from 'node:fs';
 
 const PORT = '8010';
 const CYCLES = 10;
@@ -146,7 +146,7 @@ try {
     series.push({ cyc, ...c });
     console.log(`cyc ${cyc}: total=${c.total} (+${c.total - c0.total}) meshes +${c.meshN - c0.meshN} sprites +${c.spriteN - c0.spriteN}`);
   }
-  try { writeFileSync('_tools/e2e/wakecycle-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
+  try { mkdirSync('_tools/e2e/out', { recursive: true }); writeFileSync('_tools/e2e/out/wakecycle-series.json', JSON.stringify(series, null, 1)); } catch { /* best effort */ }
 
   const first = series[0]!, last = series[series.length - 1]!;
   console.log(`\nVERDICT DATA: total ${first.total}->${last.total} meshes ${first.meshN}->${last.meshN} sprites ${first.spriteN}->${last.spriteN} across ${series.length - 1} cycles`);

@@ -1,6 +1,7 @@
 // Scene census probe - joins the brawl, walks the scene, buckets meshes
 // by geometry/material/parent-chain species. Answers "what ARE the 800".
 import { launchClient, closeClient } from './browser.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1';
 const client = await launchClient(URL, { preload: "localStorage.setItem('fps-autoq','false')" });
@@ -67,6 +68,7 @@ const census = await client.page.evaluate((): unknown => {
   return { total, drawn, vis: vis.slice(0, 20), roots: roots.slice(0, 25), top: sorted.slice(0, 30), shaderMeshes: shaderMeshes.slice(0, 40), shaderN: shaderMeshes.length };
 });
 import { writeFileSync } from 'fs';
-writeFileSync('_tools/e2e/_census-out.json', JSON.stringify(census, null, 1));
+mkdirSync('_tools/e2e/out', { recursive: true });
+writeFileSync('_tools/e2e/out/census-out.json', JSON.stringify(census, null, 1));
 console.log('written, total:', (census as { total?: number }).total);
 await closeClient(client);

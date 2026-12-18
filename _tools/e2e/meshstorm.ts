@@ -16,7 +16,7 @@
 // Run: E2E_GPU=1 bun _tools/e2e/meshstorm.ts   (spawns its own :8004)
 import { launchClient, closeClient } from './browser.ts';
 import { execSync, spawn } from 'node:child_process';
-import { openSync, writeFileSync } from 'node:fs';
+import { mkdirSync, openSync, writeFileSync } from 'node:fs';
 
 const PORT = '8004';
 const CYCLES = 3;
@@ -175,7 +175,7 @@ try {
     snap[`cycle${cycle}`] = cc;
     counts.push(cc?.total ?? base);
   }
-  try { writeFileSync('_tools/e2e/meshstorm-dump.json', JSON.stringify(snap, null, 1)); } catch { /* best effort */ }
+  try { mkdirSync('_tools/e2e/out', { recursive: true }); writeFileSync('_tools/e2e/out/meshstorm-dump.json', JSON.stringify(snap, null, 1)); } catch { /* best effort */ }
 
   // Churn is real (fx spawns/respawns legitimately mount and unmount)
   // so exact-zero is the wrong ask - but a REJOIN must not ratchet.
