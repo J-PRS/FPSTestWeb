@@ -271,7 +271,7 @@ export class MoveClaims {
     // against the poisoned anchor and rejected too, alternating anchor
     // positions forever. That is the self-sustaining half of the echo
     // loop. Only accepted reports may move the anchor.
-    const accept = this.speedVerdict(playerId, player, dist, dt, speed, now, msg);
+    const accept = this.speedVerdict(playerId, player, { dist, dt, speed }, now, msg);
     if (accept && (!inGrace || dist < 10)) {
       player.lastPosCheckPos.x = msg.position.x;
       player.lastPosCheckPos.y = msg.position.y;
