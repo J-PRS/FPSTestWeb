@@ -1172,3 +1172,95 @@ server-side logs cover full duration regardless), congestion collapse of
 the reliable stream under sustained loss (inherent to reliable delivery,
 documented), QUIC reorder-inflated loss measurement feeding duplication
 arming (design decision recorded in postscript 17).
+
+## Postscript 23 - anti-cheat audit of the way-1 posture (2026-12-18)
+
+What a modified client can actually do in the new world, honestly assessed.
+
+**Step teleportation: unchanged, still caught.** repJump past severeM never
+reseats; divergence banks, corrections fire, severe strikes accumulate to
+the kick. The upstream plausibility layer rejects >50m/report and >300m/s
+regardless of anything the shadow does. This class is exactly as dead as
+before the pilot.
+
+**Continuous fast motion: bounded but loosened.** A cheater moving
+continuously within the caps (300m/s, 15m/report at 20Hz) is now followed
+by the shadow instead of accumulating correction pressure. Pre-pilot the
+shadow would diverge and corrections would fight them; post-pilot the
+server accepts cap-legal motion at face value. Honest assessment: the
+correction pressure never actually convicted anyone - it harassed honest
+skiers identically - so the practical loss is small. 300m/s sustained
+flight is blatant and stat-detectable (speed distributions look nothing
+like skiing), but it is no longer position-corrected. The deep fix, if it
+ever becomes worth it: input-budget auditing - the shadow still consumes
+the input stream, so claimed velocity the inputs cannot produce remains
+COMPUTABLE evidence even though the position feedback no longer surfaces
+it. That audit is pure addition, no posture change, and is the documented
+future work if speed cheating ever matters in practice.
+
+**Speedhack-via-report-cadence: bounded.** The dt floor (50ms) plus the
+50m/report cap means report-rate manipulation buys nothing beyond the
+same 300m/s ceiling.
+
+**Impulse/blast inflation: unchanged.** Blast claims are reach-gated and
+server-simmed; the shove magnitudes are table-driven. The self-impulse
+gap documented in postscript 20 (the shadow never receiving human
+self-blasts) is now LESS important, not more: position feedback reseats
+whatever the shadow misses, so the divergence it caused simply heals.
+
+**What did not change at all:** hit validation. Victim positions rewind
+to the shooter's lag window regardless of how the movement shadow feels
+about the shooter. The payment lanes care about victim truth, which was
+never client-claimed in the first place.
+
+Net: the pilot traded away correction pressure against cap-legal fast
+movement - pressure that never successfully distinguished cheaters from
+skiers - and gained the elimination of every honest-player snap. The
+residual exposure is documented, bounded, blatant, and has a designed
+answer (input-budget auditing) if it ever becomes real.
+
+## Postscript 24 - the dispute state: postscript 23's claims made true (2026-12-18, commit 217240baf)
+
+Postscript 23's audit asserted step teleportation was "exactly as dead as
+before the pilot" - the way-1 audit then found that was NOT yet true, and
+the fix landed as the dispute state. Two holes, each incoherent alone:
+
+**Teleport-then-coast**: broadcast truth is the shadow. Ignore the one
+correction, keep reporting continuous motion from the cheat position, and
+the very next report reseat-adopts it into world truth after a single
+strike. **False-kick mirror**: strikes banked BEFORE the reseat
+adjudicated, so every honest frozen-offset event (180m, vgap 0.0, honest
+play measured) banked a strike on a report the reseat itself was about to
+adopt as legitimate - three in a minute false-kicks an honest skier.
+
+**The mechanism** (`moveJudge.ts`): strikes now bank only on step
+evidence (repJump past the severe bar - the one teleport signature
+left), and a step refusal arms a per-shadow **dispute** that suppresses
+the continuous-motion reseat until the client complies (dist back inside
+tolerance) or a server-ordered resync resets truth. Honest frozen
+offsets never arm it - no step evidence ever precedes them - so way-1
+convergence is untouched; a teleporter's continuous coasting never
+adopts, so the cheat position never enters world truth at all. Serial
+teleporters bank a strike per hop and latch the kick at three
+(test-verified end-to-end). Postscript 23's other conclusions stand.
+
+**The silent-red catch**: the pilot had landed without migrating the
+unit suite - the pre-commit hook deliberately doesn't run `bun test`
+("the suite is the agent's check.sh job") and nobody did, so 17 tests
+encoding pre-way-1 correction semantics were red at HEAD with nobody
+aware. The migration inverted correction-count assertions into way-1
+contracts, several now STRICTER than what they replaced:
+
+- clock skew 0.8x/1.25x: `snaps == 0` - skewed clients never rubberband
+- mid-flight socket death + 2s outage: the rejoining player never snaps
+  (the test previously REQUIRED a big correction snap on reconnect -
+  rubberbanding the rejoiner was the old convergence mechanism)
+- 4-client mixed-link roster incl. outage dropper: `totalSnaps == 0`
+- 15Hz tick + 15% uplink loss: `snaps == 0`
+
+**Residual documented hole** (encoded honestly in the pre-resync test):
+a stray in-flight corpse report past every mute window can adopt
+wrong-life truth - the narrow respawn-edge loss race (2 per soak-half
+measured). Real clients stop reporting when dead, so exposure is bounded
+to the race window; epoch-aware acknowledgement is its proper fix.
+
