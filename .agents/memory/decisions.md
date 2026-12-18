@@ -196,3 +196,6 @@ youth-splice ratio check rule
 - 2026-12-18: e2e probe evidence belongs under _tools/e2e/out/, never beside the probe source, because generated series/dumps otherwise masquerade as untracked work in every multi-agent git inventory
 - 2026-12-18: deleted the C6 render-in-the-past experiment rather than preserving a dev pin because the pin itself was broken (keyframes buffered then never applied) and the measured winner remained dense correction + self-simulating replicas
 - 2026-12-18: pre-push validation belongs to the pushed commit range in a clean artifact worktree, not the shared mutable checkout, because foreign dirty files can both falsely block a push and mask missing committed dependencies; root inventory remains a primary-worktree hygiene gate rather than artifact truth
+- 2026-12-18: connect-dial identity is a generation counter, not transport-object identity, because the stall watchdog kills in-flight dials whose lane completes seconds later - object identity can't reject a zombie adopted through its own stale callbacks, the generation can
+- 2026-12-18: object-lane worldState replays must be membership-complete rosters, never additive edge replays, because a replay that can only add can never reap a replica whose teardown edge was the loss being healed (pickups learned it first; deploys were the holdout)
+

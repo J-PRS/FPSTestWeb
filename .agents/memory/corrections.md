@@ -154,3 +154,5 @@ is per-package - client=vitest, server=bun.
 - victim-rewind was refuted by victimhit-worst decode (wireAge 81ms fresh, renderGap 1.0m, gd=0 in worst rows): read the worst-row forensics before theorizing a mechanism - the algebra-predicted jitter-x-speed signature did not exist because the paint machinery already cancels mean transit
 - flak has NO bloom rows - convicted the wt6 outliers as bloom-seed desync for hours before reading the weapon row. check weapon stats before attributing scatter desync; the real signature was srvAge 0.12 vs replica age 0.93 + terrainBounce = post-bounce chaos in the echo window
 - census splice verdicts: divide spliceAvg by (youthAvg x speed) before hunting wire error - ratio ~1 means pure client cell starvation, a harness artifact, not networking
+- 2026-12-18 - puppeteer-core for e2e resolves from _tools/node_modules (untracked nested install), so worktrees cannot launch any browser probe until it is junctioned there - same worktree-blindness class as maps/*.bin
+
