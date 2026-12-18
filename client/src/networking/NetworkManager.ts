@@ -696,9 +696,16 @@ export class NetworkManager {
       if (this.ws?.tier === 'wt') {this.benchWt(120_000);}
       this.jsonLaneReconnects += 1;
       if (this.jsonLaneReconnects >= 3) {
-        logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
-        window.location.reload();
-        return;
+        // Controlled localhost probes must survive multi-second WAN
+        // blackholes without losing their accumulation frame. Production
+        // keeps the full reload: a lane this dead is unrecoverable junk.
+        const harness = urlParams.has('noreload') && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (!harness) {
+          logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
+          window.location.reload();
+          return;
+        }
+        this.jsonLaneReconnects = 0;
       }
     }
     this.rebuildLane();
