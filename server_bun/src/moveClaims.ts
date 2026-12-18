@@ -233,9 +233,22 @@ export class MoveClaims {
     const dz = msg.position.z - player.lastPosCheckPos.z;
     const dist = (dx * dx + dy * dy + dz * dz) ** 0.5;
     const speed = dist / dt;
-    player.lastPosCheckPos.x = msg.position.x;
-    player.lastPosCheckPos.y = msg.position.y;
-    player.lastPosCheckPos.z = msg.position.z;
+    // Grace-window anchor pollution fix (2026-12-18): reports accepted
+    // under correctionGrace are pre-snap stragglers - truth from BEFORE
+    // the correction the server just committed. Reseeding the anchor
+    // from them puts it back on the old trajectory, so the post-snap
+    // report then measures the full correction distance as fresh
+    // 'speed' and the server rejects the very snap it ordered - the
+    // harsh-tier correction echo loop (server log: 'moved 133.4m in
+    // 0.050s'). While grace runs the anchor stays pinned at the
+    // corrected position: post-snap reports measure small honest
+    // deltas, stragglers stay tolerated by the grace itself.
+    const inGrace = now < player.correctionGraceUntil;
+    if (!inGrace) {
+      player.lastPosCheckPos.x = msg.position.x;
+      player.lastPosCheckPos.y = msg.position.y;
+      player.lastPosCheckPos.z = msg.position.z;
+    }
     // Reject only genuine impossibilities: >50m in one report, or speed
     // beyond any legit combination of skiing + knockback + jetpack.
     // The window has to be a REAL window - position reports stream at
@@ -248,7 +261,7 @@ export class MoveClaims {
     // from the old trajectory and would all read as impossible speed.
     // Mute the check while those in-flight reports drain (grace covers
     // ~2 RTTs of stragglers).
-    if (now < player.correctionGraceUntil || dt > 0.5 || (dist <= 50 && speed <= 300)) {
+    if (inGrace || dt > 0.5 || (dist <= 50 && speed <= 300)) {
       player.consecutiveRejects = 0;
       return true;
     }
