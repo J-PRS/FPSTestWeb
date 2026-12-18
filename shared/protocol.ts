@@ -322,10 +322,12 @@ export type ServerMessage =
       /** Server-known current weapon - remotes draw the real gun before
        *  the first shot edge. Bot loadouts announce it at join. */
       weapon?: number;
+      /** Room tick-ms at emission - causal ordering for delayed copies. */
+      serverMs?: number;
       /** Server-declared stale feed - a joiner who is already stale
        *  announces the ghost, not a fresh body. */
       stale?: boolean }
-  | { type: 'playerLeft'; playerId: string }
+  | { type: 'playerLeft'; playerId: string; serverMs?: number }
   /** u16 wire-id roster for v3 tick frames - arrives on this reliable
    *  lane before any binary frame can reference the ids it adds. */
   | { type: 'wireIds'; add: Record<number, string>;

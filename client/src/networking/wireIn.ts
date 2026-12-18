@@ -122,10 +122,10 @@ export class WireIn {
   private wireRosterSeeded = false;
   private wireEpochKey: string | undefined;
 
-  /** Ring of recent health-affecting events - read by the desync dump so a
+  /** Ring of recent causal state events - read by the desync dump so a
    *  hash mismatch says WHICH event diverged, not just that one did. */
   private readonly recentHealthEvents: { type: string; t: number; detail: string; serverMs?: number }[] = [];
-  private static readonly HEALTH_EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'buff', 'heal']);
+  private static readonly HEALTH_EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'playerJoined', 'playerLeft', 'buff', 'heal']);
 
   constructor(private readonly h: NetworkManager) {}
 

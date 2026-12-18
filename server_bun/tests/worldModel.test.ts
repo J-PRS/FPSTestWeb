@@ -225,7 +225,7 @@ describe('world model <-> protocol conformance', () => {
       .toEqual(new Set([
         'internalId', 'name', 'position', 'rotation', 'velocity', 'isDead',
         'health', 'armor', 'ping', 'ski', 'jet', 'status', 'team', 'transport', 'armorClass', 'sheep', 'held',
-        'weapon', 'stale', 'kills', 'deaths',
+        'weapon', 'stale', 'serverMs', 'kills', 'deaths',
       ]));
   });
 

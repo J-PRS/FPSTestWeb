@@ -472,8 +472,13 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       { name: 'stale', wire: 'bool', channel: 'edge', absent: null }, // declared staleness - ghost, never hide
       { name: 'health', wire: 'num', channel: 'sim' },
       { name: 'isDead', wire: 'bool', channel: 'edge' },
+      // Room tick-ms at emission - lets delayed lifecycle copies order
+      // themselves against a point-in-time hash.
+      { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
     ],
-    goneFields: [],
+    goneFields: [
+      { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
+    ],
     // Player outcome events - server-declared results. Optional wire
     // fields carry `absent` so omission stays legal.
     events: {
@@ -488,6 +493,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // sat off the victim's live truth - only sent when >1.5m so the
         // shooter sees the cheap-hit discrepancy live.
         { name: 'gd', wire: 'num', channel: 'echo', absent: null },
+        { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       playerKill: [
         { name: 'shooterId', wire: 'str', channel: 'edge' },
@@ -505,6 +511,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // clients pair rendered corpse ↔ wire loot exactly instead of a
         // proximity guess, so a dogpile can't fling the wrong body's loot.
         { name: 'at', wire: 'vec3', channel: 'edge', absent: null },
+        { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       teamUpdate: [{ name: 'team', wire: 'str', channel: 'edge' }],
       // Headhunt: carrier's new held-token total after a grab/drop.
@@ -517,6 +524,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         { name: 'force', wire: 'num', channel: 'sim' },
         { name: 'pull', wire: 'bool', channel: 'edge', absent: null },
         { name: 'yank', wire: 'bool', channel: 'edge', absent: null },
+        { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       playerRespawn: [
         { name: 'internalId', wire: 'str', channel: 'edge' },

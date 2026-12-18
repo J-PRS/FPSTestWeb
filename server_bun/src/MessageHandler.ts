@@ -733,6 +733,7 @@ export class MessageHandler {
       weapon: player.weapon,
       health: player.health,
       isDead: player.isDead,
+      serverMs: this.roomInfo.tickMsOf?.(),
       stale: player.stale || undefined,
     }) as ServerMessage, player.id);
   }

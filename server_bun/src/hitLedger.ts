@@ -80,15 +80,7 @@ export class HitLedger {
     // not emit playerHit - every client reads the edge as a white-pop
     // flinch on the victim, so a null hit lies about contact.
     if (damage <= 0) {c.hb('drop.zeroDamage'); return;}
-    // Inverter: every landed damage instance tops the shooter's tank.
-    // Self-hits excluded - splash-jumping is a movement cost, not an
-    // income source. The soak/corpse/zero gates above already dropped
-    // non-events, so any hit reaching here paid.
-    if (shooterId !== targetId) {
-      const shooter = c.playerManager.getPlayer(shooterId);
-      const perHit = shooter ? perkMods(shooter.perk, shooter.perk2).energyPerHit : 0;
-      if (perHit > 0) {c.playerManager.energyGain?.(shooterId, perHit);}
-    }
+    this.payHitEnergy(c, shooterId, targetId);
     c.hb('hit');
     c.hb('dmg', Math.round(damage));
     if (result.killed) {c.hb('kill');}
@@ -101,10 +93,8 @@ export class HitLedger {
     // live on this echo (authority-simmed shells paint nothing predicted)
     // and kill shots showed nothing. Ordering is safe: the hit precedes
     // the kill wire on every client.
-    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd, lane: opts.lane };
-    if (c.deps.wireHit?.(hitMsg) !== true) {
-      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
-    }
+    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd, lane: opts.lane, serverMs: (c.deps as { tickMsOf?: () => number }).tickMsOf?.() };
+    this.emitHit(c, targetId, hitMsg);
     if (!result.killed) {
       this.noteSurvivor(c, shooterId, targetId, damage, result, opts);
       return;
@@ -112,6 +102,23 @@ export class HitLedger {
     const corpse = c.playerManager.getPlayer(targetId);
     if (corpse) {c.chargeBank.corpse(shooterId, corpse);} // banked LG charge goes off on the body
     this.creditKill(c, shooterId, targetId, damage, opts, result.endedStreak);
+  }
+
+  /** Inverter: every landed damage instance tops the shooter's tank.
+   *  Self-hits excluded - splash-jumping is a movement cost, not income. */
+  private payHitEnergy(c: LedgerHost, shooterId: string, targetId: string): void {
+    if (shooterId === targetId) {return;}
+    const shooter = c.playerManager.getPlayer(shooterId);
+    const perHit = shooter ? perkMods(shooter.perk, shooter.perk2).energyPerHit : 0;
+    if (perHit > 0) {c.playerManager.energyGain?.(shooterId, perHit);}
+  }
+
+  /** Emit one hit edge on the binary lane when possible; JSON remains
+   *  the compatibility fallback for harnesses and unresolved wire ids. */
+  private emitHit(c: LedgerHost, targetId: string, hitMsg: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; serverMs?: number }): void {
+    if (c.deps.wireHit?.(hitMsg) !== true) {
+      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
+    }
   }
 
   /** Survivor tail: banked-charge pop on the victim + debug telemetry
@@ -253,11 +260,11 @@ export class HitLedger {
     const sw = shooterId === 'environment' ? 0 : killWids?.(shooterId);
     const atPos = c.playerManager.getPlayer(targetId)?.position;
     const at = atPos ? { x: atPos.x, y: atPos.y, z: atPos.z } : undefined;
+    const serverMs = (c.deps as { tickMsOf?: () => number }).tickMsOf?.();
     if (tw !== undefined && sw !== undefined && c.deps.wireCast) {
-      const serverMs = (c.deps as { tickMsOf?: () => number }).tickMsOf?.();
       c.deps.wireCast(encodeKill({ shooterWid: sw, targetWid: tw, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at, serverMs }), true);
     } else {
-      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerKill', 'targetId', targetId, { shooterId, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at }) as ServerMessage);
+      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerKill', 'targetId', targetId, { shooterId, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at, serverMs }) as ServerMessage);
     }
   }
 

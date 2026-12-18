@@ -209,6 +209,12 @@ describe('wire combat causal ordering', (): void => {
     expect(wire.recentEvents()).toHaveLength(0);
   });
 
+  it('carries lifecycle causal stamps into the state-event ring', (): void => {
+    const { wire } = makeWire();
+    wire.message({ type: 'playerLeft', playerId: 'target', serverMs: 5100 } as ServerMessage);
+    expect(wire.recentEvents().at(-1)).toMatchObject({ type: 'playerLeft', serverMs: 5100 });
+  });
+
   it('suppresses guaranteed pre-respawn hits without eating post-resseat hits', (): void => {
     const { wire, hits } = makeWire();
     wire.message(gameState(1));
