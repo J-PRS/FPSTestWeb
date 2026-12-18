@@ -158,6 +158,7 @@ export class WireIn {
     this.projSpawnDupeRing.length = 0;
     this.projGoneDupes.clear();
     this.projBounceAges.clear();
+    this.recentHealthEvents.length = 0;
     this.reseatEvs.clear();
     this.reseatFloors.clear();
     this.reseatAppliedFloors.clear();
