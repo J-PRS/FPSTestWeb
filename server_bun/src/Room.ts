@@ -816,7 +816,16 @@ export class Room {
   private wireHealthTelemetry(): void {
     // Reclaim desync accounting  -  journal wraps and reclaim gaps are the
     // only ways a reconnected client silently loses event history.
-    this.connections.onJournalWrap = (n): void => this.healthBump('journalWrap', n);
+    this.connections.onJournalWrap = (n, byKind): void => {
+      this.healthBump('journalWrap', n);
+      if (!byKind) {return;}
+      for (const [kind, count] of byKind) {this.healthBump(`journalWrap.${kind}`, count);}
+    };
+    this.connections.onJournalExpire = (n, byKind): void => {
+      this.healthBump('journalExpire', n);
+      if (!byKind) {return;}
+      for (const [kind, count] of byKind) {this.healthBump(`journalExpire.${kind}`, count);}
+    };
     this.connections.onReclaimGap = (_pid, n, byKind): void => {
       this.healthBump('reclaimGap', n);
       if (!byKind) {return;}
