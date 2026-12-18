@@ -284,3 +284,78 @@ Local/free:
 - Academic: TEXTure, Text2Tex, TextureDreamer (extracts BRDF from 3-5 photos) - scriptable but research-grade ergonomics.
 
 Verdict so far: procedural pipeline remains deterministic/free/instant; Meshy API is the pragmatic quality ceiling if cloud acceptable; hybrid pattern = diffusion base + our zone/wear/AO finishing for family consistency.
+
+## Round 11: replication to the full weapon set (mace_2, mace_3, hammer_1)
+
+The pipeline was generalized from mace_1-only to any weapon. New chain per weapon
+(all in `_scratch/mace1_texgen/` unless noted):
+
+1. `bake_weapon.py` - blender batch: joins ALL mesh pieces through the **evaluated
+   depsgraph data API** (not operators - see traps below), `remove_doubles` to
+   collapse overlapping duplicates, smart-UV-project for guaranteed non-overlapping
+   islands, bakes pos/normal/AO/edgeAO/noise/noise2 at 1024, splats geometric
+   sharp-edge masks (core+halo) into UV space as .npy, saves `prepped.blend`.
+   ~4-8 min per weapon, parallelizable across blender instances.
+2. `weapon_finish.py` - offline numpy: painterly shading map (normal-channel
+   lighting, no GI), zone masks derived from the position map z-channel (no zone
+   bake needed), wearmask, padding. Seconds.
+3. `_scratch/matforge-mcp/run_weapon.py` - MM graph render (same steel/shaft/brass
+   palette graph as mace_1). Seconds.
+4. `_scratch/lineup_textured.py` - one-shot comparison render, all four weapons,
+   emission/unlit, smooth-shaded, height-normalized.
+
+### Blender traps discovered (cost hours, write once)
+
+- **Operator joins lie**: `bpy.ops.object.convert`+`join` silently captured only
+  fragments of multi-piece files (mace_2 joined to 24 verts) because operator
+  visibility depends on view-layer/selection context in construction-scene files.
+  Data-API join through `obj.evaluated_get(dg).to_mesh()` captures exactly what
+  renders. Always.
+- **Blender's bundled Python has no PIL** - the process dies with ModuleNotFoundError
+  mid-script with no other symptom. Edge masks go out as `.npy`, converted to PNG by
+  the offline step.
+- **Blend files are construction scenes**: dozens/hundreds of overlapping pieces with
+  live modifier stacks. bbox math on raw meshes is meaningless; measure only after
+  evaluated join.
+- **smart_project does not create a UV layer** if none exists post-join in some paths -
+  create `uv_layers.new()` explicitly first.
+
+### v26 batch results + research applied (round 12 findings)
+
+Research findings implemented:
+
+- **"Muddy = colors too close together"** (painter consensus): intra-flat value
+  breakup added - broad low-frequency blotch +-7% independent of lighting.
+- **Detail dies in shadow**: grain and edge wear now fade in unlit regions
+  (lambert-gated), matching what painters do deliberately.
+- **Density-adaptive wear**: local edge-density measured by box-blurring the edge
+  mask; where edges pack tight (mace_3's stud field) wear lines fade out instead of
+  merging into noise. Worked - studs read individually in v26+.
+- **Harder metal shadow transitions**: lambert exponent 1.8 -> 2.6 (metal has abrupt
+  light/shadow boundaries, not gradual ones).
+- **Never pure-black shadows** + byte-median measurement: final textures measured at
+  byte median 0.06-0.09 (near black) despite shading-map medians of 0.5 - the palette
+  transfer skews dark. v27 raised percentile targets (p5 0.12->0.17, p50 0.55->0.63).
+
+### Open problem: baked-light direction vs presentation rotation
+
+The hammer reads dark in the lineup because presenting its head face-on requires
+rotating it 90 degrees about z, which turns the baked-light-facing sides away from
+camera. The diffuse texture's lighting is fixed in object space; any display-time
+rotation fights it. For in-game use this means: **the viewmodel orientation must be
+decided before baking**, and the bake light direction chosen to flatter that exact
+orientation. This is the strongest argument for the first-person-fixed-orientation
+approach from round 8.
+
+### Current per-weapon state (v27)
+
+- mace_1: reference implementation, good.
+- mace_2: best of the batch - ball highlight, collar detail, brass grip rings all read.
+- mace_3: studs read individually; mid-density noise reduced. Acceptable.
+- hammer_1: readable but darkest of the set; big flat faceted head mostly faces away
+  from baked light in any single presentation. Needs either per-weapon light-direction
+  tuning or acceptance that hand-painted assets have a "good side".
+
+Files: textures `assets/mace1_shots/versions/mm_<weapon>_v27_wear.png`, comparison
+`lineup_textured_v27.png`, per-weapon maps + prepped meshes in
+`assets/mace1_shots/maps_<weapon>/`.
