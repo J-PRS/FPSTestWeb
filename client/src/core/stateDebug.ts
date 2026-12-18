@@ -403,11 +403,14 @@ function noteEchoRace(id: string, isDead: boolean, health: number | undefined, n
 
 
 
+function playerHashMismatchNote(ctx: StateDebugContext, networkManager: NetworkManager, allPlayers: Map<string, { isDead: boolean }>, tick: number): string {
+  let deadRows = 0;
+  for (const p of allPlayers.values()) {if (p.isDead) {deadRows += 1;}}
+  return `t${tick} c${Math.round(networkManager.msSinceConnect() / 1000)}s n${allPlayers.size} dead${deadRows} adm${ctx.localAdmitted?.() === false ? 0 : 1}`;
+}
+
 // Build the player map the way the server hashes it: local player uses
-
-// lastSentPos (the server only knows what we've sent), remotes use raw
-
-// NetworkManager data so unrendered players still count.
+// lastSentPos; remotes use raw NetworkManager data so unrendered players count.
 
 function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number; y: number; z: number; health: number; isDead: boolean }> {
 
@@ -1672,6 +1675,9 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     networkManager.sendSnapshotRequest();
   };
 
+  const objectLaneNeedsReplay = (tick: number, replica: Record<string, { hash: string; fields?: unknown[][] } | undefined> | undefined): boolean =>
+    checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS;
+
   // Point-in-time validation is only meaningful while the hash is fresh.
   // Volatile combat copies can overtake a delayed reliable hash; comparing
   // the live roster against seconds-old truth then manufactures exact-hit
@@ -1717,15 +1723,25 @@ export function wireStateDebug(ctx: StateDebugContext): void {
     // A rolling-deploy old server has no causally comparable player hash.
     // Object lanes are still version-stable and may validate/heal.
     if (hashV3 === undefined) {
-      if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
+      if (objectLaneNeedsReplay(tick, replica)) {
         requestSnapshot('object');
       }
       return;
     }
 
+    // Join already arrives as one reliable full world-state snapshot. The
+    // hash is the steady-state loss audit, not a second join handshake;
+    // admission/vitals scope cannot have converged before these first
+    // seconds, so validating them manufactures expensive self-heals.
+    if (networkManager.msSinceConnect() < 5000) {
+      stateHashDiag.warmup += 1;
+      playerHashStreak = 0;
+      return;
+    }
+
     if (staleHash(tick, _timestamp)) {return;}
 
-hashCheckCount += 1;
+    hashCheckCount += 1;
     stateHashDiag.checks += 1;
 
     // A persistent lane desync earns a world-state replay, not just a
@@ -1739,47 +1755,32 @@ hashCheckCount += 1;
     // below only fires when the PLAYER hash mismatches, so a persistent
     // object-lane desync could warn forever without ever pulling the
     // roster replay that heals it - one request heals every lane at once.
-    if (checkObjectLanes(tick, replica) && Date.now() - lastSnapshotRequest >= SNAPSHOT_COOLDOWN_MS) {
-
-      requestSnapshot('object');
-
-    }
-
+    if (objectLaneNeedsReplay(tick, replica)) {requestSnapshot('object');}
 
     const allPlayers = buildHashablePlayerMap(ctx);
-
     noteSeenIds(allPlayers.keys());
 
-
-
     // shared/stateHash.ts owns the algorithm on both ends - an FNV over
-
-    // (id, dead). The old client-side djb2 string
-
-    // hash could NEVER equal the server's FNV, so every check here was a
-
-    // phantom mismatch that spammed snapshot requests and desync warns.
-
+    // (id, dead). The old client-side djb2 string hash could NEVER equal
+    // the server's FNV, so every check here was a phantom mismatch that
+    // spammed snapshot requests and desync warns.
     const localHashStr = computeWireStateHash(allPlayers);
 
 
 
     if (localHashStr === hashV3) {
-
       playerHashStreak = 0;
       logger.debug(`[StateHash] OK tick=${tick} hash=${hashV3} players=${playerCount}`);
-
       return;
-
     }
 
-
-
-hashMismatchCount += 1;
+    hashMismatchCount += 1;
     stateHashDiag.mismatches += 1;
     playerHashStreak += 1;
 
     logger.debug(`[StateHash] MISMATCH tick=${tick} server=${hashV3} client=${localHashStr}`);
+
+    stateHashDiag.lastMismatch = playerHashMismatchNote(ctx, networkManager, allPlayers, tick);
 
     // Edge-only hashes still cross unordered volatile/reliable lanes. One
     // mismatch can be an edge or admission copy in flight; persistence
