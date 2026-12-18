@@ -807,12 +807,24 @@ export class RoomProjectiles {
     // live shell happens to thread the slack, and multi-shell flights
     // stop cross-paying (a bolt in the air never absorbs the disc's hit).
     const namedShot = (pt as { shot?: string }).shot;
+    // Exact-only shells cannot use an unlabeled report at all. Skip them
+    // before the per-shell/corpse loops: at Chaingun rates the old inner
+    // refusal turned one crosshair frame into dozens of pointless tests
+    // and multiplied the health counter into unusable noise.
+    let evidenceWithheld = false;
+    const unusableEvidence = (proj: LiveProj): boolean => {
+      if (namedShot !== undefined || proj.paintedOnly !== true) {return false;}
+      evidenceWithheld = true;
+      return true;
+    };
     for (const proj of this.projs.values()) {
       if (proj.ownerId !== shooterId || proj.stuck) {continue;}
       if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
+      if (unusableEvidence(proj)) {continue;}
       if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
     }
-    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot)) {return;}
+    if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
+    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
@@ -824,13 +836,14 @@ export class RoomProjectiles {
    *  report's transit window - exactly the hits the live loop can't see.
    *  `paid` is a per-victim set rather than consuming the corpse because
    *  pierce shells thread several. */
-  private corpsePay(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined): boolean {
+  private corpsePay(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
     const nowW = wallNow();
     while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > PAINT_CORPSE_MS) {this.graveyard.shift();}
     for (const c of this.graveyard) {
       if (c.proj.ownerId !== shooterId) {continue;}
       if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
       if (c.paid?.has(victimId)) {continue;}
+      if (unusableEvidence?.(c.proj) === true) {continue;}
       if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
         (c.paid ??= new Set()).add(victimId);
         return true;

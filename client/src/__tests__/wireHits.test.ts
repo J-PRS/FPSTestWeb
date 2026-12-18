@@ -79,6 +79,14 @@ describe('victimhit corpse measurement (wire level)', (): void => {
       position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
       weaponType: 0, age: 0.2, shotId: 'pull-55',
     } as unknown as ServerMessage);
+    // Seed the visual lag the production probe convicted: birth/keyframe
+    // blending can leave the rendered shell meters off its logical arc.
+    // A body-contact gone edge must not preserve that gap into the damage
+    // feedback frame.
+    const shell = h.world.projectiles.find((p: any): boolean => p.shotId === 'pull-55') as any;
+    expect(shell).toBeDefined();
+    shell.renderOffset.set(4, 0, 0);
+    shell.rendered.copy(shell.pos).add(shell.renderOffset);
     // Destroy edge first (the hitting case): replica reaped + corpsed.
     feed(h.nm, {
       type: 'projectileDestroyed', projectileId: 'sp-55',
@@ -94,5 +102,6 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     expect(row).toBeDefined();
     expect(row.d).toBeGreaterThanOrEqual(0);
     expect(row.d).toBeLessThan(3);
+    expect(row.sc).toContain('ro0.0');
   });
 });
