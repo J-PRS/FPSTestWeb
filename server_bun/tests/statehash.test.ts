@@ -40,8 +40,9 @@ describe('computeStateHash', () => {
   test('server hash scope excludes grace seats like the tick fanout does', async () => {
     const { TickLoop } = await import('../src/TickLoop.ts');
     const rows = new Map([
-      ['live', { position: { x: 1, y: 2, z: 3 }, health: 50, isDead: false, status: 0 }],
-      ['graced', { position: { x: 9, y: 9, z: 9 }, health: 50, isDead: false, status: 0 }],
+      ['live', { position: { x: 1, y: 2, z: 3 }, health: 50, isDead: false, status: 0, hasReceivedPosition: true }],
+      ['unreported', { position: { x: 5, y: 5, z: 5 }, health: 50, isDead: false, status: 0, hasReceivedPosition: false }],
+      ['graced', { position: { x: 9, y: 9, z: 9 }, health: 50, isDead: false, status: 0, hasReceivedPosition: true }],
     ]);
     const room = {
       players: { getAllPlayers: () => rows },

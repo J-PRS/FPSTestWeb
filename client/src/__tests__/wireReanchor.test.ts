@@ -205,6 +205,29 @@ describe('bounce keyframe replay (wire level)', (): void => {
     expect(replica!.vel.x).toBeCloseTo(25, 4);
     expect(replica!.age).toBeCloseTo(0.5, 4);
   });
+
+  it('exact and out-of-order duplicate keyframes never re-enter the reseat path', async (): Promise<void> => {
+    const h = makeDeps();
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-89', ownerId: 'BOT-X',
+      position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
+      weaponType: 5, age: 0.1,
+    } as unknown as ServerMessage);
+    const { encodeProjBounce } = await import('../../../shared/wire.js');
+    const { feedBin } = await import('./netHarness.js');
+    const { parityProbes } = await import('../game/parity.js');
+    const frame = (age: number): Uint8Array => encodeProjBounce({
+      projId: 89, position: { x: 12, y: 40, z: 0 }, velocity: { x: 25, y: 15, z: 0 }, age, t: 0,
+    });
+    const before = parityProbes.keyframesSeen ?? 0;
+    feedBin(h.nm, frame(0.5));
+    expect(parityProbes.keyframesSeen).toBe(before + 1);
+    feedBin(h.nm, frame(0.5));
+    feedBin(h.nm, frame(0.4));
+    expect(parityProbes.keyframesSeen).toBe(before + 1);
+    feedBin(h.nm, frame(0.6));
+    expect(parityProbes.keyframesSeen).toBe(before + 2);
+  });
 });
 
 /** echoExactAge noise-band adoption: the wire-clock age (srvAge + elapsed
