@@ -447,6 +447,24 @@ function consumePendingEcho(victim: string, shotId?: string | null): boolean {
   return true;
 }
 
+export function voidDamageEchoShot(shotId: string, verdict: string): number {
+  let n = 0;
+  for (let i = dmgEchoes.length - 1; i >= 0; i -= 1) {
+    if ((dmgEchoes[i]!.shotId ?? null) !== shotId) {continue;}
+    ringHitvis({ kind: `void-${verdict}`, victim: dmgEchoes[i]!.victim, shotId });
+    dmgEchoes.splice(i, 1);
+    n += 1;
+  }
+  for (const k of preConfirmed.keys()) {
+    if (k.endsWith(`|${shotId}`)) {preConfirmed.delete(k);}
+  }
+  if (n > 0) {
+    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + n;
+    parityProbes.hitvisVerdictVoid = (parityProbes.hitvisVerdictVoid ?? 0) + n;
+  }
+  return n;
+}
+
 export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
   emitConfirmProbe(victim, shotId, lane);
   ringHitvis({ kind: 'confirm', victim, shotId, lane, pending: dmgEchoes.filter((e): boolean => e.victim === victim).length });
@@ -589,7 +607,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number; hitvisVerdictVoid?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted

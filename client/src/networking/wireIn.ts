@@ -22,7 +22,7 @@ import { WeaponType } from '../../../shared/weapons.js';
 import { WORLD_MODEL, verbForType, checkPacket, rowPatch } from '../../../shared/worldModel.js';
 import type { RemotePlayerState,NetworkManager } from './NetworkManager.js';
 import { claim as netProbeClaim } from '../debug/netProbe.js';
-import { parityProbes, hasPendingEcho, noteVictimDeath, noteVictimRespawn } from '../game/parity.js';
+import { parityProbes, hasPendingEcho, noteVictimDeath, noteVictimRespawn, voidDamageEchoShot } from '../game/parity.js';
 import { recWireIn, recHit } from '../core/telemetry.js';
 import { markTruthSeated } from '../game/net/resync.js';
 
@@ -723,7 +723,8 @@ this.handlerThrows += 1;
 rejectCensus.total += 1;
       rejectCensus.byReason.set(data.reason, (rejectCensus.byReason.get(data.reason) ?? 0) + 1);
       rejectCensus.last = `${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`;
-      if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId);}
+      if (data.shotId) {voidDamageEchoShot(data.shotId, 'reject');}
+      if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId, undefined, false);}
       const wName = data.weaponType === undefined ? undefined : String(WeaponType[data.weaponType] ?? data.weaponType);
       netProbeClaim('reject', data.reason, wName, data.targetId, this.h.getPing());
       // 'shooter dead' is the death/respawn race - netcode working, same
@@ -744,7 +745,8 @@ rejectCensus.total += 1;
 dropCensus.total += 1;
       dropCensus.byReason.set(data.reason, (dropCensus.byReason.get(data.reason) ?? 0) + 1);
       dropCensus.last = `${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`;
-      if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId);}
+      if (data.shotId) {voidDamageEchoShot(data.shotId, 'drop');}
+      if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId, undefined, false);}
       netProbeClaim('drop', data.reason, data.weaponType === undefined ? undefined : String(WeaponType[data.weaponType] ?? data.weaponType), data.targetId, this.h.getPing());
       logger.warn(`claim dropped - predicted damage never applied: ${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`, {
         reason: data.reason, targetId: data.targetId,
