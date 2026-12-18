@@ -70,8 +70,8 @@ describe('join guards', () => {
     const room = mkRoom({}, 'tdm');
     const { mgr } = mkSessions(room);
     const capable = fakeWs();
-    mgr.handle(capable as never, { type: 'join', playerId: 'capable', room: 't', caps: { projspawnDup: 1, projgoneDup: 1, projbounceDup: 1, paintEvidence: 1, bogus: 1 } });
-    expect((capable.data as { clientCaps?: unknown }).clientCaps).toEqual({ projspawnDup: 1, projgoneDup: 1, projbounceDup: 1, paintEvidence: 1 });
+    mgr.handle(capable as never, { type: 'join', playerId: 'capable', room: 't', caps: { projspawnDup: 1, projgoneDup: 1, projbounceDup: 1, teleportDup: 1, respawnDup: 1, paintEvidence: 1, bogus: 1 } });
+    expect((capable.data as { clientCaps?: unknown }).clientCaps).toEqual({ projspawnDup: 1, projgoneDup: 1, projbounceDup: 1, teleportDup: 1, respawnDup: 1, paintEvidence: 1 });
     expect(room.players.getPlayer('capable')?.paintEvidence).toBe(true);
     const legacy = fakeWs();
     mgr.handle(legacy as never, { type: 'join', playerId: 'legacy', room: 't' });
