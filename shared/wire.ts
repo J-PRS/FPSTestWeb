@@ -1034,7 +1034,7 @@ export function decodePosClaim(u8: Uint8Array, kind: number): { position: WireVe
   return { position: { x, y, z } };
 }
 
-type ShotWire = { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number; drawMs?: number };
+type ShotWire = { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number; drawMs?: number; shotSeq?: number };
 
 function writeShotVec(d: DataView, o: number, v: WireVec3): number {
   d.setFloat32(o, v.x, true); d.setFloat32(o + 4, v.y, true); d.setFloat32(o + 8, v.z, true);
@@ -1042,11 +1042,11 @@ function writeShotVec(d: DataView, o: number, v: WireVec3): number {
 }
 
 function shotByteLength(s: ShotWire, sid: Uint8Array | null): number {
-  return 12 + (s.pos ? 12 : 0) + (s.dir ? 12 : 0) + (sid ? 1 + sid.length : 0) + (s.vel ? 12 : 0) + (s.drawMs === undefined ? 0 : 4);
+  return 12 + (s.pos ? 12 : 0) + (s.dir ? 12 : 0) + (sid ? 1 + sid.length : 0) + (s.vel ? 12 : 0) + (s.drawMs === undefined ? 0 : 4) + (s.shotSeq === undefined ? 0 : 4);
 }
 
 function shotFlags(s: ShotWire, sid: Uint8Array | null): number {
-  return (s.pos ? 1 : 0) | (s.dir ? 2 : 0) | (sid ? 4 : 0) | (s.vel ? 8 : 0) | (s.drawMs === undefined ? 0 : 16);
+  return (s.pos ? 1 : 0) | (s.dir ? 2 : 0) | (sid ? 4 : 0) | (s.vel ? 8 : 0) | (s.drawMs === undefined ? 0 : 16) | (s.shotSeq === undefined ? 0 : 32);
 }
 
 /** shotFired: weaponType u8 + presence flags + optional pos/dir/shotId
@@ -1071,7 +1071,11 @@ export function encodeShot(s: ShotWire): Uint8Array {
   if (s.vel) {o = writeShotVec(d, o, s.vel);}
   // Charge-draw truth rides last for the same rolling-compat reason: old
   // decoders stop before it, new ones use it instead of cross-lane timing.
-  if (s.drawMs !== undefined) {d.setFloat32(o, s.drawMs, true);}
+  if (s.drawMs !== undefined) {d.setFloat32(o, s.drawMs, true); o += 4;}
+  // Per-weapon causal claim order rides last. Volatile delivery may reorder
+  // shots; the server uses this only to hold a future claim for its missing
+  // predecessor, never as payment proof by itself.
+  if (s.shotSeq !== undefined) {d.setUint32(o, s.shotSeq >>> 0, true);}
   return u8;
 }
 
@@ -1096,6 +1100,27 @@ function readShotId(u8: Uint8Array, o: number): { v: string; next: number } | nu
 
 function isShotFrame(u8: Uint8Array): boolean {
   return u8.length >= 12 && u8[0] === MAGIC && u8[1] === WIRE_SHOT;
+}
+
+/** Optional trailing fields after the mandatory fireAt stamp. A truncated
+ *  optional vector makes every later offset unknowable, so parsing stops
+ *  there while keeping the already-valid base claim. */
+function readShotTail(d: DataView, u8: Uint8Array, o: number, flags: number, r: ShotWire): void {
+  let at = o;
+  if (flags & 8) {
+    const vel = readShotVec(d, u8, at);
+    if (!vel) {return;}
+    r.vel = vel.v; at = vel.next;
+  }
+  if ((flags & 16) && at + 4 <= u8.length) {
+    const drawMs = d.getFloat32(at, true);
+    if (Number.isFinite(drawMs)) {r.drawMs = drawMs;}
+    at += 4;
+  }
+  if ((flags & 32) && at + 4 <= u8.length) {
+    const shotSeq = d.getUint32(at, true);
+    if (shotSeq > 0) {r.shotSeq = shotSeq;}
+  }
 }
 
 export function decodeShot(u8: Uint8Array): ShotWire | null {
@@ -1125,16 +1150,7 @@ export function decodeShot(u8: Uint8Array): ShotWire | null {
   // sentinel as a stamp clamped every unsynced claim to now-3s and starved
   // time-based ammo regen.
   if (fireAt !== 0) {r.fireAt = fireAt;}
-  o += 8;
-  if (flags & 8) {
-    const vel = readShotVec(d, u8, o);
-    if (!vel) {return r;} // truncated vel means the drawMs offset is unknowable too
-    r.vel = vel.v; o = vel.next;
-  }
-  if ((flags & 16) && o + 4 <= u8.length) {
-    const drawMs = d.getFloat32(o, true);
-    if (Number.isFinite(drawMs)) {r.drawMs = drawMs;}
-  }
+  readShotTail(d, u8, o + 8, flags, r);
   return r;
 }
 

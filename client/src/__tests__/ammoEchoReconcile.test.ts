@@ -77,6 +77,18 @@ describe('pool ammo echo reconciliation', (): void => {
     expect(banked()).toBe(9); // a pre-cost verdict releases its predicted debit exactly
   });
 
+  it('stamps causal shot sequence per weapon before journaling the claim', (): void => {
+    const sent: { shotSeq?: number; weaponType?: number; shotId?: string }[] = [];
+    (h.nm as unknown as { connected: boolean }).connected = true;
+    (h.nm as unknown as { send(m: unknown): void }).send = (m: unknown): void => { sent.push(m as { shotSeq?: number; weaponType?: number; shotId?: string }); };
+    h.nm.sendShotFired({ weaponType: WeaponType.PlasmaGun, shotId: 'p1' });
+    h.nm.sendShotFired({ weaponType: WeaponType.PlasmaGun, shotId: 'p2' });
+    h.nm.sendShotFired({ weaponType: WeaponType.Disc, shotId: 'd1' });
+    expect(sent.map((m) => [m.weaponType, m.shotSeq])).toEqual([
+      [WeaponType.PlasmaGun, 1], [WeaponType.PlasmaGun, 2], [WeaponType.Disc, 1],
+    ]);
+  });
+
   it('keeps post-echo stamped pulls held even after their verdicts arrive first', (): void => {
     (h.nm as unknown as { serverNowMs(): number }).serverNowMs = (): number => 100_000;
     const staleEcho = (): void => {

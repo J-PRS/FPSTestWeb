@@ -924,7 +924,7 @@ this.sendDrops += 1;
       recWireOut('bin:16');
       // Field ABSENCE is semantic (a bare intent's missing dir must not
       // spawn) - pass through untouched, flags carry presence.
-      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, vel: msg.vel, shotId: msg.shotId, fireAt: msg.fireAt, drawMs: msg.drawMs }));
+      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, vel: msg.vel, shotId: msg.shotId, fireAt: msg.fireAt, drawMs: msg.drawMs, shotSeq: msg.shotSeq }));
       return;
     }
     if (msg.type === 'jump' || msg.type === 'jetpack') {
@@ -1532,9 +1532,12 @@ this.sendDrops += 1;
    *  so this tells the server to paint muzzle audio/visual on observers.
    *  For SERVER_SIMMED_WEAPONS it's the fire intent - pos/shotId help the
    *  spawn hint + echo binding; the server derives truth itself. */
-  sendShotFired(a: { weaponType?: number; dir?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; shotId?: string; drawMs?: number }): void {
+  sendShotFired(a: { weaponType?: number; dir?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; shotId?: string; drawMs?: number; shotSeq?: number }): void {
     if (!this.connected) {return;}
-    const msg = Object.assign({}, {type: 'shotFired' as const}, a, {fireAt: this.serverNowMs()});
+    const seqKey = a.weaponType ?? -1;
+    const shotSeq = a.shotSeq ?? (this.shotSeqs.get(seqKey) ?? 0) + 1;
+    this.shotSeqs.set(seqKey, Math.max(this.shotSeqs.get(seqKey) ?? 0, shotSeq));
+    const msg = Object.assign({}, {type: 'shotFired' as const}, a, {fireAt: this.serverNowMs(), shotSeq});
     this.send(msg);
     // Journal for the post-reclaim replay: a socket that dies while the
     // intent is in flight leaves a predicted shell the server never
@@ -1560,6 +1563,10 @@ this.sendDrops += 1;
    *  backlog either. Replays are safe because the server dedupes by
    *  shotId (shots) or (type,claimSeq) (stamped claims). */
   private claimIntents: { msg: ClientMessage; t: number; room?: string; resent?: boolean; acked?: boolean; resends?: number; lastResend?: number }[] = [];
+  /** Per-weapon causal pull order. Volatile datagrams may reorder shots;
+   *  the sequence lets the server hold a future claim for its missing
+   *  predecessor instead of debiting a time-based pool backwards. */
+  private readonly shotSeqs = new Map<number, number>();
   /** Room the last gameState seated us in - journal entries fire under it. */
   private netRoom: string | undefined;
   /** Replay window must cover the real reclaim path: socket-death

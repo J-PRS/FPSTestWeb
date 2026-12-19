@@ -170,7 +170,9 @@ export type ClientMessage =
   // (SERVER_SIMMED_WEAPONS) it's the fire INTENT instead: the server
   // spawns an authoritative shell, echoes shotId on projectileCreated,
   // and declares all outcomes - pos/shotId only help binding, never truth.
-  | { type: 'shotFired'; weaponType?: number; dir?: Vec3; pos?: Vec3; vel?: Vec3; shotId?: string; fireAt?: number; drawMs?: number }
+  // shotSeq is per-weapon causal pull order: volatile copies may reorder,
+  // and time-based ammo must debit trigger order rather than arrival order.
+  | { type: 'shotFired'; weaponType?: number; dir?: Vec3; pos?: Vec3; vel?: Vec3; shotId?: string; fireAt?: number; drawMs?: number; shotSeq?: number }
   // bowDraw: fire-DOWN on a chargeDraw weapon (Longbow) - the draw starts.
   // The loose is the ordinary shotFired that follows on fire-up and
   // carries drawMs as causal truth: bowDraw rides the reliable JSON lane

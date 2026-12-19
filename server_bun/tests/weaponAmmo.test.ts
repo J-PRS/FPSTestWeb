@@ -134,6 +134,94 @@ describe('weapon ammo pool authority', () => {
     expect(a.ammoDebitLog.get(WeaponType.PlasmaGun)).toEqual([]);
   });
 
+  it('holds a reordered pool shot for its causal predecessor instead of rejecting it dry', () => {
+    const base = 1_800_000_000_000;
+    let now = base;
+    setWallNow(() => now);
+    try {
+      const room = mkRoom({ bots: 2 });
+      const a = room.players.addPlayer('SHOOTER', 'alpha', 'none', 'medium');
+      pin(room, a.id, { x: 0, y: 31, z: 0 });
+      a.hasReceivedPosition = true;
+      a.lastSeen = wallNow();
+      seat(room, a.id);
+      const rejected: ServerMessage[] = [];
+      const origSend = room.connections.sendToPlayer.bind(room.connections);
+      room.connections.sendToPlayer = ((id: string, m: ServerMessage): void => {
+        if (m.type === 'shotRejected') {rejected.push(m);}
+        origSend(id, m);
+      }) as typeof room.connections.sendToPlayer;
+      const fire = (shotSeq: number, fireAt: number): void => {
+        room.messages.handleMessage(a.id, {
+          type: 'shotFired',
+          dir: { x: 1, y: 0, z: 0 },
+          pos: { x: a.position.x, y: a.position.y, z: a.position.z },
+          weaponType: WeaponType.PlasmaGun,
+          shotId: `order-${shotSeq}`,
+          fireAt,
+          shotSeq,
+        } as never);
+      };
+      fire(1, base - 1000); // initializes this weapon's causal stream
+      const simmedAfterWarmup = room.health.get('shot.serverSim') ?? 0;
+      a.ammoPool.set(WeaponType.PlasmaGun, { ammo: 1.9, t: base / 1000, shotAt: -Infinity });
+      now = base + 250;
+      fire(3, base + 100); // arrives before seq2 and must wait, not spend first
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup);
+      now = base + 300;
+      fire(2, base);
+      expect(rejected.filter((m) => m.type === 'shotRejected' && m.reason === 'Shot: ammo dry')).toEqual([]);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 2);
+    } finally {
+      setWallNow();
+    }
+  });
+
+  it('times out a missing causal predecessor once instead of deadlocking later shots', () => {
+    const base = 1_800_000_000_000;
+    let now = base;
+    setWallNow(() => now);
+    try {
+      const room = mkRoom({ bots: 2 });
+      const a = room.players.addPlayer('SHOOTER', 'alpha', 'none', 'medium');
+      pin(room, a.id, { x: 0, y: 31, z: 0 });
+      a.hasReceivedPosition = true;
+      a.lastSeen = wallNow();
+      seat(room, a.id);
+      const rejected: ServerMessage[] = [];
+      const origSend = room.connections.sendToPlayer.bind(room.connections);
+      room.connections.sendToPlayer = ((id: string, m: ServerMessage): void => {
+        if (m.type === 'shotRejected') {rejected.push(m);}
+        origSend(id, m);
+      }) as typeof room.connections.sendToPlayer;
+      const fire = (shotSeq: number, fireAt: number): void => {
+        room.messages.handleMessage(a.id, {
+          type: 'shotFired',
+          dir: { x: 1, y: 0, z: 0 },
+          pos: { x: a.position.x, y: a.position.y, z: a.position.z },
+          weaponType: WeaponType.PlasmaGun,
+          shotId: `timeout-${shotSeq}`,
+          fireAt,
+          shotSeq,
+        } as never);
+      };
+      fire(1, base - 1000);
+      const simmedAfterWarmup = room.health.get('shot.serverSim') ?? 0;
+      now = base + 100;
+      fire(3, base + 100);
+      now = base + 550;
+      fire(3, base + 100); // ordinary reliable/ledger duplicate after the wait budget
+      expect(rejected.some((m) => m.type === 'shotRejected' && m.reason === 'Shot: order timeout' && m.shotId === 'timeout-3')).toBe(true);
+      now = base + 650;
+      fire(4, base + 200);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 1);
+      fire(2, base);
+      expect(rejected.some((m) => m.type === 'shotRejected' && m.reason === 'Shot: order stale' && m.shotId === 'timeout-2')).toBe(true);
+    } finally {
+      setWallNow();
+    }
+  });
+
   it('debits pool ammo at the stamped fire instant, not jittered arrival', async () => {
     const base = 1_800_000_000_000;
     let now = base;
@@ -155,11 +243,11 @@ describe('weapon ammo pool authority', () => {
       // The client ledger fires exactly what its own pool funds. Delivery
       // jitter is 0..349ms with reordering, the normal WT datagram shape.
       const clientPool = new Map() as AmmoPool;
-      const events: { fireS: number; arrMs: number; shotId: string }[] = [];
+      const events: { fireS: number; arrMs: number; shotId: string; shotSeq: number }[] = [];
       for (let i = 0; i < 60; i += 1) {
         const fireS = i * 0.1;
         if (!spendAmmo(clientPool, WeaponType.PlasmaGun, fireS)) {continue;}
-        events.push({ fireS, arrMs: base + fireS * 1000 + ((i * 37) % 350), shotId: `s${i}` });
+        events.push({ fireS, arrMs: base + fireS * 1000 + ((i * 37) % 350), shotId: `s${i}`, shotSeq: i + 1 });
       }
       events.sort((x, y) => x.arrMs - y.arrMs);
       for (const ev of events) {
@@ -171,6 +259,7 @@ describe('weapon ammo pool authority', () => {
           weaponType: WeaponType.PlasmaGun,
           shotId: ev.shotId,
           fireAt: base + ev.fireS * 1000,
+          shotSeq: ev.shotSeq,
         } as never);
         await Bun.sleep(0);
       }

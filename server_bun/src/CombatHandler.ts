@@ -278,6 +278,12 @@ export class CombatHandler {
    *  A resend inside the window is a no-op (the first verdict already
    *  flew); outside it the intent is simply new. */
   private seenShots = new Map<string, Map<string, number>>();
+  /** Per-player+weapon causal shot streams. Volatile delivery may reorder
+   *  claims; a future claim waits briefly for its predecessor so pool ammo
+   *  debits happen in trigger order instead of manufacturing dry rejects. */
+  private shotOrders = new Map<string, { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }>();
+  private static readonly SHOT_ORDER_WAIT_MS = 400;
+  private static readonly SHOT_ORDER_PENDING_CAP = 8;
   private static readonly SHOT_DEDUPE_MS = 10_000; // resync replays ride the whole journal - >5s hidden gaps are normal
   /** Future-stamp tolerance in bloomTick - clock-error scale, not transit
    *  scale: beyond this the stamp is garbage, not fast. */
@@ -615,6 +621,12 @@ w.n += 1;
     this.onPlayerDisconnected(playerId);
   }
 
+  private deleteKeys<T>(map: Map<string, T>, drop: (key: string) => boolean): void {
+    for (const key of map.keys()) {
+      if (drop(key)) {map.delete(key);}
+    }
+  }
+
   onPlayerDisconnected(playerId: string): void {
     this.respawner.cancel(playerId);
     // Grace keeps the player entity alive, but the flag must not ride a
@@ -626,26 +638,17 @@ w.n += 1;
     // room's life.
     this.lastFireNotify.delete(playerId);
     this.simmedFireTimes.delete(playerId);
-    for (const key of this.fireWindows.keys()) {
-      if (key.startsWith(`${playerId}:`)) {this.fireWindows.delete(key);}
-    }
+    this.deleteKeys(this.fireWindows, (key): boolean => key.startsWith(`${playerId}:`));
+    this.deleteKeys(this.shotOrders, (key): boolean => key.startsWith(`${playerId}:`));
     this.lastHeal.delete(playerId);
-    for (const key of this.lastEnvCredit.keys()) {
-      if (key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`)) {this.lastEnvCredit.delete(key);}
-    }
+    this.deleteKeys(this.lastEnvCredit, (key): boolean => key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`));
     this.chargeBank.delete(playerId);
     this.draws.delete(playerId);
-    for (const key of this.healTicks.keys()) {
-      if (key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`)) {this.healTicks.delete(key);}
-    }
+    this.deleteKeys(this.healTicks, (key): boolean => key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`));
     this.healLatch.delete(playerId);
     this.repairLatch.delete(playerId);
-    for (const key of this.lastDropNotify.keys()) {
-      if (key.startsWith(`${playerId}:`)) {this.lastDropNotify.delete(key);}
-    }
-    for (const key of this.lastRejectWarn.keys()) {
-      if (key.startsWith(`${playerId}:`)) {this.lastRejectWarn.delete(key);}
-    }
+    this.deleteKeys(this.lastDropNotify, (key): boolean => key.startsWith(`${playerId}:`));
+    this.deleteKeys(this.lastRejectWarn, (key): boolean => key.startsWith(`${playerId}:`));
   }
 
   /** Hitscan fire leaves no projectile for observers to see - relay a
@@ -695,6 +698,72 @@ w.n += 1;
   }
 
   handleShotFired(playerId: string, msg: ShotMsg): void {
+    const gate = this.shotOrderGate(playerId, msg, wallNow());
+    if (gate && !gate.process) {
+      this.flushShotOrder(playerId, gate.st);
+      return;
+    }
+    this.handleShotFiredNow(playerId, msg);
+    if (gate) {
+      gate.st.next += 1;
+      this.flushShotOrder(playerId, gate.st);
+    }
+  }
+
+  /** Admit only the next causal pull per player+weapon. The first stamped
+   *  pull a connection shows us is the stream start - an inversion before
+   *  that is unknowable - but sustained fire self-orders after it. Held
+   *  claims are driven by the client's ordinary shot resends: after the
+   *  wait budget we skip forward once rather than deadlock the stream. */
+  private shotOrderGate(playerId: string, msg: ShotMsg, now: number): { st: { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }; process: boolean } | undefined {
+    const seq = msg.shotSeq;
+    if (seq === undefined || !Number.isSafeInteger(seq) || seq <= 0) {return undefined;}
+    if (!msg.shotId) {return undefined;} // no resend driver - holding it could deadlock the stream
+    const key = `${playerId}:${msg.weaponType ?? -1}`;
+    let st = this.shotOrders.get(key);
+    if (!st) {
+      st = { next: seq, pending: new Map() };
+      this.shotOrders.set(key, st);
+    }
+    if (seq === st.next) {return { st, process: true };}
+    if (seq < st.next) {
+      if (!this.shotDup(playerId, msg.shotId, now) && msg.shotId !== undefined) {
+        this.hb('drop.shotOrderStale');
+        this.reject(playerId, 'Shot', 'order stale', undefined, msg.weaponType, msg.shotId);
+      }
+      return { st, process: false };
+    }
+    const held = st.pending.get(seq);
+    if (held) {
+      if (now - held.firstAt < CombatHandler.SHOT_ORDER_WAIT_MS) {return { st, process: false };}
+      st.pending.delete(seq);
+      st.next = seq + 1;
+      this.hb('drop.shotOrderLost');
+      this.reject(playerId, 'Shot', 'order timeout', undefined, msg.weaponType, msg.shotId);
+      return { st, process: false };
+    }
+    if (st.pending.size >= CombatHandler.SHOT_ORDER_PENDING_CAP) {
+      st.next = seq + 1;
+      this.hb('drop.shotOrderCap');
+      this.reject(playerId, 'Shot', 'order backlog', undefined, msg.weaponType, msg.shotId);
+      return { st, process: false };
+    }
+    st.pending.set(seq, { msg, firstAt: now });
+    this.hb('shot.orderHeld');
+    return { st, process: false };
+  }
+
+  private flushShotOrder(playerId: string, st: { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }): void {
+    for (;;) {
+      const held = st.pending.get(st.next);
+      if (!held) {return;}
+      st.pending.delete(st.next);
+      st.next += 1;
+      this.handleShotFiredNow(playerId, held.msg);
+    }
+  }
+
+  private handleShotFiredNow(playerId: string, msg: ShotMsg): void {
     // Bloom bookkeeping consumes ONE seed per unique claim: the client
     // grows its predicted cone per pull whether the intent is accepted
     // or refused, so a reject that skipped the counter desynced every

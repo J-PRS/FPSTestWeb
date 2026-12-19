@@ -264,7 +264,7 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   chat: [{ name: 'text', wire: 'str' }, { name: 'team', wire: 'bool', absent: null }, { name: 'vgs', wire: 'str', absent: null }],
   aoeShot: [{ name: 'position', wire: 'vec3' }, { name: 'weaponType', wire: 'num', absent: null }, { name: 'excludeTargetId', wire: 'str', absent: null }, { name: 'projectileId', wire: 'str', absent: null }, { name: 'airtime', wire: 'num', absent: null }, { name: 'power', wire: 'num', absent: null }, { name: 'directHit', wire: 'bool', absent: null }, { name: 'shotId', wire: 'str', absent: null }, { name: 'fireAt', wire: 'num', absent: null }],
   bowDraw: [{ name: 'weaponType', wire: 'num', absent: null }, { name: 'fireAt', wire: 'num', absent: null }],
-  shotFired: [{ name: 'weaponType', wire: 'num', absent: null }, { name: 'dir', wire: 'vec3', absent: null }, { name: 'pos', wire: 'vec3', absent: null }, { name: 'vel', wire: 'vec3', absent: null }, { name: 'shotId', wire: 'str', absent: null }, { name: 'fireAt', wire: 'num', absent: null }],
+  shotFired: [{ name: 'weaponType', wire: 'num', absent: null }, { name: 'dir', wire: 'vec3', absent: null }, { name: 'pos', wire: 'vec3', absent: null }, { name: 'vel', wire: 'vec3', absent: null }, { name: 'shotId', wire: 'str', absent: null }, { name: 'fireAt', wire: 'num', absent: null }, { name: 'drawMs', wire: 'num', absent: null }, { name: 'shotSeq', wire: 'num', absent: null }],
   jump: [{ name: 'position', wire: 'vec3' }],
   jetpack: [{ name: 'position', wire: 'vec3' }],
   inputMove: [{ name: 'input', wire: 'obj' }, { name: 'rotation', wire: 'rot' }, { name: 'seq', wire: 'num', absent: null }, { name: 'prev', wire: 'obj', absent: null }],

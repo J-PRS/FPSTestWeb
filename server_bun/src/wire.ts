@@ -257,6 +257,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
           shotId: optShotId(obj.shotId),
           fireAt: isFiniteNumber(obj.fireAt) ? obj.fireAt : undefined,
           drawMs: isFiniteNumber(obj.drawMs) ? obj.drawMs : undefined,
+          shotSeq: isFiniteNumber(obj.shotSeq) && Number.isSafeInteger(obj.shotSeq) && obj.shotSeq > 0 ? obj.shotSeq : undefined,
         },
       };
     },
