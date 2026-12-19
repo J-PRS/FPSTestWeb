@@ -71,7 +71,7 @@ type MkDrop = (options: DropOpt[], onPick: (v: string) => void, opts?: MkDropOpt
 // Panel construction - three labeled groups (ARMOR / WEAPONS / KIT) inside
 // one bottom sheet. Class is a tile picker because its tradeoff (speed vs
 // HP) reads at a glance; everything else stays a dropup chip.
-function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi {
+function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop, refreshAll: () => void): BarUi {
   const ui: BarUi = {
     slotDrops: [], beltDrop: null, skillDrop: null, perkDrop: null, perk2Drop: null, perkCell: null, perk2Cell: null,
     classDrop: null, sidearmDrop: null, packDrop: null, meleeDrop: null, meleeLabel: null,
@@ -111,13 +111,12 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
     player.setArmorClass(v as ArmorClass);
     deps.lazyNetworkManager?.()?.sendClassUpdate(v);
     announceGear(deps); // the recall just re-picked perks+skill - server banks the same bundle
-    // Re-flag locks + re-face chips for the tier just picked - the menu
-    // now edits that tier's pending kit (live gun untouched until
-    // respawn), so faces show the recalled kit and gates follow it.
-    const opts = weaponOptsFor(player.armorClass);
-    ui.slotDrops.forEach((d, i): void => { d.setOptions?.(opts); d.setValue(String(player.menuKit[i])); });
-    markSlotUse(player, ui.slotDrops);
-    refreshTiles();
+    // Re-face EVERYTHING for the tier just picked - weapons, belt,
+    // sidearm, pack, perks, skill all recall with the chassis (menuGear
+    // is pending-aware). Driving only the weapon slots here left the
+    // gear chips showing the previous tier until an unrelated edit
+    // happened to trigger a full refresh (user 2026-12-19).
+    refreshAll();
   };
   const refreshTiles = (): void => {
     const cur = deps.lazyPlayer()?.armorClass ?? 'medium';
@@ -156,10 +155,10 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
     ui.slotDrops.push(drop);
   }
 
-  // --- KIT: two rows - SIDEARM+BELT+PACK up top, SKILL+PERK+PERK2
-  // under; both rows are 3-cell grids. ---
+  // --- KIT: two rows - SIDEARM+BELT+MELEE+PACK up top (4-cell),
+  // SKILL+PERK+PERK2 under (3-cell). ---
   const kitRowA = mkGroup('KIT', false);
-  kitRowA.classList.add('lo-grid3');
+  kitRowA.classList.add('lo-grid4');
   ui.kitBoxA = kitRowA;
   const kitRowB = mkGroup('KIT', false);
   kitRowB.classList.add('lo-grid3');
@@ -442,7 +441,7 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     openDrop = null;
   });
 
-  const ui = loadoutBar ? buildRows(loadoutBar, deps, (o, p, w): Drop => mkDrop(deps, refreshLoadout, o, p, w)) : null;
+  const ui = loadoutBar ? buildRows(loadoutBar, deps, (o, p, w): Drop => mkDrop(deps, refreshLoadout, o, p, w), (): void => refreshLoadout()) : null;
 
   function refreshLoadout(): void {
     if (!ui) {return;}
