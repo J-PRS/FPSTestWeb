@@ -36,6 +36,7 @@ import { WORLD_MODEL, verbPayload, eventPayload } from '../../shared/worldModel.
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry, type ContactEpoch } from './projContact.ts';
+import { logger } from './logger.ts';
 import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
 import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
 import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain, spawnClusterRain } from './projManualDet.ts';
@@ -840,7 +841,47 @@ export class RoomProjectiles {
       if (!row.unresolved || now - row.at <= 4000) {continue;}
       this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
       this.exactOutcomes.delete(key);
+      this.exactTerminalForensics(key, now);
     }
+  }
+
+  /** Terminal unresolved is the proof-class hitreg tail: exact painted
+   *  evidence arrived, nothing ever paid it, and the retransmission
+   *  window is over. Log everything needed to convict the class -
+   *  victim state, team admission, whether the shell's corpse still
+   *  sits in the graveyard, and which payment ledgers fired. */
+  private exactTerminalForensics(key: string, now: number): void {
+    const [shooterId = '', victimId = '', shot] = key.split('|');
+    const victim = this.room.players.getPlayer(victimId);
+    const shooter = this.room.players.getPlayer(shooterId);
+    const corpse = this.graveyard.find((c): boolean => c.proj.pull === shot && c.proj.ownerId === shooterId);
+    logger.warn('exact paint terminal-unresolved', {
+      shooter: shooterId, victim: victimId, shot,
+      victimDead: victim?.isDead, victimGone: victim == null,
+      teamVictim: victim?.team, teamShooter: shooter?.team,
+      corpse: corpse === undefined ? null : this.exactCorpseSummary(corpse, now),
+      graveN: this.graveyard.length,
+      splashPaid: this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot),
+      directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
+    });
+  }
+
+  /** Ledger membership for terminal forensics: did this exact shot's
+   *  payment land in the direct or splash ledger before going terminal. */
+  private exactLedgerPaid(kind: 'exactSplashPaidAt' | 'exactDirectPaidAt', shooterId: string, victimId: string, shot: string | undefined): boolean {
+    if (shot === undefined) {return false;}
+    const combat = this.room.messages?.combat as Record<string, unknown> | undefined;
+    const fn = combat?.[kind] as ((a: string, b: string, c: string) => number | undefined) | undefined;
+    return fn?.call(combat, shooterId, victimId, shot) !== undefined;
+  }
+
+  private exactCorpseSummary(corpse: GraveyardCorpse, now: number): Record<string, unknown> {
+    return {
+      wt: corpse.proj.weaponType, ageMs: now - corpse.diedAt,
+      splash: (corpse.proj.stats.aoeRadius ?? 0) > 0,
+      stuck: corpse.proj.stuck != null,
+      fuseOnly: corpse.proj.stats.fuseOnly === true,
+    };
   }
 
   private exactOutcomeTick(dt: number): void {
