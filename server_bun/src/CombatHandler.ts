@@ -6,6 +6,7 @@ import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
 import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
+import { MELEE_REVEAL_S } from '../../shared/status.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
 import { finiteVec, encodeShotEv } from '../../shared/wire.ts';
@@ -687,6 +688,13 @@ w.n += 1;
       // spawn path's noteShot - stamp so a ledger resend/reclaim replay
       // carrying this shotId dedupes instead of double-adjudicating.
       this.noteShot(playerId, msg.shotId, now);
+      // Intent weapons ARE fire for the decloak contract - the fanout
+      // early-return used to skip the emit below, so cloaked melee and
+      // lightning beams never opened the reveal window at all. Melee
+      // pays a flash, not the full window: close-range commitment, not
+      // sustained fire. Repair/heal beams stay silent - support work is
+      // not aggression (MEND never decloaked either).
+      this.emitIntentFire(playerId, msg.weaponType);
       return;
     }
     if (fireProjectile) {
@@ -709,6 +717,14 @@ w.n += 1;
     // covers observers' visuals, so the playerShot relay is skipped.
     if (fireProjectile && this.simmedShot(playerId, player, msg, { dir: dir!, ...spawn }, now, fireProjectile) === 'stop') {return;}
     this.relayShot(playerId, msg, spawn.at, now);
+  }
+
+  private emitIntentFire(playerId: string, weaponType: number | undefined): void {
+    if (weaponType === WeaponType.Melee) {
+      this.deps.emit?.({ type: 'fire', playerId, revealMs: MELEE_REVEAL_S * 1000 });
+    } else if (weaponType === WeaponType.Lightning || weaponType === WeaponType.Shocklance) {
+      this.deps.emit?.({ type: 'fire', playerId });
+    }
   }
 
   /** Post-admission intent fanout. Chambered: ANY admitted pull (beam,

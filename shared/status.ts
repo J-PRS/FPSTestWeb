@@ -38,6 +38,12 @@ export const MEND_HP_PER_SEC = 12;
  *  whole time; consumers mask it with this window. */
 export const SHOOT_REVEAL_S = 2;
 
+/** Melee reveals for a flash, not a window: the swing is a close-range
+ *  commitment, not sustained fire. 500ms is still ~10 tick frames at
+ *  20Hz - positional truth for the victim's side without the punishment
+ *  window a gun pays. */
+export const MELEE_REVEAL_S = 0.5;
+
 /** Is a CLOAK-carrying player currently revealed by his own gunfire?
  *  Callers compare against their own clock (server simNow, client frame). */
 export function shootRevealed(lastFireSim: number, nowMs: number): boolean {
