@@ -121,7 +121,7 @@ export const PERKS: Record<PerkId, { name: string; blurb: string; mods: Partial<
   chambered:   { name: 'Chambered',   blurb: 'One projectile in the air, up to x2 damage over time on direct hits.', mods: { singleChamber: 1, flyRamp: 1 } },
   inverter:   { name: 'Inverter',   blurb: '+1 energy every time your damage lands on an enemy', mods: { energyPerHit: 1 } },
   discJockey: { name: 'Disc Jockey', blurb: 'Your projectiles have 100% inheritance.', mods: { fullInheritance: 1 } },
-  precog:     { name: 'Precog',      blurb: 'Predict where you will land', mods: { precog: 1 } },
+  precog:     { name: 'Landing Point', blurb: 'Predict where you will land', mods: { precog: 1 } },
 };
 
 export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered', 'inverter', 'discJockey', 'precog'];
