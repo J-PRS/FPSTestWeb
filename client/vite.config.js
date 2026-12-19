@@ -396,6 +396,7 @@ export default defineConfig(({ mode }) => ({
     // Skip the gzip-pass over 2.85MB of output - the size report is the
     // only consumer and pure build time.
     reportCompressedSize: false,
+    assetsInlineLimit: (filePath) => (filePath.endsWith('.bin') ? false : undefined),
     // Disable rolldown for better CommonJS compatibility
     rollupOptions: {
       // server_bun modules legitimately ship in the client graph (shared
@@ -412,7 +413,14 @@ export default defineConfig(({ mode }) => ({
         // The net worker is the only secondary chunk (codeSplitting off) -
         // a fixed 'game.js' here would collide with the entry bundle.
         chunkFileNames: 'net-worker-[hash].js',
-        assetFileNames: 'game.[ext]',
+        // weapon AO bins are content-addressed cache units: unchanged
+        // bin = unchanged filename across deploys (players never re-fetch
+        // it), regenerated bin = new URL. Everything else keeps the fixed
+        // game.[ext] name the index/references expect.
+        assetFileNames: (info) => {
+          const n = (info.names && info.names[0]) || info.name || '';
+          return n.endsWith('_ao.bin') ? 'assets/[name]-[hash][extname]' : 'game.[ext]';
+        },
       },
     },
   },

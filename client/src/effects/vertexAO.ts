@@ -1082,6 +1082,15 @@ export async function applyBakedAO(group: THREE.Group, data: BakedAOData): Promi
 }
 
 export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBoost?: number; edgeAngle?: number } = {}): Promise<void> {
+  // Viewmodel weapons build with matrix compose frozen (per-frame perf)
+  // and stay frozen until first arm. updateWorldMatrix respects the
+  // freeze, so a pre-arm bake reads identity local matrices: every part
+  // collapses onto the origin in the merged occluder, small parts end up
+  // fully enclosed, and they flat-floor at MIN_LIGHT - the void-black
+  // bolt scope/cams/limbs that shipped in the 12-17 prebake refresh.
+  // Compose honestly for the bake, then restore the freeze.
+  const frozen: THREE.Object3D[] = [];
+  group.traverse((o): void => { if (!o.matrixAutoUpdate) {frozen.push(o); o.matrixAutoUpdate = true;} });
   group.updateWorldMatrix(true, true);
 
   // One merged occluder mesh so rays hit every part of the weapon.
@@ -1130,4 +1139,5 @@ export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; 
     }
   }
   occluderGeo.dispose();
+  for (const o of frozen) {o.matrixAutoUpdate = false;}
 }
