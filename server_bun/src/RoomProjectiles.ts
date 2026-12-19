@@ -35,7 +35,7 @@ import type { RoomMods } from '../../shared/protocol.ts';
 import { WORLD_MODEL, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
-import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry, type ContactEpoch } from './projContact.ts';
+import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry, topupGateDetail, type ContactEpoch } from './projContact.ts';
 import { logger } from './logger.ts';
 import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
 import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
@@ -905,7 +905,9 @@ export class RoomProjectiles {
       graveN: this.graveyard.length,
       splashPaid: this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot),
       directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
+      topup: shot === undefined ? null : topupGateDetail.get(shot) ?? null,
     });
+    if (shot !== undefined) {topupGateDetail.delete(shot);}
   }
 
   private noteSpawn(shotId: string | undefined, wt: number): void {
