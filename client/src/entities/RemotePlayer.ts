@@ -59,7 +59,6 @@ export class RemotePlayer {
   auras = new RemoteAuras(this);
   velocity: THREE.Vector3 = new THREE.Vector3(); // public - anim drive reads it
   private angularVelocity: THREE.Vector3 = new THREE.Vector3();
-  private isOnGround = true;
   terrain: Terrain | null = null; // public - anim drive ground-tests off it
   private corpse!: CorpseState; // ctor assigns - aliases live position/vel/rotation refs
   private ragdoll: VerletRagdoll | null = null;
@@ -602,7 +601,6 @@ export class RemotePlayer {
     // bodies (GameBot) never do, so they respawned lying on their side.
     this.rotation.pitch = 0;
     this.rotation.roll = 0;
-    this.isOnGround = true;
     this.interp.reset(this.position);
     // Respawn is a legitimate cross-map jump - without re-arming, the
     // ghost-jump probe spammed GLITCH on every single respawn.
