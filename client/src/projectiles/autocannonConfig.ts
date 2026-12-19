@@ -69,7 +69,6 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   ribbonTrail: true,
   ribbonLanes: 1,
   ribbonWidth: 0.875,
-  ribbonKeepWidth: true,
   ribbonLife: 0.055,
   // Streak grows in behind the slug - lifetime ramp 0→full over 0.2s,
   // so the tracer extends in length as the bolt pulls away. Width is

@@ -8,6 +8,7 @@ const SPEC = resolveMapSpec(null);
 function addAt(room: Room, id: string, x: number, z = 0) {
   const p = room.players.addPlayer(id, undefined);
   p.position = { x, y: 0, z };
+  p.hasReceivedPosition = true; // models a live in-world client - sensor gates need the first report
   return p;
 }
 

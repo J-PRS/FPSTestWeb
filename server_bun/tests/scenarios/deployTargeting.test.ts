@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { mkRoom, step, freeze, watch } from './harness.ts';
+import { mkRoom, step, freeze, pin, watch } from './harness.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 import type { PlayerState } from '../../src/types.ts';
 import { STATUS } from '../../../shared/status.ts';
@@ -49,5 +49,30 @@ describe('scenario: deployable team targeting', () => {
     w.msgs.length = 0;
     step(room, 80);
     expect(w.msgs.filter((m: ServerMessage) => m.type === 'turretShot').length).toBe(0);
+  });
+
+  it('a never-spawned seat is no target - the phantom at the spawn pick eats zero fire', () => {
+    // Regression for 'hopper/turret firing at one empty terrain spot':
+    // a seat that joined but never sent a position claim sits isDead=false
+    // at its spawn pick forever (pings keep it alive server-side) while no
+    // client renders it - playerJoined fires at first report. Sensor
+    // weapons converging on it read as fire pouring into empty terrain.
+    const room = mkRoom({ bots: 0 }, 'tdm');
+    const w = watch(room);
+    const owner = room.players.addPlayer('ownerH', 'alpha');
+    const phantom = room.players.addPlayer('phantomH', 'bravo');
+    expect(phantom.isBot).toBeFalsy(); // humans carry no flag - only bots set it
+    expect(phantom.hasReceivedPosition).toBe(false);
+    freeze(room, owner.id, { x: 0, y: 31, z: 0 });
+    pin(room, phantom.id, { x: 20, y: 31, z: 0 }); // in range, positioned, but never in-world
+    phantom.hasReceivedPosition = false; // pin writes position only - the report flag stays dark
+    room.deployables.handleDeploy(owner.id, 'turret', { x: 10, y: 31, z: 0 });
+    w.msgs.length = 0;
+    step(room, 80);
+    expect(w.msgs.filter((m: ServerMessage) => m.type === 'turretShot').length).toBe(0);
+    // Control: the same seat reporting in becomes a valid target instantly.
+    phantom.hasReceivedPosition = true;
+    step(room, 80);
+    expect(w.msgs.filter((m: ServerMessage) => m.type === 'turretShot').length).toBeGreaterThan(0);
   });
 });

@@ -571,23 +571,22 @@ function buildProjectileRibbons(scene: THREE.Scene, config: ProjectileConfig): R
   // the fixed-horizontal variant was edge-on to every level shot and
   // rendered as a zero-pixel line (ball ribbons already do this).
   const tag = `proj:${config.name}`;
-  const keepWidth = config.ribbonKeepWidth === true;
   const noLod = config.ribbonNoLod === true;
   let ribbons: RibbonTrail[];
   if (config.ribbonLanes === 1) {
-    ribbons = [RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, noLod, tag })];
+    ribbons = [RibbonTrail.acquire(scene, { color, width, life, billboard: true, noLod, tag })];
   } else if (config.ribbonLanes === 2) {
     // wide body + bright core at 40% - the streak has depth instead of
     // reading as one flat band
     ribbons = [
-      RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, noLod, tag }),
-      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.4, life: life * 0.85, billboard: true, keepWidth, noLod, tag }),
+      RibbonTrail.acquire(scene, { color, width, life, billboard: true, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.4, life: life * 0.85, billboard: true, noLod, tag }),
     ];
   } else {
     ribbons = [
       RibbonTrail.acquire(scene, { color, width, life, billboard: true, noLod, tag }),
-      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: width * 0.07, billboard: true, keepWidth, noLod, tag }),
-      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: -width * 0.07, billboard: true, keepWidth, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: width * 0.07, billboard: true, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: -width * 0.07, billboard: true, noLod, tag }),
     ];
   }
   // Unset ribbonRampIn falls back to the mesh's own spawn-grow window:

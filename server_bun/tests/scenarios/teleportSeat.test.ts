@@ -11,6 +11,7 @@ describe('scenario: declared teleport', () => {
     room.connections.register(b.id, {
       readyState: 1,
       send: (d: string | ArrayBuffer | Uint8Array) => { toB.push(JSON.parse(d as string) as ServerMessage); return 0; },
+      data: {},
     } as never);
 
     const warp = { x: 120, y: 31, z: 120 };

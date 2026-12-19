@@ -59,6 +59,29 @@ Rules of the contract:
 - Re-firing re-stamps: sustained fire = sustained visibility.
 - `revealT` stays live even before/without a cloak, so fire-then-insta-cloak
   cheese does not work: a late-rising cloak owes the remainder of the window.
+- Melee swings count as shots but pay a flash, not the window:
+  `MELEE_REVEAL_S = 0.5` (shared/status.ts). Close-range commitment, not
+  sustained fire - 500ms is still ~10 tick frames of positional truth for
+  the victim's side, without a punishment window for whiffs. The mechanism
+  is a BACKDATED stamp: rather than plumbing per-weapon windows through
+  every shootRevealed call site, a melee swing stamps lastFireSim 1.5s in
+  the past (server Room.ts fire listener reads the fire event's revealMs;
+  client fire.ts backdates lastFireAt identically), so the one shared 2s
+  predicate closes early. Any future weapon wanting a bespoke window rides
+  the same revealMs field - do not fork the predicate.
+- Lightning/shocklance beams count as shots. Repair/heal beams deliberately
+  do NOT reveal: support work is not aggression, consistent with MEND never
+  decloaking. Judgment call, user-approved direction 2026-12-18; flip in
+  CombatHandler handleShotFired's intent branch if the verdict changes.
+
+Historical trap, convicted and fixed 2026-12-18 (the "intent-path hole"):
+melee and beam intents resolve inside handleShotFired's intentFanout
+early-return, which used to skip the fire emit entirely - so none of them
+ever stamped lastFireSim, and a cloaked player could melee-chain or hold a
+lightning beam forever with zero reveal, while the cosmetic swing relay
+still broadcast live positions to human observers (both broken AND
+incoherent). The fire emit now lands in the intent branch. Regression pin:
+tests/scenarios/meleeIntent.test.ts "a swing decloaks for a flash".
 
 ## Sensor hierarchy (the T2 answer, kept)
 
@@ -154,6 +177,27 @@ First-person specifics (`entities/vmGhost.ts`):
 - Weapon swap mid-cloak rebuilds the shell+twins over the new weapon (the
   alpha fade already covers every weapon group, hidden ones included).
   Shells parent INTO the weapon group so visibility flips carry them.
+- VISIBILITY PAIRING TRAP (fixed 2026-12-18): the pairing loop must copy
+  `visible` alongside position/quaternion/scale. Multi-part weapons toggle
+  parts constantly (the bow hides its chambered bolt on fire, string/arrow
+  parts cycle through the draw) - unpaired, the shell kept rendering the
+  dead bolt AND its twin kept writing phantom occluder depth for a part
+  that was no longer there: invisible geometry punching holes in visible
+  ones. As children, twins die with the shell node's visibility for free.
+
+Third-person depth twins (added 2026-12-18, effects/cloakShell.ts): the TP
+ghost previously relied on depthWrite inherited-on, which CANNOT prevent
+xray for transparent rendering - three.js draws transparent back-to-front,
+so interior pieces blend in BEFORE the front skin draws, and depthWrite
+only blocks what renders after. Self-occlusion must happen before any
+transparent rendering at all: skinned twins (same skeleton/bind) for body
+pieces, rigid twins for the gun, both children of the shell clones inside
+makeContouredCloak. The rigid geometry hot-swap sync reaches the twin via
+userData.isDepthTwin marking. Both FP and TP share one material instance
+(getDepthTwinMaterial) so the polygonOffset bias is tuned in exactly one
+place. CONSEQUENCE, intentional: correct cloaks read SUBDUED - one clean
+fading surface, no additive interior stacking. The dramatic busy look was
+the artifact, not the effect.
 
 Third-person specifics:
 
@@ -183,6 +227,20 @@ shaded a fifth of the screen.
   for 2s per shot. DONE.
 - Cloaked players are silent because invisible - honest, consistent. DONE.
 - Automated defense obeys the same detection rules as sensors. DONE 2026-12-18.
+- Cloaked victims spawn NO healthbar on hits (net/players.ts + botKill.ts
+  gate, 2026-12-18): a bar is a vitals readout on an enemy the fight says
+  you cannot see - even frozen at the vanish point it leaks exact hp/armor
+  intel, and spawn-then-remove strobed it for a frame regardless. The hit
+  flash at the aimpoint is the legit confirm: you know you hit SOMETHING,
+  never how healthy it is. Reveal-window hits (ghostT live) read normal.
+- Melee and beam weapons obey the fire-reveal contract. DONE 2026-12-18
+  (the intent-path hole - melee pays a 500ms flash, see contract rules).
+- Flag-carrier cloak is UNDECIDED design: carried flag positions are never
+  broadcast (clients pin the mesh to the carrier's rendered body), so a
+  cloaked carrier's flag freezes mid-air at the vanish point while he runs
+  it invisibly - the defense loses all objective tracking. Classic answers:
+  the flag floats visible at the carrier's true position (the flag is not
+  the player), or cloak forbidden while carrying. Needs a user verdict.
 - Positional decloak audio cue: NOT built.
 - Motion-sensor counterplay web: partial (motion sensors exist, turret linking
   not built).

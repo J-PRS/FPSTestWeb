@@ -54,12 +54,9 @@ export function tickDrone(r: RoomDeployables, d: Deployed, dt: number): void {
     let target: string | null = null;
     let bestD2 = DRONE_RANGE * DRONE_RANGE;
     for (const [pid, p] of r.room.players.getAllPlayers()) {
-      if (p.isDead || pid === d.owner) {continue;}
-      if (dTeam && p.team === dTeam) {continue;}
-      if (p.protectedUntil > simNow()) {continue;}
-      // The escort drone is sensor-guided too - blind to cloak like the
-      // sentryFoe gate, reopened only by the target's own gunfire.
-      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
+      // The escort drone is sensor-guided too - same gate as every
+      // sensor weapon (cloak-blind, in-world, spawn-grace, team).
+      if (!sentryFoe(d, dTeam, pid, p)) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -441,12 +438,9 @@ export function tickTurret(r: RoomDeployables, d: Deployed, dt: number): void {
     let target: string | null = null;
     let bestD2 = TURRET_RANGE * TURRET_RANGE;
     for (const [pid, p] of r.room.players.getAllPlayers()) {
-      if (p.isDead || pid === d.owner) {continue;}
-      if (dTeam && p.team === dTeam) {continue;}
-      if (p.protectedUntil > simNow()) {continue;}
-      // The escort drone is sensor-guided too - blind to cloak like the
-      // sentryFoe gate, reopened only by the target's own gunfire.
-      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
+      // The escort drone is sensor-guided too - same gate as every
+      // sensor weapon (cloak-blind, in-world, spawn-grace, team).
+      if (!sentryFoe(d, dTeam, pid, p)) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -473,12 +467,9 @@ export function tickCg(r: RoomDeployables, d: Deployed, dt: number): void {
     let target: string | null = null;
     let bestD2 = CG_RANGE * CG_RANGE;
     for (const [pid, p] of r.room.players.getAllPlayers()) {
-      if (p.isDead || pid === d.owner) {continue;}
-      if (dTeam && p.team === dTeam) {continue;}
-      if (p.protectedUntil > simNow()) {continue;}
-      // The escort drone is sensor-guided too - blind to cloak like the
-      // sentryFoe gate, reopened only by the target's own gunfire.
-      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
+      // The escort drone is sensor-guided too - same gate as every
+      // sensor weapon (cloak-blind, in-world, spawn-grace, team).
+      if (!sentryFoe(d, dTeam, pid, p)) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= bestD2) {continue;}
@@ -507,6 +498,13 @@ const SENTRY_KNOCKBACK = DEPLOY_ITEMS.baseturret.knockback!;
 // A live, unprotected, non-owner, non-teammate body the sentry may shoot.
 function sentryFoe(d: Deployed, dTeam: string | undefined, pid: string, p: PlayerState): boolean {
   if (p.isDead || pid === d.owner) {return false;}
+  // In-world gate, same predicate as the roster/tick loops: a seat that
+  // joined but never sent a position claim sits isDead=false at its
+  // spawn pick forever (pings keep lastSeen fresh, nothing reaps it),
+  // yet no client renders it - playerJoined fires at first report.
+  // Without this every sensor weapon in range dumps fire into the
+  // invisible statue (the 'hopper shooting empty terrain' report).
+  if (!p.isBot && !p.hasReceivedPosition) {return false;}
   if (dTeam && p.team === dTeam) {return false;}
   if (p.protectedUntil > simNow()) {return false;}
   // Sensor-guided weapons can't see cloak - same predicate the pulse

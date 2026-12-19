@@ -35,12 +35,6 @@ export interface RibbonOpts {
   life?: number;
   vOffset?: number;
   billboard?: boolean;
-  /** Opt out of the billboard view-angle width suppression (sf) - the
-   *  strip keeps full width even flying straight down the view axis.
-   *  Exists for fat tracer shells (autocannon) whose streak must read
-   *  for the firer; the suppression exists to hide the end-on wedge
-   *  flicker on thin lanes, which a wide short tracer doesn't suffer. */
-  keepWidth?: boolean;
   /** Owning subsystem for the census/aim probe - 'proj:disc', 'ball',
    *  'sentry'. A frozen streak names its owner, not a mystery slot. */
   tag?: string;
@@ -178,7 +172,6 @@ export class RibbonTrail {
   private lodScale = 1;
   private vOffset: number; // offset along the ribbon's in-plane "up" (⊥ side)
   private billboard: boolean; // width axis faces the camera each frame
-  private keepWidth = false;
   // Live emitter anchor: the head sample is one tick old by the time it
   // renders (drivers push from updateVfx AFTER the host's own update), so
   // the tip vertex trails a fast shell by a full frame of travel. When a
@@ -434,7 +427,6 @@ RibbonTrail.reapedStale += 1;
 
   // oxlint-disable-next-line no-unused-private-class-members -- called cross-instance (r.reinit) in static acquire(), which the rule doesn't track
   private reinit(scene: THREE.Scene, o: RibbonOpts): void {
-    this.keepWidth = o.keepWidth === true;
     this.width = o.width ?? 0.5;
     this.life = o.life ?? 0.3;
     this.vOffset = o.vOffset ?? 0;
@@ -467,7 +459,6 @@ RibbonTrail.reapedStale += 1;
   }
 
   private constructor(scene: THREE.Scene, o: RibbonOpts) {
-    this.keepWidth = o.keepWidth === true;
     this.width = o.width ?? 0.5;
     this.life = o.life ?? 0.3;
     this.vOffset = o.vOffset ?? 0;
