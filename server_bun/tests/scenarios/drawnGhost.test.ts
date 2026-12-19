@@ -34,6 +34,13 @@ function fireAtDrawn(room: ReturnType<typeof mkRoom>, drawn: Vec3, shot = 'shotA
 }
 
 describe('scenario: drawn-ghost aim report', () => {
+  it('spawn ledger records the pull so terminal forensics can classify causal splits', () => {
+    const { room } = pair();
+    fireAtDrawn(room, { x: 0, y: 31, z: 4 }, 'shotLedger');
+    const spawns = (room.projectiles as unknown as { shotSpawns: Map<string, { at: number; wt: number }> }).shotSpawns;
+    expect(spawns.get('shotLedger')?.wt).toBe(WeaponType.BoltLauncher);
+  });
+
   it('stores the reported ghost on the shooter via the position lane', () => {
     const { room, sh } = pair();
     room.wireIds.set('vic', 7);

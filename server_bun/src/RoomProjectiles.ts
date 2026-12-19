@@ -381,6 +381,12 @@ export class RoomProjectiles {
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean }>();
+  /** Spawn truth by pull id: exact terminal forensics distinguishes a
+   *  shell authority never spawned (refused or lost fire - the causal
+   *  split class) from one that flew but never threaded the paint
+   *  (trajectory divergence class). Bounded by the same prune clock as
+   *  the outcome rows that consult it. */
+  private readonly shotSpawns = new Map<string, { at: number; wt: number }>();
   private exactOutcomeAcc = 0;
 
   constructor(room: ProjHost, field: Heightfield | null) {
@@ -497,6 +503,7 @@ export class RoomProjectiles {
       origin, launchVel, ownerVel, lagS, shotId, fireAt, fireWallAt, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant, ttlScale, paintedOnly,
     });
     this.projs.set(id, rec);
+    this.noteSpawn(shotId, weaponType);
     // Age accrues through the same projStep the tick uses, so the record
     // lands exactly on lagS - the echo's stamped age stays honest.
     if (lagS > 0 && !this.birthFastForward(rec, lagS, g)) {
@@ -847,6 +854,13 @@ export class RoomProjectiles {
       this.exactOutcomes.delete(key);
       this.exactTerminalForensics(key, now);
     }
+    // Outlive the full proof chain: retransmission window (~2.5s) plus
+    // the terminal outcome window (4s) plus margin - a spawn row that
+    // dies before the terminal forensic reads it manufactures the very
+    // "never spawned" misclassification it exists to disprove.
+    for (const [pull, row] of this.shotSpawns) {
+      if (now - row.at > 8000) {this.shotSpawns.delete(pull);}
+    }
   }
 
   /** Terminal unresolved is the proof-class hitreg tail: exact painted
@@ -864,10 +878,24 @@ export class RoomProjectiles {
       victimDead: victim?.isDead, victimGone: victim == null,
       teamVictim: victim?.team, teamShooter: shooter?.team,
       corpse: corpse === undefined ? null : this.exactCorpseSummary(corpse, now),
+      spawn: this.exactSpawnSummary(shot, now),
       graveN: this.graveyard.length,
       splashPaid: this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot),
       directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
     });
+  }
+
+  private noteSpawn(shotId: string | undefined, wt: number): void {
+    if (shotId !== undefined) {this.shotSpawns.set(shotId, { at: wallNow(), wt });}
+  }
+
+  /** Spawn-ledger lookup for terminal forensics: null means authority
+   *  never spawned the named shell - the painted hit was a causal split
+   *  (refused or lost fire), not a geometry miss. */
+  private exactSpawnSummary(shot: string | undefined, now: number): Record<string, unknown> | null {
+    if (shot === undefined) {return null;}
+    const row = this.shotSpawns.get(shot);
+    return row === undefined ? null : { wt: row.wt, ageMs: now - row.at };
   }
 
   /** Ledger membership for terminal forensics: did this exact shot's
