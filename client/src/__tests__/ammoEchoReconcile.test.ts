@@ -56,6 +56,27 @@ describe('pool ammo echo reconciliation', (): void => {
     expect(banked()).toBe(10);
   });
 
+  it('exact echo shot ids are the representation oracle across clock-ordering races', (): void => {
+    (h.nm as unknown as { serverNowMs(): number }).serverNowMs = (): number => 100_000;
+    const exactEcho = (): void => {
+      feed(h.nm, { type: 'yourAmmo', ammo: [[WeaponType.PlasmaGun, 10]], at: 99_500, shots: { [WeaponType.PlasmaGun]: ['represented'] } } as ServerMessage);
+    };
+    exactEcho();
+    expect(banked()).toBe(10);
+    pendingShot('represented', 99_400);
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('represented');
+    pendingShot('racing', 99_490); // clock-estimate order says pre-echo; exact oracle says otherwise
+    (h.nm as unknown as { noteShotEcho(s: string): void }).noteShotEcho('racing');
+    exactEcho();
+    expect(banked()).toBe(9); // racing stays held even though its spawn verdict already landed
+    pendingShot('dry', 99_480);
+    exactEcho();
+    expect(banked()).toBe(8);
+    feed(h.nm, { type: 'shotRejected', reason: 'Shot: ammo dry', weaponType: WeaponType.PlasmaGun, shotId: 'dry', ammoSpent: false } as ServerMessage);
+    exactEcho();
+    expect(banked()).toBe(9); // a pre-cost verdict releases its predicted debit exactly
+  });
+
   it('keeps post-echo stamped pulls held even after their verdicts arrive first', (): void => {
     (h.nm as unknown as { serverNowMs(): number }).serverNowMs = (): number => 100_000;
     const staleEcho = (): void => {

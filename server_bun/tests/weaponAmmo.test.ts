@@ -86,6 +86,9 @@ describe('weapon ammo pool', () => {
     expect(authorityMisses).toBe(0);
   });
 
+});
+
+describe('weapon ammo pool authority', () => {
   it('server intent path debits the shooter pool on each accepted shot', async () => {
     const room = mkRoom({ bots: 2 });
     const a = room.players.addPlayer('SHOOTER', 'alpha', 'none', 'medium');
@@ -99,6 +102,7 @@ describe('weapon ammo pool', () => {
         dir: { x: 1, y: 0, z: 0 },
         pos: { x: a.position.x, y: a.position.y, z: a.position.z },
         weaponType: WeaponType.PlasmaGun,
+        shotId: `ammo-${i}`,
       } as never);
       await Bun.sleep(120); // above the 0.1s cadence law so the gate passes
     }
@@ -120,12 +124,14 @@ describe('weapon ammo pool', () => {
       recordsSent: 0, recordsTierSkipped: 0, recordsStopped: 0, bytesSent: 0,
       tickFramesDropped: 0, tickFramesHeld: 0, recordsCapped: 0, recordsAimPromoted: 0, recordsScanned: 0, scanNs: 0, frameNs: 0 } as FanoutMetrics;
     new TickFanout(metrics, () => undefined).buildRecords(room, room.players.getAllPlayers(), wallNow());
-    const echo = sent.find((m) => m.type === 'yourAmmo') as { ammo: [number, number][] } | undefined;
+    const echo = sent.find((m) => m.type === 'yourAmmo') as { ammo: [number, number][]; shots?: Record<string, string[]> } | undefined;
     expect(echo).toBeDefined();
     const [wt, n] = echo!.ammo.find(([w]) => w === WeaponType.PlasmaGun)!;
     expect(wt).toBe(WeaponType.PlasmaGun);
     expect(n).toBeGreaterThan(15);
     expect(n).toBeLessThan(20);
+    expect(echo?.shots?.[String(WeaponType.PlasmaGun)]).toEqual(['ammo-0', 'ammo-1', 'ammo-2']);
+    expect(a.ammoDebitLog.get(WeaponType.PlasmaGun)).toEqual([]);
   });
 
   it('debits pool ammo at the stamped fire instant, not jittered arrival', async () => {
@@ -234,18 +240,27 @@ describe('magazine reload', () => {
         dir: { x: 1, y: 0, z: 0 },
         pos: { x: a.position.x, y: a.position.y, z: a.position.z },
         weaponType: WeaponType.GrenadeLauncher,
+        shotId: `mag-${i}`,
       } as never);
       await Bun.sleep(520); // cadence law: 0.5s
     }
     expect(a.ammoPool.get(WeaponType.GrenadeLauncher)?.ammo ?? 0).toBeLessThan(1);
     // The 7th claim rejects AND auto-starts the reload server-side.
+    const rejected: ServerMessage[] = [];
+    const origSend = room.connections.sendToPlayer.bind(room.connections);
+    room.connections.sendToPlayer = ((id: string, m: ServerMessage): void => {
+      if (m.type === 'shotRejected') {rejected.push(m);}
+      origSend(id, m);
+    }) as typeof room.connections.sendToPlayer;
     room.messages.handleMessage(a.id, {
       type: 'shotFired',
       dir: { x: 1, y: 0, z: 0 },
       pos: { x: a.position.x, y: a.position.y, z: a.position.z },
       weaponType: WeaponType.GrenadeLauncher,
+      shotId: 'mag-dry',
     } as never);
     expect(a.ammoPool.get(WeaponType.GrenadeLauncher)?.reloadEnd).toBeDefined();
+    expect(rejected.find((m) => m.type === 'shotRejected')).toMatchObject({ shotId: 'mag-dry', ammoSpent: false });
     // A reload intent while one runs no-ops - no re-stamp, no extend.
     const end = a.ammoPool.get(WeaponType.GrenadeLauncher)!.reloadEnd!;
     room.messages.handleMessage(a.id, { type: 'reload', weaponType: WeaponType.GrenadeLauncher } as never);

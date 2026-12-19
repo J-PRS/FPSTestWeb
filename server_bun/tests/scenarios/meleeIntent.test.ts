@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, twoPlayers, watch } from './harness.ts';
+import { STATUS } from '../../../shared/status.ts';
+import { simNowAdvance } from '../../src/simClock.ts';
 
 // Melee rides the intent path: shotFired carries only aim, the server
 // derives the arc point from the rewound origin - no position is
@@ -77,7 +79,6 @@ describe('scenario: melee intent', () => {
     } as never);
     expect(b.health).toBeGreaterThanOrEqual(hp);
   });
-});
 
   it('a resent swing with the same shotId adjudicates once', () => {
     const room = mkRoom({ bots: 2 });
@@ -95,3 +96,25 @@ describe('scenario: melee intent', () => {
     expect(b.health).toBeLessThan(hp);
     expect(w.count('playerHit')).toBe(1);
   });
+
+  it('a swing decloaks for a flash - revealed through 400ms, hidden again by 1.1s', () => {
+    // The intent-path fire hole: melee swings used to skip the 'fire'
+    // emit entirely, so cloaked melee never opened the reveal window.
+    // Melee pays a flash (MELEE_REVEAL_S 0.5s), not the 2s a gun pays:
+    // the server backdates lastFireSim, so shootRevealed closes early
+    // against the same full-window predicate every consumer shares.
+    const room = mkRoom({ bots: 2 });
+    const [a] = twoPlayers(room);
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    a.status = STATUS.CLOAK;
+    expect(room.cloakHiddenOf(a.id)).toBe(true);
+    room.messages.handleMessage(a.id, {
+      type: 'shotFired', weaponType: 10 /* Melee */, dir: { x: 1, y: 0, z: 0 },
+    } as never);
+    expect(room.cloakHiddenOf(a.id)).toBe(false); // the swing reveals
+    simNowAdvance(400);
+    expect(room.cloakHiddenOf(a.id)).toBe(false); // still inside the flash
+    simNowAdvance(700); // 1.1s total - past the flash, inside a gun's 2s
+    expect(room.cloakHiddenOf(a.id)).toBe(true);
+  });
+});

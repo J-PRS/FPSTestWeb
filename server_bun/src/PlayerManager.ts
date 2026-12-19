@@ -151,6 +151,7 @@ export class PlayerManager {
       chargeEchoAt: wallMs(0),
       healthEchoAt: wallMs(0),
       ammoEchoAt: wallMs(0),
+      ammoDebitLog: new Map(),
       bloom: 0,
       bloomAt: 0,
       bloomSeq: 0,
@@ -521,6 +522,7 @@ target.deaths += 1;
     player.beltCharges = BELT_MAX;
     player.loadedShell = undefined; // a chambered shell dies with the body
     player.ammoPool.clear(); // absent cell = full pool - clear IS the refill
+    player.ammoDebitLog.clear();
     player.bloom = 0;
     player.heldTokens = 0;
     player.beltAcc = 0;

@@ -12,6 +12,7 @@ import {
   CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG,
 } from '../../projectiles/index.js';
 import { weaponDef, type WeaponDef } from '../../weapons.js';
+import { MELEE_REVEAL_S, SHOOT_REVEAL_S } from '../../../../shared/status.js';
 import { BELT_THROW_TIME, type BeltItem } from '../../entities/Player.js';
 import type { ProjectileConfig } from '../../projectiles/types.js';
 import { THROW_RELEASE, SWING_CONTACT_T, SWING_STRIKE_T } from '../../entities/ViewModel.js';
@@ -637,7 +638,10 @@ function melee(deps: CombatDeps, hooks: FireHooks, e: FireArgs): void {
   fadeChambered(deps, WeaponType.Melee);
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
-  player.lastFireAt = performance.now(); // decloak-on-fire - see spawnProjectile
+  // decloak-on-fire, melee terms: the server backdates the same stamp so
+  // the window closes MELEE_REVEAL_S after the swing, not the 2s a gun
+  // pays - the telltale must match what enemies actually see.
+  player.lastFireAt = performance.now() - (SHOOT_REVEAL_S - MELEE_REVEAL_S) * 1000;
   _meleeHitPos.copy(player.pos).addScaledVector(e.dir, MELEE_RANGE * 0.7);
 
   const groundHit = meleeGroundContact(player.pos, e.dir, deps.lazyTerrain());

@@ -261,6 +261,9 @@ export interface PlayerState {
   healthEchoAt: WallMs;
   /** yourAmmo echo throttle - same 500ms cadence as healthEchoAt. */
   ammoEchoAt: WallMs;
+  /** Recent pool debit shotIds not yet echoed as represented. The echo is
+   *  the exact ordering oracle for local shots racing its generation. */
+  ammoDebitLog: Map<number, string[]>;
   /** Bloom cone state (chaingun): accumulated radius in dir-offset
    *  units + the last-shot stamp the lazy decay measures from. The
    *  server owns the cone - it jitters the claimed dir by this. */

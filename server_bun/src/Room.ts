@@ -446,7 +446,15 @@ export class Room {
     fire: (e): void => {
       this.bots.noteHumanFire(e.playerId);
       const shooter = this.players.getPlayer(e.playerId);
-      if (shooter) {shooter.lastFireSim = simNow();} // decloak-on-fire: senses unmask CLOAK for the reveal window
+      if (shooter) {
+        // decloak-on-fire: senses unmask CLOAK for the reveal window.
+        // A shortened window (melee) is a BACKDATED stamp: every consumer
+        // reads shootRevealed(lastFireSim, now) against the full 2s
+        // constant, so paying less means claiming the swing happened
+        // further in the past. One predicate, no per-field plumbing.
+        const full = SHOOT_REVEAL_S * 1000;
+        shooter.lastFireSim = simMs(simNow() - (full - (e.revealMs ?? full)));
+      }
     },
     botSpoke: (e): void => {
       const team = this.players.getPlayer(e.id)?.team;

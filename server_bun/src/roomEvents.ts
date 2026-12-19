@@ -15,7 +15,9 @@ import type { Vec3 } from './types.ts';
 export type RoomEvent =
   | { type: 'kill'; targetId: string; shooterId: string; weapon?: number }
   | { type: 'hit'; targetId: string; shooterId: string; damage: number }
-  | { type: 'fire'; playerId: string }
+  // revealMs shortens the decloak window for cheap commitments (melee
+  // swings) - absent means the full SHOOT_REVEAL_S every gun pays.
+  | { type: 'fire'; playerId: string; revealMs?: number }
   // Bot trigger pulls - the human path emits 'fire' per shot; bots go
   // through the arsenal and emit nothing, which left per-bot accuracy
   // (hits/shots) unmeasurable. Sweeps subscribe to attribute shots.

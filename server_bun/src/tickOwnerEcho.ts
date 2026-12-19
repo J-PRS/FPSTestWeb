@@ -74,6 +74,7 @@ export function tickAmmoEcho(room: Room, playerId: string, p: PlayerState, now: 
   // accrual stamp here would freeze their regen (and bots have no socket).
   if (p.isBot || p.ammoPool.size === 0 || now - p.ammoEchoAt < 500) {return;}
   const rows: [number, number, number?][] = [];
+  const shots: Record<string, string[]> = {};
   let belowCap = false;
   for (const [wt] of p.ammoPool) {
     const n = ammoOf(p.ammoPool, wt, now / 1000)!; // cells only exist for capped weapons
@@ -82,11 +83,14 @@ export function tickAmmoEcho(room: Room, playerId: string, p: PlayerState, now: 
     // epoch with this wall clock).
     const rl = reloadOf(p.ammoPool, wt, now / 1000);
     rows.push(rl ? [wt, n, rl.leftS * 1000] : [wt, n]);
+    const debitIds = p.ammoDebitLog.get(wt) ?? [];
+    if (debitIds.length > 0) {shots[String(wt)] = [...debitIds];}
     if (n < (WEAPONS[wt]?.ammoCap ?? 0) - 0.01) {belowCap = true;}
   }
   if (!belowCap) {return;}
   p.ammoEchoAt = wallMs(now);
-  room.connections.sendToPlayer(playerId, { type: 'yourAmmo', ammo: rows, at: now });
+  room.connections.sendToPlayer(playerId, { type: 'yourAmmo', ammo: rows, at: now, shots });
+  for (const ids of p.ammoDebitLog.values()) {ids.length = 0;}
 }
 
 /** The carrier is the one client that can't see the CHARGED status bit
