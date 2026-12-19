@@ -336,10 +336,24 @@ export class WebTransportGameTransport implements GameTransport {
     return this.writeDatagram(data) || this.writeBinStream(data);
   }
 
+  private sendInputMoveBinary(data: Uint8Array): boolean {
+    // Input edges are change-only EVENTS, not superseding state: a lost
+    // edge leaves the server shadow free-running stale input until the
+    // inputSync watermark notices (~3 reports + resend RTT of wrong-input
+    // simulation, paid as corrections). They are rare and tiny, so they
+    // get the shot-evidence treatment: datagram for speed, reliable copy
+    // (bin stream or base64 fallback) for the guarantee. The server seq
+    // gate dedupes the double admission.
+    const reliable = this.sendReliableBinary(data);
+    const volatile = this.writeDatagram(data);
+    return reliable || volatile;
+  }
+
   private sendBinary(data: Uint8Array): boolean {
     const wireType = data.length > 1 && data[0] === MAGIC ? data[1] : -1;
     if (wireType === WIRE_SHOT) {return this.sendShotBinary(data);}
-    const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_INPUTMOVE || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
+    if (wireType === WIRE_INPUTMOVE) {return this.sendInputMoveBinary(data);}
+    const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
     if (volatileMove) {return this.sendVolatileMoveBinary(data);}
     return this.writeBinStream(data) || this.writeDatagram(data);
   }
