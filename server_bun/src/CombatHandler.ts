@@ -255,9 +255,12 @@ function isPrimarySlot(weaponType: number): boolean {
  *  and payment can land at the paint instant itself: a horizon shorter
  *  than the copy window lets tail copies outlive the ledger and
  *  re-adjudicate as fresh misses, manufacturing false unresolved
- *  outcomes in the proof census. 4000 covers the worst copy tail with
- *  margin; entries are bounded at 200 regardless. */
-const EXACT_PAID_HORIZON_MS = 4000;
+ *  outcomes in the proof census. The terminal re-check stretches the
+ *  requirement further: an early copy can birth its outcome row BEFORE
+ *  the payment lands, and the prune's 1s accumulation granularity means
+ *  the re-check fires as late as row-birth + 5s = payment + ~4.7s. 6000
+ *  covers the whole chain with margin; entries are bounded regardless. */
+const EXACT_PAID_HORIZON_MS = 6000;
 
 export class CombatHandler {
   /** The blast sweep - claimed AOE resolutions, trusted server blasts,
@@ -1919,7 +1922,7 @@ win.violations += 1;
         this.exactDirectPaid.set(key, now);
         while (this.exactDirectPaid.size > 200) {
           const first = this.exactDirectPaid.entries().next().value as [string, number] | undefined;
-          if (first === undefined || now - first[1] <= 2500) {break;}
+          if (first === undefined || now - first[1] <= EXACT_PAID_HORIZON_MS) {break;}
           this.exactDirectPaid.delete(first[0]);
         }
       }
@@ -1927,7 +1930,7 @@ win.violations += 1;
         this.exactSplashPaid.set(key, now);
         while (this.exactSplashPaid.size > 400) {
           const first = this.exactSplashPaid.entries().next().value as [string, number] | undefined;
-          if (first === undefined || now - first[1] <= 3500) {break;}
+          if (first === undefined || now - first[1] <= EXACT_PAID_HORIZON_MS) {break;}
           this.exactSplashPaid.delete(first[0]);
         }
       }

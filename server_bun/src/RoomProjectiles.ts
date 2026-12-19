@@ -380,7 +380,7 @@ export class RoomProjectiles {
   /** Reused start-of-step position - feeds swept collision + detonate;
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
-  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean }>();
+  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; splash: boolean }>();
   /** Spawn truth by pull id: exact terminal forensics distinguishes a
    *  shell authority never spawned (refused or lost fire - the causal
    *  split class) from one that flew but never threaded the paint
@@ -850,6 +850,19 @@ export class RoomProjectiles {
     const now = wallNow();
     for (const [key, row] of this.exactOutcomes) {
       if (!row.unresolved || now - row.at <= 4000) {continue;}
+      const [shooterId = '', victimId = '', shot] = key.split('|');
+      const fulfilled = row.splash
+        ? this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot)
+        : this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot);
+      if (fulfilled) {
+        // Payment landed after the copy that manufactured the row -
+        // a strict in-time hit retires the claim client-side, so no
+        // later copy ever arrives to clear it. Fulfilled evidence,
+        // never a conviction.
+        this.room.health?.set('shot.exactTerminalFulfilled', (this.room.health.get('shot.exactTerminalFulfilled') ?? 0) + 1);
+        this.exactOutcomes.delete(key);
+        continue;
+      }
       this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
       this.exactOutcomes.delete(key);
       this.exactTerminalForensics(key, now);
@@ -923,10 +936,10 @@ export class RoomProjectiles {
     this.exactPruneOutcomes();
   }
 
-  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
+  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined, splash = false): void {
     const key = this.exactKey(shooterId, victimId, namedShot);
     if (key === undefined) {return;}
-    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true });}
+    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, splash });}
   }
 
   private exactResolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
@@ -1021,7 +1034,7 @@ export class RoomProjectiles {
       this.exactResolved(shooterId, victimId, namedShot);
     } else {
       this.exactBump(namedShot, 'shot.exactUnresolved');
-      this.exactUnresolved(shooterId, victimId, namedShot);
+      this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d === 2);
     }
   }
 
