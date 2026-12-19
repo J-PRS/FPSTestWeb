@@ -220,24 +220,33 @@ export function fireWeapons(p: Player): void {
     let wid = p.armory.secondaryWid ?? p.loadout[p.weaponIndex];
     wid = unshoulderOnPull(p, wid);
     const def = weaponDef(wid);
+    // Dry-at-press snapshot for the manual-det click edge: taken BEFORE
+    // the trigger resolves, so the click that fires the LAST round can't
+    // double as a detonation - the mag only reads dry on the NEXT press.
+    const dryPress = (ammoOf(p.ammoPool, def.config.weaponType, performance.now() / 1000) ?? 1) < 1;
     if (getWeaponStats(def.weaponType)?.chargeDraw === undefined) {
       if (p.bowDrawWid !== null) {p.bowDrawWid = null; p.movement.getState().bowDrawing = false;} // non-charge weapon up - no bank survives
       standardFireTick(p, wid, def);
     } else {
       chargeDrawTick(p, wid, def);
     }
+    tickMagReload(p, def.config.weaponType, dryPress);
+    // Cleared AFTER tickMagReload: the dry-manual-det click edge reads
+    // firePending there, and the press tick is the only tick it is true.
     if (p.weaponDrawT <= 0) {p.input.firePending = false;}
-
-    tickMagReload(p, def.config.weaponType);
     p.input.reloadPending = false;
 
-    // Belt item (C key) - the equipped throw; hold to repeat. The throw
-    // lock gates too: a stretched throw (satchel ≈ 1.9s) outlasts the 1s
-    // belt cadence, and pacing on beltTimer alone let a second throw start
-    // inside the first's wind-up. Charges gate the wind-up too - onBelt
-    // re-checks before release, but a dry press still played the full
-    // swing + lock. Multi-charge throws pay their row cost (shared/weapons
-    // BELT_THROW_COSTS via BELT_ITEM_WT).
+    beltFireTick(p, def);
+  }
+
+  /** Belt item (C key) - the equipped throw; hold to repeat. The throw
+   *  lock gates too: a stretched throw (satchel ≈ 1.9s) outlasts the 1s
+   *  belt cadence, and pacing on beltTimer alone let a second throw start
+   *  inside the first's wind-up. Charges gate the wind-up too - onBelt
+   *  re-checks before release, but a dry press still played the full
+   *  swing + lock. Multi-charge throws pay their row cost (shared/weapons
+   *  BELT_THROW_COSTS via BELT_ITEM_WT). */
+function beltFireTick(p: Player, def: ReturnType<typeof weaponDef>): void {
     const beltCost = beltItemCost(p.beltItem);
     if (!p.input.beltHeld) {p.input.beltLatch = false;} // key up - the next chamber toggle wants a fresh press
     if (p.input.beltHeld && !p.input.beltLatch && beltPressPaid(p.beltCharges, beltCost, p.beltItem, p.loadedShell) && beltThrowReady(p.beltTimer, p.throwLockT)) {
@@ -275,13 +284,27 @@ type ReloadEdge = 'none' | 'cycle' | 'det';
  *  rows. 'det' means the press must reach the wire but starts no local
  *  cycle (typically because a refill/respawn already restored the mag
  *  while older charges are still live). */
-function reloadEdge(pool: AmmoPool, wt: WeaponType, nowS: number, triggerPulled: boolean, wantManual: boolean): ReloadEdge {
+/** Manual-det rows (Hornet): the reload press is the detonator even at a
+ *  full mag (old charges can outlive a death/refit), and a fresh trigger
+ *  press on a dry mag is the same intent - the lowered gun's click IS the
+ *  detonation. clickDet rides firePending, a press edge: a held autofire
+ *  trigger never re-edges, so holding fire can't pop the cluster. 'cycle'
+ *  not 'det' for the dry click: the empty mag reloads too, exactly like
+ *  the reload press at this ammo state. 'none' = not a manual-det row or
+ *  a reload already running - the caller's generic edges still apply. */
+function manualDetEdge(reloading: boolean, wantManual: boolean, clickDet: boolean, st: NonNullable<ReturnType<typeof getWeaponStats>>, banked: number): ReloadEdge {
+  if (st.manualDet !== true || reloading) {return 'none';}
+  if (wantManual) {return banked < (st.ammoCap ?? 0) ? 'cycle' : 'det';}
+  if (clickDet && banked < 1) {return 'cycle';}
+  return 'none';
+}
+
+function reloadEdge(pool: AmmoPool, wt: WeaponType, nowS: number, triggerPulled: boolean, wantManual: boolean, clickDet: boolean): ReloadEdge {
   const st = getWeaponStats(wt);
   if (!st) {return 'none';}
   const banked = ammoOf(pool, wt, nowS) ?? (st.ammoCap ?? 0);
-  if (wantManual && st.manualDet === true && reloadOf(pool, wt, nowS) === undefined) {
-    return banked < (st.ammoCap ?? 0) ? 'cycle' : 'det';
-  }
+  const det = manualDetEdge(reloadOf(pool, wt, nowS) !== undefined, wantManual, clickDet, st, banked);
+  if (det !== 'none') {return det;}
   if (wantManual && banked < (st.ammoCap ?? 0)) {return 'cycle';}
   // Manual-det rows (Hornet): auto-reload-on-empty-trigger would detonate
   // the cluster the instant the last round leaves - the exact moment the
@@ -291,12 +314,16 @@ function reloadEdge(pool: AmmoPool, wt: WeaponType, nowS: number, triggerPulled:
   return 'none';
 }
 
-function tickMagReload(p: Player, wtMag: WeaponType): void {
+function tickMagReload(p: Player, wtMag: WeaponType, dryPress: boolean): void {
     if (magReloadS(wtMag) <= 0) {return;}
     const nowS = performance.now() / 1000;
     const triggerPulled = p.input.mouseHeld || p.input.firePending;
     const wantManual = p.input.reloadPending && (p.armory.secondaryWid === null || p.armory.secondaryLatched);
-    const edge = reloadEdge(p.ammoPool, wtMag, nowS, triggerPulled, wantManual);
+    // Fresh press edge only (firePending clears the tick after the press)
+    // - the draw lock gates it like any shot so a mid-swap tap can't det,
+    // and dryPress keeps the last-round click from doubling as the det.
+    const clickDet = dryPress && p.input.firePending && p.weaponDrawT <= 0;
+    const edge = reloadEdge(p.ammoPool, wtMag, nowS, triggerPulled, wantManual, clickDet);
     if (edge === 'none') {return;}
     const cycling = edge === 'cycle' && startReload(p.ammoPool, wtMag, nowS);
     if (cycling || edge === 'det') {p.onReload?.(wtMag, cycling);}
