@@ -251,6 +251,14 @@ function isPrimarySlot(weaponType: number): boolean {
   return !BELT_THROW_WEAPONS.has(weaponType) && !isSidearm(weaponType) && weaponType !== WeaponType.Melee;
 }
 
+/** Evidence copies retransmit for ~2.5s after the paint plus transit,
+ *  and payment can land at the paint instant itself: a horizon shorter
+ *  than the copy window lets tail copies outlive the ledger and
+ *  re-adjudicate as fresh misses, manufacturing false unresolved
+ *  outcomes in the proof census. 4000 covers the worst copy tail with
+ *  margin; entries are bounded at 200 regardless. */
+const EXACT_PAID_HORIZON_MS = 4000;
+
 export class CombatHandler {
   /** The blast sweep - claimed AOE resolutions, trusted server blasts,
    *  plating sweeps, mine pops. Own file (combatBlast.ts) via BlastHost. */
@@ -343,12 +351,12 @@ export class CombatHandler {
 
   exactDirectPaidAt(shooterId: string, victimId: string, shot: string): number | undefined {
     const at = this.exactDirectPaid.get(`${shooterId}|${victimId}|${shot}`);
-    return at !== undefined && wallNow() - at <= 2500 ? at : undefined;
+    return at !== undefined && wallNow() - at <= EXACT_PAID_HORIZON_MS ? at : undefined;
   }
 
   exactSplashPaidAt(shooterId: string, victimId: string, shot: string): number | undefined {
     const at = this.exactSplashPaid.get(`${shooterId}|${victimId}|${shot}`);
-    return at !== undefined && wallNow() - at <= 3500 ? at : undefined;
+    return at !== undefined && wallNow() - at <= EXACT_PAID_HORIZON_MS ? at : undefined;
   }
 
   /** WYSIWYG retro top-up: a splash payment the shooter proves was a
