@@ -530,7 +530,9 @@ function terminalMissUnattributable(scan: ShellScan, hitShotId: string): boolean
   if (scan.src !== 'exact-miss') {return false;}
   const missWt = scan.bestWt ?? wtForShot(hitShotId);
   const stats = missWt === undefined ? undefined : getWeaponStats(missWt);
-  return stats?.stick === true || stats?.pierce === true;
+  // A burst fan shares one shotId across every pellet, so a missing
+  // exact corpse proves nothing about the pellet that actually hit.
+  return victimhitUnreliableWt(missWt) || stats?.stick === true || stats?.pierce === true;
 }
 
 /** Census d-value for one scan. Negative tags are correct-by-design

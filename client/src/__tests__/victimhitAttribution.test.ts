@@ -71,6 +71,8 @@ describe('victimhit exact attribution', (): void => {
     expect(scanCensusD({ ...base, renderOff: 138 }, 'shot', pos)).toBe(138);
     noteShotWt('piercing-miss', 20);
     expect(scanCensusD({ best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount: 0 }, 'piercing-miss', pos)).toBe(-4);
+    noteShotWt('flak-miss', 6);
+    expect(scanCensusD({ best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount: 0 }, 'flak-miss', pos)).toBe(-4);
     expect(scanCensusD({ ...base, truthD: 9, pop: 'body-local' }, 'shot', pos)).toBe(-6);
     expect(scanCensusD({ ...base, truthD: 9, pop: 'wire' }, 'shot', pos)).toBe(9);
   });
