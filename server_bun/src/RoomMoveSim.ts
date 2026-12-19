@@ -450,6 +450,15 @@ this.structEpoch += 1;
     // edge behind fresher queued ones.
     const tail = sh.pending.length > 0 ? sh.pending[sh.pending.length - 1]!.seq : undefined;
     if (seq !== undefined && seq <= Math.max(sh.lastInputSeq, tail ?? 0)) {return false;}
+    // Seqless held-state copies (the volatile position lane's redundancy)
+    // only matter when they CHANGE something: an exact duplicate of the
+    // effective input is noise, and queuing it is worse than noise - the
+    // unstamped entry poisons the batch's stamped slicing in replayEdges,
+    // degrading every co-tick real edge's fireAt placement to uniform
+    // slices. Dedupe against the queued tail when one exists (it drains
+    // into truth next), else the live input. jumpPressed is edge
+    // semantics, meaningless in a held copy, so it never participates.
+    if (seq === undefined && this.heldInputMatches(sh, input)) {return true;}
     // Edge placement on the server timeline. The fireAt path is the
     // accurate one: the client stamps its server-clock estimate of the
     // fire instant, the server adds the measured clock bias, and jitter
@@ -478,6 +487,26 @@ this.structEpoch += 1;
     // edge drops (its seq anchor with it) so the newest intent survives.
     if (sh.pending.length > 8) {sh.pending.shift();}
     return true;
+  }
+
+  /** True when a seqless held-state copy carries no change against the
+   *  effective input: the queued tail's input when one is pending (it
+   *  becomes truth at drain), else the live sim input. Any absent field
+   *  is no-opinion - a partial copy can't prove redundancy. jetHeld reads
+   *  against jetWanted because the drain routes it there, not into the
+   *  sim input directly. */
+  private heldInputMatches(sh: Shadow, input: Partial<MoveInput>): boolean {
+    const tail = sh.pending.length > 0 ? sh.pending[sh.pending.length - 1]!.input : undefined;
+    const cur: Partial<MoveInput> = tail ?? sh.sim.input;
+    if (input.forward === undefined || input.right === undefined || input.jumpHeld === undefined
+      || input.skiHeld === undefined || input.jetHeld === undefined) {return false;}
+    const curJet = tail?.jetHeld === undefined ? sh.jetWanted : tail.jetHeld;
+    return cur.forward === input.forward
+      && cur.right === input.right
+      && Boolean(cur.jumpHeld) === Boolean(input.jumpHeld)
+      && Boolean(cur.skiHeld) === Boolean(input.skiHeld)
+      && Boolean(curJet) === Boolean(input.jetHeld)
+      && Boolean(cur.sprint) === Boolean(input.sprint);
   }
 
   /** Death consumes an input edge's effect but not its causal order:

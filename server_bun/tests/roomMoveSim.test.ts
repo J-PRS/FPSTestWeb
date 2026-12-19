@@ -18,6 +18,18 @@ describe('RoomMoveSim', () => {
     expect(Math.abs(pos.x) + Math.abs(pos.z)).toBeGreaterThan(0.5);
   });
 
+  test('redundant held-input frames never queue as replay edges, changed input still heals', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    m.setInput('p1', { forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: false, jetHeld: false });
+    m.tick(0.05);
+    const sh = (m as unknown as { shadows: Map<string, { pending: unknown[] }> }).shadows.get('p1')!;
+    m.queueInput('p1', { forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: false, jetHeld: false }, 0);
+    expect(sh.pending.length).toBe(0);
+    m.queueInput('p1', { forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: false }, 0);
+    expect(sh.pending.length).toBe(1);
+  });
+
   test('dead uplink trips onUplinkStall once per window, never for never-reported seats', () => {
     let now = 100_000;
     setWallNow(() => now);
