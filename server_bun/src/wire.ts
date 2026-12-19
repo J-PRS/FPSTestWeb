@@ -345,7 +345,15 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
-      if (!p || p.isDead) {return;}
+      if (!p) {return;}
+      if (p.isDead) {
+        // Corpse input must not move or toggle anything, but the edge
+        // still exists in causal order. Consume its sequence alone so a
+        // respawn does not look like permanent packet loss.
+        if (m.prev) {h.roomInfo.noteInputSeq?.(id, m.prev.seq);}
+        h.roomInfo.noteInputSeq?.(id, m.seq);
+        return;
+      }
       const apply = (e: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number } }): boolean => {
         const i = e.input;
         let newStatus = (i.status ?? 0) & CLIENT_STATUS_MASK;

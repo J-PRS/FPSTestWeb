@@ -175,6 +175,9 @@ export interface RoomInfo {
   /** Returns false when the event is stale (seq regression on an
    *  unordered transport) - the handler then skips its side effects. */
   moveInput?: (playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number, fireAt?: number) => boolean | void;
+  /** Sequence-only consume for edges whose effects are illegal right now
+   *  (death): preserves causal watermark continuity without applying input. */
+  noteInputSeq?: (playerId: string, seq?: number) => void;
   /** Reports reconcile the sim; a non-null return is the sim's truth when
    *  the report diverged past tolerance - send it back as a correction. */
   moveReport?: (playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number) => { pos: Vec3; vel: Vec3; inputSeq: number; onGround: boolean } | null;

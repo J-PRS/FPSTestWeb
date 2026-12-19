@@ -28,5 +28,8 @@ describe('scenario: dead-sender gate', () => {
     expect(a.lastValidPosition).toEqual(lastValid); // no ghost warps
     expect(a.status & 4).toBe(0); // no ghost cloak either
     expect(a.skiing).toBe(0);
+    // Death drops the edge's effect, not its causal sequence truth: the
+    // respawned client's inputSeq watermark must not look permanently lost.
+    expect(room.moveSim.inputSeqOf(a.id)).toBe(1);
   });
 });

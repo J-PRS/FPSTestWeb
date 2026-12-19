@@ -129,6 +129,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
       jumpPressed: Boolean(i.jump), jumpHeld: Boolean(i.jump), skiHeld: Boolean(i.ski),
       jetHeld: Boolean(i.jet),
     }, status, seq, ageMs, fireAt),
+    noteInputSeq: (pid, seq): void => room.moveSim.noteInputSeq(pid, seq),
     moveReport: (pid, pos, yaw, vel, inputSeq, rttMs) => room.moveSim.reconcile(pid, pos, yaw, vel, inputSeq, rttMs),
     inputSeqOf: (pid): number => room.moveSim.inputSeqOf(pid),
     transitOf: (pid): number => room.moveSim.transitOf(pid),

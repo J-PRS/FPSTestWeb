@@ -480,6 +480,15 @@ this.structEpoch += 1;
     return true;
   }
 
+  /** Death consumes an input edge's effect but not its causal order:
+   *  advancing the watermark here keeps post-respawn reports from
+   *  reading intentionally dead-dropped edges as network loss. */
+  noteInputSeq(playerId: string, seq?: number): void {
+    const sh = this.shadows.get(playerId);
+    if (!sh || seq === undefined) {return;}
+    sh.lastInputSeq = Math.max(sh.lastInputSeq, seq);
+  }
+
   /** inputMove → sim input. Rotation/yaw comes from position reports.
    *  `status` is the claimed toggle bits - used to model skill energy
    *  drain and activation antes (rising-edge costs). */
