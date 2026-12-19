@@ -31,4 +31,45 @@ describe('claimSeq dedupe (post-reclaim replay)', () => {
     expect(acks.length).toBe(2); // the replay re-acks the stored verdict
     expect((acks[1] as { ok?: boolean }).ok).toBe((acks[0] as { ok?: boolean }).ok);
   });
+
+  it('deploy accept ack carries the minted entity id, replayed identically', () => {
+    const room = mkRoom({}, 'dm');
+    room.players.addPlayer('p1', 'alpha', 'none', 'medium');
+    const p = firstPlayer(room);
+    pin(room, 'p1', { x: 0, y: 31, z: 0 });
+    p.beltCharges = 10;
+    const sent: ServerMessage[] = [];
+    room.connections.register('p1', {
+      readyState: 1,
+      send: (d: string | ArrayBuffer | Uint8Array) => { sent.push(JSON.parse(d as string) as ServerMessage); return 0; },
+    } as never);
+    const claim = { type: 'deploy', kind: 'invstation', position: { x: 2, y: 31, z: 0 }, claimSeq: 11 } as never;
+    room.messages.handleMessage('p1', claim);
+    room.messages.handleMessage('p1', claim); // replay
+    const acks = sent.filter((m) => m.type === 'claimAck') as { ok: boolean; eid?: number }[];
+    const spawn = sent.find((m) => m.type === 'deploySpawn') as { id?: number } | undefined;
+    expect(acks.length).toBe(2);
+    expect(acks[0]!.ok).toBe(true);
+    expect(typeof acks[0]!.eid).toBe('number');
+    expect(acks[0]!.eid).toBe(spawn?.id); // verdict id IS the broadcast entity
+    expect(acks[1]!.eid).toBe(acks[0]!.eid); // replay carries the same id
+  });
+
+  it('a plant lands no matter how far the pod sailed from the thrower', () => {
+    const room = mkRoom({}, 'dm');
+    room.players.addPlayer('p1', 'alpha', 'none', 'medium');
+    const p = firstPlayer(room);
+    pin(room, 'p1', { x: 0, y: 31, z: 0 });
+    p.beltCharges = 10;
+    const sent: ServerMessage[] = [];
+    room.connections.register('p1', {
+      readyState: 1,
+      send: (d: string | ArrayBuffer | Uint8Array) => { sent.push(JSON.parse(d as string) as ServerMessage); return 0; },
+    } as never);
+    // The pod physically flies - a downhill sail plus the thrower skiing
+    // away during flight puts the seat far past any honest fixed radius.
+    room.messages.handleMessage('p1', { type: 'deploy', kind: 'invstation', position: { x: 120, y: 31, z: 0 }, claimSeq: 12 } as never);
+    const ack = sent.find((m) => m.type === 'claimAck') as { ok: boolean; reason?: string } | undefined;
+    expect(ack?.ok).toBe(true);
+  });
 });

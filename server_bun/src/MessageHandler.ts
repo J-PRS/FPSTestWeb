@@ -7,6 +7,7 @@ import type { KillFeed } from './killFeed.ts';
 import type { InfluenceMap } from './influenceMap.ts';
 import { logger } from './logger.ts';
 import { PROTOCOL_VERSION, type RoomMods } from '../../shared/protocol.ts';
+import type { WaterDome } from '../../shared/deployItems.ts';
 import { SERVER_VERSION, SERVER_BUILD } from './version.ts';
 import { CONFIG } from './config.ts';
 import { WIRE } from './wire.ts';
@@ -157,7 +158,7 @@ export interface RoomInfo {
   floodPause?: (playerId: string, ms: number) => void;
   /** Deploy claim sink - Room.deployables.handleDeploy. The return is
    *  the claim verdict the claimant sees in its claimAck. */
-  onDeploy?: (playerId: string, kind: string, pos: Vec3, vel?: Vec3) => ClaimVerdict;
+  onDeploy?: (playerId: string, kind: string, pos: Vec3, vel?: Vec3) => ClaimVerdict | number;
   /** Repair-beam claim sink - Room.deployables.repair. */
   onRepair?: (playerId: string, targetId: number) => ClaimVerdict;
   /** Blast aftermath (deployables, flag/pickup punts, wildlife splash,
@@ -193,6 +194,8 @@ export interface RoomInfo {
   /** Enemy-dome blast occlusion - blast at the shield edge can't splash
    *  occupants inside. Wired from Room.deployables.shieldedPoint. */
   shieldBlocked?: (from: Vec3, to: Vec3, shooterId: string) => boolean;
+  /** Live water domes - Room.deployables.waterDomes. */
+  waterDomes?: () => readonly WaterDome[];
   /** Target uplink-transit estimate (ms) - blast lag-comp subtracts the
    *  broadcast lead so validation aims at the shooter's screen point. */
   transitOf?: (playerId: string) => number;
@@ -345,14 +348,14 @@ export class MessageHandler {
    *  claims without one stay legacy fire-and-forget (bot paths, old
    *  clients). Rejects bump the heartbeat so a massed drop pattern
    *  shows up on /metrics before any single client reports it. */
-  claimAck(id: string, kind: string, seq: number | undefined, verdict: ClaimVerdict): void {
+  claimAck(id: string, kind: string, seq: number | undefined, verdict: ClaimVerdict, eid?: number): void {
     if (seq === undefined) {return;}
     const ok = verdict === true;
     // Record under the in-flight dispatch key so a resent claim replay
     // gets the ORIGINAL verdict without re-applying the effect.
-    if (this.pendingClaimKey) {this.claimVerdicts.set(this.pendingClaimKey, { ok, reason: ok ? undefined : String(verdict) });}
+    if (this.pendingClaimKey) {this.claimVerdicts.set(this.pendingClaimKey, { ok, reason: ok ? undefined : String(verdict), eid });}
     if (!ok) {this.hb(`claimrej.${kind}`);}
-    this.sendToPlayer(id, Object.assign({kind,seq,ok}, (ok ? {} : { reason: verdict }), {type: 'claimAck' as const}));
+    this.sendToPlayer(id, Object.assign({kind,seq,ok}, (ok ? {} : { reason: verdict }), (eid === undefined ? {} : { eid }), {type: 'claimAck' as const}));
   }
 
   /** (playerId:type:claimSeq) → verdict - makes every stamped claim
@@ -361,7 +364,7 @@ export class MessageHandler {
    *  (double belt charge, double plant, double slam damage). Bounded - 
    *  claimSeq is monotonic per player, so oldest-first eviction keeps
    *  the replay window covered. */
-  private claimVerdicts = new Map<string, { ok: boolean; reason?: string }>();
+  private claimVerdicts = new Map<string, { ok: boolean; reason?: string; eid?: number }>();
   private pendingClaimKey: string | undefined;
   hbMax(key: string, v: number): void {
     const h = this.roomInfo.health;
@@ -798,7 +801,7 @@ export class MessageHandler {
       const key = `${playerId}:${msg.type}:${cs}`;
       const seen = this.claimVerdicts.get(key);
       if (seen) {
-        this.sendToPlayer(playerId, Object.assign({ kind: msg.type, seq: cs, ok: seen.ok }, (seen.ok ? {} : { reason: seen.reason }), { type: 'claimAck' as const }));
+        this.sendToPlayer(playerId, Object.assign({ kind: msg.type, seq: cs, ok: seen.ok }, (seen.ok ? {} : { reason: seen.reason }), (seen.eid === undefined ? {} : { eid: seen.eid }), { type: 'claimAck' as const }));
         return;
       }
       this.pendingClaimKey = key;

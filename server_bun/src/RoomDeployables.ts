@@ -54,7 +54,6 @@ const MAX_PER_PLAYER = DEPLOY_MAX;
 // gem needs to leave the thrower's grab radius before anyone banks it.
 const NUGGET_ARM_S = 0.2;
 // Plants near the action are legit; plants across the map are not.
-const MAX_PLANT_DIST = 40;
 // A claim's y is trusted within this band of the surface beneath it -
 // the pod lands on ground or a structure top, never floating mid-air.
 
@@ -203,7 +202,11 @@ export class RoomDeployables {
     this.room.pickups?.spawn(lob ? Object.assign({}, pos) : Object.assign({}, p2), 'gem', { armS: NUGGET_ARM_S, vel: lob });
   }
 
-  handleDeploy(playerId: string, kind: string, pos: Vec3, vel?: Vec3): ClaimVerdict {
+  /** Returns the minted deploy id on a real plant (the claimAck carries
+   *  it so the planter's ack is atomic with the verdict - no dependence on
+   *  the lossy broadcast echo), true for a nugget mint (no entity to ack),
+   *  a reason string on refusal. */
+  handleDeploy(playerId: string, kind: string, pos: Vec3, vel?: Vec3): ClaimVerdict | number {
     const player = this.room.players.getPlayer(playerId);
     if (!player || player.isDead) {return 'gone';}
     if (!KINDS.has(kind as DeployKind)) {return 'badkind';}
@@ -221,8 +224,6 @@ export class RoomDeployables {
       logger.debug('Deploy blocked: dry belt', { owner: playerId, kind: k });
       return 'drybelt';
     }
-    const dx = pos.x - player.position.x, dy = pos.y - player.position.y, dz = pos.z - player.position.z;
-    if (dx * dx + dy * dy + dz * dz > MAX_PLANT_DIST * MAX_PLANT_DIST) {return 'toofar';}
     const p2 = Object.assign({}, pos, { y: this.groundY(pos)});
     player.beltCharges -= DEPLOY_ITEMS[k].cost;
     // Nugget: no planted item - the claim mints a grabbable gem where the
@@ -246,7 +247,7 @@ export class RoomDeployables {
     logger.info('Deploy placed', { owner: playerId, kind: k, x: Number(p2.x.toFixed(1)), y: Number(p2.y.toFixed(1)), z: Number(p2.z.toFixed(1)) });
     weaponStats.recordDeploy(this.room.mode, k);
     this.room.broadcast(spawnPayload(WORLD_MODEL.deploy!, id, 'id', { owner: playerId, kind: k, pos: Object.assign({}, p2), team: player.team }) as ServerMessage);
-    return true;
+    return id;
   }
 
   /** The surface a planted item should rest on: highest structure top
