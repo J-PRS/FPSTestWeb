@@ -511,6 +511,7 @@ function makeCombat(): ReturnType<typeof createCombat> {
     cookBoltsNear: (pos, r): THREE.Vector3[] => entities.cookBoltsNear(pos, r),
     reportTargetDamage: (t, dmg): void => entities.reportTargetDamage(t, dmg),
     botHit: (id, dmg, fromPos, attackerId, weaponType, air): boolean => teamBots?.hit(id, dmg, fromPos, attackerId, { weapon: weaponType, air }) ?? false,
+    localHit: (dmg, fromPos, attackerId, weaponType): void => teamBots?.hurtLocalPlayer(dmg, fromPos, attackerId, { src: 'electrified water', weapon: weaponType }),
     onCreatureKilled: (shooterId): void | undefined => teamBots?.creatureKilled(shooterId ?? 'local'),
     balls: entities.balls,
     targets: entities.targets,

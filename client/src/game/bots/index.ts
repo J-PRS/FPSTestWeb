@@ -1006,6 +1006,12 @@ export class TeamBots {
 
   /** DM: local player's creature kill - combat calls this from
    *  onTargetDestroyed via the botKilled path for creature credit. */
+  /** Local-player damage funnel for non-bot systems (the lightning
+   *  self-shock): same path bot attacks on the local player take. */
+  hurtLocalPlayer(dmg: number, fromPos: THREE.Vector3, attackerId: string, opts: { src: string; weapon?: number }): void {
+    hurtLocal(this, dmg, fromPos, attackerId, opts);
+  }
+
   creatureKilled(attackerId: string): void {
     this.creditKill(attackerId, true);
   }

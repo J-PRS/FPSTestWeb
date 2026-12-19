@@ -11,7 +11,9 @@ import { WeaponType, getWeaponStats, LANCE_RANGE } from '../../../../shared/weap
 import type { NetCtx } from './ctx.js';
 import type { NetDeps } from '../netHandlers.js';
 import { kineticHitFx } from '../combat/impact.js';
-import type { Projectile } from '../../projectiles/Projectile.js';
+import { Projectile } from '../../projectiles/Projectile.js';
+import { zapBuzz } from '../combat/lightning.js';
+import type { WaterDome } from '../../../../shared/deployItems.js';
 
 const _bP = new THREE.Vector3(); // lightning bounce-march scratch
 const _lgStart = new THREE.Vector3();
@@ -24,12 +26,36 @@ const _lgStart = new THREE.Vector3();
 // origin is the server eye position; a beam issuing from the chest reads
 // detached in third person). The contact march stays on the aim line -
 // only the drawn start moves.
+/** First dome crossing along a normalized ray, meters - copy of the
+ *  math in lightningTrace.waterTrace / beamSweep.waterStop (third
+ *  caller: hoist to shared/ if it ever drifts). */
+function paintWaterStop(origin: THREE.Vector3, dir: THREE.Vector3, maxT: number): { t: number; dome: WaterDome } | null {
+  let best: { t: number; dome: WaterDome } | null = null;
+  for (const dome of Projectile.waterDomes) {
+    const dx = origin.x - dome.x, dy = origin.y - dome.y, dz = origin.z - dome.z;
+    const c = dx * dx + dy * dy + dz * dz - dome.r * dome.r;
+    if (c < 0) {return { t: 0, dome };}
+    const b = 2 * (dx * dir.x + dy * dir.y + dz * dir.z);
+    const disc = b * b - 4 * c;
+    if (disc < 0) {continue;}
+    const t = (-b - Math.sqrt(disc)) / 2;
+    if (t < 0 || t > maxT) {continue;}
+    if (origin.y + dir.y * t < dome.y) {continue;}
+    if (!best || t < best.t) {best = { t, dome };}
+  }
+  return best;
+}
+
 export function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE.Vector3, dir: THREE.Vector3): void {
   const shooter = deps.world.remotePlayers.get(ownerId);
   const start = shooter?.model?.muzzleWorld(_lgStart)
     && _lgStart.distanceToSquared(origin) < 4 ? _lgStart : origin;
   const terr = deps.lazyTerrain();
-  for (let d = 1.5; d <= LG_RANGE; d += 1.5) {
+  // The discharge rule reads the same for observers: the bolt dies at
+  // the dome surface and the volume crackles.
+  const water = paintWaterStop(origin, dir, LG_RANGE);
+  const cap = water ? Math.max(water.t, 0.5) : LG_RANGE;
+  for (let d = 1.5; d <= cap; d += 1.5) {
     _bP.copy(origin).addScaledVector(dir, d);
     if (_bP.y < terr.getHeight(_bP.x, _bP.z)) {
       deps.lazyEffects().spawnBeam(start, _bP, 0x8F_DC_FF, 0.12);
@@ -43,6 +69,12 @@ export function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE
       if (hit) {deps.lazyEffects().spawnBeam(_bP, hit, 0x8F_DC_FF, 0.12);}
       return;
     }
+  }
+  if (water) {
+    _bP.copy(origin).addScaledVector(dir, cap);
+    deps.lazyEffects().spawnBeam(start, _bP, 0x8F_DC_FF, 0.12);
+    zapBuzz(deps.lazyEffects(), water.dome);
+    return;
   }
   deps.lazyEffects().spawnBeam(start, origin.clone().addScaledVector(dir, LG_RANGE), 0x8F_DC_FF, 0.12);
 }

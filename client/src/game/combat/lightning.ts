@@ -60,6 +60,27 @@ let dischargeFx: ((pos: THREE.Vector3, amount: number) => void) | null = null;
 /** Pop `damage` worth of banked charge on target `id` at `at`. Returns
  *  the amount detonated (0 = nothing banked). Lightning's own ticks
  *  skip this - they charge, not detonate. */
+const _zapP = new THREE.Vector3();
+const _zapV = new THREE.Vector3();
+/** Electrified-dome buzz: impact spark bursts scattered across the dome
+ *  volume, reseeded every beam tick while the trigger holds - reads as
+ *  the whole volume crackling, no per-dome material state needed. */
+export function zapBuzz(fx: { spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void }, dome: { x: number; y: number; z: number; r: number }): void {
+  for (let i = 0; i < 3; i += 1) {
+    // Random point inside the hemisphere: cube-reject is fine at 3 tries
+    // per tick, and a slight flatten keeps sparks out of the floor.
+    _zapP.set(
+      dome.x + (Math.random() * 2 - 1) * dome.r,
+      dome.y + Math.random() * dome.r * 0.9,
+      dome.z + (Math.random() * 2 - 1) * dome.r,
+    );
+    const dx = _zapP.x - dome.x, dy = _zapP.y - dome.y, dz = _zapP.z - dome.z;
+    if (dx * dx + dy * dy + dz * dz > dome.r * dome.r) {continue;}
+    _zapV.set(0, 1, 0);
+    fx.spawnImpact(_zapP, _zapV);
+  }
+}
+
 export function lgDischarge(id: number, damage: number, at: THREE.Vector3): number {
   const acc = chargeBank.get(id) ?? 0;
   const pop = Math.min(acc, damage);
@@ -413,23 +434,42 @@ export function createLightning(deps: CombatDeps, hooks: LightningHooks) {
     const stV = lg.rampP.get('$water');
     const nV = stV && nowV - stV.t <= LG_RAMP_WINDOW_S ? stV.n + 1 : 1;
     lg.rampP.set('$water', { t: nowV, n: nV });
-    const tick = lgTickDamage(nV) * WATER_SHOCK_TAKEN * (deps.world.igun === true ? IGUN_DIRECT_MULT : 1);
-    let zapped = false;
+    const baseTick = lgTickDamage(nV) * (deps.world.igun === true ? IGUN_DIRECT_MULT : 1);
+    const zapped = zapVictims(baseTick * WATER_SHOCK_TAKEN, dome) | zapSelfShock(baseTick, dome);
+    if (zapped === 1) {deps.lazyHud().showHitMarker();}
+    zapBuzz(deps.lazyEffects(), dome);
+    sfx.lgSizzle(_lgHit);
+  }
+
+  /** Every submerged enemy in the dome eats the shock - bot authority
+   *  pays offline, peers get the bar prediction until the server echo. */
+  function zapVictims(tick: number, dome: { x: number; y: number; z: number; r: number }): 0 | 1 {
+    let zapped: 0 | 1 = 0;
     for (const [pid, rp] of deps.world.remotePlayers) {
       if (rp.isDead) {continue;}
       const { team } = rp as { team?: string };
       if (team !== undefined && team === deps.world.localTeam) {continue;}
       if (!waterSubmerged(rp.position, [dome])) {continue;}
-      zapped = true;
+      zapped = 1;
       deps.lazyDamageNumbers().spawn(rp.position, tick, '#8fdcff', deps.lazyCamera());
       if (!deps.botHit?.(pid, tick, _lgHit, 'local')) {
         deps.lazyHealthBarSystem().predictDamage(pid, tick);
       }
     }
-    if (zapped) {
-      deps.lazyHud().showHitMarker();
-      sfx.lgSizzle(_lgHit);
+    return zapped;
+  }
+
+  /** Self-shock: the beam never leaves the dome when you're in it - the
+   *  discharge is your problem too. Offline only: online the server's
+   *  electrifyWater already bills the shooter. hurtLocal applies the
+   *  shock multiplier itself, so it gets the UNmultiplied tick. */
+  function zapSelfShock(baseTick: number, dome: { x: number; y: number; z: number; r: number }): 0 | 1 {
+    const lp = deps.lazyPlayer();
+    if (lp.isDead || !waterSubmerged(lp.pos, [dome])) {return 0;}
+    if (!(deps.lazyNetworkManager?.()?.isConnected() ?? false)) {
+      deps.localHit?.(baseTick, _lgHit, 'local', WeaponType.Lightning);
     }
+    return 1;
   }
 
   // One beam tick on a remote player: the victim can't ride the generic

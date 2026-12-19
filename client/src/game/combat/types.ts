@@ -44,6 +44,10 @@ export interface CombatDeps extends GameContext {
    *  (no server to claim to). Returns true when it consumed the hit -
    *  callers then skip the predictDamage/sendShot path. */
   botHit?: (playerId: string, dmg: number, fromPos: THREE.Vector3, attackerId?: string, weaponType?: number, air?: number) => boolean;
+  /** Offline local-victim funnel - the mirror of botHit for damage the
+   *  local player owes themselves (lightning self-shock). Online callers
+   *  must not invoke it: the server owns the payment. */
+  localHit?: (dmg: number, fromPos: THREE.Vector3, attackerId: string, weaponType?: number) => void;
   /** A creature died by local hands - DM scoring credits the killer
    *  ('local' when unset; offline bot shells carry their bot id). */
   onCreatureKilled?: (shooterId?: string) => void;
