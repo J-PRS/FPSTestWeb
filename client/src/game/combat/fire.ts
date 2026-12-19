@@ -24,7 +24,7 @@ import {
 } from '../../core/config.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
-import { swingArcView, swordTrailStart } from '../../effects/swingTrails.js';
+import { swingArcView } from '../../effects/swingTrails.js';
 import { getWeaponStats, WeaponType, beltThrowCost, BELT_MAX, serverSimmed, payShotCost, spendAmmo, jitter01, coneDir, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { chamberedEligible, projectileInherit } from '../../../../shared/perks.js';
 import { classCanFire } from '../../../../shared/botClasses.js';
@@ -588,14 +588,10 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   vm?.swing(landed, player.appliedMeleeFlavor); // landed = connect dwell - the head stops on them
   const mirrored = vm?.swingMirrored ?? false;
   const flavor = player.appliedMeleeFlavor;
-  // Sword pilot: the blade trail samples the prop's real edge path -
-  // started at press so the whole swing arc is captured. Falls back to
-  // the smear below if the prop isn't loaded yet.
-  let swordTrailed = false;
-  if (flavor === 'sword' && vm) {
-    const prop = vm.hammerGroup.children.find((c): boolean => c.name === 'melee-sword' && c.visible);
-    if (prop) {swordTrailed = swordTrailStart(prop);}
-  }
+  // Sword blade trail (swingTrails.swordTrailStart) is parked: it read
+  // wrong in play. The smear below is the effect again. Re-enable by
+  // starting the trail here and gating the smear on it.
+  const swordTrailed = false;
   const swingTimes = meleeSwingTimes(player.appliedMeleeFlavor);
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
   // the smear appearing a frame after the keypress read as a white flash
