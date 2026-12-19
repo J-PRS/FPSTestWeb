@@ -93,8 +93,13 @@ export const urlParams = {
   get mode(): string | null { return live().get('mode') || settings.get('fps-mode') || null; },
   /** classic = solo bounce-and-shoot: balls only, no rage, no roster.
    *  URL must win like `mode` does - a ?mode=classic deep link (or the
-   *  mobile ballroom door) must not depend on a persisted menu pick. */
-  get isClassic(): boolean { return urlParams.mode === 'classic'; },
+   *  mobile ballroom door) must not depend on a persisted menu pick.
+   *  A room kills it: classic is a solo ruleset, and a persisted menu
+   *  pick must not leak into a joined online session - one invariant,
+   *  here, so no consumer can capture a stale copy (resolveClassicMode,
+   *  kickoffNetwork and the HUD each re-implemented this piecemeal and
+   *  the deployable lifecycle still shipped broken for a year). */
+  get isClassic(): boolean { return urlParams.mode === 'classic' && !urlParams.room; },
   /** All-random creature spawns - no scripted beats, everything rolls from t=0 */
   get randomSpawns(): boolean { return settings.get('fps-spawns') === 1; },
   /** Dev overlays / verbose combat logging - menu toggle OR ?debug (the
