@@ -489,6 +489,8 @@ target.deaths += 1;
     // is pure identity for the skillUse gate, so the swap is one field.
     if (player.pendingSkill) {player.skill = player.pendingSkill;}
     player.pendingSkill = undefined;
+    if (player.pendingMelee) {player.meleeFlavor = player.pendingMelee;}
+    player.pendingMelee = undefined;
 
     // The refit formula is the only source of a health pool - 
     // a missing class-bonus or double-add shows up here by name.

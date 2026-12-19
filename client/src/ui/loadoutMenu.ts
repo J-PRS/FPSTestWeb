@@ -5,6 +5,7 @@ import { SKILL_ORDER, Player, type SkillId, BELT_ITEMS, type BeltItem } from '..
 import { PERKS, PERK_ORDER, type PerkId } from '../../../shared/perks.js';
 import type { ArmorClass } from '../../../shared/botClasses.js';
 import { SLOT_DEFS, widOf } from '../weapons.js';
+import { MELEE_FLAVORS, MELEE_FLAVOR_ORDER, type MeleeFlavor } from '../../../shared/meleeFlavors.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { PlayerLoadout, type SidearmId } from '../entities/playerLoadout.js';
 import { codeFor, codeLabel } from '../core/keybinds.js';
@@ -15,7 +16,7 @@ export interface LoadoutDeps {
   lazyPlayer: () => Player;
   /** Online only - class picks get announced so the server banks the
    *  same tier swap for respawn. Absent offline. */
-  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string, perk2?: string, skill?: string): void } | null;
+  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string, perk2?: string, skill?: string, melee?: string): void } | null;
 }
 
 interface DropOpt { v: string; label: string; desc?: string; disabled?: boolean }
@@ -54,7 +55,7 @@ function compactDrops(ui: BarUi): void {
 
 interface BarUi {
   slotDrops: Drop[]; beltDrop: Drop | null; skillDrop: Drop | null;
-  perkDrop: Drop | null; perk2Drop: Drop | null; perkCell: HTMLElement | null; perk2Cell: HTMLElement | null; classDrop: Drop | null; sidearmDrop: Drop | null;
+  perkDrop: Drop | null; perk2Drop: Drop | null; perkCell: HTMLElement | null; perk2Cell: HTMLElement | null; classDrop: Drop | null; sidearmDrop: Drop | null; meleeDrop: Drop | null; meleeLabel: HTMLElement | null;
   packDrop: Drop | null; beltLabel: HTMLElement | null; skillLabel: HTMLElement | null;
   sidearmLabel: HTMLElement | null; packLabel: HTMLElement | null;
   sidearmCell: HTMLElement | null; packCell: HTMLElement | null;
@@ -73,7 +74,7 @@ type MkDrop = (options: DropOpt[], onPick: (v: string) => void, opts?: MkDropOpt
 function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi {
   const ui: BarUi = {
     slotDrops: [], beltDrop: null, skillDrop: null, perkDrop: null, perk2Drop: null, perkCell: null, perk2Cell: null,
-    classDrop: null, sidearmDrop: null, packDrop: null,
+    classDrop: null, sidearmDrop: null, packDrop: null, meleeDrop: null, meleeLabel: null,
     beltLabel: null, skillLabel: null, sidearmLabel: null, packLabel: null,
     sidearmCell: null, packCell: null, armorTiles: [],
     armorBox: null, weaponBox: null, kitBoxA: null,
@@ -193,6 +194,17 @@ ui.beltDrop = mkDropFn(
 );
 belt.cell.append(ui.beltDrop.el);
 
+const melee = mkCellDom(kitRowA);
+ui.meleeLabel = melee.cap;
+ui.meleeDrop = mkDropFn(
+  MELEE_FLAVOR_ORDER.map((f): { v: string; label: string } => ({ v: f, label: MELEE_FLAVORS[f].label })).toSorted(byLabel),
+  (v): void => {
+    deps.lazyPlayer().setMeleeFlavor(v as MeleeFlavor);
+    announceGear(deps);
+  },
+);
+melee.cell.append(ui.meleeDrop.el);
+
 const pack = mkCellDom(kitRowA);
 ui.packCell = pack.cell;
 ui.packLabel = pack.cap;
@@ -258,7 +270,7 @@ perk2.cell.append(ui.perk2Drop.el);
 function announceGear(deps: LoadoutDeps): void {
   const g = deps.lazyPlayer()?.menuGear;
   if (!g) {return;}
-  deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2, g.skill);
+  deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2, g.skill, g.meleeFlavor);
 }
 
 const SKILL_DISPLAY: Partial<Record<SkillId, string>> = { medkit: 'Mend' };
@@ -479,18 +491,11 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     ui.beltDrop?.setOptions?.(insta || gg ? BELT_HOOK_ONLY : BELT_OPTS);
     ui.beltDrop?.setValue(player.menuGear.beltItem);
     ui.skillDrop?.setValue(player.menuGear.skill);
-    ui.perkDrop?.setValue(player.menuGear.perk);
-    ui.perk2Drop?.setValue(player.menuGear.perk2);
-    // The other slot's pick reads faint in each list - clickable (the
-    // pick swaps the slots) but visibly already in the kit. 'none' never
-    // tints: both slots may sit empty.
-    const p1 = player.menuGear.perk;
-    const p2 = player.menuGear.perk2;
-    ui.perkDrop?.markUsed?.(p2 === 'none' ? new Set() : new Set([p2]));
-    ui.perk2Drop?.markUsed?.(p1 === 'none' ? new Set() : new Set([p1]));
+    syncPerkPairDrops(ui, player.menuGear.perk, player.menuGear.perk2);
     ui.classDrop?.setValue(player.armorClass);
     ui.sidearmDrop?.setValue(player.menuGear.sidearm);
     ui.packDrop?.setValue(player.menuGear.packItem);
+    ui.meleeDrop?.setValue(player.menuGear.meleeFlavor);
   }
 
   /** Key-cap hints ride the current keybinds - re-stamp on every refresh
@@ -501,6 +506,7 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     if (ui.skillLabel) {ui.skillLabel.textContent = `SKILL (${codeLabel(codeFor('skill'))})`;}
     if (ui.sidearmLabel) {ui.sidearmLabel.textContent = `SIDEARM (${codeLabel(codeFor('sidearm'))})`;}
     if (ui.packLabel) {ui.packLabel.textContent = `PACK (${codeLabel(codeFor('deploy'))})`;}
+    if (ui.meleeLabel) {ui.meleeLabel.textContent = `MELEE (${codeLabel(codeFor('melee'))})`;}
   }
 
   // Menu close must not strand an open dropup - resume, then next ESC
@@ -511,6 +517,18 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
   }
 
   return { refreshLoadout, closeDrops };
+}
+
+/** Perk pair drops: both current values plus the cross-tint - the other
+ *  slot's pick reads faint in each list, clickable (the pick swaps the
+ *  slots) but visibly already in the kit. 'none' never tints: both
+ *  slots may sit empty. Split out of syncLoadoutDrops for the lint
+ *  complexity ceiling. */
+function syncPerkPairDrops(ui: { perkDrop?: Drop | null; perk2Drop?: Drop | null }, p1: string, p2: string): void {
+  ui.perkDrop?.setValue(p1);
+  ui.perk2Drop?.setValue(p2);
+  ui.perkDrop?.markUsed?.(p2 === 'none' ? new Set() : new Set([p2]));
+  ui.perk2Drop?.markUsed?.(p1 === 'none' ? new Set() : new Set([p1]));
 }
 
 function mkCellDom(parent: HTMLElement): { cell: HTMLElement; cap: HTMLSpanElement } {

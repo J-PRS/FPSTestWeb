@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { MAX_ENERGY, MAX_HEALTH, JET_DRAIN, JET_CHARGE, MELEE_COOLDOWN } from '../core/config.js';
+import { MELEE_FLAVORS, isMeleeFlavor, type MeleeFlavor } from '../../../shared/meleeFlavors.js';
 
 import type { Terrain } from '../world/terrain.js';
 import { PlayerSkills } from './player/skills.js';
@@ -136,6 +137,7 @@ export class Player {
     this.applyPendingClass(seatClass ?? this.armorClass); // banked tier+gear install first - it writes perk
     this.applyPendingPerk(); // then the banked perk lands - maxHealth reads it
     this.applyPendingSkill(); // same boundary for the Q pick - server validates the flip from here
+    this.applyPendingMelee(); // the swing flavor banks under the exact skill rule
     this.health = this.maxHealth;
     this._prevHealth = this.health;
     this._regenBaseT = 0;
@@ -227,6 +229,12 @@ export class Player {
     this.skills.reset();
   }
 
+  /** Life-boundary melee-flavor application - same picked-vs-applied
+   *  split as the skill, same boundary, same server edge. */
+  applyPendingMelee(): void {
+    this.appliedMeleeFlavor = this.meleeFlavor;
+  }
+
   // Power punch (E): CoD-style lunge toward the crosshair, hit itself is
   // resolved in combat.melee() as a cone + small AOE claim.
   private meleeCooldown = 0;
@@ -239,7 +247,10 @@ export class Player {
   private meleeBufferT = 0;
   tryMelee(): void {
     if (this.meleeCooldown > 0) { this.meleeBufferT = 0.25; return; }
-    this.meleeCooldown = MELEE_COOLDOWN;
+    // The flavor's chain rate scales the shared swing cadence - the
+    // dagger chains at double time, everything else inherits the mace's
+    // baseline exactly (interval ratio 1).
+    this.meleeCooldown = MELEE_COOLDOWN * (MELEE_FLAVORS[this.appliedMeleeFlavor].interval / MELEE_FLAVORS.mace.interval);
     // No melee while drawn: the lunge throws the bow hand forward, so
     // the draw dies here - one input, one deterministic outcome. The
     // server clears its own stamp off the same melee intent.
@@ -275,6 +286,11 @@ export class Player {
    *  Q dispatch and the skillUse claim read THIS, never the pick. */
   appliedSkill: SkillId = (SKILL_ORDER as string[]).includes(settings.get('fps-skill'))
     ? settings.get('fps-skill') as SkillId : 'dash';
+  /** Melee flavor pick - the variety picker rides the gear banking
+   *  exactly like the skill: menu edits write the pick, the swing reads
+   *  the APPLIED half, flips land at respawn/station. */
+  meleeFlavor: MeleeFlavor = isMeleeFlavor(settings.get('fps-melee')) ? settings.get('fps-melee') as MeleeFlavor : 'mace';
+  appliedMeleeFlavor: MeleeFlavor = isMeleeFlavor(settings.get('fps-melee')) ? settings.get('fps-melee') as MeleeFlavor : 'mace';
   skills!: PlayerSkills; // public - PlayerEmit calls postMove on it
   // Declared discontinuity: next position report goes out as a 'teleport'
   // message so the server reseats its plausibility anchor instead of
@@ -343,10 +359,11 @@ export class Player {
    *  is pending, the live kit otherwise. Never use for fire logic. */
   get menuKit(): readonly number[] { return this.armory.menuKit(); }
   /** Gear picks the menu shows/edits - pendingGear while a swap is banked. */
-  get menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } { return this.armory.menuGear(); }
+  get menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId; meleeFlavor: MeleeFlavor } { return this.armory.menuGear(); }
   setBeltItem(item: BeltItem): void { this.armory.setBeltItem(item); }
   setSidearm(s: SidearmId): void { this.armory.setSidearm(s); }
   setPackItem(p: DeployKind): void { this.armory.setPackItem(p); }
+  setMeleeFlavor(v: MeleeFlavor): void { this.armory.setMeleeFlavor(v); }
   get sidearmWid(): number { return this.armory.sidearmWid; }
   // wid → WeaponType lives on the def: weaponDef(wid).weaponType.
 

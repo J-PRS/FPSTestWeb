@@ -16,9 +16,11 @@ import { MELEE_REVEAL_S, SHOOT_REVEAL_S } from '../../../../shared/status.js';
 import { BELT_THROW_TIME, type BeltItem } from '../../entities/Player.js';
 import type { ProjectileConfig } from '../../projectiles/types.js';
 import { THROW_RELEASE, SWING_CONTACT_T, SWING_STRIKE_T } from '../../entities/ViewModel.js';
+import { MELEE_FLAVORS } from '../../../../shared/meleeFlavors.js';
+import { syncMeleeProp } from '../../entities/viewmodel/weaponsGeo.js';
 import { spawnDrift } from '../../debug/netProbe.js';
 import {
-  EXPLOSION_VFX_RADIUS, MELEE_RANGE, MELEE_ARC_DOT, MELEE_DAMAGE,
+  EXPLOSION_VFX_RADIUS, MELEE_RANGE,
 } from '../../core/config.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
@@ -554,8 +556,8 @@ function fireWeapon(deps: CombatDeps, def: WeaponDef, e: FireArgs): void {
 // Terrain contact: march the fist ray against the heightfield. A swing
 // that reaches dirt relocates the whole punch FX to the contact point - 
 // punching the ground should read as punching the ground, not air near it.
-function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrain: ReturnType<CombatDeps['lazyTerrain']>): THREE.Vector3 | null {
-  for (let d = 0.4; d <= MELEE_RANGE; d += 0.4) {
+function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrain: ReturnType<CombatDeps['lazyTerrain']>, range = MELEE_RANGE): THREE.Vector3 | null {
+  for (let d = 0.4; d <= range; d += 0.4) {
     _meleeProbe.copy(playerPos).addScaledVector(dir, d);
     if (_meleeProbe.y - terrain.getHeight(_meleeProbe.x, _meleeProbe.z) < 0.4) {
       return _meleeProbe.clone();
@@ -574,11 +576,14 @@ function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrai
 // later. Feedback that arrives before the hammer does reads as lag
 // rather than weight, and the hit number popping a beat after the press
 // is what sells the connect.
-function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groundHit: THREE.Vector3 | null, hitAt: THREE.Vector3[]): void {
+function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groundHit: THREE.Vector3 | null, hitAt: THREE.Vector3[], meleeDamage: number): void {
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
   const landed = hitAt.length > 0;
   const vm = deps.lazyViewModel();
+  // The flavor prop swap syncs here - the props render only during
+  // swings, so swing-time is the whole sync surface (weaponsGeo).
+  if (vm) {syncMeleeProp(vm.hammerGroup, player.appliedMeleeFlavor);}
   vm?.swing(landed); // landed = connect dwell - the hammer stops on them
   const mirrored = vm?.swingMirrored ?? false;
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
@@ -601,7 +606,7 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     screenShake.blast(at, stats.aoeRadius, player.pos);
     if (landed) {
       // The number pops WITH the hit, not with the press.
-      for (const h of hitAt) {deps.lazyDamageNumbers().spawn(h, MELEE_DAMAGE, '#aaddff', deps.lazyCamera());}
+      for (const h of hitAt) {deps.lazyDamageNumbers().spawn(h, meleeDamage, '#aaddff', deps.lazyCamera());}
       deps.lazyHud().showHitMarker();
       // The crack that sells it - positional impact on a confirmed hit.
       sfx.at(at, 'impact', 1);
@@ -632,19 +637,48 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   }, SWING_CONTACT_T * 1000);
 }
 
+/** The victim sweep - split out of melee() so the swing orchestration
+ *  reads as intent -> victims -> feedback -> wire, not a branch thicket.
+ *  Prediction must mirror the server cone exactly (one swept cone,
+ *  per-flavor rows). */
+function meleeVictimSweep(deps: CombatDeps, hooks: FireHooks, player: ReturnType<CombatDeps['lazyPlayer']>, dir: THREE.Vector3, flavor: (typeof MELEE_FLAVORS)[keyof typeof MELEE_FLAVORS], serverPaid: boolean): THREE.Vector3[] {
+  const hitAt: THREE.Vector3[] = [];
+  for (const t of deps.targets) {
+    if (t.dead) {continue;}
+    _meleeToT.copy(t.pos).sub(player.pos);
+    const dist = _meleeToT.length();
+    if (dist > flavor.reach + (t.hitRadius ?? t.radius)) {continue;}
+    _meleeToT.divideScalar(dist || 1);
+    if (_meleeToT.dot(dir) < flavor.arcDot) {continue;}
+    t.applyKnockback(player.pos, flavor.knockback, true); // directed shove - server recomputes the same impulse in meleeSweep
+    hitAt.push(t.pos.clone());
+    deps.reportTargetDamage?.(t, flavor.damage);
+    if (t.takeDamage(flavor.damage, { serverPaid })) {hooks.onTargetDestroyed(t, t.vel, WeaponType.Melee);}
+    else if (!t.hideHealthBar) {deps.lazyHealthBarSystem().spawnBall(t, flavor.damage, t.health);}
+  }
+  return hitAt;
+}
+
 // Melee sweep - the arc check happens around a point pushed forward
 // centered ahead of the fist so the puncher is outside its own radius.
 function melee(deps: CombatDeps, hooks: FireHooks, e: FireArgs): void {
   fadeChambered(deps, WeaponType.Melee);
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
+  // The flavor row overrides the shared swing numbers - prediction must
+  // read the same row the server re-derives (one swept cone, per-flavor
+  // rows). APPLIED flavor, never the menu pick: the flip lands at the
+  // life boundary the server banks on.
+  const flavor = MELEE_FLAVORS[player.appliedMeleeFlavor] ?? MELEE_FLAVORS.mace;
+  const meleeDamage = flavor.damage;
+  const meleeRange = flavor.reach;
   // decloak-on-fire, melee terms: the server backdates the same stamp so
   // the window closes MELEE_REVEAL_S after the swing, not the 2s a gun
   // pays - the telltale must match what enemies actually see.
   player.lastFireAt = performance.now() - (SHOOT_REVEAL_S - MELEE_REVEAL_S) * 1000;
-  _meleeHitPos.copy(player.pos).addScaledVector(e.dir, MELEE_RANGE * 0.7);
+  _meleeHitPos.copy(player.pos).addScaledVector(e.dir, meleeRange * 0.7);
 
-  const groundHit = meleeGroundContact(player.pos, e.dir, deps.lazyTerrain());
+  const groundHit = meleeGroundContact(player.pos, e.dir, deps.lazyTerrain(), meleeRange);
 
   // Connected rooms pay the creature cone from the swing intent itself
   // (server derives pos/dir) - claiming the contact too would double-pay.
@@ -654,23 +688,10 @@ function melee(deps: CombatDeps, hooks: FireHooks, e: FireArgs): void {
   // contact frame (see meleeSwingFx). The damage itself resolves now - 
   // the server adjudicates the swing intent, and a late damage apply
   // would desync the predicted health.
-  const hitAt: THREE.Vector3[] = [];
-  for (const t of deps.targets) {
-    if (t.dead) {continue;}
-    _meleeToT.copy(t.pos).sub(player.pos);
-    const dist = _meleeToT.length();
-    if (dist > MELEE_RANGE + (t.hitRadius ?? t.radius)) {continue;}
-    _meleeToT.divideScalar(dist || 1);
-    if (_meleeToT.dot(e.dir) < MELEE_ARC_DOT) {continue;}
-    t.applyKnockback(player.pos, stats.knockbackForce, true); // directed shove - server recomputes the same impulse in meleeSweep
-    hitAt.push(t.pos.clone());
-    deps.reportTargetDamage?.(t, MELEE_DAMAGE);
-    if (t.takeDamage(MELEE_DAMAGE, { serverPaid })) {hooks.onTargetDestroyed(t, t.vel, WeaponType.Melee);}
-    else if (!t.hideHealthBar) {deps.lazyHealthBarSystem().spawnBall(t, MELEE_DAMAGE, t.health);}
-  }
+  const hitAt = meleeVictimSweep(deps, hooks, player, e.dir, flavor, serverPaid);
 
   // Swing FX - the swing itself plus the contact-frame feedback.
-  meleeSwingFx(deps, e, groundHit ?? _meleeHitPos, groundHit, hitAt);
+  meleeSwingFx(deps, e, groundHit ?? _meleeHitPos, groundHit, hitAt, meleeDamage);
 
   // The swing intent rides shotFired - the server derives the arc point
   // itself and relays the fire for observers. pos rides along so the

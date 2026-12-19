@@ -254,8 +254,8 @@ export class BallSim {
     this.combat.splashDamage(ownerId, pos, radius, maxDamage, skipId);
   }
 
-  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec): void {
-    this.combat.meleeSweep(ownerId, pos, dir);
+  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec, rows?: { reach: number; arcDot: number; force: number; dmgScale: number }): void {
+    this.combat.meleeSweep(ownerId, pos, dir, rows);
   }
 
   /** creatureHit claim - BallCombat does the lenient clamps + impulse cap. */

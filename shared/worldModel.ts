@@ -289,7 +289,7 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   projRosterReq: [{ name: 'ids', wire: 'arr' }],
   resync: [],
   classUpdate: [{ name: 'armorClass', wire: 'str' }],
-  perkUpdate: [{ name: 'perk', wire: 'str' }, { name: 'perk2', wire: 'str', absent: null }],
+  perkUpdate: [{ name: 'perk', wire: 'str' }, { name: 'perk2', wire: 'str', absent: null }, { name: 'melee', wire: 'str', absent: null }],
   kitUpdate: [{ name: 'kit', wire: 'arr' }],
   held: [{ name: 'weapon', wire: 'num' }],
   switchRoom: [{ name: 'room', wire: 'str', absent: null }, { name: 'mode', wire: 'str', absent: null }, { name: 'map', wire: 'str', absent: null }, { name: 'bots', wire: 'num', absent: null }, { name: 'unlisted', wire: 'bool', absent: null }, { name: 'noCreatures', wire: 'bool', absent: null }, { name: 'noBalls', wire: 'bool', absent: null }, { name: 'instagib', wire: 'bool', absent: null }, { name: 'gungame', wire: 'bool', absent: null }, { name: 'igun', wire: 'bool', absent: null }, { name: 'perkSlots', wire: 'num', absent: null }],

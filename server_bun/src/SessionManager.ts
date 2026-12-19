@@ -5,6 +5,7 @@ import { validatePlayerId } from './validation.ts';
 import type { PlayerState, WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import { isPerkId } from '../../shared/perks.ts';
+import { isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 import type { SessionRegistry } from './sessionRegistry.ts';
 import { createHmac, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { wallNow } from './wallClock.ts';
@@ -81,9 +82,10 @@ function joinLoadout(room: { mods: { igun?: unknown; perkSlots?: number } }, han
 /** The join-time player prefs: name, declared skill (insta falls back
  *  to blink), opt-in spawn hold, and the transport tier the client
  *  arrived on. */
-function applyJoinPrefs(joinedPlayer: { name?: string; skill?: string; spawnHold?: boolean; transport?: TransportKind }, handshake: Record<string, unknown>, insta: boolean, name?: string, socketTransport?: TransportKind): void {
+function applyJoinPrefs(joinedPlayer: { name?: string; skill?: string; meleeFlavor?: string; spawnHold?: boolean; transport?: TransportKind }, handshake: Record<string, unknown>, insta: boolean, name?: string, socketTransport?: TransportKind): void {
   joinedPlayer.name = name;
   if (typeof handshake.skill === 'string' && handshake.skill.length <= 16) {joinedPlayer.skill = handshake.skill;}
+  if (isMeleeFlavor(handshake.melee)) {joinedPlayer.meleeFlavor = handshake.melee;}
   else if (insta) {joinedPlayer.skill = 'blink';}
   joinedPlayer.spawnHold = handshake.spawnHold === true;
   const claimed = handshake.transport;

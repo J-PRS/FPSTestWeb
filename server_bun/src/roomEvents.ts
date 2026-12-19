@@ -34,7 +34,7 @@ export type RoomEvent =
   // Melee intent aftermath: the swing is server-derived (rewound pos +
   // aim dir), so the creature cone pays here - the client predicts the
   // contact and never claims it.
-  | { type: 'meleeSweep'; playerId: string; pos: Vec3; dir: Vec3 }
+  | { type: 'meleeSweep'; playerId: string; pos: Vec3; dir: Vec3; reach: number; arcDot: number; force: number; dmgScale: number }
   | { type: 'armor'; pos: Vec3; amount: number; radius: number }
   // Player-world notifications without a verdict - the shadow sim gets
   // the same impulse the blast applied; a conc'd carrier drops the flag.

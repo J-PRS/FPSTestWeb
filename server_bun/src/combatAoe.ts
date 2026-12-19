@@ -3,6 +3,7 @@ import type { ClientMessage, Vec3,PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 
 import {type WeaponStats, getWeaponStats, WeaponType,isInstagibWeapon} from '../../shared/weapons.ts';
+import { MELEE_FLAVORS, isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 import { lgTickDamage, LG_TICK_BASE } from '../../shared/combat.ts';
 import { perkMods, blastPairedDirect } from '../../shared/perks.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
@@ -114,12 +115,18 @@ export class AoeClaims {
    *  resolve, no airtime to check: the swing point just has to sit
    *  in front of the swinger. */
   private aoeMelee(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'aoeShot' }>, stats: WeaponStats): void {
+    // The flavor row patches the shared Melee stats - reach/damage/
+    // knockback are the pick's whole point (spec: one swept cone,
+    // per-flavor rows). The cone width rides the ctx as arcDot.
+    const flavor = isMeleeFlavor(player.meleeFlavor) ? player.meleeFlavor : 'mace';
+    const f = MELEE_FLAVORS[flavor];
+    const fstats = Object.assign({}, stats, { aoeDamage: f.damage, aoeRadius: f.reach, knockbackForce: f.knockback });
     const dist = AoeClaims.distTo(player.position, msg.position);
-    if (dist > stats.aoeRadius + 10) {
+    if (dist > fstats.aoeRadius + 10) {
       this.h.reject(playerId, 'AOE', `melee ${dist.toFixed(0)}m from player`, undefined, msg.weaponType);
       return;
     }
-    this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, stats, { weapon: msg.weaponType, dir: msg.dir });
+    this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, fstats, { weapon: msg.weaponType, dir: msg.dir, arcDot: f.arcDot });
   }
 
   /** Slam is a skill, not a projectile - the blast must land where the

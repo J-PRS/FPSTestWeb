@@ -1,6 +1,7 @@
 import type { ClientMessage, ServerMessage, Vec3, ClaimVerdict,PlayerState,HitVerdict } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { POWERUP } from '../../shared/pickups.ts';
+import { MELEE_FLAVORS, isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
@@ -941,7 +942,13 @@ w.n += 1;
     // The creature half of the swing pays here too - same derived
     // origin, same dir - so the client's predicted contact never
     // needs a creatureHit claim.
-    this.deps.emit?.({ type: 'meleeSweep', playerId, pos: mpos, dir: { x: dir.x / l, y: dir.y / l, z: dir.z / l } });
+    // Flavor rows resolve once here - creature/ball consumers read the
+    // event, never the shared row, so the pick's reach/arc/force is the
+    // whole truth everywhere the swing lands. dmgScale scales the flat
+    // creature damage by the flavor's player-damage ratio (mace = 1).
+    const mf = isMeleeFlavor(player.meleeFlavor) ? MELEE_FLAVORS[player.meleeFlavor] : MELEE_FLAVORS.mace;
+    this.deps.emit?.({ type: 'meleeSweep', playerId, pos: mpos, dir: { x: dir.x / l, y: dir.y / l, z: dir.z / l },
+      reach: mf.reach, arcDot: mf.arcDot, force: mf.knockback, dmgScale: mf.damage / MELEE_FLAVORS.mace.damage });
     this.aoe.handleAOEShot(playerId, {
       type: 'aoeShot',
       position: { x: mpos.x, y: mpos.y, z: mpos.z },

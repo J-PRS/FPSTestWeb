@@ -13,6 +13,7 @@ import { bakeVertexAO } from '../../effects/vertexAO.js';
 import { assetUrl } from '../../core/assetUrl.js';
 import { Logger } from '../../core/Logger.js';
 import { mkGltfLoader, loadGlbOrMain } from '../../gltfLoad.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
 // Procedural weapon geometry - every viewmodel gun built from primitives.
 // Extracted from ViewModel's constructor; returns the built maps so the
@@ -144,6 +145,23 @@ export const HAMMER_ROT_COCK = new THREE.Euler(0.81, -0.55, 0.1);
 export const HAMMER_ROT_CONTACT = new THREE.Euler(0.21, -0.18, -0.35);
 export const HAMMER_ROT_EXIT = new THREE.Euler(-0.25, 0.43, -0.55);
 
+/** The flavor the next swing should show - written by syncMeleeProp's
+ *  callers (the swing site in fire.ts), read by the async prop loaders
+ *  so a prop that arrives mid-game lands with the right visibility. */
+let _meleePropFlavor = 'mace';
+
+/** Melee flavor picker visual: exactly one sibling prop inside the
+ *  swing group is visible. The props only ever render during a swing,
+ *  so syncing at swing time is the whole sync surface - no per-frame
+ *  cost, no stale-prop window. */
+export function syncMeleeProp(group: THREE.Group, flavor: string): void {
+  _meleePropFlavor = flavor;
+  for (const child of group.children) {
+    if (!child.name.startsWith('melee-')) {continue;}
+    child.visible = child.name === `melee-${flavor}`;
+  }
+}
+
 export function buildHandAndFlash(parent: THREE.Group): HandFlash {
 // Muzzle flash - single billboard quad at the bore, additive, ~70ms.
 // Random roll each shot keeps it from looking identical.
@@ -191,23 +209,39 @@ parent.add(fistGroup);
 // along -Z with a one-metre reach, so the swing env can keep flying the
 // same HAMMER_* grip poses without a corrective child transform.
 const hammerGroup = new THREE.Group();
-void loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/mace.glb')).then(async (gltf): Promise<void> => {
-  const mace = gltf.scene;
+const adoptMeleeProp = async (prop: THREE.Object3D, flavor: string): Promise<void> => {
   const replaced = new Set<THREE.Material>();
-  mace.traverse((o): void => {
+  prop.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) {return;}
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {replaced.add(m);}
     mesh.material = bodyMat;
   });
-  // This uncached single-use GLB's authored materials are fully replaced
-  // by the viewmodel body material; without disposal they are write-only.
+  // The authored materials are fully replaced by the viewmodel body
+  // material; without disposal they are write-only.
   for (const m of replaced) {m.dispose();}
-  await bakeVertexAO(mace);
-  hammerGroup.add(mace);
+  await bakeVertexAO(prop as THREE.Group);
+  prop.name = `melee-${flavor}`;
+  // Flavor props stack as siblings inside the flown group - exactly one
+  // is visible at a time (syncMeleeProp), so the swing envelope flies
+  // them as a unit without knowing which pick is live.
+  prop.visible = flavor === 'mace';
+  hammerGroup.add(prop);
+  syncMeleeProp(hammerGroup, _meleePropFlavor);
+};
+void loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/mace.glb')).then(async (gltf): Promise<void> => {
+  await adoptMeleeProp(gltf.scene, 'mace');
 }).catch((error): void => {
   Logger.warn('mace viewmodel load failed', error);
 });
+// The dagger - first melee flavor (spec 2026-12-16). Same grip-forward
+// -Z contract as the mace, baked into the obj at export time.
+void new OBJLoader().loadAsync(assetUrl('/assets/models/dagger.obj')).then(async (obj): Promise<void> => {
+  await adoptMeleeProp(obj, 'dagger');
+}).catch((error): void => {
+  Logger.warn('dagger viewmodel load failed', error);
+});
+
 hammerGroup.position.copy(HAMMER_ENTER);
 hammerGroup.rotation.copy(HAMMER_ROT_ENTER);
 hammerGroup.visible = false;

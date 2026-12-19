@@ -19,7 +19,7 @@ import { arenaCenterOf, ringAtCenter, seedArenaMemory } from './arenaRoam.ts';
 export interface RestoreSeat {
   id: string; name?: string; team?: TeamId; perk?: string; perk2?: string; armorClass?: string;
   skill?: string;
-  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string; pendingSkill?: string;
+  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string; pendingSkill?: string; pendingMelee?: string;
   pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number };
   yaw?: number; pitch?: number; health?: number; isDead?: boolean; token: string;
 }
@@ -63,7 +63,7 @@ export function exportRestoreState(rooms: Map<string, Room>): RestoreState {
       players.push({
         id, name: p.name, team: p.team, perk: p.perk, perk2: p.perk2, armorClass: p.armorClass,
         skill: p.skill,
-        pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2, pendingSkill: p.pendingSkill,
+        pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2, pendingSkill: p.pendingSkill, pendingMelee: p.pendingMelee,
         pos: Object.assign({}, p.position), vel: Object.assign({}, p.velocity),
         yaw: p.rotation.yaw, pitch: p.rotation.pitch,
         health: p.health, isDead: p.isDead, token,
@@ -168,6 +168,7 @@ function restoreSeat(deps: RestoreDeps, room: Room, ps: RestoreSeat): boolean {
   p.pendingPerk = ps.pendingPerk;
   p.pendingPerk2 = ps.pendingPerk2;
   p.pendingSkill = ps.pendingSkill;
+  p.pendingMelee = ps.pendingMelee;
   // A mid-fight seat, not a fresh spawn - no protection bubble.
   p.protectedUntil = simMs(0);
   room.sessionTokens.set(ps.id, ps.token);
