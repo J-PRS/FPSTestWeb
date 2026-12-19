@@ -211,6 +211,11 @@ export class DeployMortar {
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD2 && d2 >= minD2) { bestD2 = d2; best = e; }
     }
+    if (this.holdTilt !== null && performance.now() < this.holdUntil) {
+      this.slewTo(this.holdTilt, this.holdYaw, dt, TURN_RATE * 3);
+      this.syncMatrices();
+      return null;
+    }
     if (!best) { this.scan(dt); this.syncMatrices(); return null; }
 
     const arc = this.solveArc(best.pos, best.vel);
@@ -233,6 +238,22 @@ export class DeployMortar {
     }
     this.syncMatrices();
     return null;
+  }
+
+  /** Wire-aim hold: mortarShot carries the server's exact launch velocity,
+   *  so the replica tube wears that bearing - the cosmetic foe scan lacks
+   *  remote players online and would otherwise sweep while shells fly. */
+  private holdYaw = 0;
+  private holdTilt: number | null = null;
+  private holdUntil = 0;
+
+  /** Server fired - decompose the launch velocity in the mount's frame,
+   *  same math update() uses for its own solves. */
+  aimAlong(vx: number, vy: number, vz: number): void {
+    _v.set(vx, vy, vz).applyQuaternion(this.invTilt);
+    this.holdYaw = Math.atan2(_v.x, _v.z);
+    this.holdTilt = Math.PI / 2 - Math.atan2(_v.y, Math.hypot(_v.x, _v.z));
+    this.holdUntil = performance.now() + 3000;
   }
 
   /** Low-lob ballistic solve toward the led target point - same family
@@ -259,11 +280,11 @@ export class DeployMortar {
     return out;
   }
 
-  private slewTo(wantTilt: number, yaw: number, dt: number): void {
+  private slewTo(wantTilt: number, yaw: number, dt: number, rate = TURN_RATE): void {
     let dy = yaw - this.head.rotation.y;
     while (dy > Math.PI) {dy -= Math.PI * 2;}
     while (dy < -Math.PI) {dy += Math.PI * 2;}
-    const step = TURN_RATE * dt;
+    const step = rate * dt;
     this.head.rotation.y += Math.abs(dy) <= step ? dy : Math.sign(dy) * step;
     const dp = wantTilt - this.tube.rotation.x;
     this.tube.rotation.x += Math.abs(dp) <= step ? dp : Math.sign(dp) * step;

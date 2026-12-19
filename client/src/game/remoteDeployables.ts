@@ -695,10 +695,10 @@ export class RemoteDeployables {
       // fanned a hair so the spray reads, not one perfect dart.
       const muzzle = item.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
       for (let i = 0; i < 3; i += 1) {
-        const aim = target.pos.clone().add(new THREE.Vector3(
+        const aimPoint = target.pos.clone().add(new THREE.Vector3(
           (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.9));
         const p = new Projectile(this.deps.scene, muzzle,
-          aim.sub(muzzle).normalize(), new THREE.Vector3(), CHAINGUN_CONFIG);
+          aimPoint.sub(muzzle).normalize(), new THREE.Vector3(), CHAINGUN_CONFIG);
         p.isRemote = true;
         p.shooterId = item.owner ?? null; // deployable fire is owner-authored - unset reads as MINE to the blast gates
         this.deps.world.projectiles.push(p);
@@ -734,6 +734,7 @@ export class RemoteDeployables {
   mortarShot(id: number, owner: string, vx: number, vy: number, vz: number): void {
     const item = this.byId.get(id);
     if (!item) {return;}
+    if (item.v instanceof DeployMortar) {item.v.aimAlong(vx, vy, vz);} // tube wears the firing solution
     const muzzle = item.v instanceof DeployMortar
       ? item.v.muzzleWorld(new THREE.Vector3())
       : item.pos.clone().add(new THREE.Vector3(0, DEPLOY_ITEMS.mortar.bodyH, 0));
@@ -784,10 +785,14 @@ export class RemoteDeployables {
    *  server integrates (same heightfield + gravity); hopperLand heals drift. */
   hopperHop(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void {
     this.byId.get(id)?.hop?.(pos, vel);
+    this.deps.lazyEffects().spawnJumpDust(new THREE.Vector3(pos.x, pos.y, pos.z)); // creature parity: launch kick
+    sfx.enemyCue(new THREE.Vector3(pos.x, pos.y, pos.z), 'launch');
   }
 
   hopperLand(id: number, pos: { x: number; y: number; z: number }): void {
     this.byId.get(id)?.land?.(pos);
+    this.deps.lazyEffects().spawnJumpDust(new THREE.Vector3(pos.x, pos.y, pos.z)); // creature parity: seating thump-dust
+    sfx.enemyCue(new THREE.Vector3(pos.x, pos.y, pos.z), 'pounce');
   }
 
   /** Hopper fired - the wire carries the solved bolt velocity; spawn a
@@ -796,6 +801,7 @@ export class RemoteDeployables {
     const item = this.byId.get(id);
     if (!item) {return;}
     const hopperBody = item.v instanceof Hopper ? item.v : null;
+    hopperBody?.aimAlong(vx, vy, vz); // the bolt bearing IS the firing solution
     const muzzle = hopperBody
       ? hopperBody.muzzle(new THREE.Vector3())
       : item.pos.clone().add(new THREE.Vector3(0, DEPLOY_ITEMS.hopper.bodyH, 0));

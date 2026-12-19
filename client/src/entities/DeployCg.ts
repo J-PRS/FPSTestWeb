@@ -221,7 +221,7 @@ export class DeployCg {
     if (this.aimOverride) {
       this.spinV = Math.min(SPIN_MAX, this.spinV + dt * 10);
       this.rotor.rotation.z += this.spinV * dt;
-      this.slewTo(this.aimOverride.x, this.aimOverride.y, this.aimOverride.z, dt);
+      this.slewTo(this.aimOverride.x, this.aimOverride.y, this.aimOverride.z, dt, TURN_RATE * 5); // wire victim - see DeployTurret
       this.syncMatrices();
       return null;
     }
@@ -265,13 +265,13 @@ export class DeployCg {
     return { muzzle, vel };
   }
 
-  private slewTo(x: number, y: number, z: number, dt: number): boolean {
+  private slewTo(x: number, y: number, z: number, dt: number, rate = TURN_RATE): boolean {
     _aim.set(x - this.pos.x, y - this.pos.y, z - this.pos.z).applyQuaternion(this.invTilt);
     const yaw = Math.atan2(_aim.x, _aim.z);
     let dy = yaw - this.head.rotation.y;
     while (dy > Math.PI) {dy -= Math.PI * 2;}
     while (dy < -Math.PI) {dy += Math.PI * 2;}
-    const step = TURN_RATE * dt;
+    const step = rate * dt;
     this.head.rotation.y += Math.abs(dy) <= step ? dy : Math.sign(dy) * step;
     const pitch = THREE.MathUtils.clamp(-Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z)), -0.7, 0.6);
     const dp = pitch - this.head.rotation.x;
