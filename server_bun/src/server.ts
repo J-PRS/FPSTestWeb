@@ -91,12 +91,20 @@ async function shutdown(): Promise<void> {
     // the handoff must land before exit, or there's nothing to hand off.
     if (stateUrl) {
       try {
-        await fetch(stateUrl, {
+        // Stringify can throw as surely as the fetch can fail, and the
+        // watcher answer tells whether the handoff LANDED - a blind
+        // fire-and-forget silence here cost a full probe session.
+        const body = JSON.stringify(gameServer.exportRestore());
+        const offerAt = Date.now();
+        const res = await fetch(stateUrl, {
           method: 'PUT',
-          body: JSON.stringify(gameServer.exportRestore()),
+          body,
           signal: AbortSignal.timeout(400),
         });
-      } catch { /* watcher gone - nothing to hand off */ }
+        logger.info('restart handoff offered', { status: res.status, bytes: body.length, offerMs: Date.now() - offerAt });
+      } catch (error) {
+        logger.warn('restart handoff failed - seats die with this process', { err: error instanceof Error ? error.message : String(error) });
+      }
     }
     gameServer.stop();
   } finally {
