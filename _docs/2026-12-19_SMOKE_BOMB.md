@@ -59,7 +59,10 @@ the bot's velocity (or facing when nearly still). `lobAt` then picks
 `smokeDir` instead of the hunt lob: the flat-ground pitch solve overshoots
 a 6m self-aim ~3x (muzzle sits ~2.4m over the dirt, so the shell lands
 15-20m out, outside the cloak radius), so smoke dives steeply and tags
-terrain a few meters ahead. Zero-payload throws also skip the
+terrain a few meters ahead. The weapon row also sets `inherit: 0` - the
+payload is the cloak around the pop, so the shell must land where it was
+thrown; half a ski run's inherited velocity would slide the cloud out of
+the thrower's own radius (players benefit too: aim stays honest). Zero-payload throws also skip the
 `selfBlastBlocked` march in `lobVetoed` - smoke can't self-frag, and its
 10m radius always tripped the veto on a self-aimed pop. A successful belt
 throw stamps `lastFireSim`/`smokeUntil` like the human fire claim, so a

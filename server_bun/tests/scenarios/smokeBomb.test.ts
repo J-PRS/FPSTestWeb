@@ -100,7 +100,10 @@ describe('scenario: smoke bomb cloak', () => {
     const arsenal = new BotArsenal(room, loadouts, () => null);
     const body: BotBody = {
       id: 'bot', position: { x: -8, y: 31, z: 0 },
-      velocity: { x: 0, y: 0, z: 0 }, armorClass: 'medium', rotation: { yaw: 0 },
+      // A moving thrower: smoke's inherit:0 must keep the launch pure
+      // aim, or half the ski run's velocity slides the pop out of the
+      // 10m cloak radius.
+      velocity: { x: 10, y: 0, z: 0 }, armorClass: 'medium', rotation: { yaw: 0 },
     };
     const bot = room.players.getPlayer('bot')!;
     const charges = bot.beltCharges;
@@ -110,6 +113,10 @@ describe('scenario: smoke bomb cloak', () => {
     // zero-payload throw must not be refused for "self-fragging".
     arsenal.throwBelt(body);
     expect(bot.beltCharges).toBe(charges - beltThrowCost(WeaponType.SmokeBomb));
+    const projs: Map<string, { p: { vel: { x: number; y: number; z: number } } }> =
+      (room.projectiles as unknown as { projs: Map<string, { p: { vel: { x: number; y: number; z: number } } }> }).projs;
+    const launch = [...projs.values()][0]!.p.vel;
+    expect(Math.hypot(launch.x, launch.y, launch.z)).toBeCloseTo(35, 0);
     step(room, 20);
     expect(bot.smokeUntil ?? 0).toBeGreaterThan(0);
     expect(room.cloakHiddenOf('bot')).toBe(true);

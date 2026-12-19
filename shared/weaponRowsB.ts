@@ -314,6 +314,10 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     forceMode: 'push',
     speed: 35,
     gravity: true,
+    // Pure aim: the payload is the cloak around the POP, so the shell
+    // must land where it was thrown - inheriting half a ski run's
+    // velocity slides the cloud out of the thrower's own 10m radius.
+    inherit: 0,
     bodyRadius: 0.25,
     hitMin: 0,
     hitMax: 0.25,
