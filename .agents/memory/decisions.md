@@ -209,3 +209,5 @@ youth-splice ratio check rule
 - 2026-12-18: reconciliation echoes must name exactly which predictive debits they already include, because clock-estimated ordering around the echo instant is unknowable and guessing it re-inflates constrained resources
 2026-12-18 - healthbar squish: chose live renormalization over sticky scale - instantaneous EHP truth beats monotonic erosion; green-segment growth while armor strips is the accepted price, total length is the honest read (mockup experiment verdict, user decision)
 - 2026-12-19: deploy diagnostics producers import dependency-free core/deployLog.ts rather than diagDump, because networking-to-formatter imports recreate runtime cycles; verbose lifecycle tracing belongs behind deptrace while Alt+Q forensic counters stay always-on
+
+- 2026-12-19: ConnectionManager keeps socket lifecycle/fanout while flow-control thresholds and replay durability classification live in connectionFlow/connectionJournal; wire-policy extraction is preferred over letting one file accumulate unrelated networking contracts

@@ -3,129 +3,14 @@ import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
-import { encodeBatch, encodeWireJson, decodeWireJson, tickFrameScratch, isEvScratch, SERVER_TICK_MS, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, WIRE_KILL, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT, WIRE_E_JUMP, WIRE_E_JET, WIRE_E_LANDED, WIRE_E_SHOT, WIRE_E_KNOCK, type TickFrameScratch } from '../../shared/wire.ts';
+import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, SERVER_TICK_MS, WIRE_JSON, WIRE_PROJSPAWN, WIRE_PROJGONE, WIRE_PROJBOUNCE, WIRE_HIT, type TickFrameScratch } from '../../shared/wire.ts';
+import { VOLATILE_TYPES, NO_JOURNAL_TYPES, VOLATILE_TTL_MS, holdsCriticalBinary, holdsOutboxFrame, COSMETIC_TTL, NONCRITICAL_BROADCAST_JSON, journalBinKind, journalKindKey, journalExpired, type JournalEntry, type JournalTombstone } from './connectionJournal.ts';
+import { MAX_TICK_BACKLOG, SHED_KEEPALIVE, HELD_GRACE_TICKS, INTRO_DRAIN_FLOOR, DROWN_BYTES, SLOW_FOR_MS } from './connectionFlow.ts';
 
-/** Tick frames are drop-safe (peers extrapolate), so a socket that can't
- *  drain must not queue them unboundedly -- a stalled connection otherwise
- *  grows memory while the player sees a worse-than-lossy feed. Above this
- *  backlog the frame is dropped before it hits the send queue. Only the
- *  tick hot path is gated; reliable control/ball traffic still queues. */
-const MAX_TICK_BACKLOG = 256 * 1024;
-/** Sparse keepalive on backlogged sockets -- every 4th tick rides through
- *  (~5Hz at 20Hz) instead of all-or-nothing silence. A congested-but-
- *  draining link keeps remotes alive at degrade cadence (interest
- *  philosophy: degrade, never cull); a truly dead reader still feeds the
- *  drown clock and closes on the same schedule. */
-const SHED_KEEPALIVE = 4;
-/** Intro-gate grace: ~3s at 20Hz. A join burst legitimately takes
- *  seconds to drain on a slow link -- 'held' is honest while it does.
- *  Past the grace it's a socket that never drains: degrade to the
- *  sparse lane rather than starving the client silently forever. */
-const HELD_GRACE_TICKS = 60;
-
-/** Join-burst hold: a freshly seated client's outbox carries gameState +
- *  rosters + wireIds (often >256KB) while its main thread is still busy
- *  loading the world -- every tick frame queued behind that burst is
- *  delivered stale or shed at the cap, and the seq gaps pollute loss
- *  telemetry with a pattern that isn't loss. Until the outbox first
- *  drains below this floor, tick frames are held (counted separately,
- *  not as drops); the seat's intro full window reseeds the basis either
- *  way, so nothing the client could have decoded is lost. */
-const INTRO_DRAIN_FLOOR = 32 * 1024;
-
-/** Drowned-client drain: tick frames shed at 256KB because they are
- *  superseding state. Durable reliable truth must instead drain or die
- *  with the socket - silently skipping it inside the window manufactures
- *  missing joins/leaves/hits while the connection still looks healthy.
- *  Past this mark we start the clock; a socket still drowned after
- *  SLOW_FOR_MS is closed so the client reclaims through grace. */
-const DROWN_BYTES = 4 * 1024 * 1024;
-const SLOW_FOR_MS = 5000;
-
-/** Transient cues -- a muzzle flash, a jump, a knockback shove. A reclaiming
- *  socket replays the journal after possibly seconds of grace; a stale cue
- *  replays as a phantom effect, while skipping it costs nothing because the
- *  reclaim's gameState reseeds every truth these could feed. State events
- *  (joins, kills, flag/deploy/pickup edges, chat) always replay -- they carry
- *  durable fact a snapshot gap would lose. */
-const VOLATILE_TYPES = new Set([
-  'playerShot', 'jump', 'jetpack', 'knockback', 'playerHit',
-  'projectileCreated', 'projectileDestroyed', 'claimAck',
-]);
-
-/** Periodic single-recipient echoes -- journaled, each one burns a slot of
- *  the fixed 1024-frame replay window for a truth only one player needs.
- *  At a full roster (~2Hz echo each) they'd churn the whole window in
- *  ~8-16s and evict broadcast truth (kills, flag edges, chat) a reclaimer
- *  actually misses. A dead socket can't consume them anyway: gameState
- *  reseeds health on reclaim, and live echoes self-repeat at 2Hz. */
-// stateHash joins the periodic-echo ban for a second reason: replaying
-// a seconds-old hash against a replica that kept moving reads as a
-// phantom desync + a spurious heal request, and the probe self-repeats
-// every 2s -- nothing a reclaim needs journaled. ping/pong too: each
-// replayed ping earns a client pong (a reclaim burst tripped the
-// rate limiter) and a stale echo would poison the transit EMA.
-// gameState too: it's the largest frame type and a reclaimer's stale
-// copy is always superseded by the fresh one sent right after replay --
-// journaling it spends roster-sized replay bytes for nothing. uplinkStall
-// is likewise a diagnosis of the DEAD lane only: replaying it after the
-// reclaim rebuild manufactures a second, false rebuild nudge. intel and
-// the roster/snapshot frames are superseding world pictures: the reclaim's
-// fresh worldState is the only copy that can be true, so replaying a
-// seconds-old one is pure visual pollution.
-const NO_JOURNAL_TYPES = new Set(['yourHealth', 'yourCharge', 'yourAmmo', 'stateHash', 'ping', 'pong', 'srvPing', 'gameState', 'uplinkStall', 'intel', 'projRoster', 'snapshot', 'ballRoster', 'crawlRoster', 'pickupRoster']);
-const VOLATILE_TTL_MS = 3000;
-/** Binary edges whose loss cannot be papered over by a later periodic
- *  state echo. Projectile keyframes intentionally stay absent: they are
- *  superseding refresh state, while spawn/gone/hit are causal facts. */
-const holdsCriticalBinary = (kind: number | undefined): boolean =>
-  kind === WIRE_PROJSPAWN || kind === WIRE_PROJGONE || kind === WIRE_HIT;
-const tickBinaryKind = (kind: number | undefined): boolean =>
-  kind === WIRE_TICK || kind === WIRE_TICK_V1 || kind === WIRE_TICK_V3 || kind === WIRE_TICK_V4 || kind === WIRE_TICK_V5;
-/** Frames worth preserving when a drowned socket's ordered batch is held.
- *  Ticks and keyframes are superseding refresh state: replaying a hundred
- *  stale copies after a 5s blackout would manufacture the rubberband the
- *  hold exists to prevent. Durable JSON/binary facts stay in order. */
-const holdsOutboxFrame = (frame: Uint8Array): boolean => {
-  if (tickBinaryKind(frame[1]) || frame[1] === WIRE_PROJBOUNCE) {return false;}
-  if (frame[1] !== WIRE_JSON) {return true;}
-  const type = /"type":"([^"]+)/.exec(decodeWireJson(frame) ?? '')?.[1];
-  return type === undefined || (type !== 'stateHash' && !VOLATILE_TYPES.has(type));
-};
-/** Cosmetic lines -- notices, chat, warns. Their truth (scores, roster,
- *  gates) reseeds through the reclaim's gameState; the text itself is
- *  presentation, and replaying it re-fires banners + TTS from a dead
- *  tab's past. A short window still catches a brief flap's missed frag
- *  line, an F5 doesn't dump the stale feed. Kill/deploy/flag edges stay
- *  durable -- killCounts ride their deltas with no snapshot echo. */
-const COSMETIC_TTL = new Map<string, number>([['matchNotice', 15_000], ['chat', 15_000], ['serverWarn', 15_000]]);
-/** Broadcast JSON whose loss is undesirable but not world-truth critical.
- *  Everything outside this set and outside VOLATILE_TYPES is a durable
- *  lifecycle/edge fact and must drain-or-close rather than silently vanish. */
-const NONCRITICAL_BROADCAST_JSON = new Set(['matchNotice', 'chat', 'serverWarn', 'stateHash']);
 /** FPS_WIRESPY=1 -- emit-time wire forensics (which pids a keepalive/
  *  broadcast actually targets). Hoisted once: env reads on a per-frame
  *  hot path cost a map lookup every send. */
 const WIRESPY = typeof process !== 'undefined' && Boolean(process.env.FPS_WIRESPY);
-
-type JournalEntry = { seq: number; data: string | Uint8Array; only?: string; exclude?: string; volatile?: boolean; ttl?: number; at: number; kind?: string };
-type JournalTombstone = Omit<JournalEntry, 'data'>;
-
-const JOURNAL_BIN_KIND: Record<number, string> = {
-  [WIRE_PROJSPAWN]: 'projspawn', [WIRE_PROJGONE]: 'projgone', [WIRE_PROJBOUNCE]: 'projbounce',
-  [WIRE_HIT]: 'hit', [WIRE_KILL]: 'kill', [WIRE_JUMP]: 'jump', [WIRE_JETPACK]: 'jetpack', [WIRE_SHOT]: 'shot',
-  [WIRE_E_JUMP]: 'ejump', [WIRE_E_JET]: 'ejet', [WIRE_E_LANDED]: 'elanded', [WIRE_E_SHOT]: 'eshot', [WIRE_E_KNOCK]: 'knockback',
-};
-const journalBinKind = (tag: number | undefined): string => JOURNAL_BIN_KIND[tag ?? -1] ?? `bin${tag ?? '?'}`;
-const journalKindKey = (e: Pick<JournalEntry, 'kind' | 'volatile' | 'ttl'>): string => {
-  const kind = (e.kind ?? 'unknown').replaceAll(':', '.');
-  let lane = 'd';
-  if (e.volatile === true) {lane = 'v';}
-  else if (e.ttl !== undefined) {lane = 'c';}
-  return `${lane}.${kind}`;
-};
-const journalExpired = (e: Pick<JournalEntry, 'ttl' | 'at'>, now: number): boolean =>
-  e.ttl !== undefined && now - e.at > e.ttl;
 
 export class ConnectionManager {
   /** uWS native fanout: identical payloads (reliable broadcasts, ball
