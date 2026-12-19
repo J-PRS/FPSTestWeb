@@ -712,29 +712,7 @@ export class RoomProjectiles {
       this.detonate(proj, from); return;
     }
     if (proj.stuck) {return;} // frozen - only the fuse ends it now
-    // Ceiling escape: a shell that can never descend to the terrain
-    // ceiling again is dead ordnance - nothing exists up there to hit,
-    // and the heightmap wraps so "out horizontal" is not a concept.
-    // Flat/upward escapees otherwise orbited the wrapped sky for their
-    // full TTL (up to 8s), a standing population of visible void litter
-    // the roster faithfully re-replicated to every client incl. rejoins -
-    // the reload-proof zombie-shell supply. Killing them mid-void pops
-    // them where a fuse would, seconds earlier. Gravity arcs that still
-    // return (mortar lobs) solve finite and are untouched; the +25m
-    // margin keeps structure tops and high arcs reachable, and the 2.5s
-    // grace is what makes the kill honest: a flat shell in a high jetpack
-    // dogfight is live ordnance for its first seconds (400m+ of travel at
-    // plasma speed - any realistic engagement resolves inside the grace),
-    // only shells still riding the void past it are orbiters. The instant
-    // crossing-kill version murdered exactly those dogfight shells (the
-    // stickyRide/ropeDart scenario tests convicted it).
-    if (this.field && p.age > 2.5 && p.pos.y > this.fieldMax + 25
-      && timeToCeiling(p.pos.y, p.vel.y, stats.gravity ? GRAVITY : 0, this.fieldMax + 25) === Infinity) {
-      if (this.room.health) {this.room.health.set('shot.ceilingKill', (this.room.health.get('shot.ceilingKill') ?? 0) + 1);}
-      from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;
-      this.detonate(proj, from);
-      return;
-    }
+    if (this.ceilingEscape(proj, stats, from)) {return;}
 
     // Ray-burst discharge (remote railgun): crossing rayDelay turns the
     // shell's velocity line into a hitscan beam - the earliest contact
@@ -751,6 +729,32 @@ export class RoomProjectiles {
     if (this.stepContact(proj, stats, from, dt)) {return;}
     if (!proj.stuck && !proj.rides && stats.speed > 0) {this.midflightKeyframe(proj, stats);}
     // No contact - still flying; survives to the next tick.
+  }
+
+  /** Ceiling escape: a shell that can never descend to the terrain
+   *  ceiling again is dead ordnance - nothing exists up there to hit,
+   *  and the heightmap wraps so "out horizontal" is not a concept.
+   *  Flat/upward escapees otherwise orbited the wrapped sky for their
+   *  full TTL (up to 8s), a standing population of visible void litter
+   *  the roster faithfully re-replicated to every client incl. rejoins -
+   *  the reload-proof zombie-shell supply. Killing them mid-void pops
+   *  them where a fuse would, seconds earlier. Gravity arcs that still
+   *  return (mortar lobs) solve finite and are untouched; the +25m
+   *  margin keeps structure tops and high arcs reachable, and the 2.5s
+   *  grace is what makes the kill honest: a flat shell in a high jetpack
+   *  dogfight is live ordnance for its first seconds (400m+ of travel at
+   *  plasma speed - any realistic engagement resolves inside the grace),
+   *  only shells still riding the void past it are orbiters. The instant
+   *  crossing-kill version murdered exactly those dogfight shells (the
+   *  stickyRide/ropeDart scenario tests convicted it). */
+  private ceilingEscape(proj: LiveProj, stats: NonNullable<ReturnType<typeof getWeaponStats>>, from: Vec3): boolean {
+    const { p } = proj;
+    if (!this.field || p.age <= 2.5 || p.pos.y <= this.fieldMax + 25) {return false;}
+    if (timeToCeiling(p.pos.y, p.vel.y, stats.gravity ? GRAVITY : 0, this.fieldMax + 25) !== Infinity) {return false;}
+    if (this.room.health) {this.room.health.set('shot.ceilingKill', (this.room.health.get('shot.ceilingKill') ?? 0) + 1);}
+    from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;
+    this.detonate(proj, from);
+    return true;
   }
 
   /** Periodic mid-flight keyframe emission for one shell: non-bouncing
