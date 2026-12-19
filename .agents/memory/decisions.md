@@ -224,3 +224,4 @@ youth-splice ratio check rule
 - 2026-12-19: deploy diagnostics producers import dependency-free core/deployLog.ts rather than diagDump, because networking-to-formatter imports recreate runtime cycles; verbose lifecycle tracing belongs behind deptrace while Alt+Q forensic counters stay always-on
 
 - 2026-12-19: ConnectionManager keeps socket lifecycle/fanout while flow-control thresholds and replay durability classification live in connectionFlow/connectionJournal; wire-policy extraction is preferred over letting one file accumulate unrelated networking contracts
+- 2026-12-19: view-model orchestration and authored pose tuning are separate ownership lanes; pose constants may live beside vmEnvelopes-style timing data, while extraction should stop at coherent ownership rather than line-count shuffling
