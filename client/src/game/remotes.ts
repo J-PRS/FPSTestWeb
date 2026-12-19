@@ -465,6 +465,13 @@ function tickLocalBots(deps: RemotesDeps, players: Map<string, WirePlayerState>,
 // overhead ring floating in the sky permanently. Deleting is cheap truth:
 // if the player is somehow real, the next record re-mints them in ~750ms.
 const PHANTOM_REAP_MS = 4000;
+// Server-declared-stale rows get a leash past the 60s reclaim grace:
+// the stale bit is the server explicitly owning the member's liveness
+// through deliberate silence (grace park, spawn-veil rebuild, claim
+// silence), so the silence-is-abandonment heuristic is unsound for them.
+// The bound still retires the row when a real departure's playerLeft is
+// lost - the mirror-heal is the authoritative backstop either way.
+const STALE_PHANTOM_REAP_MS = 70_000;
 let phantomScanAt = 0;
 
 export function sweepPhantomRosterEntries(deps: RemotesDeps, players: Map<string, WirePlayerState>): void {
@@ -474,7 +481,8 @@ export function sweepPhantomRosterEntries(deps: RemotesDeps, players: Map<string
   const now = Date.now();
   for (const [id, st] of players) {
     if (st.isDead || st.posAt === undefined) {continue;}
-    if (now - st.posAt < PHANTOM_REAP_MS) {continue;}
+    const leash = st.stale === true ? STALE_PHANTOM_REAP_MS : PHANTOM_REAP_MS;
+    if (now - st.posAt < leash) {continue;}
     players.delete(id);
     deps.logger.info(`Phantom roster entry reaped: ${id} (no records for ${((now - st.posAt) / 1000).toFixed(1)}s)`);
   }

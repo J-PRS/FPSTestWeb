@@ -555,7 +555,7 @@ this.metrics.recordsSuppressed += 1;
    *  clock -- a shared timestamp meant only the first stale player in map
    *  order ever heartbeat. */
   private skipRecord(room: Room, playerId: string, p: PlayerState, now: number): boolean {
-    if (room.sessions?.state(playerId) === 'grace') {return true;}
+    const inGrace = room.sessions?.state(playerId) === 'grace';
     // Held-off-spawn seat: invisible until its 'ready' lands; the hold
     // times out here so a client that died mid-veil can't ghost forever.
     if (p.awaitingReady) {
@@ -565,12 +565,21 @@ this.metrics.recordsSuppressed += 1;
     const silenceMs = now - p.lastSeen;
     // Idle reap FIRST: a menu-sitter's dead socket must still be collected
     // -- checking hasReceivedPosition before this left unreported ghosts
-    // sitting in the roster forever.
-    if (this.reapIdle(room, playerId, p, silenceMs)) {return true;}
-    // Claim silence (pings don't count) flips the declared stale bit once - 
+    // sitting in the roster forever. Grace seats are exempt: their removal
+    // is owned by the reclaim-grace timeout, and reaping here would double
+    // playerLeft. But grace is NOT invisibility - the seat stays on the
+    // stale-heartbeat cadence below, so witness roster rows keep their
+    // posAt/health converged through the flap instead of reading as
+    // phantoms (4s of silence reaped them client-side).
+    if (!inGrace && this.reapIdle(room, playerId, p, silenceMs)) {return true;}
+    // Claim silence (pings don't count) flips the declared stale bit once -
     // remotes ghost the body while the server keeps owning liveness. Edge
-    // fires on transition only; the roster field covers joiners.
-    const stale = !p.isBot && p.lastClaimAt !== undefined && now - p.lastClaimAt > TickFanout.STALE_MS;
+    // fires on transition only; the roster field covers joiners. A grace
+    // seat is declared at once rather than after the 5s claim clock: a fast
+    // reclaimer otherwise beats the clock and the witness row never learns
+    // the silence is owned. The bit then persists through the spawn-veil
+    // (held seats skip this evaluation entirely) until claims resume.
+    const stale = !p.isBot && (inGrace || (p.lastClaimAt !== undefined && now - p.lastClaimAt > TickFanout.STALE_MS));
     if (stale !== (p.stale === true)) {
       p.stale = stale;
       room.broadcast({ type: 'playerStale', playerId, stale });
