@@ -500,7 +500,9 @@ function tickDummy(deps: GameLoopDeps, dt: number): void {
 
 // Sim-gate census: the Alt+Q answer to 'which early-exit starves
 // tickEntities' - counters read by diagDump as the gates row.
-const simGates: Record<string, number> = ((globalThis as { __simGates?: Record<string, number> }).__simGates ??= {});
+const simGateHost = globalThis as { __simGates?: Record<string, number> };
+if (!simGateHost.__simGates) {simGateHost.__simGates = {};}
+const simGates: Record<string, number> = simGateHost.__simGates;
 const bumpGate = (k: string): void => { simGates[k] = (simGates[k] ?? 0) + 1; };
 
 function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: TickFrame, terrain: Terrain): boolean {
