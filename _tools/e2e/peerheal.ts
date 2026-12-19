@@ -99,6 +99,7 @@ try {
         ms: performance.now(),
         roster: !!r,
         dead: r ? !!r.isDead : null,
+        stale: r ? r.stale === true : null,
         entities: t.world.remotePlayers.entities.has('${idA}') ? 1 : 0,
         rowless,
       });
@@ -120,7 +121,7 @@ try {
   console.log('  victim rejoined - post-flap soak 12s');
   await sleep(12000);
 
-  const samples = await b.test<{ roster: boolean; dead: boolean | null; entities: number; rowless: number }[]>(`(() => {
+  const samples = await b.test<{ roster: boolean; dead: boolean | null; stale: boolean | null; entities: number; rowless: number }[]>(`(() => {
     clearInterval(window.__peerTimer);
     return window.__peerSamples;
   })()`);
@@ -177,6 +178,17 @@ try {
   check(finalRoster?.roster === true, `victim roster row restored post-readmission (final state roster=${finalRoster?.roster})`);
   check(windows.length === 0, `roster never vanishes witness-side - continuity is total (${windows.length} windows)`);
   check(entitylessLive.length === 0, `live victim always held an entity on witness (${entitylessLive.length}/${samples.length} violations)`);
+  // Declared-silence semantics end-to-end: the grace park must SHOW as
+  // declared stale at least once (the mechanism actually fired - a probe
+  // that never sees stale=true proves nothing about the lift), and the
+  // final soak must be fully lifted: grace is the never-claiming probe
+  // victim's only stale source, so a stuck bit means the playerStale
+  // false edge never fired or was dropped.
+  const staleSeen = samples.filter((x) => x.roster && x.stale === true).length;
+  check(staleSeen > 0, `stale declaration observed witness-side during flap (${staleSeen} samples)`);
+  const tail = samples.slice(-16);
+  const tailStale = tail.filter((x) => x.roster && x.stale === true).length;
+  check(tailStale === 0, `stale bit fully lifted post-reclaim (${tailStale}/${tail.length} tail samples still stale)`);
 
   const lineA = await statehashLine(a);
   const lineB = await statehashLine(b);
