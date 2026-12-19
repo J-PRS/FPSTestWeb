@@ -65,7 +65,7 @@ Inventory of the swing system, all of it weapon-agnostic or nearly so:
   camera-space mirror symmetry with a realistically parented harness),
   server `meleeIntent` scenario coverage incl. the cone-edge whiff pin.
 
-The lesson of the hammer: the cost of melee is the SYSTEM, not the
+The lesson of the mace: the cost of melee is the SYSTEM, not the
 weapon. Input buffering, chain timing, mirror math, envelope tuning
 each took real debugging. All of it generalizes. A second melee weapon
 pays none of it.
@@ -133,8 +133,10 @@ WeaponType options, in ascending order of wire cost:
 Numbers are starting points for the feel pass, not balanced. Reference:
 melee today is 100 dmg / 3.2m reach / 0.5s interval / kb 40.
 
-1. **Hammer (default, exists)** - the baseline. Mid rate, mid reach,
-   big knockback shove. The vanilla swing.
+1. **Mace (default, exists)** - the baseline. Mid rate, mid reach,
+   big knockback shove. The vanilla swing. (Authored prop is mace.glb;
+   'hammer' survives only as stale internal variable names like
+   hammerGroup in weaponsGeo.ts.)
 2. **Knife** - the spam wish. Fast (interval ~0.25s), weak (~35),
    short reach (~2.2m), small knockback, tight arc. Chain feel:
    rapid alternating slashes, the pendulum at double time. Scrum tool
