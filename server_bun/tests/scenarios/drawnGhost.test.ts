@@ -329,6 +329,35 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(room.health.get('shot.exactUnresolvedTerminal') ?? 0).toBe(0);
   });
 
+  it('splash evidence for a blast that already paid in-time resolves as already-paid, never unresolved', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const victim = room.players.getPlayer('vic')!;
+    victim.position = { x: vic.x, y: vic.y, z: vic.z + 3 };
+    victim.velocity = { x: 0, y: 0, z: 0 };
+    const hpStart = hp(room, 'vic');
+    const id = room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotSplashPaid' });
+    expect(id).not.toBeNull();
+    const proj = [...(room.projectiles as unknown as { projs: Map<string, { pull: string; p: { pos: Vec3; age: number } }> }).projs.values()]
+      .find((p) => p.pull === 'shotSplashPaid');
+    expect(proj).toBeDefined();
+    (proj as { p: { age: number } }).p.age = 0.2;
+    (proj as { p: { pos: Vec3 } }).p.pos.x = 0;
+    room.projectiles.detonate(proj as never, (proj as { p: { pos: Vec3 } }).p.pos);
+    const hp0 = hp(room, 'vic');
+    expect(hp0).toBeLessThan(hpStart);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 3, d: 2, pt: wallNow() - 40, viewLagMs: 0, shot: 'shotSplashPaid' },
+    });
+    expect(hp(room, 'vic')).toBe(hp0);
+    expect(room.health.get('shot.exactSplashAlreadyPaid')).toBe(1);
+    expect(room.health.get('shot.exactUnresolved') ?? 0).toBe(0);
+  });
+
   it('shot-exact splash evidence retro-pays the painted blast victim without upgrading to direct', () => {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);

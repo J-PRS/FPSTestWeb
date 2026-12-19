@@ -865,8 +865,19 @@ export class RoomProjectiles {
     this.exactOutcomes.delete(key);
   }
 
-  private exactAlreadyPaid(shooterId: string, victimId: string, namedShot: string | undefined): boolean {
-    if (namedShot === undefined || this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) === undefined) {return false;}
+  private exactAlreadyPaid(shooterId: string, victimId: string, namedShot: string | undefined, splashEvidence = false): boolean {
+    if (namedShot === undefined) {return false;}
+    // Splash evidence is fulfilled by the blast's own splash payment, not
+    // the direct ledger - checking only exactDirectPaid stranded every
+    // correctly-paid splash hit into the unresolved census.
+    if (splashEvidence) {
+      const combat = this.room.messages?.combat as { exactSplashPaidAt?: (shooter: string, victim: string, shot: string) => number | undefined } | undefined;
+      if (combat?.exactSplashPaidAt?.(shooterId, victimId, namedShot) === undefined) {return false;}
+      this.exactBump(namedShot, 'shot.exactSplashAlreadyPaid');
+      this.exactResolved(shooterId, victimId, namedShot);
+      return true;
+    }
+    if (this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) === undefined) {return false;}
     this.exactBump(namedShot, 'shot.exactAlreadyPaid');
     this.exactResolved(shooterId, victimId, namedShot);
     return true;
@@ -877,20 +888,29 @@ export class RoomProjectiles {
     this.room.health?.set(key, (this.room.health.get(key) ?? 0) + 1);
   }
 
-  ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
-    const namedShot = (pt as { shot?: string }).shot;
-    this.exactBump(namedShot, 'shot.exactSweepReport');
-    if (this.exactAlreadyPaid(shooterId, victimId, namedShot)) {return;}
+  /** Victim/team admission for exact evidence: dead or missing victims
+   *  and friendly-fire gates end the sweep before any shell test. */
+  private exactVictimGate(shooterId: string, victimId: string, namedShot: string | undefined): PlayerState | undefined {
     const victim = this.room.players.getPlayer(victimId);
     if (victim === undefined || victim === null || victim.isDead) {
       this.exactBump(namedShot, 'shot.exactSweepVictimGate');
-      return;
+      return undefined;
     }
     const shooter = this.room.players.getPlayer(shooterId);
     if (!CONFIG.friendlyFire && victim.team !== undefined && shooter?.team === victim.team) {
       this.exactBump(namedShot, 'shot.exactSweepTeamGate');
-      return;
+      return undefined;
     }
+    return victim;
+  }
+
+  ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
+    const namedShot = (pt as { shot?: string }).shot;
+    const splashEvidence = (pt as { d?: number }).d === 2;
+    this.exactBump(namedShot, 'shot.exactSweepReport');
+    if (this.exactAlreadyPaid(shooterId, victimId, namedShot, splashEvidence)) {return;}
+    const victim = this.exactVictimGate(shooterId, victimId, namedShot);
+    if (victim === undefined) {return;}
     // Per-shell attribution: a report naming its shell tests THAT shell
     // alone - one forged or stale spot can no longer cash in whichever
     // live shell happens to thread the slack, and multi-shell flights
@@ -905,7 +925,10 @@ export class RoomProjectiles {
       evidenceWithheld = true;
       return true;
     };
-    if (this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
+    // Splash verdict evidence never proves body contact: the corpse lane
+    // re-adjudicates its blast envelope. Testing the live shell's contact
+    // geometry here could overpay a splash paint as a direct hit.
+    if (!splashEvidence && this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
     if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
     if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
     this.exactLateOutcome(shooterId, victimId, victim, pt, namedShot);
@@ -915,7 +938,7 @@ export class RoomProjectiles {
     // A strict direct payment can consume the shell before the proof
     // arrives. That evidence is already fulfilled; counting it as a
     // missing shell would manufacture a false hitreg tail.
-    if (this.exactAlreadyPaid(shooterId, victimId, namedShot)) {return;}
+    if (this.exactAlreadyPaid(shooterId, victimId, namedShot, (pt as { d?: number }).d === 2)) {return;}
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
