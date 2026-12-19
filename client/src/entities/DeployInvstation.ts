@@ -8,7 +8,7 @@ import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js
 
 // Inventory station platform - the Tribes refit deck: step on slow, get
 // rooted for the channel, come out with the banked loadout applied. A
-// flat step-upon plate with an amber trim ring (the healing pad owns
+// flat step-upon plate with an amber trim ring (the healing station owns
 // green) and four holo posts that flare while someone channels.
 // Server owns the refit logic entirely - this class is the visual body.
 // Rare enough (cap 1/player) that plain meshes beat a part pool.

@@ -71,7 +71,7 @@ export class StationRefit {
 
   /** invDone on the wire: the server's refit landed - wear the banked
    *  picks and refill. Same armory install as the respawn path minus the
-   *  fresh-life fields (health is NOT refilled - the healing pad owns
+   *  fresh-life fields (health is NOT refilled - the healing station owns
    *  that job, and the wire hp echo owns the chassis-delta truth). The
    *  stale prev-health baseline is deliberate: a chassis-down clamp
    *  reads as one honest hurt flash. */

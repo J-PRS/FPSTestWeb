@@ -119,7 +119,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // carries over with the package.
   hopper:  { label: 'Hopper', cap: 1, hp: 100, ttlS: 180, cost: 5, range: 65, fireInterval: 1.6, damage: 12, blastRadius: 5, knockback: 8, projSpeed: 60, relaunchRange: 75, minDwell: 3, hopT: 1.6, armS: 0.8, bodyR: 1.2, bodyH: 1.8 },
   mine:    { label: 'Mine',    cap: 6, hp: 20,  ttlS: 120, cost: 2, armS: 1, triggerDist: 3.2, blastRadius: 6, blastDamage: 22, knockback: 12, bodyR: 0.5, bodyH: 0.35 },
-  station: { label: 'Healing Pad', cap: 1, hp: 80,  ttlS: 240, cost: 2, range: 9, fireInterval: 0.5, healRate: 0.09, bodyR: 1.4, bodyH: 1.1 },
+  station: { label: 'Healing Station', cap: 1, hp: 80,  ttlS: 240, cost: 2, range: 9, fireInterval: 0.5, healRate: 0.09, bodyR: 1.4, bodyH: 1.1 },
   // Inventory station - the Tribes refit platform: step on slow, rooted
   // for the channel, come out with banked class/perk picks applied and
   // ammo/belt refilled - no death, no spawn teleport. Low flat plate so
@@ -179,7 +179,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // shell is a real traveling bolt the victim can dodge (lead computed
   // at fire time, blast lands where the aim point was). NOT homing.
   baseturret: { label: 'Base Turret', cap: 0, hp: 160, ttlS: 0, cost: 0, range: 55, fireInterval: 1.5, damage: 40, blastRadius: 3, knockback: 6, projSpeed: 80, bodyR: 1.3, bodyH: 3 },
-  // Medkit dock - the UT-pad answer to the Healing Pad's slow regen: a
+  // Medkit dock - the UT-pad answer to the Healing Station's slow regen: a
   // thrown dispenser that materializes one floating charge at a time
   // (heal 50 flat, same budget as the world pickup). Team-only grab,
   // full-HP refused; enemies can't use it but can kill it. hp 60
