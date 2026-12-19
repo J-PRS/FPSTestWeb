@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function usage() {
   return `usage:
-  node _tools/git-safe.mjs commit --message-file FILE [--allow-small] [--no-verify] -- PATH...
+  node _tools/git-safe.mjs commit --message-file FILE [--allow-small] [--no-verify] [--content PATH=FILE]... -- PATH...
   node _tools/git-safe.mjs --self-test`;
 }
 
@@ -89,11 +89,12 @@ function parseArgs(argv) {
   if (sep < 0 || sep === argv.length - 1) {fail(usage());}
   const flags = argv.slice(1, sep);
   const paths = argv.slice(sep + 1);
-  const out = { paths, allowSmall: false, noVerify: false, messageFile: null };
+  const out = { paths, allowSmall: false, noVerify: false, messageFile: null, content: [] };
   for (let i = 0; i < flags.length; i += 1) {
     if (flags[i] === '--message-file') {out.messageFile = flags[i + 1]; i += 1;}
     else if (flags[i] === '--allow-small') {out.allowSmall = true;}
     else if (flags[i] === '--no-verify') {out.noVerify = true;}
+    else if (flags[i] === '--content') {out.content.push(flags[i + 1]); i += 1;}
     else {fail(`unknown flag: ${flags[i]}\n${usage()}`);}
   }
   if (!out.messageFile) {fail('missing --message-file; write the message with a file tool, never shell quoting');}
@@ -113,6 +114,19 @@ function validatePaths(paths, root, env) {
     }
   }
   return rels;
+}
+
+function parseContentOverrides(items, root, rels) {
+  const selected = new Set(rels);
+  return items.map((item) => {
+    const eq = item.indexOf('=');
+    if (eq <= 0 || eq === item.length - 1) {fail(`--content expects PATH=FILE: ${item}`);}
+    const rel = normalizeRel(item.slice(0, eq));
+    if (!selected.has(rel)) {fail(`--content path must also be an explicit commit path: ${rel}`);}
+    const file = absFrom(root, item.slice(eq + 1));
+    if (!existsSync(file) || !statSync(file).isFile()) {fail(`--content file does not exist: ${file}`);}
+    return { rel, file };
+  });
 }
 
 async function retryGitLock(args, cwd, env, what) {
@@ -144,6 +158,7 @@ async function commitSafe(opts) {
   if (!message.trim()) {fail('message file is empty');}
 
   const rels = validatePaths(opts.paths, root, realEnv);
+  const contentOverrides = parseContentOverrides(opts.content, root, rels);
   const lock = await acquireGitWriteLock(commonDir);
   let tempDir = null;
   try {
@@ -168,6 +183,15 @@ async function commitSafe(opts) {
     // update-index treats arguments as exact pathnames, unlike add's
     // glob pathspec parsing; literal brackets are valid Windows filenames.
     runGit(['update-index', '--add', '--remove', '--', ...rels], { cwd: root, env: tempEnv });
+    // A content override stages an exact file image instead of the shared
+    // working-tree file. Multi-agent trees need this when one file carries
+    // both finished local work and unfinished foreign work: the foreign
+    // bytes stay untouched in the tree and simply never enter this commit.
+    for (const ov of contentOverrides) {
+      const mode = (gitText(['ls-files', '-s', '--', ov.rel], root, tempEnv).match(/^(\d+)/)?.[1]) ?? '100644';
+      const hash = gitText(['hash-object', '-w', ov.file], root, tempEnv);
+      runGit(['update-index', '--add', '--cacheinfo', `${mode},${hash},${ov.rel}`], { cwd: root, env: tempEnv });
+    }
     const stagedBeforeHook = splitNull(gitText(['diff', '--cached', '--name-only', '-z'], root, tempEnv));
     if (stagedBeforeHook.length === 0) {fail('selected paths have no committable changes');}
     const targetSet = new Set(rels);
@@ -269,6 +293,19 @@ function selfTest() {
     assert(/^ M c\.txt$/m.test(status), 'unstaged c.txt remains unstaged');
     assert(!status.includes('a.txt') && !status.includes('new.txt'), 'committed paths are clean');
     assert(runSelfTestGit(['log', '-1', '--format=%B'], dir).stdout.includes('`backticks`'), 'message bytes survived');
+
+    writeFileSync(path.join(dir, 'a.txt'), 'foreign unfinished a\n');
+    const override = path.join(dir, 'override-a.txt');
+    writeFileSync(override, 'finished override a\n');
+    writeFileSync(msg, 'content override commit\n');
+    const res2 = spawnSync(process.execPath, [script, 'commit', '--message-file', msg, '--content', `a.txt=${override}`, '--', 'a.txt'], {
+      cwd: dir,
+      encoding: 'utf8',
+      windowsHide: true
+    });
+    assert(res2.status === 0, `content helper exited ${res2.status}\n${res2.stdout}${res2.stderr}`);
+    assert(runSelfTestGit(['show', 'HEAD:a.txt'], dir).stdout === 'finished override a\n', 'content override reached commit');
+    assert(readFileSync(path.join(dir, 'a.txt'), 'utf8') === 'foreign unfinished a\n', 'content override left working-tree bytes untouched');
     console.log('git-safe self-test ok');
   } finally {
     rmSync(dir, { recursive: true, force: true });
