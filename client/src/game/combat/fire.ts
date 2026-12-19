@@ -125,7 +125,7 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   if (!quiet) {sfx.shoot(claimType ?? config.weaponType);}
   // Decloak-on-fire: bot senses mask this player's cloak for the reveal
   // window, same rule the server applies to its own bots.
-  deps.lazyPlayer().lastFireAt = performance.now();
+  deps.lazyPlayer().lastFireAt = config.weaponType === WeaponType.SmokeBomb ? -Infinity : performance.now();
   _spawnOrigin.copy(e.origin).addScaledVector(e.dir, MUZZLE_LEAD);
   if (deps.lazyPlayer().thirdPerson) {_spawnOrigin.y -= SHOULDER_DROP;}
   // INSTANT SHOOTING: pure client spawn - the predicted shell leaves
@@ -601,10 +601,13 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     // reads as a blunt impact instead of a blade's bright slash.
     const flavor = player.appliedMeleeFlavor;
     const maul = flavor === 'maul';
+    // The sword's edge is a thin line, so its streak is too - the default
+    // 0.42 band read as a blunt slab on a blade.
+    const width: Partial<Record<string, number>> = { maul: 0.6, sword: 0.18 };
     swingArcView(deps.lazyScene(), deps.lazyCamera(),
       maul ? 0xC9_BB_9E : 0x9F_D8_FF,
       (mirrored ? -1 : 1) * (maul ? 1.15 : 0.65),
-      maul ? 0.6 : 0.42);
+      width[flavor] ?? 0.42);
   }, swingTimes.strike * 1000);
   window.setTimeout((): void => {
     const at = landed ? hitAt[0]! : (groundHit ?? fxPos);
