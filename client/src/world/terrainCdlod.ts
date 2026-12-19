@@ -153,7 +153,19 @@ function morphRangeOf(leaf: Leaf, level: number, tau: number): [number, number] 
     const end = BAND_EDGES[LEVEL_COUNT - 1]! * 2;
     return [BAND_EDGES[level]! + (end - BAND_EDGES[level]!) * MORPH_START_RATIO, end];
   }
-  const end = Math.max(BAND_EDGES[level + 1]!, cdlodNodeError(level + 1, leaf.cx, leaf.cz) / tau);
+  let end = Math.max(BAND_EDGES[level + 1]!, cdlodNodeError(level + 1, leaf.cx, leaf.cz) / tau);
+  if (urlParams.get('cdlodmorphfix') !== '0') {
+    // Nesting invariant: this leaf must finish welding onto the parent
+    // chord before the parent starts its own morph away from it, or the
+    // weld target moves mid-blend and the crack never closes at any
+    // distance. Error-driven refinement stretches the end past the
+    // parent's earliest possible start on rough terrain - clamp it back
+    // inside. The leaf then draws fully welded until the swap, which is
+    // correct CDLOD behaviour (morph completes BEFORE the level change).
+    const coarseStartMin = BAND_EDGES[level + 1]!
+      + (BAND_EDGES[level + 2]! - BAND_EDGES[level + 1]!) * MORPH_START_RATIO;
+    end = Math.min(end, coarseStartMin);
+  }
   const start = BAND_EDGES[level]! + (end - BAND_EDGES[level]!) * MORPH_START_RATIO;
   return [start, end];
 }

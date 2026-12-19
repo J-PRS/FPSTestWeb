@@ -24,6 +24,8 @@ export const terrainFrag = /* glsl */`
   #endif
 
   uniform vec3 sunDir;
+  uniform sampler2D sunShadowTex;
+  uniform float useSunShadow;
   uniform vec3 sunColor;
   uniform vec3 ambientColor;
   uniform float hscale;
@@ -495,6 +497,14 @@ export const terrainFrag = /* glsl */`
     float height = clamp(vWorldPos.y / hscale, 0.0, 1.0);
     // Real cast shadows: 1 = lit, <1 = occluded by balls/crawlers/players
     float shadowMask = getShadowMask();
+    // Baked heightfield self-shadowing: the texel stores the minimum LIT
+    // height at this xz (sun is static per map, baked at load). Fragments
+    // below it sit in a ridge's shadow; the smoothstep band is both the
+    // penumbra and the acne guard for texel-center mismatch.
+    if (useSunShadow > 0.5) {
+      float shadowH = texture2D(sunShadowTex, fract(vWorldPos.xz / hmWorldScaleFrag)).r * hscale;
+      shadowMask *= smoothstep(shadowH - 2.5, shadowH + 0.4, vWorldPos.y);
+    }
 
     // --- multi-scale UVs ---
     vec2 uv    = vWorldPos.xz * 0.032;

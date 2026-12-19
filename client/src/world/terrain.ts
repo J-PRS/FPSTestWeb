@@ -4,8 +4,10 @@ import { registerDiag, markProbe } from '../core/fxDiag.js';
 import { terrainVert, terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './terrainShaders.js';
 import { mkTerrainOccluder } from './terrainWire.js';
 import { urlParams } from '../core/params.js';
+import Logger from '../core/Logger.js';
 import { TERRAIN_HEIGHT_SCALE, TERRAIN_WORLD_SCALE } from '../core/config.js';
 import { clipmapSurfaceHeight, type ClipmapSurfaceLevel } from './clipmapSurface.js';
+import { bakeSunShadows } from './terrainSunBake.js';
 import { TerrainCdlod, createSkirtedGridGeometry } from './terrainCdlod.js';
 
 // Heightmap loading/sampling + the shared Heightfield live in heightmap.ts -
@@ -197,6 +199,8 @@ export class Terrain {
   /** Direction toward the sun, normalized - the blob-shadow slivers
    *  project along it, so it must track setSunDirection too. */
   readonly sunDir = new THREE.Vector3(0, 1, 0);
+  private sunShadowTexture: THREE.DataTexture | null = null;
+  private sunShadowKey: [object, number, number, number] | null = null;
 
   constructor(scene: THREE.Scene, sunDir: THREE.Vector3) {
     this.scene = scene;
@@ -283,7 +287,7 @@ export class Terrain {
         // TERRAIN_PRESET picks the palette at COMPILE time - a runtime
         // uniform meant every program compiled all six preset branches.
         defines: { TERRAIN_PRESET: 1, SCORCH_N, SPLAT_N, FIELD_N, ...(urlParams.get('opaqueterrain') === '0' ? {} : { EDGE_DITHER: 1 }) },
-        uniforms: Object.assign({}, THREE.UniformsLib.lights, {heightMap:       { value: this.heightTexture },heightSel:      { value: oneHot4(i) },parentSel:      { value: oneHot4(i + 1) },albedoMap:       { value: null },useAlbedo:       { value: false },matTiles:        { value: null },matAlphaA:       { value: null },matAlphaB:       { value: null },useMats:         { value: false },tileMeters:      { value: 5.86 },tileMeans:       { value: new Float32Array(8).fill(0.5) },grainPow:        { value: Number(urlParams.get('grain') ?? 0.6) },hmWorldScale:    { value: DEFAULT_WORLD_SCALE },hmWorldScaleFrag:{ value: DEFAULT_WORLD_SCALE },hScale:          { value: HSCALE },gridOrigin:      { value: new THREE.Vector2(0, 0) },levelScale:      { value: levelScale },gridSpacing:     { value: vertSpacing(i) },innerHalfSize:   { value: cfg.innerHalfSize },innerGridOrigin: { value: new THREE.Vector2(0, 0) },parentSpacing:   { value: i + 1 < CLIPMAP_LEVELS.length ? vertSpacing(i + 1) : 0 },parentOrigin:    { value: new THREE.Vector2(0, 0) },morphRange:      { value: new THREE.Vector2(1e9, 1e9) },morphSides:      { value: new THREE.Vector4(1, 1, 1, 1) },edgeHalf:        { value: i === CLIPMAP_LEVELS.length - 1 ? levelScale * 0.5 : 0 },sunDir:          { value: sunDir.clone().normalize() },sunColor:        { value: new THREE.Color(1, 0.94, 0.8) },ambientColor:    { value: new THREE.Color(0.38, 0.45, 0.55) },hscale:          { value: HSCALE },fogColor:        { value: new THREE.Color(0xBB_D0_E8) },fogStart:        { value: 80 },fogEnd:          { value: 400 },fogDir:          { value: this.fogDirOn ? 1 : 0 },fogRamp:         { value: this.fogRampVecs },fogRampN:        { value: this.fogRampN },fogVolC:         { value: this.fogVolCVecs },fogVolD:        { value: this.fogVolDArr },fogVolN:         { value: this.fogVolN },scorchData:      { value: this.scorchArr },scorchEmber:     { value: this.scorchEmberArr },scorchY:         { value: this.scorchYArr },splatData:       { value: this.splatArr },splatTint:       { value: this.splatTintArr },splatDir:        { value: this.splatDirArr },fieldRing:       { value: this.fieldRingArr },fieldTint:       { value: this.fieldTintArr },fieldY:          { value: this.fieldYArr },scorchCount:     { value: 0 },splatCount:      { value: 0 },fieldCount:      { value: 0 },waterLevel:      { value: -1e9 },waterTint:       { value: new THREE.Color(0.12, 0.4, 0.48) },waterTime:       { value: 0 },mistTime:       { value: 0 },mistAnim:       { value: this.mistAnimOn ? 1 : 0 },dbgStage:        { value: urlParams.get('dbgstage') === null ? -1 : Number(urlParams.get('dbgstage')) },litKnee:         { value: 0.85 },litKeep:         { value: 0.2 },colCap:          { value: 0.99 }}),
+        uniforms: Object.assign({}, THREE.UniformsLib.lights, {heightMap:       { value: this.heightTexture },heightSel:      { value: oneHot4(i) },parentSel:      { value: oneHot4(i + 1) },albedoMap:       { value: null },useAlbedo:       { value: false },matTiles:        { value: null },matAlphaA:       { value: null },matAlphaB:       { value: null },useMats:         { value: false },tileMeters:      { value: 5.86 },tileMeans:       { value: new Float32Array(8).fill(0.5) },grainPow:        { value: Number(urlParams.get('grain') ?? 0.6) },hmWorldScale:    { value: DEFAULT_WORLD_SCALE },hmWorldScaleFrag:{ value: DEFAULT_WORLD_SCALE },hScale:          { value: HSCALE },gridOrigin:      { value: new THREE.Vector2(0, 0) },levelScale:      { value: levelScale },gridSpacing:     { value: vertSpacing(i) },innerHalfSize:   { value: cfg.innerHalfSize },innerGridOrigin: { value: new THREE.Vector2(0, 0) },parentSpacing:   { value: i + 1 < CLIPMAP_LEVELS.length ? vertSpacing(i + 1) : 0 },parentOrigin:    { value: new THREE.Vector2(0, 0) },morphRange:      { value: new THREE.Vector2(1e9, 1e9) },morphSides:      { value: new THREE.Vector4(1, 1, 1, 1) },edgeHalf:        { value: i === CLIPMAP_LEVELS.length - 1 ? levelScale * 0.5 : 0 },sunDir:          { value: sunDir.clone().normalize() },sunShadowTex:    { value: null },useSunShadow:    { value: 0 },sunColor:        { value: new THREE.Color(1, 0.94, 0.8) },ambientColor:    { value: new THREE.Color(0.38, 0.45, 0.55) },hscale:          { value: HSCALE },fogColor:        { value: new THREE.Color(0xBB_D0_E8) },fogStart:        { value: 80 },fogEnd:          { value: 400 },fogDir:          { value: this.fogDirOn ? 1 : 0 },fogRamp:         { value: this.fogRampVecs },fogRampN:        { value: this.fogRampN },fogVolC:         { value: this.fogVolCVecs },fogVolD:        { value: this.fogVolDArr },fogVolN:         { value: this.fogVolN },scorchData:      { value: this.scorchArr },scorchEmber:     { value: this.scorchEmberArr },scorchY:         { value: this.scorchYArr },splatData:       { value: this.splatArr },splatTint:       { value: this.splatTintArr },splatDir:        { value: this.splatDirArr },fieldRing:       { value: this.fieldRingArr },fieldTint:       { value: this.fieldTintArr },fieldY:          { value: this.fieldYArr },scorchCount:     { value: 0 },splatCount:      { value: 0 },fieldCount:      { value: 0 },waterLevel:      { value: -1e9 },waterTint:       { value: new THREE.Color(0.12, 0.4, 0.48) },waterTime:       { value: 0 },mistTime:       { value: 0 },mistAnim:       { value: this.mistAnimOn ? 1 : 0 },dbgStage:        { value: urlParams.get('dbgstage') === null ? -1 : Number(urlParams.get('dbgstage')) },litKnee:         { value: 0.85 },litKeep:         { value: 0.2 },colCap:          { value: 0.99 }}),
       });
 
       const mesh = new THREE.Mesh(i >= 2 ? outerGeo : gridGeo, material);
@@ -358,6 +362,7 @@ export class Terrain {
     if (urlParams.get('terrainlod') !== 'ring') {
       this.initCdlod();
     }
+    this.bakeSunShadow();
 
     Terrain.dbg = this;
     registerDiag('terrainDiv', (): { terrainDiv: Record<string, unknown>; } => ({ terrainDiv: this.divergenceStats() }));
@@ -379,6 +384,44 @@ export class Terrain {
     const d = dir.clone().normalize();
     this.sunDir.copy(d);
     for (const l of this.levels) {l.material.uniforms.sunDir.value.copy(d);}
+    this.bakeSunShadow();
+  }
+
+  /** Heightfield self-shadow bake - sun is static per map so terrain
+   *  occlusion is a load-time constant. One texture fetch per fragment
+   *  is the whole runtime cost; ?sunshadowbake=0 keeps it fully off. */
+  private bakeSunShadow(): void {
+    const u = this.levels[0]?.material.uniforms;
+    if (!u) {return;}
+    if (urlParams.get('sunshadowbake') === '0') {
+      for (const l of this.levels) {l.material.uniforms.useSunShadow.value = 0;}
+      return;
+    }
+    const f = getHeightfield();
+    if (!f) {return;}
+    // Constructor + sun re-aim + map apply all funnel here on boot with
+    // the same inputs - only pay the bake when one actually changed.
+    if (this.sunShadowTexture && this.sunShadowKey
+        && this.sunShadowKey[0] === f
+        && Math.abs(this.sunShadowKey[1] - this.sunDir.x) < 1e-6
+        && Math.abs(this.sunShadowKey[2] - this.sunDir.y) < 1e-6
+        && Math.abs(this.sunShadowKey[3] - this.sunDir.z) < 1e-6) {return;}
+    const bake = bakeSunShadows(f, this.sunDir);
+    if (!bake) {return;}
+    this.sunShadowTexture?.dispose();
+    const tex = new THREE.DataTexture(bake.bytes, bake.size, bake.size, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    this.sunShadowTexture = tex;
+    this.sunShadowKey = [f, this.sunDir.x, this.sunDir.y, this.sunDir.z];
+    for (const l of this.levels) {
+      l.material.uniforms.sunShadowTex.value = tex;
+      l.material.uniforms.useSunShadow.value = 1;
+    }
+    Logger.warn(`sunshadow bake: ${bake.size}x${bake.size} in ${bake.ms.toFixed(0)}ms`);
   }
 
   /** Collider field (sampleHeight) vs the drawn chord surface around the

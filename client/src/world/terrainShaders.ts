@@ -108,7 +108,16 @@ export const terrainVert = /* glsl */`
   // polyline lies ON the parent's triangles at every vertex and the
   // discard-hole seam is watertight regardless of lattice parity.
   float getMorphHeight(vec2 worldXZ) {
-    float h = sampleHeightGPU(worldXZ);
+    // One texel carries every level's field: h uses this level's channel,
+    // the eye-distance height uses R (the exact field) on EVERY level.
+    // The distance morph must evaluate the same height on both sides of a
+    // LOD boundary or the two leaves compute different morph weights for
+    // the same world vertex and the weld cracks even at full blend
+    // (Frostbite terrain paper's consistency requirement); R costs nothing
+    // extra here because it rides the same fetch.
+    vec4 tex = texture2D(heightMap, fract(worldXZ / hmWorldScale));
+    float h = dot(tex, heightSel) * hScale;
+    float hExact = tex.r * hScale;
     if (parentSpacing <= 0.0) return h;
     vec2 d = worldXZ - gridOrigin;
     float halfOuter = levelScale * 0.5;
@@ -123,7 +132,7 @@ export const terrainVert = /* glsl */`
     // Distance morph: 3D eye distance of THIS vertex vs the node's LOD
     // range - the far side of a node morphs before the near side, which
     // is what makes CDLOD transitions continuous (Strugar Fig.5).
-    float eyeDist = distance(vec3(worldXZ.x, h, worldXZ.y), cameraPosition);
+    float eyeDist = distance(vec3(worldXZ.x, hExact, worldXZ.y), cameraPosition);
     w = max(w, clamp((eyeDist - morphRange.x) / max(morphRange.y - morphRange.x, 0.001), 0.0, 1.0));
     if (w <= 0.0) return h;
     return mix(h, parentChord(worldXZ), w);

@@ -88,7 +88,10 @@ function morphedVertex(x: number, z: number, level: ClipmapSurfaceLevel,
     smoothstep(start, half, Math.abs(dx)) * (dx < 0 ? sides[0] : sides[1]),
     smoothstep(start, half, Math.abs(dz)) * (dz < 0 ? sides[2] : sides[3]));
   if (level.morphRange) {
-    const eyeDist = Math.hypot(x - surfaceCamX, h - surfaceCamY, z - surfaceCamZ);
+    // Mirrors terrainVert: the distance morph reads the EXACT field on
+    // every level so both sides of a LOD boundary agree on the weight.
+    const hExact = readCached(sample, x, z);
+    const eyeDist = Math.hypot(x - surfaceCamX, hExact - surfaceCamY, z - surfaceCamZ);
     const [ms, me] = level.morphRange;
     blend = Math.max(blend, clamp01((eyeDist - ms) / Math.max(me - ms, 0.001)));
   }
