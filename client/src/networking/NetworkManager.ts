@@ -178,6 +178,9 @@ export class NetworkManager {
   // Server-owned deployables - rendered as dumb visuals client-side;
   // the sim (firing/damage) stays authoritative on the server.
   public onDeploySpawn: ((id: number, owner: string, kind: DeployKind, pos: { x: number; y: number; z: number }, team?: TeamId) => void) | null = null;
+  /** Authoritative roster replay (resync/snapshot heal) - full membership,
+   *  so the handler reconciles: spawns missing AND reaps stranded. */
+  public onDeployRoster: ((rows: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; hp?: number; armor?: number; team?: TeamId }[]) => void) | null = null;
   public onDeployGone: ((id: number, cause?: string) => void) | null = null;
   /** Base asset shelled into a hulk / stood back up - wreck↔live visuals. */
   public onDeployDown: ((id: number, kind: DeployKind, team: string | undefined, respawnS: number) => void) | null = null;
@@ -342,6 +345,13 @@ export class NetworkManager {
    *  worker spawn, dead endpoint) must not hot-loop a 1Hz retry. */
   private retryAt = 0;
   private retryStreak = 0;
+  /** Connect generation - bumped by every connect()/disconnect(). The
+   *  stall watchdog kills in-flight dials whose lane may still complete
+   *  seconds later; unguarded, the zombie's callbacks adopted it as THE
+   *  session next to the live replacement - parallel lanes feeding one
+   *  seq space, duplicate joins, ghost players (the 2026-12-18 storm:
+   *  Connected x2, session rejected x2, three identities in 10s). */
+  private connectGen = 0;
   private workerCrashStreak = 0;
   private crashWarned = false;
   /** Set when isConnected() first reads false - the 10s arm before the
@@ -398,16 +408,30 @@ export class NetworkManager {
     // Tick-loss absence needs cadence-scale polling: a 1s watchdog turns
     // the 300ms starvation detector into a worst-case ~1.3s visible freeze.
     this.stallTimer ??= setInterval((): void => this.checkStall(), NetworkManager.STALL_POLL_MS);
+    this.connectGen += 1;
+    const gen = this.connectGen;
     const dial = (): Promise<void> => new Promise((resolve, reject): void => {
       try {
         // Default: the whole transport stack runs on the net worker -
         // Blink starves ws dispatch under input/render load, so the wire
         // lives on its own event loop. Tests/node have no Worker.
         const factory = makeTransport ?? ((cfg): TieredTransport | WorkerTransport => typeof Worker === 'undefined' ? new TieredTransport(cfg) : new WorkerTransport(cfg, this.wtBenchUntil));
+        // The callbacks close over the transport they belong to - a
+        // superseded dial must never touch manager state, and a lane
+        // that opens late disconnects itself rather than being adopted.
+        // `self` is assigned synchronously below, before connect() can
+        // fire any of these.
+        let self: GameTransport | undefined = undefined;
+        const stale = (): boolean => gen !== this.connectGen;
         this.ws = factory({
           url,
           resolveUrl,
           onConnect: (): void => {
+            if (stale()) {
+              self?.disconnect();
+              logger.warn('zombie lane opened after its dial was superseded - closing it');
+              return;
+            }
             this.connected = true;
             this.connectedAtMs = Date.now();
             // Per-connection byte counters - without the reset the
@@ -446,6 +470,7 @@ export class NetworkManager {
             resolve();
           },
           onDisconnect: (code, reason): void => {
+            if (stale()) {return;} // a superseded lane's death is not a session drop
             // 1008 = server rejected our session - drop stored identity so
             // auto-reconnect joins fresh instead of looping on bad creds
             if (code === 1008) {this.resetIdentity(reason);}
@@ -478,18 +503,20 @@ export class NetworkManager {
             if (this.onlineExpected) {this.onSessionDrop?.();}
           },
           onError: (error): void => {
+            if (stale()) {return;}
             if (!this.hasLoggedConnectionError) {
               logger.error('Connection error', error);
               this.hasLoggedConnectionError = true;
             }
             reject(error);
           },
-          onMessage: (data, at): void => this.wireIn.message(data, undefined, at),
-          onBinaryMessage: (data, at, lane): void => this.wireIn.binary(data, at, lane),
-          onShedSeqs: (seqs): void => this.wireIn.noteShedSeqs(seqs),
+          onMessage: (data, at): void => { if (!stale()) {this.wireIn.message(data, undefined, at);} },
+          onBinaryMessage: (data, at, lane): void => { if (!stale()) {this.wireIn.binary(data, at, lane);} },
+          onShedSeqs: (seqs): void => { if (!stale()) {this.wireIn.noteShedSeqs(seqs);} },
           // Worker-measured RTT - wire-honest (no main-loop queue delay).
-          onRtt: (rtt): void => this.telemetry.onPong(Date.now() - rtt, Date.now()),
+          onRtt: (rtt): void => { if (!stale()) {this.telemetry.onPong(Date.now() - rtt, Date.now());} },
         });
+        self = this.ws ?? undefined;
         this.ws.connect(url);
         // The join posts NOW - it parks in the tier transport's pending
         // queue and rides out AT connect instead of paying a starved
@@ -524,6 +551,7 @@ export class NetworkManager {
 
   disconnect(): void {
     this.onlineExpected = false;
+    this.connectGen += 1; // deliberate teardown - late callbacks die with the lane
     this.lastRxAt = 0;
     // The watchdog has nothing to watch while deliberately offline -
     // reconnect re-arms it via the ??= in connect().
@@ -907,8 +935,6 @@ this.sendDrops += 1;
     const s = JSON.stringify(msg);
     this.txBytes += s.length + 2;
     recWireOut(`j:${msg.type}`);
-    // TEMP DEPTRACE - delete with invdbg.
-    if (msg.type === 'deploy') {logger.warn(`DEPTRACE sendFast deploy -> encodeWireJson len=${s.length}`);}
     this.sendBinary(encodeWireJson(s));
   }
 
@@ -931,12 +957,6 @@ this.sendDrops += 1;
     if (!this.ws?.connected()) { this.noteDrop('bin'); return; }
     this.txBytes += data.length;
     recWireOut(`bin:${data[1] ?? -1}`);
-    // TEMP DEPTRACE - delete with invdbg. WIRE_JSON frames are sparse claims.
-    if (data[1] === WIRE_JSON) {
-      const r = this.ws.send(data);
-      logger.warn(`DEPTRACE sendBinary WIRE_JSON -> ws.send=${r} len=${data.length}`);
-      return;
-    }
     this.ws.send(data);
   }
 
@@ -1577,8 +1597,6 @@ this.sendDrops += 1;
   /** Deployable plant claim - sent when the pod lands and seats, so the
    *  position is the settled one the server will enforce caps/TTL on. */
   sendDeploy(kind: DeployKind, position: { x: number; y: number; z: number }, vel?: { x: number; y: number; z: number }): void {
-    // TEMP DEPTRACE 2026-12-17 - live never-arrives investigation. Delete with invdbg.
-    logger.warn(`DEPTRACE sendDeploy ${kind} @${position.x.toFixed(1)},${position.y.toFixed(1)},${position.z.toFixed(1)} conn=${this.isConnected()}`);
     if (!this.isConnected()) {return;}
     const msg = Object.assign({}, { type: 'deploy' as const, kind, position }, vel ? { vel } : {}) as ClientMessage & { claimSeq?: number };
     msg.claimSeq = this.ledger.stamp('deploy', false, msg);

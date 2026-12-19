@@ -34,6 +34,10 @@ export function wireDeployables(ctx: NetCtx): void {
     // reads as a throw, not a teleporting object.
     deps.world.remotePlayers.get(owner)?.playThrow();
   };
+  // Roster replay (resync/snapshot heal): membership-complete truth -
+  // reconcile reaps the stranded replicas a missed deployGone left
+  // behind, which the old additive deploySpawn replay never could.
+  networkManager.onDeployRoster = (rows): void => {reconcileDeployables(ctx, rows);};
   networkManager.onDeployGone = (id, cause): void => {
     mgr().remoteRemove(id, cause);
     deps.lazyDemoManager?.()?.recordDeployGone(id);

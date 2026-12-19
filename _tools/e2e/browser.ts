@@ -70,13 +70,19 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   const headed = Boolean(process.env.E2E_HEADED);
   // Crashed probe runs leave headless chrome.exe instances holding their
   // puppeteer_dev_chrome_profile dirs - the next launch then dies with
-  // "browser is already running". Reap leftovers first; they are probe
-  // instances by construction (the match is the puppeteer profile flag),
-  // never the user's browser.
+  // "browser is already running". Reap leftovers first - but ONLY orphans:
+  // the indiscriminate reaper murdered live siblings (every two-client
+  // probe died when its second launch reaped the first client's browser,
+  // and foreign agents' launches killed unrelated runs mid-proof - the
+  // 2026-12-19 "frame detached" fleet mystery, misread for a week as wt
+  // teardown crashes and memory pressure). Orphan discrimination: walk
+  // the parent chain - a live probe chrome always has a live bun/node
+  // host ancestor, a crashed probe's leftover does not.
   if (!headed && process.platform === 'win32' && !opts.noReap) {
     try {
       const { execSync } = await import('node:child_process');
-      execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'chrome.exe\'\\" | Where-Object { $_.CommandLine -match \'puppeteer_dev_chrome_profile\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore', timeout: 20000 });
+      const reaper = new URL('./reapOrphanedChrome.ps1', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+      execSync(`powershell -NoProfile -File "${reaper}"`, { stdio: 'ignore', timeout: 20000 });
     } catch { /* best-effort - a launch failure surfaces on its own */ }
   }
   const browser: Browser = await puppeteer.launch({

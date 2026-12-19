@@ -1,4 +1,3 @@
-import { appendFileSync } from 'node:fs';
 import type { Vec3, ServerMessage, PlayerState } from './types.ts';
 import { segSolidHit } from '../../shared/solidWorld.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
@@ -349,41 +348,10 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
   /** Scan phase: a slow friendly body inside the trigger ring opens the
    *  channel. One customer at a time - the queue IS the Tribes pileup
    *  at the base kiosk. */
-  // TEMP invdbg 2026-12-16 - the live never-fires investigation: log what
-  // the scan actually sees for any body near the ring, once per second.
-  // Delete when the case closes.
-  let lastInvdbg = 0;
-  function invScanVerdict(pid: string, p: { isDead: boolean; team?: string; invCdUntil?: number; position: { x: number; y: number; z: number }; armorClass: never }, d: Deployed, dTeam: string | undefined, tr: number, now: number): string {
-    const pd = Math.hypot(p.position.x - d.pos.x, p.position.z - d.pos.z);
-    if (p.isDead) {return 'dead';}
-    if (dTeam === undefined ? pid !== d.owner : p.team !== dTeam) {return `team(p=${p.team},d=${dTeam})`;}
-    if (now < (p.invCdUntil ?? 0)) {return `cd(${(p.invCdUntil ?? 0) - now}ms)`;}
-    if (pd >= tr) {return `planar(${pd.toFixed(2)}>=${tr})`;}
-    const footY = p.position.y - classCapsule(p.armorClass).eye;
-    const dy = footY - (d.pos.y + (DEPLOY_ITEMS.invstation.bodyH ?? 0.45));
-    if (dy < INV_STEP_MIN_DY || dy > INV_STEP_MAX_DY) {return `dy(${dy.toFixed(2)} foot=${footY.toFixed(2)} sta=${d.pos.y.toFixed(2)})`;}
-    return 'OPEN';
-  }
-  function invdbgScan(r: RoomDeployables, d: Deployed, tr: number, now: number): void {
-    if (now - lastInvdbg <= 1000) {return;}
-    const dTeam = r.teamOf(d);
-    for (const [pid, p] of r.room.players.getAllPlayers()) {
-      const pd = Math.hypot(p.position.x - d.pos.x, p.position.z - d.pos.z);
-      if (p.isDead || pd >= 10) {continue;}
-      lastInvdbg = now;
-      const why = invScanVerdict(pid, p as never, d, dTeam, tr, now);
-      try {
-        appendFileSync('C:/TEMP/_WEB/FPSWebTest/_scratch/invdbg.log',
-          `${new Date().toISOString()} scan room=${r.room.name ?? '?'} id=${d.id} pid=${pid.slice(0, 12)} planar=${pd.toFixed(2)} py=${p.position.y.toFixed(2)} stay=${d.pos.y.toFixed(2)} -> ${why}
-`);
-      } catch { /* scratch io - never break the scan */ }
-    }
-  }
   function invTryOpen(r: RoomDeployables, d: Deployed): void {
     const tr = DEPLOY_ITEMS.invstation.triggerDist!;
     const dTeam = r.teamOf(d);
     const now = simNow();
-    invdbgScan(r, d, tr, now);
     for (const [pid, p] of r.room.players.getAllPlayers()) {
       if (p.isDead) {continue;}
       if (dTeam === undefined ? pid !== d.owner : p.team !== dTeam) {continue;}

@@ -2,7 +2,7 @@ import type { ConnectionConfig } from './WebSocketConnection.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { GameTransport } from './transport.js';
 import { netLogger } from './netLog.js';
-import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT, WIRE_JSON } from '../../../shared/wireCore.js';
+import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT } from '../../../shared/wireCore.js';
 import { drainU16WireFrames } from '../../../shared/u16WireFrames.js';
 
 const logger = netLogger('NetWt');
@@ -67,7 +67,7 @@ export class WebTransportGameTransport implements GameTransport {
       // server kills it at its 15s join timeout, observed ~16s cadence).
       // Die early so the flap bench parks WT and the retry lands on WS.
       const setupWatch = setTimeout((): void => {
-        if (!this.writer) { this.declareDead('wt setup stall'); this.wt.close(); }
+        if (!this.writer) { this.declareDead('wt setup stall'); this.closeSessionOrdered(); }
       }, 8000);
       try {
       // Reliable JSON lane: one bidi stream, newline-delimited frames.
@@ -98,7 +98,7 @@ export class WebTransportGameTransport implements GameTransport {
         // Distinct close reason: the server's wt-death warn can class
         // rotation closes apart from real pathology instead of every
         // 50s cycling looking like a kill.
-        try { this.wt.close({ closeCode: 1, reason: 'rotation' }); } catch { /* already gone */ }
+        this.closeSessionOrdered({ closeCode: 1, reason: 'rotation' });
         this.declareDead('proactive rotation');
       }, WebTransportGameTransport.ROTATE_MS + jitter);
       return;
@@ -144,7 +144,7 @@ export class WebTransportGameTransport implements GameTransport {
       // tight: a full map gameState (or a 'bin'-wrapped segment burst)
       // legitimately exceeds it. 4MB keeps the guard without killing
       // real frames.
-      if (carry.length > 4 * 1024 * 1024) { this.declareDead('wt line overflow'); this.wt.close(); return; }
+      if (carry.length > 4 * 1024 * 1024) { this.declareDead('wt line overflow'); this.closeSessionOrdered(); return; }
       let nl = 0;
       while ((nl = carry.indexOf('\n')) >= 0) {
         const line = carry.slice(0, nl);
@@ -229,7 +229,10 @@ export class WebTransportGameTransport implements GameTransport {
     const wasUp = this.binStream !== null;
     this.binStream = null;
     this.binWriter = null;
-    if (wasUp || this.wantBinLane) {
+    // A deliberate teardown (rotation, session death) ends every lane as
+    // part of the close - warning there reads as pathology in the soak
+    // evidence when it's the close working as designed.
+    if ((wasUp || this.wantBinLane) && this.open) {
       logger.warn('wt bin lane ended - reopening');
       this.retryBinLane(500);
     }
@@ -274,7 +277,9 @@ export class WebTransportGameTransport implements GameTransport {
     // every few seconds and desyncing remotes by hundreds of meters).
     // Real session death is owned by wt.closed and the reliable pump.
     this.dgWriter = null;
-    logger.warn('wt datagram lane ended - degrading to reliable-only');
+    // Same deliberate-teardown rule as the bin lane: a closing session
+    // ends every pump - that is the close working, not a degradation.
+    if (this.open) {logger.warn('wt datagram lane ended - degrading to reliable-only');}
   }
 
   /** Binary lane routing. Returns false when the frame must fall back to
@@ -336,13 +341,6 @@ export class WebTransportGameTransport implements GameTransport {
     if (wireType === WIRE_SHOT) {return this.sendShotBinary(data);}
     const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_INPUTMOVE || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
     if (volatileMove) {return this.sendVolatileMoveBinary(data);}
-    // TEMP DEPTRACE 2026-12-17 - WIRE_JSON claims are sparse; delete with invdbg.
-    if (wireType === WIRE_JSON) {
-      const stream = this.writeBinStream(data);
-      const dg = stream ? false : this.writeDatagram(data);
-      logger.warn(`DEPTRACE wt sendBinary WIRE_JSON binWriter=${Boolean(this.binWriter)} stream=${stream} datagram=${dg}`);
-      return stream || dg;
-    }
     return this.writeBinStream(data) || this.writeDatagram(data);
   }
 
@@ -390,6 +388,30 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   connected(): boolean { return this.open; }
+  /** Chromium SIGSEGVs the renderer when wt.close() lands in the same
+   *  task as in-flight stream writes (the libp2p#3699 shape - every
+   *  headless-probe frame-detach correlated with a session teardown,
+   *  zero on WS). The documented non-crash matrix: drain the writers
+   *  first, close the session in a later task. Drains are bounded -
+   *  close() can hang on a half-dead session, and the point is the task
+   *  separation, not the ack. */
+  private closeSessionOrdered(info?: { closeCode: number; reason: string }): void {
+    const { wt } = this;
+    const halves = [this.writer, this.dgWriter, this.binWriter]
+      .filter((w): w is WritableStreamDefaultWriter<Uint8Array> => w !== null);
+    const closeWt = (): void => {
+      setTimeout((): void => {
+        try { if (info) {wt.close(info);} else {wt.close();} } catch { /* already gone */ }
+      }, 0);
+    };
+    if (halves.length === 0) { closeWt(); return; }
+    const drain = (w: WritableStreamDefaultWriter<Uint8Array>): Promise<unknown> =>
+      Promise.race([w.close().catch((): void => undefined), new Promise((r): NodeJS.Timeout => setTimeout(r, 250))]);
+    // drain() can't reject (the race swallows it) - the trailing catch is
+    // belt for the suspenders, same as the pumps above.
+    Promise.all(halves.map(drain)).then(closeWt).catch((): void => undefined);
+  }
+
   /** Deliberate teardown ONLY - losing probe / NetworkManager shutdown.
    *  Internal failures must use declareDead() so the tier manager learns
    *  the lane died and reprobes. */
@@ -397,8 +419,8 @@ export class WebTransportGameTransport implements GameTransport {
     this.open = false;
     if (this.rotateTimer) { clearTimeout(this.rotateTimer); this.rotateTimer = null; }
     this.wantBinLane = false;
+    this.closeSessionOrdered();
     this.stream = null; this.rr = null; this.dr = null; this.binStream = null; this.binWriter = null;
-    this.wt?.close();
   }
 }
 
