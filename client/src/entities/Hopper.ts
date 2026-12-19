@@ -63,6 +63,10 @@ export class Hopper {
   readonly candId: string;
   private static nextCand = 0;
 
+  /** Wire-aim hold: hopperShot carries the firing solution, so the head
+   *  wears the bolt bearing - the cosmetic foe-scan (which lacks remote
+   *  players online) must not overwrite it between shots. */
+  private aimHoldUntil = 0;
   swarmSlot = -1;
   shadowSlot = -1;
   rootQuat = new THREE.Quaternion();
@@ -198,7 +202,7 @@ export class Hopper {
           this.seat();
         }
       }
-    } else if (foes) {
+    } else if (foes && performance.now() > this.aimHoldUntil) {
       // Cosmetic head aim - the server picks the real target; the head
       // just tracks the nearest live foe so the body reads alert.
       let best: { pos: THREE.Vector3 } | null = null;
@@ -265,6 +269,19 @@ export class Hopper {
 
   /** Muzzle position for bolt replicas - the barrel tip in world space. */
   muzzle(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.muzzleWorld); }
+
+  /** Server fired - wear the bolt bearing. vel is the wire launch velocity
+   *  in world space; the head gimbal lives in the tilted root frame, same
+   *  transform the cosmetic scan uses. */
+  aimAlong(vx: number, vy: number, vz: number): void {
+    _dir.set(vx, vy, vz);
+    _q2.copy(this.rootQuat).invert();
+    _dir.applyQuaternion(_q2);
+    this.headYaw = Math.atan2(_dir.x, _dir.z);
+    const hd = Math.hypot(_dir.x, _dir.z);
+    this.headPitch = Math.max(-Math.PI / 2, Math.min(TURRET_DEPRESS, -Math.atan2(_dir.y, hd)));
+    this.aimHoldUntil = performance.now() + 3000;
+  }
 
   dispose(_scene: THREE.Scene): void {
     this.dead = true;

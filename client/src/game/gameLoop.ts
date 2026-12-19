@@ -106,7 +106,9 @@ const _driftVec = new THREE.Vector3(); // scratch - drift sampler's projected wi
 let lastDriftMs = 0;
 
 // ?mode=classic - solo bounce-and-shoot: balls only, no rage, no roster
-const CLASSIC_MODE = urlParams.isClassic;
+// classic is read live at each use - never capture it in a module const:
+// a same-page join flips isClassic when the /s/ path lands, and a frozen
+// copy was the frozen-pod franken-state (traps/classic-leak).
 // ?nanscan=1 - see fxTick; hunts the screen-covering-triangle flash.
 const NANSCAN = urlParams.get('nanscan') === '1';
 let nanProbeBound = false;
@@ -367,12 +369,12 @@ function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>
   const {entities} = deps;
   // Player-authored lifecycle before ambient sims: a ball/creature tick
   // fault may be loud, but it must never freeze thrown deployable pods.
-  if (!CLASSIC_MODE) {entities.updateDeployableLifecycle(dt, rawDt);}
+  if (!urlParams.isClassic) {entities.updateDeployableLifecycle(dt, rawDt);}
   entities.updateBalls(dt);
   perf.mark('balls');
   // ?mode=classic - balls are the whole roster, every other species'
   // tick is skipped (they self-spawn ambiently, so ticking = populating)
-  if (!CLASSIC_MODE) {
+  if (!urlParams.isClassic) {
     entities.updateSpeciesAll(dt);
     entities.updateDeployables(dt);
   }
@@ -858,13 +860,13 @@ function tickHudState(deps: GameLoopDeps, hud: HUD, player: Player, networkManag
   hud.setHeld(deps.world.mode === 'headhunt' ? player.heldTokens : null);
   // The run clock only ticks offline - show it only then, else it's a
   // frozen 00:00 under the FPS counter in every match.
-  hud.setTimerVisible(!(demoManager?.isPlaying ?? false) && !networkManager.isConnected() && !CLASSIC_MODE);
+  hud.setTimerVisible(!(demoManager?.isPlaying ?? false) && !networkManager.isConnected() && !urlParams.isClassic);
   hud.setTimer(deps.waveDirector().elapsed);
   // Classic's Unity-style top-center readout owns the clock - the
-  // corner timer hides so they don't double up. Classic is a solo mode:
-  // a joined session in the same page keeps CLASSIC_MODE true and the
-  // readout would linger over the online HUD.
-  hud.setClassicScore(CLASSIC_MODE && !networkManager.isConnected()
+  // corner timer hides so they don't double up. The isConnected guard is
+  // belt-and-suspenders: isClassic itself already reads false once a
+  // /s/ room path exists, but a mid-join frame can race the replaceState.
+  hud.setClassicScore(urlParams.isClassic && !networkManager.isConnected()
     ? { score: player.score, kills: player.kills, seconds: deps.waveDirector().elapsed }
     : null);
   // The team-score strip has no per-frame owner: solo modes set it

@@ -239,7 +239,16 @@ function remoteWireHitPresentation(ctx: NetCtx, shooterId: string, targetId: str
   fxJobSample('whScan', performance.now() - vs0);
 
   const hb0 = performance.now();
-  deps.lazyHealthBarSystem().spawn(targetId, damage, health, opts.armor);
+  // Cloak-hidden victims spawn NO bar: a healthbar is a vitals readout
+  // on an enemy the fight says you cannot see - even frozen at the
+  // vanish point it leaks exact hp/armor intel for free, and the
+  // spawn-then-remove race strobed it for a frame regardless. The hit
+  // flash at your aimpoint (localShooterWireHit) is the legit confirm -
+  // you know you hit SOMETHING, never how healthy it is. Reveal-window
+  // hits (ghostT live) read normal: he is visible, the bar is fair.
+  if (!(scanVic?.isCloakHidden === true && scanVic.ghostT <= 0)) {
+    deps.lazyHealthBarSystem().spawn(targetId, damage, health, opts.armor);
+  }
   fxJobSample('whBar', performance.now() - hb0);
   scanVic?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client

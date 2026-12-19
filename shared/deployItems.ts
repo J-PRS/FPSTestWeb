@@ -187,7 +187,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // shipped kind - the demo lane indexes kinds by table order.
   // bodyH reaches past the floating charge orb (base+orb ~= 1.15) - the
   // orb is what a shooter aims at, so it must sit inside the shell hull.
-  medkit:  { label: 'Medkit Dock', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 1.2 },
+  medkit:  { label: 'Medkit Station', cap: 1, hp: 60, ttlS: 150, cost: 3, armS: 2, triggerDist: 2.4, charges: 3, chargeRegenS: 1, chargeHeal: 50, bodyR: 0.9, bodyH: 1.2 },
 };
 
 // Solid kinds - drone and nugget are excluded on purpose: the drone

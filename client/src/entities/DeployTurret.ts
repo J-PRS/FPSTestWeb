@@ -224,7 +224,11 @@ export class DeployTurret {
 
     // Wired replica: track the server's victim, never self-fire - the
     // server owns the trigger and the shot visual rides the wire.
-    if (this.aimOverride) { this.slewTo(this.aimOverride, dt); return null; }
+    // Replicas traverse hard: the offline TURN_RATE is a dodge-window
+    // gameplay rule, but online the server already fired - a slow slew
+    // just reads as the gun hitting off-bore. The honest cosmetic is the
+    // barrel tight on the wire victim.
+    if (this.aimOverride) { this.slewTo(this.aimOverride, dt, TURN_RATE * 5); return null; }
 
     let best: (typeof enemies)[0] | null = null;
     let bestD2 = RANGE * RANGE;
@@ -266,13 +270,13 @@ export class DeployTurret {
   /** Slew the head toward `pos` at TURN_RATE - a snapped sentry reads as
    *  a debug helper and gives the target no dodge window. Returns true
    *  when the head is within AIM_TOL of the bearing (fire gate). */
-  private slewTo(pos: THREE.Vector3, dt: number): boolean {
+  private slewTo(pos: THREE.Vector3, dt: number, rate = TURN_RATE): boolean {
     _aim.copy(pos).sub(this.pos).applyQuaternion(this.invTilt);
     const yaw = Math.atan2(_aim.x, _aim.z);
     let dy = yaw - this.head.rotation.y;
     while (dy > Math.PI) {dy -= Math.PI * 2;}
     while (dy < -Math.PI) {dy += Math.PI * 2;}
-    const step = TURN_RATE * dt;
+    const step = rate * dt;
     this.head.rotation.y += Math.abs(dy) <= step ? dy : Math.sign(dy) * step;
     const pitch = THREE.MathUtils.clamp(-Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z)), -0.9, 0.5);
     const dp = pitch - this.head.rotation.x;

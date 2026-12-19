@@ -1,11 +1,8 @@
 import type * as THREE from "three";
-import { Mesh, MeshBasicMaterial } from 'three';
+import { Mesh } from 'three';
 
-// Shared by every depth twin ever built - invisible, writes depth only.
-// One module-level instance: it carries no per-mesh state to vary.
-let depthTwinMat: MeshBasicMaterial | null = null;
 import { makeShieldMaterial } from '../effects/shieldBubble.js';
-import { makeCloakShellMaterial } from '../effects/cloakShell.js';
+import { getDepthTwinMaterial, makeCloakShellMaterial } from '../effects/cloakShell.js';
 import type { ViewModel } from './ViewModel.js';
 
 // First-person surface FX - cloak ghosting (flat alpha fade of the gun
@@ -74,17 +71,13 @@ function buildCloakShell(v: ViewModel): void {
     // back and the skin always passes strictly in front of its own depth,
     // while interior geometry - much farther than one depth unit - still
     // fails. The proven fix from the Unity ghost-shader trenches.
-    depthTwinMat ??= new MeshBasicMaterial({
-      colorWrite: false, depthWrite: true,
-      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-    });
     const shellMeshes: THREE.Mesh[] = [];
     shell.traverse((o): void => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {shellMeshes.push(mesh);}
     });
     for (const sm of shellMeshes) {
-      const twin = new Mesh(sm.geometry, depthTwinMat);
+      const twin = new Mesh(sm.geometry, getDepthTwinMaterial());
       twin.raycast = (): void => undefined;
       sm.add(twin);
     }
@@ -170,72 +163,66 @@ export function setShield(v: ViewModel, on: boolean, color = 0x66_CC_FF): void {
     shell.userData.pairs = pairs;
     v.shieldShells.push(shell);
   }
+function syncShellPairs(shell: THREE.Object3D): void {
+  const pairs = shell.userData.pairs as [THREE.Object3D, THREE.Object3D][] | undefined;
+  if (!pairs) {return;}
+  for (const [shellNode, srcNode] of pairs) {
+    shellNode.position.copy(srcNode.position);
+    shellNode.quaternion.copy(srcNode.quaternion);
+    shellNode.scale.copy(srcNode.scale);
+    // Visibility rides too: the bow hides its chambered bolt on fire and
+    // toggles string/arrow parts through the draw cycle. As a child, the
+    // depth twin dies with the shell node's visibility for free.
+    shellNode.visible = srcNode.visible;
+  }
+}
+
+function updateCloakFade(v: ViewModel, dt: number): void {
+    if (v.ghostMats.length === 0) {return;}
+    const dir = v.cloakTarget - v.cloakT;
+    if (dir !== 0) {
+      v.cloakT = Math.max(0, Math.min(1, v.cloakT + Math.sign(dir) * dt / CLOAK_FADE_S));
+    }
+    const t = v.cloakT * v.cloakT * (3 - 2 * v.cloakT);
+    // Weapon swapped mid-cloak: rebuild over the gun in hand; the fade
+    // already covers every weapon. Not while fading out - that shell is dying.
+    if (v.cloakTarget === 1 && (v.cloakShells.length === 0 || v.cloakShells[0]!.userData.weaponKey !== v.activeWeapon)) {
+      cloakShellOff(v);
+      buildCloakShell(v);
+    }
+    // Inside the reveal window enemies see you fully, so the first-person
+    // gun re-solidifies too; blend fast rather than strobing.
+    const revealed = (v.revealNow?.() ?? false) ? 1 : 0;
+    v.revealBlend += (revealed - v.revealBlend) * Math.min(dt * 10, 1);
+    for (const g of v.ghostMats) {
+      const base = g.opacity + (g.cloakOp - g.opacity) * t;
+      g.m.opacity = base + (g.opacity - base) * v.revealBlend;
+    }
+    if (v.cloakTarget === 0 && v.cloakT === 0) {
+      for (const g of v.ghostMats) {
+        g.m.opacity = g.opacity;
+        g.m.transparent = g.transparent;
+        g.m.depthWrite = g.depthWrite;
+        g.m.needsUpdate = true;
+      }
+      v.ghostMats = [];
+      v.revealBlend = 0;
+      cloakShellOff(v);
+    }
+}
+
 /** Tick the field animation on the gun shells (called from update). */
 export function updateShieldShells(v: ViewModel, dt: number): void {
     for (const s of v.shieldShells) {
-      const pairs = s.userData.pairs as [THREE.Object3D, THREE.Object3D][] | undefined;
-      if (pairs) {
-        for (const [shellNode, srcNode] of pairs) {
-          shellNode.position.copy(srcNode.position);
-          shellNode.quaternion.copy(srcNode.quaternion);
-          shellNode.scale.copy(srcNode.scale);
-        }
-      }
+      syncShellPairs(s);
       s.traverse((o): void => {
         const m = (o as THREE.Mesh).material as THREE.ShaderMaterial;
         if (m?.uniforms?.uTime) {m.uniforms.uTime.value += dt;}
       });
     }
-    // Cloak transition driver. cloakT walks toward cloakTarget over
-    // CLOAK_FADE_S and EVERYTHING reads it: gun alpha, shell alpha, and
-    // the bottom-out restore. smoothstep because linear fades read
-    // mechanical (VFX timing canon) - fast attack, soft settle both ways.
-    if (v.ghostMats.length > 0) {
-      const dir = v.cloakTarget - v.cloakT;
-      if (dir !== 0) {
-        v.cloakT = Math.max(0, Math.min(1, v.cloakT + Math.sign(dir) * dt / CLOAK_FADE_S));
-      }
-      const t = v.cloakT * v.cloakT * (3 - 2 * v.cloakT);
-      // Weapon swapped mid-cloak: the shell belongs to the gun it was cloned
-      // from. Rebuild it over whatever is in hand now - the alpha fade already
-      // covers every weapon (the cloak-on traverse walks hidden groups too).
-      // Not while fading OUT - that shell is dying anyway, rebuilding is churn.
-      if (v.cloakTarget === 1 && (v.cloakShells.length === 0 || v.cloakShells[0]!.userData.weaponKey !== v.activeWeapon)) {
-        cloakShellOff(v);
-        buildCloakShell(v);
-      }
-      // Fire-reveal honesty, first-person read: inside the SHOOT_REVEAL_S
-      // window enemies see you FULLY - so the gun in your hands re-solidifies.
-      // The same predicate bots aim with; the gun is the telltale. A fast
-      // blend (not a snap) keeps it readable instead of strobe.
-      const revealed = (v.revealNow?.() ?? false) ? 1 : 0;
-      v.revealBlend += (revealed - v.revealBlend) * Math.min(dt * 10, 1);
-      for (const g of v.ghostMats) {
-        const base = g.opacity + (g.cloakOp - g.opacity) * t;
-        g.m.opacity = base + (g.opacity - base) * v.revealBlend;
-      }
-      // Bottom-out: the fade finished reversing - restore originals for real.
-      if (v.cloakTarget === 0 && v.cloakT === 0) {
-        for (const g of v.ghostMats) {
-          g.m.opacity = g.opacity;
-          g.m.transparent = g.transparent;
-          g.m.depthWrite = g.depthWrite;
-          g.m.needsUpdate = true;
-        }
-        v.ghostMats = [];
-        v.revealBlend = 0;
-        cloakShellOff(v);
-      }
-    }
+    updateCloakFade(v, dt);
     for (const s of v.cloakShells) {
-      const pairs = s.userData.pairs as [THREE.Object3D, THREE.Object3D][] | undefined;
-      if (pairs) {
-        for (const [shellNode, srcNode] of pairs) {
-          shellNode.position.copy(srcNode.position);
-          shellNode.quaternion.copy(srcNode.quaternion);
-          shellNode.scale.copy(srcNode.scale);
-        }
-      }
+      syncShellPairs(s);
       const m = s.userData.mat as THREE.ShaderMaterial | undefined;
       if (m?.uniforms) {
         if (m.uniforms.uTime) {m.uniforms.uTime.value += dt;}

@@ -978,7 +978,7 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
 function kickoffNetwork(onlineBoot: boolean): void {
   // Classic is a solo ruleset - its connect veto only holds offline.
   // A persisted fps-mode=classic must not survive an explicit /s/ join.
-  const classicBlocksWire = urlParams.mode === 'classic' && !urlParams.room;
+  const classicBlocksWire = urlParams.isClassic;
   if (onlineBoot && !classicBlocksWire && settings.get('fps-session-token')) {
     serverEndpoints
       .then((ep): Promise<boolean> => pingServer(ep.httpUrl))

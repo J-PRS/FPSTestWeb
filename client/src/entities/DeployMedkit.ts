@@ -18,15 +18,18 @@ import { BLOOM_LAYER } from '../core/config.js';
 
 const _metal = new THREE.MeshLambertMaterial({ color: 0x4A_55_62 });
 const _dark = new THREE.MeshLambertMaterial({ color: 0x1C_22_29 });
-const _geoBase = new THREE.CylinderGeometry(0.85, 1.05, 0.16, 8);
-const _geoFin = new THREE.BoxGeometry(0.14, 0.08, 0.9);
-const _geoPost = new THREE.CylinderGeometry(0.1, 0.16, 0.3, 6);
-const _geoProng = new THREE.BoxGeometry(0.07, 0.34, 0.07);
-for (const g of [_geoBase, _geoFin, _geoPost, _geoProng]) {markLeakRetained(g, true);}
+const _boreMat = new THREE.MeshLambertMaterial({ color: 0x10_14_1A, side: THREE.BackSide }); // viewed from inside the shaft
+const _geoBase = new THREE.CylinderGeometry(0.85, 1.05, 0.14, 8);
+const _geoFin = new THREE.BoxGeometry(0.14, 0.06, 0.9);
+const _geoRim = new THREE.CylinderGeometry(0.34, 0.46, 0.1, 8, 1, true); // open shell - a solid cap reads as a plug
+const _geoRimCap = new THREE.RingGeometry(0.24, 0.34, 8);
+const _geoBore = new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12, 1, true);
+const _geoEmitter = new THREE.CircleGeometry(0.22, 12);
+for (const g of [_geoBase, _geoFin, _geoRim, _geoRimCap, _geoBore, _geoEmitter]) {markLeakRetained(g, true);}
 
 const _coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x36_FF_A0).multiplyScalar(1.6) });
 const _crustMat = new THREE.MeshLambertMaterial({ color: 0x8A_95_A2, vertexColors: true });
-for (const m of [_metal, _dark, _coreMat, _crustMat]) {markLeakMaterialRetained(m, true);}
+for (const m of [_metal, _dark, _boreMat, _coreMat, _crustMat]) {markLeakMaterialRetained(m, true);}
 
 const ORB_R = 0.2;
 const ORB_HOVER = 0.95; // local +Y above the dock base - inside the grab sphere
@@ -46,7 +49,9 @@ function plusCrustGeometry(): THREE.BufferGeometry {
   const col: number[] = [];
   const v0 = new THREE.Vector3(); const v1 = new THREE.Vector3(); const v2 = new THREE.Vector3();
   const cen = new THREE.Vector3(); const tv = new THREE.Vector3();
-  const W = 0.34; // plus-arm halfwidth in face-plane units - wider reads at orb scale
+  const W = 0.2; // plus-arm halfwidth in face-plane units - narrow enough
+  // that metal covers most of the shell: (1-W)^2 of each cube face stays
+  // crust, so the cross reads as glowing slots instead of green winning
   const inPlus = (x: number, y: number, z: number): boolean => {
     const ax = Math.abs(x); const ay = Math.abs(y); const az = Math.abs(z);
     const dom = Math.max(ax, ay, az);
@@ -74,7 +79,9 @@ function plusCrustGeometry(): THREE.BufferGeometry {
     cen.copy(raw).normalize(); // unit direction - the plus-slot test
     if (inPlus(cen.x, cen.y, cen.z)) {continue;} // the cross is absence
     const h = hash(cen.x, cen.y, cen.z);
-    const shrink = 0.8 + h * 0.08;
+    // Hairline seams only: heavy shrink was the second green leak - each
+    // plate retreated from its neighbors and the core flooded the gaps.
+    const shrink = 0.95 + h * 0.03;
     const cap: THREE.Vector3[] = [];
     for (const vv of [v0, v1, v2]) {
       // Lerp toward the centroid in radius-scale space, then renormalize
@@ -82,7 +89,7 @@ function plusCrustGeometry(): THREE.BufferGeometry {
       // teraflint crust - flat sinking reads as paper).
       cap.push(new THREE.Vector3().copy(raw).addScaledVector(tv.copy(vv).sub(raw), shrink).normalize().multiplyScalar(ORB_R));
     }
-    pushTri(cap[0]!, cap[1]!, cap[2]!, 0.5 + h * 0.3);
+    pushTri(cap[0]!, cap[1]!, cap[2]!, 0.8 + h * 0.2);
   }
   src0.dispose();
   const geo = new THREE.BufferGeometry();
@@ -110,6 +117,7 @@ export class DeployMedkit {
   readonly group = new THREE.Group();
   private orb = new THREE.Group();
   private orbCore: THREE.Mesh;
+  private emitter!: THREE.Mesh; // assigned in ctor - the well's floor plate
   private glow: THREE.Sprite;
   private animT = 0;
   /** Charge state machine, mirrored off the server's economy: a consume
@@ -119,10 +127,8 @@ export class DeployMedkit {
   private orbK = 0; // grow-in scale 0..1
   unfoldT = 0;
   armed = false;
-  private scene: THREE.Scene;
 
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3) {
-    this.scene = scene;
     this.id = nextTargetId();
     this.candId = `dep:${this.id}`;
     this.pos.copy(pos);
@@ -137,20 +143,30 @@ export class DeployMedkit {
       fin.translateZ(0.55);
       this.group.add(fin);
     }
-    const post = new THREE.Mesh(_geoPost, _metal);
-    post.position.y = 0.2;
-    this.group.add(post);
-    // Socket prongs - the orb's cradle reads as a charger, not a table.
-    for (let i = 0; i < 3; i += 1) {
-      const prong = new THREE.Mesh(_geoProng, _dark);
-      prong.rotation.y = (i / 3) * Math.PI * 2;
-      prong.position.y = 0.32;
-      prong.translateZ(0.16);
-      prong.rotateX(0.35); // lean outward - a cup, not a fence
-      this.group.add(prong);
-    }
+    // The charger is a recessed well, not a pedestal: a squat rim shell,
+    // dark bore walls descending into the body, and the emitter plate
+    // glowing green at the bottom - the orb materializes OUT of the hole,
+    // so nothing sticks up to trip over. Not a literal hole (terrain never
+    // shows through) - just enough shaft depth for the suspension of
+    // disbelief. The rim must stay an open shell: a solid cylinder's top
+    // cap buried the emitter and read as a flat plug.
+    const rim = new THREE.Mesh(_geoRim, _metal);
+    rim.position.y = 0.11;
+    this.group.add(rim);
+    const rimCap = new THREE.Mesh(_geoRimCap, _metal);
+    rimCap.rotation.x = -Math.PI / 2;
+    rimCap.position.y = 0.16;
+    this.group.add(rimCap);
+    const bore = new THREE.Mesh(_geoBore, _boreMat);
+    bore.position.y = 0.09; // walls span 0.02..0.16 - the shaft the orb rises out of
+    this.group.add(bore);
+    this.emitter = new THREE.Mesh(_geoEmitter, _coreMat);
+    this.emitter.rotation.x = -Math.PI / 2;
+    this.emitter.position.y = 0.045; // the glow at the bottom of the shaft sells the depth
+    this.emitter.layers.enable(BLOOM_LAYER);
+    this.group.add(this.emitter);
 
-    this.orbCore = new THREE.Mesh(new THREE.SphereGeometry(ORB_R * 0.82, 12, 10), _coreMat);
+    this.orbCore = new THREE.Mesh(new THREE.SphereGeometry(ORB_R * 0.7, 12, 10), _coreMat);
     this.orbCore.layers.enable(BLOOM_LAYER); // the melt IS the light source
     const crust = new THREE.Mesh(crustGeo(), _crustMat);
     this.orb.add(this.orbCore);

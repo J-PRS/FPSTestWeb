@@ -42,6 +42,27 @@ const FRAG_CLOAK = /* glsl */ `
   }
 `;
 
+// Invisible depth-only twin material, shared by every cloak system (FP
+// viewmodel + TP contoured). colorWrite:false renders nothing; the mesh
+// writes the outermost surface depth in the opaque pass, before ANY
+// transparent blending - interior pieces and backfaces then fail the
+// depth test behind the skin and never shade. Without it the alpha-faded
+// body is xray soup no matter what depthWrite the skin carries, because
+// three.js draws transparent back-to-front: the interior blends in BEFORE
+// the front skin gets its say. polygonOffset pushes the twin a hair back
+// so the coplanar skin never knife-edges its own twin depth (separate
+// draw calls are not bit-identical - fp reorder, the Unity ghost-shader
+// trench lesson). Cost: transparent effects behind the body clip a hair
+// early, and surfaces within one bias unit of the skin can leak.
+let depthTwinMat: THREE.MeshBasicMaterial | null = null;
+export function getDepthTwinMaterial(): THREE.MeshBasicMaterial {
+  depthTwinMat ??= new THREE.MeshBasicMaterial({
+    colorWrite: false, depthWrite: true,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  return depthTwinMat;
+}
+
 function cloakMaterial(color: number, skinned: boolean): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     vertexShader: skinned ? VERT_SKINNED : VERT,
@@ -94,6 +115,15 @@ export function makeContouredCloak(modelRoot: THREE.Object3D, color = 0x59_B8_D8
     clone.visible = false;
     clone.raycast = (): void => undefined;
     clone.userData.fxShell = true;
+    // Depth twin: same skeleton, same deformation, writes depth only.
+    // Child of the shell clone - the facade visibility toggle kills it
+    // for free, and fxShell marking keeps re-cloak traversals out.
+    const twin = new THREE.SkinnedMesh(src.geometry, getDepthTwinMaterial());
+    twin.bind(src.skeleton, src.bindMatrix);
+    twin.frustumCulled = false;
+    twin.raycast = (): void => undefined;
+    twin.userData.fxShell = true;
+    clone.add(twin);
     src.add(clone);
     clones.push(clone);
   }
@@ -109,6 +139,12 @@ export function makeContouredCloak(modelRoot: THREE.Object3D, color = 0x59_B8_D8
     clone.visible = false;
     clone.raycast = (): void => undefined;
     clone.userData.fxShell = true;
+    const twin = new THREE.Mesh(src.geometry, getDepthTwinMaterial());
+    twin.frustumCulled = false;
+    twin.raycast = (): void => undefined;
+    twin.userData.fxShell = true;
+    twin.userData.isDepthTwin = true;
+    clone.add(twin);
     src.add(clone);
     clones.push(clone);
     rigidPairs.push([clone, src]);
@@ -126,7 +162,11 @@ export function makeContouredCloak(modelRoot: THREE.Object3D, color = 0x59_B8_D8
     update(dt): void {
       mat.uniforms.uTime.value += dt;
       for (const [clone, src] of rigidPairs) {
-        if (clone.geometry !== src.geometry) {clone.geometry = src.geometry;}
+        if (clone.geometry !== src.geometry) {
+          clone.geometry = src.geometry;
+          const twin = clone.children.find((c): boolean => c.userData.isDepthTwin === true) as THREE.Mesh | undefined;
+          if (twin) {twin.geometry = src.geometry;}
+        }
       }
     },
     dispose(): void {

@@ -103,7 +103,7 @@ interface BallFieldDeps {
 
   targets: Targetable[];
 
-  classicMode: boolean;
+  classicMode: () => boolean;
 
   serverBalls: () => boolean;
 
@@ -189,7 +189,7 @@ function spawnBall(): void {
 
   // Classic mode is plain bouncy balls - no elites, no variants
 
-  spawnBallOfVariant(f.classicMode ? 0 : f.pickVariant());
+  spawnBallOfVariant(f.classicMode() ? 0 : f.pickVariant());
 
 }
 
@@ -306,7 +306,7 @@ function maybeSpawnAmbientBall(netMode: boolean): void {
  *  the target, and the >200m drift check would never fire again. */
 function ballTargetFor(b: Ball, dt: number): THREE.Vector3 {
   if (b.netDriven) {return f.netTargetPosFor(b);}
-  if (f.classicMode) {return deps.lazyPlayer().pos;}
+  if (f.classicMode()) {return deps.lazyPlayer().pos;}
   return f.aggroFor(b, b.pos, dt, PROFILES.fodder);
 }
 
@@ -459,9 +459,8 @@ export function createEntities(deps: EntitiesDeps) {
 
 
 
-  // ?mode=classic - plain bounce-and-shoot: variant-0 balls only
-
-  const CLASSIC_MODE = urlParams.isClassic;
+  // ?mode=classic - plain bounce-and-shoot: variant-0 balls only.
+  // Read live, never captured: a same-page join flips isClassic off.
 
 
 
@@ -523,7 +522,7 @@ export function createEntities(deps: EntitiesDeps) {
 
   const ballField = createBallField({
 
-    deps, balls, targets, classicMode: CLASSIC_MODE,
+    deps, balls, targets, classicMode: () => urlParams.isClassic,
 
     serverBalls, netTargetPosFor, aggroFor, kickDust, removeTarget, atCap, pickVariant,
 

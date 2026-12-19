@@ -77,4 +77,22 @@ describe('urlParams live reads', (): void => {
     settings.set('fps-join-spec', 'not json{');
     expect(readJoinSpec()).toEqual({});
   });
+
+  it('isClassic: a room kills it even with a persisted classic pick', (): void => {
+    // The frozen-pod regression: a stale fps-mode=classic in one browser's
+    // localStorage must not leak into a joined /s/ session - classic is a
+    // solo ruleset. Consumers read this getter live; capturing it in a
+    // module const re-opens the trap.
+    settings.set('fps-mode', 'classic');
+    expect(urlParams.isClassic).toBe(true);
+    setPath('/s/headhunt-1');
+    expect(urlParams.isClassic).toBe(false);
+    // Same-page join: the path lands AFTER first reads - the getter must flip.
+    setPath('/');
+    expect(urlParams.isClassic).toBe(true);
+    setPath('/s/ctf-2');
+    expect(urlParams.isClassic).toBe(false);
+    settings.set('fps-mode', '');
+    expect(urlParams.isClassic).toBe(false);
+  });
 });
