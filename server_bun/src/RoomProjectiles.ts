@@ -376,6 +376,8 @@ export class RoomProjectiles {
   /** Reused start-of-step position - feeds swept collision + detonate;
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean }>();
+  private exactOutcomeAcc = 0;
 
   constructor(room: ProjHost, field: Heightfield | null) {
     this.room = room;
@@ -670,6 +672,7 @@ export class RoomProjectiles {
   }
 
   tick(dt: number): void {
+    this.exactOutcomeTick(dt);
     this.domes = this.room.deployables?.waterDomes?.() ?? [];
     this.spearSweep(dt);
     // Map iterators tolerate mid-loop delete (detonate) - no snapshot.
@@ -824,6 +827,48 @@ export class RoomProjectiles {
     return false;
   }
 
+  private exactKey(shooterId: string, victimId: string, namedShot: string | undefined): string | undefined {
+    return namedShot === undefined ? undefined : `${shooterId}|${victimId}|${namedShot}`;
+  }
+
+  private exactPruneOutcomes(): void {
+    const now = wallNow();
+    for (const [key, row] of this.exactOutcomes) {
+      if (!row.unresolved || now - row.at <= 4000) {continue;}
+      this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
+      this.exactOutcomes.delete(key);
+    }
+  }
+
+  private exactOutcomeTick(dt: number): void {
+    this.exactOutcomeAcc += dt;
+    if (this.exactOutcomeAcc < 1) {return;}
+    this.exactOutcomeAcc = 0;
+    this.exactPruneOutcomes();
+  }
+
+  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
+    const key = this.exactKey(shooterId, victimId, namedShot);
+    if (key === undefined) {return;}
+    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true });}
+  }
+
+  private exactResolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
+    const key = this.exactKey(shooterId, victimId, namedShot);
+    if (key === undefined) {return;}
+    if (this.exactOutcomes.get(key)?.unresolved === true) {
+      this.room.health?.set('shot.exactUnresolvedRecovered', (this.room.health.get('shot.exactUnresolvedRecovered') ?? 0) + 1);
+    }
+    this.exactOutcomes.delete(key);
+  }
+
+  private exactAlreadyPaid(shooterId: string, victimId: string, namedShot: string | undefined): boolean {
+    if (namedShot === undefined || this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) === undefined) {return false;}
+    this.exactBump(namedShot, 'shot.exactAlreadyPaid');
+    this.exactResolved(shooterId, victimId, namedShot);
+    return true;
+  }
+
   private exactBump(namedShot: string | undefined, key: string): void {
     if (namedShot === undefined) {return;}
     this.room.health?.set(key, (this.room.health.get(key) ?? 0) + 1);
@@ -832,6 +877,7 @@ export class RoomProjectiles {
   ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
     const namedShot = (pt as { shot?: string }).shot;
     this.exactBump(namedShot, 'shot.exactSweepReport');
+    if (this.exactAlreadyPaid(shooterId, victimId, namedShot)) {return;}
     const victim = this.room.players.getPlayer(victimId);
     if (victim === undefined || victim === null || victim.isDead) {
       this.exactBump(namedShot, 'shot.exactSweepVictimGate');
@@ -856,9 +902,9 @@ export class RoomProjectiles {
       evidenceWithheld = true;
       return true;
     };
-    if (this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
+    if (this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
     if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
-    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
+    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
     this.exactLateOutcome(shooterId, victimId, victim, pt, namedShot);
   }
 
@@ -866,16 +912,18 @@ export class RoomProjectiles {
     // A strict direct payment can consume the shell before the proof
     // arrives. That evidence is already fulfilled; counting it as a
     // missing shell would manufacture a false hitreg tail.
-    if (namedShot !== undefined && this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) !== undefined) {
-      this.exactBump(namedShot, 'shot.exactAlreadyPaid');
-      return;
-    }
+    if (this.exactAlreadyPaid(shooterId, victimId, namedShot)) {return;}
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
     // retroactively instead of stranding the partial.
-    if (ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot)) {this.exactBump(namedShot, 'shot.exactTopUp');}
-    else {this.exactBump(namedShot, 'shot.exactUnresolved');}
+    if (ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot)) {
+      this.exactBump(namedShot, 'shot.exactTopUp');
+      this.exactResolved(shooterId, victimId, namedShot);
+    } else {
+      this.exactBump(namedShot, 'shot.exactUnresolved');
+      this.exactUnresolved(shooterId, victimId, namedShot);
+    }
   }
 
   private corpseCandidate(c: GraveyardCorpse, shooterId: string, victimId: string, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
