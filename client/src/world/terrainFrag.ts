@@ -379,8 +379,22 @@ export const terrainFrag = /* glsl */`
       if (s.w <= 0.0) continue;
       float rho = distance(wp.xz, s.xy);
       if (s.z > 0.0) {
-        float band = 1.0 - smoothstep(0.0, s.z * 0.14, abs(rho - s.z * 0.9));
-        float fill = (1.0 - smoothstep(s.z * 0.1, s.z, rho)) * 0.10;
+        // Width is radius-proportional but CAPPED: at the motion sensor's
+        // 45m envelope 14% is a 6m-wide painted stripe, obnoxious. Small
+        // rings keep the proportional width they were tuned with.
+        float bw = min(s.z * 0.14, 1.3);
+        float band = 1.0 - smoothstep(0.0, bw, abs(rho - s.z * 0.9));
+        // Angular dashes scaled so one dash is ~3m of arc at any radius
+        // (min 6 so tiny rings don't degenerate into noise): the envelope
+        // reads as a holographic scan zone instead of a painted decal,
+        // which is most of the intrusiveness fix - broken line, less paint.
+        float n = max(6.0, floor(s.z * 6.2831 / 3.0));
+        float ang = atan(wp.z - s.y, wp.x - s.x) / 6.2831 + 0.5;
+        float dash = step(fract(ang * n), 0.55);
+        band *= 0.35 + 0.65 * dash; // gaps dim, never fully vanish
+        // Fill was 0.10 across the whole disc - at 45m that alone is a
+        // terrain-sized stain. Near-zero; the edge is the information.
+        float fill = (1.0 - smoothstep(s.z * 0.1, s.z, rho)) * 0.025;
         g += fieldTint[i] * s.w * (band + fill);
       } else if (rho < -s.z) {
         float R = -s.z;
