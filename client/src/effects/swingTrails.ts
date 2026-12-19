@@ -104,6 +104,109 @@ export function swingArcView(scene: THREE.Scene, cam: THREE.Camera, color = 0x9F
   camSwipes.push({ r, cam, tilt, t: SWIPE_LIFE });
 }
 
+// ── Sword weapon trail (pilot, sword flavor only) ─────────────────────
+// The Soulcalibur approach: instead of a hand-tuned smear, record the
+// blade's base and tip every frame and rebuild the swept strip from the
+// history. The streak IS the edge's path, so it can't drift from the
+// swing - and it reverts by deleting this block plus the fire.ts call.
+// Self-contained on purpose: RibbonTrail's 0.5m distance-quantized
+// commits starve a ~0.5m viewmodel prop (1-2 samples per swing).
+
+const TRAIL_MAX = 14;      // ring depth (~0.23s of samples at 60fps)
+const TRAIL_LIFE = 0.3;    // seconds of history kept
+const TRAIL_CAPTURE = 0.5; // capture window - covers the whole swing
+const TRAIL_FADE = 0.12;   // opacity fade after capture stops
+// Blade endpoints in prop-local space: origin sits at the handle
+// centre, blade reaches -Z (sword-export contract).
+const TRAIL_BASE = new THREE.Vector3(0, 0, -0.1);
+const TRAIL_TIP = new THREE.Vector3(0, 0, -0.85);
+
+interface TrailSample { bx: number; by: number; bz: number; tx: number; ty: number; tz: number; t: number }
+interface SwordTrail {
+  prop: THREE.Object3D;
+  mesh: THREE.Mesh;
+  geo: THREE.BufferGeometry;
+  mat: THREE.MeshBasicMaterial;
+  samples: TrailSample[];
+  age: number;
+  fade: number; // -1 while capturing
+}
+const swordTrails: SwordTrail[] = [];
+const _tb = new THREE.Vector3();
+const _tt = new THREE.Vector3();
+
+/** Start a blade trail on a melee prop - call at swing press so the
+ *  whole arc (windup through follow-through) is captured. */
+export function swordTrailStart(scene: THREE.Scene, prop: THREE.Object3D): boolean {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(TRAIL_MAX * 2 * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // Max-size index buffer; drawRange trims to the live sample count.
+  const idx = new Uint16Array((TRAIL_MAX - 1) * 6);
+  for (let i = 0; i < TRAIL_MAX - 1; i += 1) {
+    const v = i * 2, o = i * 6;
+    idx[o] = v; idx[o + 1] = v + 1; idx[o + 2] = v + 3;
+    idx[o + 3] = v; idx[o + 4] = v + 3; idx[o + 5] = v + 2;
+  }
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x9F_D8_FF, transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 999;
+  scene.add(mesh);
+  swordTrails.push({ prop, mesh, geo, mat, samples: [], age: 0, fade: -1 });
+  return true;
+}
+
+function rebuildTrail(t: SwordTrail): void {
+  const n = t.samples.length;
+  const attr = t.geo.getAttribute('position') as THREE.BufferAttribute;
+  const arr = attr.array as Float32Array;
+  for (let i = 0; i < n; i += 1) {
+    const s = t.samples[i]!;
+    const o = i * 6;
+    arr[o] = s.bx; arr[o + 1] = s.by; arr[o + 2] = s.bz;
+    arr[o + 3] = s.tx; arr[o + 4] = s.ty; arr[o + 5] = s.tz;
+  }
+  attr.needsUpdate = true;
+  // Indexed geometry: drawRange counts indices, not vertices.
+  t.geo.setDrawRange(0, Math.max(0, (n - 1) * 6));
+  t.geo.computeBoundingSphere();
+}
+
+function drainSwordTrails(dt: number): void {
+  for (let i = swordTrails.length - 1; i >= 0; i -= 1) {
+    const t = swordTrails[i]!;
+    if (t.fade < 0) {
+      t.age += dt;
+      if (t.prop.visible) {
+        _tb.copy(TRAIL_BASE); t.prop.localToWorld(_tb);
+        _tt.copy(TRAIL_TIP); t.prop.localToWorld(_tt);
+        const s = t.samples;
+        s.push({ bx: _tb.x, by: _tb.y, bz: _tb.z, tx: _tt.x, ty: _tt.y, tz: _tt.z, t: t.age });
+        if (s.length > TRAIL_MAX) {s.shift();}
+        while (s.length > 1 && t.age - s[0]!.t > TRAIL_LIFE) {s.shift();}
+        rebuildTrail(t);
+      }
+      if (t.age >= TRAIL_CAPTURE || !t.prop.visible) {t.fade = TRAIL_FADE;}
+      continue;
+    }
+    t.fade -= dt;
+    t.mat.opacity = 0.8 * Math.max(0, t.fade / TRAIL_FADE);
+    if (t.fade <= 0) {
+      t.mesh.removeFromParent();
+      t.geo.dispose();
+      t.mat.dispose();
+      swordTrails.splice(i, 1);
+    }
+  }
+}
+
 /** Scene-teardown drain - these lists are module-global, so a scene
  *  rebuild mid-swipe would otherwise strand ribbons against the dead
  *  scene's batch (slots held until somebody noticed the frozen X). */
@@ -112,11 +215,18 @@ export function disposeSwings(): void {
   camSwipes.length = 0;
   for (const r of list) {r.dispose();}
   list.length = 0;
+  for (const t of swordTrails) {
+    t.mesh.removeFromParent();
+    t.geo.dispose();
+    t.mat.dispose();
+  }
+  swordTrails.length = 0;
 }
 
 /** Per-frame drain - cam swipes re-trace from their camera until their
  *  life expires, then join the fading list like every other ribbon. */
 export function updateSwings(dt: number, camera?: THREE.Camera): void {
+  drainSwordTrails(dt);
   const camPos = camera?.position;
   for (let i = camSwipes.length - 1; i >= 0; i -= 1) {
     const s = camSwipes[i]!;

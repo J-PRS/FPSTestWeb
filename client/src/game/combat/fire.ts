@@ -24,7 +24,7 @@ import {
 } from '../../core/config.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
-import { swingArcView } from '../../effects/swingTrails.js';
+import { swingArcView, swordTrailStart } from '../../effects/swingTrails.js';
 import { getWeaponStats, WeaponType, beltThrowCost, BELT_MAX, serverSimmed, payShotCost, spendAmmo, jitter01, coneDir, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { chamberedEligible, projectileInherit } from '../../../../shared/perks.js';
 import { classCanFire } from '../../../../shared/botClasses.js';
@@ -587,6 +587,15 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   if (vm) {syncMeleeProp(vm.hammerGroup, player.appliedMeleeFlavor);}
   vm?.swing(landed, player.appliedMeleeFlavor); // landed = connect dwell - the head stops on them
   const mirrored = vm?.swingMirrored ?? false;
+  const flavor = player.appliedMeleeFlavor;
+  // Sword pilot: the blade trail samples the prop's real edge path -
+  // started at press so the whole swing arc is captured. Falls back to
+  // the smear below if the prop isn't loaded yet.
+  let swordTrailed = false;
+  if (flavor === 'sword' && vm) {
+    const prop = vm.hammerGroup.children.find((c): boolean => c.name === 'melee-sword' && c.visible);
+    if (prop) {swordTrailed = swordTrailStart(deps.lazyScene(), prop);}
+  }
   const swingTimes = meleeSwingTimes(player.appliedMeleeFlavor);
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
   // the smear appearing a frame after the keypress read as a white flash
@@ -599,15 +608,18 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     // The smear leans with the chop - mirrored backswing, mirrored tilt.
     // The maul smashes down, not across: a steeper, wider, duller streak
     // reads as a blunt impact instead of a blade's bright slash.
-    const flavor = player.appliedMeleeFlavor;
     const maul = flavor === 'maul';
     // The sword's edge is a thin line, so its streak is too - the default
     // 0.42 band read as a blunt slab on a blade.
     const width: Partial<Record<string, number>> = { maul: 0.6, sword: 0.18 };
-    swingArcView(deps.lazyScene(), deps.lazyCamera(),
-      maul ? 0xC9_BB_9E : 0x9F_D8_FF,
-      (mirrored ? -1 : 1) * (maul ? 1.15 : 0.65),
-      width[flavor] ?? 0.42);
+    // The sword pilot draws its own blade trail from the prop's edge
+    // path; the smear is the fallback when the prop wasn't loaded.
+    if (!swordTrailed) {
+      swingArcView(deps.lazyScene(), deps.lazyCamera(),
+        maul ? 0xC9_BB_9E : 0x9F_D8_FF,
+        (mirrored ? -1 : 1) * (maul ? 1.15 : 0.65),
+        width[flavor] ?? 0.42);
+    }
   }, swingTimes.strike * 1000);
   window.setTimeout((): void => {
     const at = landed ? hitAt[0]! : (groundHit ?? fxPos);
