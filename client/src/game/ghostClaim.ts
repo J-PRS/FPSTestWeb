@@ -50,3 +50,12 @@ export function noteGhostClaim(id: string, x: number, y: number, z: number, dire
     }
   }
 }
+/** Exact evidence has one causal job: prove the hit until authority
+ *  answers. Once the matching hit edge lands, further retransmission is
+ *  pure victim-death/noise traffic, not redundancy. */
+export function consumeGhostClaim(id: string, shot: string): boolean {
+  const i = ghostClaims.findIndex((c): boolean => c.id === id && c.shot === shot);
+  if (i === -1) {return false;}
+  ghostClaims.splice(i, 1);
+  return true;
+}

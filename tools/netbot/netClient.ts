@@ -212,6 +212,8 @@ export class NetClient {
 
   closed = false;
   closeInfo = '';
+  /** Authoritative confirmation for one of this client's shots. */
+  onHitConfirm: ((targetId: string, shotId?: string) => void) | null = null;
   private lastTickAt = 0;
   private lastAcceptedTickAt = 0;
 
@@ -709,7 +711,7 @@ export class NetClient {
         }
         this.logEv(`hit tgt=${m.targetId} by=${m.shooterId} dmg=${m.damage} hp=${m.health} seq=${m.seq ?? '-'}`);
         if (m.targetId === this.id) { this.tel.hitsTaken++; this.self.health = m.health; this.lastAttacker = { at: Date.now(), shooterId: m.shooterId }; }
-        if (m.shooterId === this.id) {this.tel.hitsDealt++;}
+        if (m.shooterId === this.id) {this.tel.hitsDealt++; this.onHitConfirm?.(m.targetId, m.shotId);}
         const e = this.roster.get(m.targetId);
         if (e) {e.health = m.health;}
         break;

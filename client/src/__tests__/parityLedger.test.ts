@@ -7,6 +7,7 @@ import {
   noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx, bindVictimProbe, victimhitBlastExcess,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
+import { ghostClaims, noteGhostClaim } from '../game/ghostClaim.js';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
 import * as THREE from 'three';
 
@@ -96,6 +97,18 @@ describe('damage echo ledger', (): void => {
     confirmDamageEcho(v, 'sh2');
     confirmDamageEcho(v);
     expect(hasPendingEcho(v)).toBe(false);
+  });
+
+  it('an authoritative exact-hit confirm retires exact paint evidence', (): void => {
+    voidPendingEchoes();
+    ghostClaims.length = 0;
+    const v = vid();
+    noteGhostClaim(v, 1, 2, 3, true, 'exact-retire');
+    expect(ghostClaims.some((c): boolean => c.id === v && c.shot === 'exact-retire')).toBe(true);
+    confirmDamageEcho(v, 'exact-retire');
+    expect(ghostClaims.some((c): boolean => c.id === v && c.shot === 'exact-retire')).toBe(false);
+    ghostClaims.length = 0;
+    voidPendingEchoes();
   });
 
   it('shot-aware confirm prefers the matching stamp among same-victim echoes', (): void => {

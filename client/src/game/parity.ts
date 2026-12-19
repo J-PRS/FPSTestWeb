@@ -9,7 +9,7 @@
 
 import { glitch, registerDiag } from '../core/fxDiag.js';
 import { shellObsLines } from '../projectiles/shellObs.js';
-import { paintCensus } from './ghostClaim.js';
+import { consumeGhostClaim, paintCensus } from './ghostClaim.js';
 import { vitalsDropStats } from './net/vitals.js';
 import { ChildLogger } from '../core/Logger.js';
 import { WEAPONS, WeaponType, serverSimmed } from '../../../shared/weapons.js';
@@ -581,6 +581,7 @@ function rememberPreconfirm(victim: string, shotId: string | null | undefined, l
 }
 
 export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string, wt?: number): void {
+  if (shotId != null) {consumeGhostClaim(victim, shotId);}
   emitConfirmProbe(victim, shotId, lane);
   ringHitvis({ kind: 'confirm', victim, shotId, lane, pending: dmgEchoes.filter((e): boolean => e.victim === victim).length });
   sampleVictimProbe(victim);

@@ -69,6 +69,11 @@ export class NetBot {
     // MoveSim must take the same dv or every blast is a ~60m divergence.
     // Same math as combatBlast.shove / client playerImpulse.applyKnockback.
     nc.onKnockback = (pos, force, pull) => this.takeShove(pos, force, pull);
+    nc.onHitConfirm = (targetId, shotId) => {
+      if (shotId === undefined) {return;}
+      const i = this.paintClaims.findIndex((c): boolean => c.id === targetId && c.shot === shotId);
+      if (i >= 0) {this.paintClaims.splice(i, 1);}
+    };
     if (opts.hopEveryMs) {
       this.hopTimer = setInterval(() => {
         // Hold fire for the jitter window first, THEN send the switch - 
