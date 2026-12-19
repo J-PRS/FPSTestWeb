@@ -6,6 +6,7 @@ type TestNm = Pick<NetworkManager, 'sendPosition'> & {
   sendBinary(data: Uint8Array): void;
   sendSideChannels(now: number): void;
   sweepLedgers(now: number): void;
+  ws?: { sendReliableBinary?(data: Uint8Array): boolean; connected(): boolean };
 };
 
 const stillArgs = (): [
@@ -42,6 +43,32 @@ describe('painted-hit claim uplink', (): void => {
       expect(nm.sendPosition(pos, rot, vel, aim, nextClaim)).toBe(true);
       expect(nextClaim.sent).toBe(1);
       expect(sent).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dual-paths every transmission of exact paint evidence onto the reliable lane', (): void => {
+    vi.useFakeTimers();
+    try {
+      const nm = new NetworkManager() as unknown as TestNm;
+      let unreliable = 0;
+      let reliable = 0;
+      nm.isConnected = (): boolean => true;
+      nm.sendBinary = (): void => { unreliable += 1; };
+      nm.sendSideChannels = (): void => { return; };
+      nm.sweepLedgers = (): void => { return; };
+      nm.ws = { connected: (): boolean => true, sendReliableBinary: (): boolean => { reliable += 1; return true; } };
+      const [pos, rot, vel] = stillArgs();
+      const aim = { wid: 2, x: 4, y: 5, z: 6, shot: 'pull-1', d: 1 };
+      const claim = { sent: 0 };
+      expect(nm.sendPosition(pos, rot, vel, aim, claim)).toBe(true);
+      expect(unreliable).toBe(1);
+      expect(reliable).toBe(1);
+      vi.advanceTimersByTime(50);
+      expect(nm.sendPosition(pos, rot, vel, aim, claim)).toBe(true);
+      expect(unreliable).toBe(2);
+      expect(reliable).toBe(2); // every redundant report keeps ordered delivery
     } finally {
       vi.useRealTimers();
     }

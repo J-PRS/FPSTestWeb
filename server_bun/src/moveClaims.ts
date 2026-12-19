@@ -66,14 +66,20 @@ export class MoveClaims {
 
   handlePosition(playerId: string, msg: Extract<ClientMessage, { type: 'position' }>): void {
     const player = this.h.playerManager.getPlayer(playerId);
-    if (!player || player.isDead) {return;}
+    if (!player) {return;}
 
     const now = wallNow();
     // Liveness stamps on ANY well-formed report - a seq-regressed or
     // plausibility-rejected client is still connected; gating lastSeen
     // inside the judge gates idle-reaps an actively-talking player.
-    player.lastSeen = now;
-    player.lastClaimAt = now;
+    if (!player.isDead) {player.lastSeen = now; player.lastClaimAt = now;}
+    // Shot-exact paint evidence is causal one-shot truth riding a position
+    // carrier; unlike movement state it does not go stale when a newer frame
+    // wins, and a shooter trading death before the report arrives does not
+    // erase what their screen already painted. Unlabeled crosshair aim stays
+    // behind the seq gate because it is state-like presence evidence.
+    if (msg.aim?.shot !== undefined) {this.noteGhost(playerId, player, msg.aim, now);}
+    if (player.isDead) {return;} // corpse movement/input is noise; only the causal evidence above survives
     // Seq-stale stragglers die here, before they can measure. The
     // echo-loop primer: a position frame emitted just before death
     // lands AFTER the respawn reseat (lastSeq survives respawn by
@@ -129,7 +135,7 @@ export class MoveClaims {
     // inputMove events the client had consumed when it took this snapshot.
     // msg.ping is the client's own RTT measure riding this frame - the
     // judge credits it as link-transit staleness (see moveJudge).
-    if (msg.aim !== undefined) {this.noteGhost(playerId, player, msg.aim, now);}
+    if (msg.aim !== undefined && msg.aim.shot === undefined) {this.noteGhost(playerId, player, msg.aim, now);}
   }
 
   /** Drawn-ghost report: the shooter's rendered position of the remote

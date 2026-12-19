@@ -10,6 +10,9 @@ import type { TransportKind } from '../../../shared/protocol.js';
 export interface GameTransport {
   connect(url?: string): void;
   send(data: string | Uint8Array): boolean;
+  /** Ordered/reliable copy of one binary frame when the tier has separate
+   *  lanes. Optional: WS is already reliable and P2P has no richer seam. */
+  sendReliableBinary?(data: Uint8Array): boolean;
   connected(): boolean;
   disconnect(): void;
   /** Which netcode-v2 tier this transport is - reported in the join so

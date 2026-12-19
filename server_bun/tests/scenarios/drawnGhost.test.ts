@@ -46,6 +46,51 @@ describe('scenario: drawn-ghost aim report', () => {
     expect(room.players.getPlayer('sh')?.aimGhosts?.get('vic')?.z).toBe(4);
   });
 
+  it('unlabeled crosshair evidence still loses to the position seq gate', () => {
+    const { room, sh } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const report = (seq: number, z: number): void => {
+      room.messages.moves.handlePosition('sh', {
+        type: 'position',
+        position: Object.assign({}, sh), rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+        seq, aim: { wid: 7, x: 0, y: 31, z },
+      });
+    };
+    report(2, 4);
+    report(1, 8);
+    expect(room.players.getPlayer('sh')?.aimGhosts?.get('vic')?.z).toBe(4);
+  });
+
+  it('exact paint evidence survives the shooter dying before the report arrives', () => {
+    const { room, sh } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.players.getPlayer('sh')!.isDead = true;
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: Object.assign({}, sh), rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: 0, y: 31, z: 4, shot: 'shotTrade' },
+    });
+    expect(room.players.getPlayer('sh')?.aimGhostShots?.get('vic|shotTrade')?.z).toBe(4);
+  });
+
+  it('exact paint evidence survives a seq-stale position carrier', () => {
+    const { room, sh } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const report = (seq: number, aim?: { wid: number; x: number; y: number; z: number; shot: string }): void => {
+      room.messages.moves.handlePosition('sh', {
+        type: 'position',
+        position: Object.assign({}, sh), rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+        seq, ...(aim === undefined ? {} : { aim }),
+      });
+    };
+    report(2);
+    report(1, { wid: 7, x: 0, y: 31, z: 4, shot: 'shotStale' });
+    expect(room.players.getPlayer('sh')?.aimGhostShots?.get('vic|shotStale')?.z).toBe(4);
+  });
+
   it('re-reporting a shot refreshes its eviction recency at the cap', () => {
     const { room, sh } = pair();
     room.wireIds.set('vic', 7);

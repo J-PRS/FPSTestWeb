@@ -1357,15 +1357,28 @@ this.sendDrops += 1;
     // Binary frame: 30B instead of ~140B JSON. Server decodes on the wire
     // hot path; the message still passes through the same validation.
     const held = this.inputs.held();
-    this.sendBinary(encodePosition(position, rotation, velocity, seq, this.telemetry.ping, {
+    const frame = encodePosition(position, rotation, velocity, seq, this.telemetry.ping, {
       inputSeq: this.inputs.seq,
       input: held ? { forward: held.forward, right: held.right, jump: held.jump, ski: held.ski, jet: held.jet ?? 0, sprint: held.sprint ?? 0 } : undefined,
       aim,
-    }));
+    });
+    this.sendBinary(frame);
+    this.echoPaintEvidence(frame, paintClaim);
 
     this.sendSideChannels(now);
     if (paintClaim !== undefined) {paintClaim.sent = (paintClaim.sent ?? 0) + 1;}
     return true;
+  }
+
+  /** Painted-hit proof is causal one-shot evidence wearing a volatile
+   *  position frame. Every redundant report also carries one ordered-lane
+   *  copy: if a datagram copy is lost the reliable duplicate still carries
+   *  the same seq/aim, and if both arrive the server's seq gate makes it a
+   *  movement no-op while the idempotent exact-paint table keeps the proof. */
+  private echoPaintEvidence(frame: Uint8Array, paintClaim: { sent?: number } | undefined): void {
+    if (paintClaim !== undefined && this.ws?.sendReliableBinary?.(frame) === true) {
+      this.txBytes += frame.length;
+    }
   }
 
   /** Parked-player test for the still-throttle: pos drift <5cm, speed

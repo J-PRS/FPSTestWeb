@@ -344,6 +344,18 @@ export class WebTransportGameTransport implements GameTransport {
     return this.writeBinStream(data) || this.writeDatagram(data);
   }
 
+  /** Evidence copy that must survive datagram loss. Prefer the raw binary
+   *  stream; older servers still accept the base64 binary envelope on the
+   *  reliable JSON stream, so the guarantee does not depend on caps.binLane. */
+  sendReliableBinary(data: Uint8Array): boolean {
+    if (!this.open) {return false;}
+    if (this.writeBinStream(data)) {return true;}
+    const payload = `{"type":"bin","d":"${btoa(Array.from(data, (b): string => String.fromCharCode(b)).join(''))}"}`;
+    if (!this.writer) {return false;}
+    this.flushDatagram(payload);
+    return true;
+  }
+
   send(data: string | Uint8Array): boolean {
     // The tier transport flushes its parked join via send() right after
     // t.connect() - before wt.ready resolves. Returning false DROPS it:
