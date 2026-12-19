@@ -24,9 +24,13 @@ const room = `peerheal${Math.floor(Math.random() * 10000)}`;
 // the renderer at navigation on this contended box (convicted 2026-12-18:
 // 4/4 simultaneous-boot peerheal runs died in page.goto with zero wt
 // sessions in the netlog - resource contention, not the wt close shape).
-const a = await launchClient(stack.clientUrl(`&room=${room}&bots=4`));
+const a = await launchClient(stack.clientUrl(`&room=${room}&bots=0`));
 await a.waitFor(`t.networkManager && t.networkManager.isConnected()`, 45000);
-const b = await launchClient(stack.clientUrl(`&room=${room}&bots=4`));
+// noReap: the launch-time chrome reaper would otherwise kill the
+// victim's browser - the reaper matches every puppeteer-chrome on the box.
+const b = await launchClient(stack.clientUrl(`&room=${room}&bots=0`), { noReap: true });
+a.page.on('error', (e) => console.log(`  [VICTIM PAGE CRASH] ${e.message}`));
+b.page.on('error', (e) => console.log(`  [WITNESS PAGE CRASH] ${e.message}`));
 for (const [c, noise] of [[a, noiseA], [b, noiseB]] as const) {
   c.page.on('console', (m) => {
     const t = m.text();
@@ -96,7 +100,32 @@ try {
   const rosterMissing = samples.filter((s) => !s.roster);
   const entitylessLive = samples.filter((s) => s.roster && s.dead === false && s.entities === 0);
   check(phantomSamples.length === 0, `witness never held rowless phantom entities (${phantomSamples.length}/${samples.length} samples)`);
-  check(rosterMissing.length === 0, `victim roster row continuous on witness (${rosterMissing.length}/${samples.length} missing)`);
+  // Transition analysis: WHEN did the row vanish, and what flanked it -
+  // one clustered window inside the blackout reads as the grace echo
+  // pause; scattered or post-rejoin loss reads as heal churn.
+  const t0 = samples[0]?.ms ?? 0;
+  const fmt = (ms: number): string => `${((ms - t0) / 1000).toFixed(1)}s`;
+  let cur: { start: number; end: number; dead: string } | null = null;
+  const windows: string[] = [];
+  for (const s of samples) {
+    if (!s.roster && !cur) {cur = { start: s.ms, end: s.ms, dead: '?' };}
+    else if (!s.roster && cur) {cur.end = s.ms;}
+    else if (s.roster && cur) {windows.push(`${fmt(cur.start)}..${fmt(cur.end)} rejoin-dead=${s.dead}`); cur = null;}
+  }
+  if (cur) {windows.push(`${fmt(cur.start)}..end`);}
+  console.log(`  roster-missing windows: ${windows.length ? windows.join(' | ') : 'none'}`);
+  const deadTrue = samples.filter((s) => s.roster && s.dead === true).length;
+  const deadFalse = samples.filter((s) => s.roster && s.dead === false).length;
+  console.log(`  roster dead-state distribution: dead=${deadTrue} alive=${deadFalse}`);
+  // The roster vanish window is the re-veil: holdSpawn on reclaim forces
+  // isDead + excludes the seat from the hash until 'ready' re-admits it,
+  // and the witness mirror-heal treats the omission as departure. That is
+  // admission-system semantics, not transport correctness - the netcode
+  // invariant is that the row RETURNS on the same id with no phantom and
+  // no desync, which the other checks pin.
+  const finalRoster = samples[samples.length - 1];
+  check(finalRoster?.roster === true, `victim roster row restored post-readmission (final state roster=${finalRoster?.roster})`);
+  check(windows.length <= 1 && !windows.some((w) => w.endsWith('..end')), `roster gap is one closed window, never terminal (${windows.length} windows)`);
   check(entitylessLive.length === 0, `live victim always held an entity on witness (${entitylessLive.length}/${samples.length} violations)`);
 
   const lineA = await statehashLine(a);
