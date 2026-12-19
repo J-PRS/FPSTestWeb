@@ -18,15 +18,20 @@ export interface MeleeFlavorRow {
   /** Cone half-angle cosine - tighter arcs read as higher numbers. */
   arcDot: number;
   knockback: number;
+  /** Backstab multiplier on the connect's damage - 1 means the pick has
+   *  no behind-the-back bonus. */
+  backstabMult: number;
 }
 
 export const MELEE_FLAVORS: Record<MeleeFlavor, MeleeFlavorRow> = {
   // The baseline swing - mid rate, mid reach, big knockback shove.
   // Numbers are the live WeaponType.Melee row, unchanged.
-  mace: { label: 'Mace', damage: 100, interval: 0.5, reach: 3.2, arcDot: 0.55, knockback: 40 },
-  // The spam wish: double-time chain, weak hits, short tight arc.
-  // Proof variant for the flavor system (spec launch flavor 2).
-  dagger: { label: 'Dagger', damage: 35, interval: 0.25, reach: 2.2, arcDot: 0.7, knockback: 15 },
+  mace: { label: 'Mace', damage: 100, interval: 0.5, reach: 3.2, arcDot: 0.55, knockback: 40, backstabMult: 1 },
+  // The opportunist: double-time chain, modest hits, short tight
+  // arc, and the x3 backstab - the cloak+shank build's whole identity.
+  // 50 base (melee is single-connect moments, not dps races); x3 backstab
+  // because the setup is genuinely hard to reach AND capitalize.
+  dagger: { label: 'Dagger', damage: 50, interval: 0.25, reach: 2.2, arcDot: 0.7, knockback: 15, backstabMult: 3 },
 };
 
 export const MELEE_FLAVOR_ORDER: readonly MeleeFlavor[] = ['mace', 'dagger'];

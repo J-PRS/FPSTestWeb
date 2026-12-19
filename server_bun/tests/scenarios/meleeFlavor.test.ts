@@ -83,6 +83,54 @@ describe('scenario: melee flavors', () => {
     expect(daggerPay).toBeLessThan(macePay);
   });
 
+  it('dagger backstab pays the x3 row on a victim facing away', () => {
+    const room = mkRoom({ bots: 2 });
+    const [a, b] = twoPlayers(room);
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    room.players.getPlayer(a.id)!.meleeFlavor = 'dagger';
+    const pb = room.players.getPlayer(b.id)!;
+    // Same geometry both ways: the only variable is the victim's facing.
+    // Attacker sits at origin, victim at +x - facing away is forward +x
+    // (yaw = pi/2), facing the attacker is forward -x (yaw = -pi/2).
+    pb.rotation.yaw = -Math.PI / 2; // facing the attacker - front hit
+    const hp = b.health;
+    swing(room, a.id);
+    const frontPay = hp - b.health;
+    expect(frontPay).toBeGreaterThan(0);
+    b.health = hp;
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2); // pin propagation into the rewind journals (harness rule)
+    pb.rotation.yaw = Math.PI / 2; // now facing away - the backstab
+    swing(room, a.id);
+    const backPay = hp - b.health;
+    // The x3 row lands exactly (13 -> 39 at this geometry); the band
+    // tolerates integer soak rounding, not a different multiplier.
+    expect(backPay).toBeGreaterThanOrEqual(frontPay * 2.5);
+    expect(backPay).toBeLessThanOrEqual(frontPay * 3.5);
+    // The mace pick carries no behind-the-back bonus: facing away pays
+    // the same as facing toward at identical geometry.
+    room.players.getPlayer(a.id)!.meleeFlavor = 'mace';
+    pb.rotation.yaw = Math.PI / 2;
+    const hp2 = b.health;
+    b.health = hp;
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2);
+    swing(room, a.id);
+    const maceBackPay = hp - b.health;
+    pb.rotation.yaw = -Math.PI / 2;
+    b.health = hp;
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2);
+    swing(room, a.id);
+    const maceFrontPay = hp - b.health;
+    expect(Math.abs(maceBackPay - maceFrontPay)).toBeLessThanOrEqual(1);
+    expect(hp2).toBeGreaterThan(0);
+  });
+
   it('tighter dagger arc whiffs off-axis where the mace cone connects', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);

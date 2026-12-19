@@ -126,7 +126,7 @@ export class AoeClaims {
       this.h.reject(playerId, 'AOE', `melee ${dist.toFixed(0)}m from player`, undefined, msg.weaponType);
       return;
     }
-    this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, fstats, { weapon: msg.weaponType, dir: msg.dir, arcDot: f.arcDot });
+    this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, fstats, { weapon: msg.weaponType, dir: msg.dir, arcDot: f.arcDot, backstab: f.backstabMult });
   }
 
   /** Slam is a skill, not a projectile - the blast must land where the

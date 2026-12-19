@@ -54,6 +54,8 @@ interface BlastCtx {
   /** Flavor-specific cone width (melee picker) - absent reads the shared
    *  MELEE_ARC_DOT default, which is the mace row exactly. */
   arcDot?: number;
+  /** Melee backstab multiplier (flavor row) - absent/1 = no bonus. */
+  backstab?: number;
   /** Victim a shaped charge is physically glued to (victim-stuck shells):
    *  the stick IS the contact confirmation, so the host measures at live
    *  truth - rewind/ghost divergence is irrelevant for a blast going off
@@ -122,7 +124,7 @@ export class BlastRunner {
     return renderLagBoundOf(this.h.deps.transitOf, this.h.deps.transitVarOf, playerId);
   }
 
-  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number } = {}): void {
+  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number; backstab?: number } = {}): void {
     const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
@@ -194,7 +196,7 @@ export class BlastRunner {
   /** The blast adjudication context: lag-comp inputs, perk-modified
    *  envelope, banded base damage. One build per blast - every sweep
    *  (splash/plating/heals/emp) reads the same frozen numbers. */
-  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number }): BlastCtx {
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number; backstab?: number }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
@@ -213,7 +215,7 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir, stuckVictim: opts.stuckVictim, arcDot: opts.arcDot,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir, stuckVictim: opts.stuckVictim, arcDot: opts.arcDot, backstab: opts.backstab,
     };
   }
 
@@ -442,9 +444,25 @@ export class BlastRunner {
 
     // shared/combat.ts - same formula the client predicts with; beam ticks
     // pass a flat figure (the ramp already IS the falloff)
-    const damage = directDmg ?? aoeDamage(ctx.baseDamage, dist, ctx.radius, ctx.scales);
+    let damage = directDmg ?? aoeDamage(ctx.baseDamage, dist, ctx.radius, ctx.scales);
+    damage *= this.backstabMult(ctx, targetId, target, tpos);
 
     this.splashPay(ctx, targetId, target, { tpos, dist, offset: { x: tdx, y: tdy, z: tdz }, impulseMag, gd, protectedTarget, shoveOnly, damage });
+  }
+
+  /** Melee backstab: the victim's facing (server truth - rotation.yaw,
+   *  forward = (sin, cos)) points AWAY from the attacker, so the swing
+   *  lands on their back. XZ-plane dot only: melee is a ground-plane
+   *  weapon. */
+  private backstabMult(ctx: BlastCtx, targetId: string, target: PlayerState, tpos: Vec3): number {
+    const mult = ctx.backstab;
+    if (mult === undefined || mult <= 1 || targetId === ctx.shooterId) {return 1;}
+    const yaw = target.rotation?.yaw ?? 0;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const rx = ctx.pos.x - tpos.x, rz = ctx.pos.z - tpos.z;
+    const rl = Math.hypot(rx, rz);
+    if (rl < 0.01) {return 1;}
+    return (fx * rx + fz * rz) / rl < 0 ? mult : 1;
   }
 
   /** The owed-payment tail of splashOne: displacement wire echo,
