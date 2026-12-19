@@ -94,6 +94,41 @@ describe('RoomProjectiles', () => {
     }
   });
 
+  it('a victim contact earlier in the step beats terrain behind them', () => {
+    const berm: Heightfield = { size: 64, data: new Uint8Array(64 * 64).fill(60), stride: 1, worldScale: 64 };
+    for (let z = 0; z < 64; z += 1) {
+      for (let x = 10; x < 31; x += 1) {berm.data[z * 64 + x] = 200;}
+    }
+    const room = new Room('tb', berm, '', resolveMapSpec({ mode: 'dm' }));
+    const shooter = room.players.addPlayer('BOT-VEKTOR-01'); shooter.isBot = true;
+    const target = room.players.addPlayer('human');
+    shooter.protectedUntil = simMs(0); target.protectedUntil = simMs(0);
+    const eye = hmHeight(berm, 0, 0) + CLASS_STATS.medium.eyeHeight;
+    shooter.position = { x: 0, y: eye, z: 0 };
+    target.position = { x: 5, y: hmHeight(berm, 5, 0) + CLASS_STATS.medium.eyeHeight, z: 0 };
+    room.projectiles.spawn(shooter.id, WeaponType.Chaingun,
+      { x: 0, y: hmHeight(berm, 0, 0) + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    room.projectiles.tick(0.05);
+    expect(target.health).toBeLessThan(target.maxHealth);
+  });
+
+  it('terrain earlier in the step still blocks a victim behind it', () => {
+    const berm: Heightfield = { size: 64, data: new Uint8Array(64 * 64).fill(60), stride: 1, worldScale: 64 };
+    for (let z = 0; z < 64; z += 1) {
+      for (let x = 10; x < 31; x += 1) {berm.data[z * 64 + x] = 200;}
+    }
+    const room = new Room('tb2', berm, '', resolveMapSpec({ mode: 'dm' }));
+    const shooter = room.players.addPlayer('BOT-VEKTOR-01'); shooter.isBot = true;
+    const target = room.players.addPlayer('human');
+    shooter.protectedUntil = simMs(0); target.protectedUntil = simMs(0);
+    shooter.position = { x: 0, y: hmHeight(berm, 0, 0) + CLASS_STATS.medium.eyeHeight, z: 0 };
+    target.position = { x: 8, y: hmHeight(berm, 8, 0) + CLASS_STATS.medium.eyeHeight, z: 0 };
+    room.projectiles.spawn(shooter.id, WeaponType.Chaingun,
+      { x: 0, y: hmHeight(berm, 0, 0) + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    room.projectiles.tick(0.05);
+    expect(target.health).toBe(target.maxHealth);
+  });
+
   it('a growing wake envelope does not pay a crossing before that radius exists', () => {
     const { room, shooter, target } = arena();
     shooter.position = { x: -6.25, y: EYE, z: 0 };

@@ -58,6 +58,60 @@ interface Sweep {
    *  tick further back than the FF remainder alone. Normal in-tick steps
    *  leave this zero because their endpoint is already the record epoch. */
   epochBaseBackMs?: number;
+  /** Terminal world contact inside this swept step; body contacts later
+   *  than this fraction are unreachable because the shell already died. */
+  tMax?: number;
+}
+
+type WorldScan = {
+  terrainHit: Vec3 | null;
+  terrainT?: number;
+  terrainScanned: boolean;
+  hardHit: { x: number; y: number; z: number; t: number } | null;
+  shieldT: number | null;
+  worldT?: number;
+};
+
+type WorldContactCtx = {
+  r: ContactHost;
+  proj: LiveProj;
+  stats: ReturnType<typeof getWeaponStats>;
+  from: Vec3;
+  dt: number;
+  epoch: ContactEpochNormalized;
+  scan: WorldScan;
+};
+
+type SolidHit = NonNullable<ReturnType<typeof segSolidHit>>;
+
+function terrainScan(r: ContactHost, proj: LiveProj, from: Vec3): { hit: Vec3 | null; t?: number; scanned: boolean } {
+  if (!r.field || proj.p.age < proj.terrainAt) {return { hit: null, scanned: false };}
+  const hit = segFieldHit(from, proj.p.pos, r.field);
+  return { hit, scanned: true, ...(hit ? { t: segPointT(from, proj.p.pos, hit) } : {}) };
+}
+
+function hardScan(r: ContactHost, proj: LiveProj, from: Vec3): SolidHit | null {
+  const to = proj.p.pos;
+  const sh = r.solids.length > 0 ? segSolidHit(from, to, r.solids, r.solidIndex ?? undefined, proj.ownerTeam) : null;
+  const dyn = r.room.deployables?.hullCols;
+  const dh = dyn?.length ? segSolidHit(from, to, dyn, undefined, proj.ownerTeam) : null;
+  return dh && (!sh || dh.t < sh.t) ? dh : sh;
+}
+
+function earliestT(ts: (number | undefined)[]): number | undefined {
+  let best: number | undefined;
+  for (const t of ts) {
+    if (t !== undefined && (best === undefined || t < best)) {best = t;}
+  }
+  return best;
+}
+
+function scanWorld(r: ContactHost, proj: LiveProj, from: Vec3): WorldScan {
+  const terrain = terrainScan(r, proj, from);
+  const hardHit = hardScan(r, proj, from);
+  const shieldT = r.room.deployables?.shieldBlock(from, proj.p.pos, proj.ownerId) ?? null;
+  const worldT = earliestT([terrain.t, hardHit?.t, shieldT ?? undefined]);
+  return { terrainHit: terrain.hit, terrainT: terrain.t, terrainScanned: terrain.scanned, hardHit, shieldT, worldT };
 }
 
 /** Rewind a body to where it sat on the shell-owner's screen: ghost =
@@ -405,7 +459,13 @@ function bodySweep(cx: Sweep): boolean {
       const raw = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, age));
       return stats.bodyRadius + Math.max(0, raw - stats.bodyRadius) * scale + cap.radius;
     };
-    const strictHitT = sweptBodyContactT(from, p.pos, pc0, pc, cap, radiusAt);
+    // Tick-end radius is the upper bound: a pair outside even that
+    // envelope cannot contact at any earlier smaller radius, so the
+    // first-contact solve only runs for near misses.
+    let strictHitT = pd <= treach + cap.radius
+      ? sweptBodyContactT(from, p.pos, pc0, pc, cap, radiusAt)
+      : undefined;
+    if (strictHitT !== undefined && cx.tMax !== undefined && strictHitT > cx.tMax) {strictHitT = undefined;}
     // wt49 live-play census: the hornet victim-stick drought. bodyTry
     // is the only door to attach() - count how close hornet shells ever
     // GET, so a zero attachV reads as 'shells never near victims' (birth
@@ -914,29 +974,56 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
   }
 
 
+function bodySweepLive(stats: ReturnType<typeof getWeaponStats>, age: number): boolean {
+  const bodyArm = stats?.bodyArmTime ?? stats?.armTime;
+  return stats?.fuseOnly !== true && (bodyArm === undefined || age >= bodyArm);
+}
+
+/** Give victims the terminal contact they earned before the world lane
+ *  consumes the shell. Painted/evidence lanes remain inside bodyTry's
+ *  usual validation; this only arbitrates strict-contact ordering. */
+function bodyBeforeWorld(cx: WorldContactCtx): boolean {
+  const { r, proj, stats, from, dt, epoch, scan } = cx;
+  if (scan.worldT === undefined || !bodySweepLive(stats, proj.p.age)) {return false;}
+  const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, proj.p.age));
+  const owner = r.room.players.getPlayer(proj.ownerId);
+  return bodySweep({r, proj, stats, from, reach, dt, owner, ffExtraBackMs: epoch.ffExtraBackMs, epochBaseBackMs: epoch.terminalBaseBackMs, tMax: scan.worldT});
+}
+
+function scannedTerrainContact(cx: WorldContactCtx): boolean {
+  return cx.scan.terrainScanned && terrainContact(cx, cx.scan.terrainHit);
+}
+
+function worldContact(cx: WorldContactCtx): boolean {
+  const {scan} = cx;
+  const terrainFirst = scan.terrainT !== undefined
+    && scan.terrainT <= (scan.hardHit?.t ?? Infinity)
+    && scan.terrainT <= (scan.shieldT ?? Infinity);
+  if (terrainFirst && scannedTerrainContact(cx)) {return true;}
+  // Deployable hulls contest the wall lane: earliest contact wins, so
+  // a generator body-blocks a shot meant for the vault wall behind it.
+  if (hardContact(cx)) {return true;}
+  return !terrainFirst && scannedTerrainContact(cx);
+}
+
 export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpoch = {}): boolean {
     const epochN = { ffExtraBackMs: epoch.ffExtraBackMs ?? 0, terminalBaseBackMs: epoch.terminalBaseBackMs ?? 0 };
     const {p} = proj;
-    // Server shells pop on first contact; the client's own bounce arc
-    // diverges cosmetically, never in damage outcome.
-    if (r.field && p.age >= proj.terrainAt && terrainContact(r, proj, stats, from, dt, epochN)) {return true;}
-    // Wall sweep before the player check - a shell that clips a face
-    // detonates there instead of phasing through to someone inside.
-    // Deployable hulls contest the same lane: earliest contact wins, so
-    // a generator body-blocks a shot meant for the vault wall behind it.
-    if (hardContact(r, proj, stats, from, dt, epochN)) {return true;}
+    const scan = scanWorld(r, proj, from);
+    const worldCx: WorldContactCtx = { r, proj, stats, from, dt, epoch: epochN, scan };
+    // First contact wins across lanes; the old terrain-first sequence
+    // deleted victims standing in front of dirt behind them.
+    if (bodyBeforeWorld(worldCx) || worldContact(worldCx)) {return true;}
     // Fuse-only carriers (MRV, ClusterBomb) BOUNCE off bodies instead of
     // phasing: a thunk keeps cooking and pops wherever it lands. Contact
     // pops would make the timed airburst a strictly-better mortar - so
-    // the body reflects the shell, once per body. Terrain, walls, and
-    // domes above already stopped it; no damage sweep at all.
+    // the body reflects the shell, once per body.
     if (stats.fuseOnly) {fuseBounce(r, proj, stats, from); return false;}
     // Arming fuse (T2 mortar): bodies phase through until the shell is
     // armed - terrain, walls, and domes above already stopped it. GL
     // overrides with bodyArmTime=0: its shells bounce off dirt yet pop
     // on a body at any age. Client gates the same sweeps on bodiesLive.
-    const bodyArm = stats.bodyArmTime ?? stats.armTime;
-    if (bodyArm !== undefined && p.age < bodyArm) {return false;}
+    if (!bodySweepLive(stats, p.age)) {return false;}
     // Player sweep - same legal radius the hit-claim validator allows:
     // the target's class radius (in capsuleReach) + the larger of
     // body/wake radius at this airtime.
@@ -951,9 +1038,9 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
 
   /** Dirt contact: fuse bombs skip off the surface (bounce/lodge/cook-off
    *  bookkeeping lives here); everything else sticks, plants, or pops. */
-  function terrainContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
+  function terrainContact(cx: WorldContactCtx, hit: Vec3 | null): boolean {
+    const { r, proj, stats, from, dt, epoch } = cx;
     const {p} = proj;
-    const hit = segFieldHit(from, p.pos, r.field!);
     if (!hit) {
       // Still flying below the ceiling - sweep every tick from here on.
       proj.terrainAt = 0;
@@ -1015,22 +1102,19 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
 
   /** Static solids + deployable hulls + enemy domes: the hard-geometry
    *  lane, earliest contact wins. */
-  function hardContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
-    const {p} = proj;
-    const sh = r.solids.length > 0 ? segSolidHit(from, p.pos, r.solids, r.solidIndex ?? undefined, proj.ownerTeam) : null;
-    const dyn = r.room.deployables?.hullCols;
-    const dh = dyn?.length ? segSolidHit(from, p.pos, dyn, undefined, proj.ownerTeam) : null;
-    const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
-    if (hit) { noteSweptContact(proj, hit.t, dt, epoch.ffExtraBackMs, epoch.terminalBaseBackMs); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
-    return shieldContact(r, proj, stats, from, dt, epoch);
+  function hardContact(cx: WorldContactCtx): boolean {
+    const { r, proj, stats, epoch, scan } = cx;
+    const hit = scan.hardHit;
+    if (hit && (scan.shieldT === null || hit.t <= scan.shieldT)) { noteSweptContact(proj, hit.t, cx.dt, epoch.ffExtraBackMs, epoch.terminalBaseBackMs); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
+    return shieldContact(cx, scan.shieldT);
   }
 
   /** Shield sweep - an enemy dome eats the shell at the field's edge,
-   *  before any body inside can be reached. Walls already won if they
-   *  hit earlier in the frame (sequential order like everything else). */
-  function shieldContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
+   *  before any body inside can be reached. Walls already won only when
+   *  their swept fraction is earlier. */
+  function shieldContact(cx: WorldContactCtx, st: number | null): boolean {
+    const { r, proj, stats, from, dt, epoch } = cx;
     const {p} = proj;
-    const st = r.room.deployables?.shieldBlock(from, p.pos, proj.ownerId) ?? null;
     if (st === null) {return false;}
     const at = {
       x: from.x + (p.pos.x - from.x) * st,
