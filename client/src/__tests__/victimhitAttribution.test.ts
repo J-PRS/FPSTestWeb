@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { scanCensusD, scanNearestShell } from '../game/net/players.js';
-import { noteShellCorpse } from '../game/parity.js';
+import { noteShellCorpse, victimhitBlastExcess, victimhitJudgeable, victimhitShellExcess } from '../game/parity.js';
 
 type Deps = Parameters<typeof scanNearestShell>[0];
 
@@ -64,5 +64,15 @@ describe('victimhit exact attribution', (): void => {
     expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 138 }, 'shot', pos)).toBe(-6);
     expect(scanCensusD({ ...base, truthD: 5, renderOff: 138 }, 'shot', pos)).toBe(138);
     expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 7 }, 'shot', pos)).toBe(138);
+  });
+
+  it('probe classification excludes artifacts and subtracts splash radius plus rewind gap', (): void => {
+    const row = { d: 5, shooter: 'vh-budget', wt: 23, bd: 5, gd: 1, src: 'exact', q: false };
+    expect(victimhitJudgeable(row)).toBe(true);
+    expect(victimhitShellExcess(row)).toBeCloseTo(1.5);
+    expect(victimhitBlastExcess(row)).toBeCloseTo(1.5);
+    expect(victimhitJudgeable({ ...row, q: true })).toBe(false);
+    expect(victimhitJudgeable({ ...row, d: -3 })).toBe(false);
+    expect(victimhitJudgeable({ ...row, d: -6 })).toBe(false);
   });
 });

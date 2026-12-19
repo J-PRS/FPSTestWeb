@@ -11,11 +11,12 @@
  * a CLEAN session: autopilot client in a bot room on an isolated stack,
  * victimhit-big warns + the vh census rows read at the end.
  *
- * Verdict shape: count rows by class (shell-exact, blast within legit
- * gap, blast excess >2m, noshell). A clean session convicting blast hits
- * metres past the rewind budget is a real hit-reg bug; rows collapsing
- * to noise-level means the dump was blackout fallout and the class
- * closes as not-a-bug.
+ * Verdict shape: count only parity-judgeable rows and compare shell/blast
+ * excess against base splash radius + server rewind gap. Stalled-frame and
+ * lifecycle artifacts are census volume, never convictions. A clean session
+ * convicting hits metres past that budget is a real hit-reg bug; rows
+ * collapsing to noise-level means the dump was blackout/render-stall
+ * fallout and the class closes as not-a-bug.
  */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -43,10 +44,10 @@ try {
   const volume = await client.test<{ health: number; dead: boolean }>(
     `({ hp: t.player.health, dead: t.player.isDead })`,
   );
-  let rows: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string; q?: boolean }[] = [];
+  let rows: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; judgeable?: boolean; sx?: number; bx?: number }[] = [];
   let importErr = '';
   try {
-    rows = await client.test<typeof rows>(`((async () => { const m = await import('/src/game/parity.ts'); return m.victimHitProx ?? []; })())`);
+    rows = await client.test<typeof rows>(`((async () => { const m = await import('/src/game/parity.js'); return (m.victimHitProx ?? []).map((r) => ({ ...r, judgeable: m.victimhitJudgeable(r), sx: m.victimhitShellExcess(r), bx: m.victimhitBlastExcess(r) })); })())`);
   } catch (e) {
     importErr = String(e).slice(0, 140);
   }
@@ -56,22 +57,30 @@ try {
   const seq = await client.test<number>(`t.networkManager.lastTickSeq`);
   console.log(`  end-of-soak tickSeq=${seq} rows=${rows.length} warns=${warns.length}`);
 
-  let shellExact = 0, blastOk = 0, blastExcess = 0, noshell = 0;
+  type Counts = { judgeable: number; shellWithin: number; shellExcess: number; blastWithin: number; blastExcess: number; noshell: number };
+  const blankCounts = (): Counts => ({ judgeable: 0, shellWithin: 0, shellExcess: 0, blastWithin: 0, blastExcess: 0, noshell: 0 });
+  const lanes = { self: blankCounts(), remote: blankCounts(), unknown: blankCounts() };
+  let artifacts = 0, stalled = 0;
   for (const r of rows) {
-    if (!Number.isFinite(r.d) || r.src === 'none' || r.src === 'corpse') {noshell += 1; continue;}
-    if (r.d <= 2) {shellExact += 1; continue;}
-    if (r.bd !== undefined) {
-      // Legit gap: blast radius + victim motion inside the rewind window.
-      // The parity module judges exact rows itself; here the raw census
-      // split only needs the 2m conviction threshold the dump used.
-      if (r.bd <= 2) {blastOk += 1;} else {blastExcess += 1;}
-    } else if (r.d > 2) {blastExcess += 1;} else {blastOk += 1;}
+    if (r.judgeable !== true) {
+      artifacts += 1;
+      if (r.q === true) {stalled += 1;}
+      continue;
+    }
+    const c = lanes[r.lane ?? 'unknown'];
+    c.judgeable += 1;
+    if (!Number.isFinite(r.d) || r.d < 0) {c.noshell += 1; continue;}
+    if ((r.sx ?? 0) > 2) {c.shellExcess += 1;} else {c.shellWithin += 1;}
+    if (r.bx !== undefined) {
+      if (r.bx > 2) {c.blastExcess += 1;} else {c.blastWithin += 1;}
+    }
   }
-  console.log(`  census: shellExact=${shellExact} blastWithin2m=${blastOk} blastExcessGt2m=${blastExcess} noshell=${noshell} of ${rows.length}`);
+  const self = lanes.self;
+  console.log(`  census(self-victim): judgeable=${self.judgeable} shellWithinBudget=${self.shellWithin} shellExcessGt2m=${self.shellExcess} blastWithinBudget=${self.blastWithin} blastExcessGt2m=${self.blastExcess} noshell=${self.noshell} | remote-victim n=${lanes.remote.judgeable} shellExcess=${lanes.remote.shellExcess} blastExcess=${lanes.remote.blastExcess} noshell=${lanes.remote.noshell} | artifacts=${artifacts} stalled=${stalled} of ${rows.length}`);
   for (const w of warns.slice(0, 12)) {console.log(`    warn: ${w}`);}
-  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, shellExact, blastOk, blastExcess, noshell, warns: warns.length, tickSeq: seq })}`);
-  // Raw rows: bd (blast distance) vs wt/gd splits need the fields, the
-  // flat census math can't apply the rewind budget - the rows can.
+  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, self, remote: lanes.remote, unknown: lanes.unknown, artifacts, stalled, warns: warns.length, tickSeq: seq })}`);
+  // Raw rows carry the exact/blast distances and the radius+rewind-adjusted
+  // excess values; sx/bx are the conviction numbers, not the raw meters.
   console.log(`VHROWS ${JSON.stringify(rows)}`);
 } finally {
   await closeClient(client);

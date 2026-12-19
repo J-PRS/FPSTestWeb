@@ -226,14 +226,20 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string; sc?: string }[] = [];
-export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; vc?: string; sc?: string }): void {
-  const { d, shooter, wt, iwt, bd, gd, src, q, vc, sc } = row;
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, vc, sc });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }): void {
+  const { d, shooter, wt, iwt, bd, gd, src, q, lane, vc, sc } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, sc });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
 type VictimHitRow = typeof victimHitProx[number];
+/** Rows that measure victim-side hit geometry rather than a lifecycle,
+ *  attribution, or frame-stall artifact. Probes must use this same gate:
+ *  counting q rows convicts render stalls the hit edge did not cause. */
+export function victimhitJudgeable(v: VictimHitRow): boolean {
+  return v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5 && v.d !== -6 && v.q !== true;
+}
 /** Legitimate victim-vs-blast/shell separation the raw census must not
  *  count as divergence: splash-radius geometry plus the server's rewind
  *  gap. This uses the base weapon radius because the hit edge does not
@@ -243,10 +249,10 @@ function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'gd'>): number {
   const aoe = v.wt === undefined ? 0 : (WEAPONS[v.wt]?.aoeRadius ?? 0);
   return aoe + Math.max(0, v.gd ?? 0);
 }
-function victimhitShellExcess(v: VictimHitRow): number {
+export function victimhitShellExcess(v: VictimHitRow): number {
   return Math.max(0, v.d - victimhitLegitGap(v));
 }
-function victimhitBlastExcess(v: VictimHitRow): number | undefined {
+export function victimhitBlastExcess(v: VictimHitRow): number | undefined {
   return v.bd === undefined ? undefined : Math.max(0, v.bd - victimhitLegitGap(v));
 }
 
@@ -1171,7 +1177,7 @@ function victimhitLines(): string[] {
   // q rows rode a frame stall: the scan-time victim position sat the
   // stall length past the hit epoch - artifact by construction. They
   // count visibly (q=N) but never poison the divergence numbers.
-  const judgeable = judgeableAll.filter(v => v.q !== true);
+  const judgeable = victimHitProx.filter(victimhitJudgeable);
   const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
@@ -1247,7 +1253,7 @@ registerDiag('parity', () => ({
   // shotId-less rows excluded, same rule as victimhitLines) - noshell is
   // the replication-gap count, >2m the WYSIWYG-break count.
   vh: (() => {
-    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5 && v.d !== -6);
+    const judgeable = victimHitProx.filter(victimhitJudgeable);
     const shellRows = judgeable.filter(v => v.d >= 0);
     const found = shellRows.map(v => v.d);
     const shellXs = shellRows.map(v => victimhitShellExcess(v));
