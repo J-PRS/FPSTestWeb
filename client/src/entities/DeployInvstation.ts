@@ -73,7 +73,17 @@ export class DeployInvstation {
     this.id = nextTargetId();
     this.candId = `dep:${this.id}`;
     this.pos.copy(pos);
-    const bg = terrain.getHeight(pos.x, pos.z);
+    // Seat at the HIGHEST terrain under the footprint, not the center:
+    // a center-only snap buries the uphill half of the deck on any slope
+    // (live screenshot 2026-12-19 - trim ring under the sand). The ring
+    // radius matches the plate's bottom flare; the pillar below exists
+    // to swallow exactly the downhill gap this seat height leaves.
+    let bg = terrain.getHeight(pos.x, pos.z);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const h = terrain.getHeight(pos.x + Math.cos(a) * 1.3, pos.z + Math.sin(a) * 1.3);
+      if (Number.isFinite(h) && h > bg) {bg = h;}
+    }
     if (Number.isFinite(bg)) {this.pos.y = bg;}
 
     const plate = new THREE.Mesh(_geoPlate, _plateMat);
@@ -84,6 +94,10 @@ export class DeployInvstation {
     // ever grows downward - plate-center at group origin, reaching 3m.
     const pillar = new THREE.Mesh(_geoPillar, _darkMat);
     pillar.castShadow = true;
+    // Compact until the first seated update() grows it - the mesh default
+    // scale 1 is the full 3m post, and pod flight never ticks update(),
+    // so without this the column visibly rides the throw (user 2026-12-19).
+    pillar.scale.y = 0.02;
     this.group.add(pillar);
     this.pillar = pillar;
     this.trim = new THREE.Mesh(_geoTrim, _trimMat);
