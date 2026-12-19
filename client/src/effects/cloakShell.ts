@@ -68,8 +68,17 @@ function cloakMaterial(color: number, skinned: boolean): THREE.ShaderMaterial {
     vertexShader: skinned ? VERT_SKINNED : VERT,
     fragmentShader: FRAG_CLOAK,
     transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+    // depthWrite + FrontSide is the anti-xray conviction: on a creviced
+    // body the additive shell otherwise sums every overlapping layer in
+    // every fold (armpit gaps, under the backpack, armor seams) into
+    // glowing soup that reads as see-through pieces. Writing depth makes
+    // shell layers self-occlude - one scanline surface per pixel, still
+    // additive, still energized. The depth twin already culled everything
+    // behind the skin; this handles what the twin cannot - crevices whose
+    // interior IS the foremost surface. Verified headless against the
+    // additive-doubleside baseline (_scratch/sh-adddepth-front.png).
+    depthWrite: true,
+    side: THREE.FrontSide,
     blending: THREE.AdditiveBlending,
     uniforms: Object.assign(fogUniforms(), {
       uTime: { value: Math.random() * 100 }, // desync shells on the field
