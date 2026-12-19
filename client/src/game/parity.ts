@@ -81,8 +81,8 @@ const dmgEchoes: DmgEcho[] = [];
 
 /** Compact ring of stamp/confirm verdict events (cap 30) - the Alt+Q
  *  dump pairs these with dmgPaintLog to name the double-paint lane. */
-export const hitvisRing: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number; t: number }[] = [];
-function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number }): void {
+export const hitvisRing: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number; cap?: number; lag?: number; rg?: number; t: number }[] = [];
+function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number; cap?: number; lag?: number; rg?: number }): void {
   hitvisRing.push({ ...e, t: performance.now() });
   if (hitvisRing.length > 30) {hitvisRing.shift();}
 }
@@ -93,33 +93,71 @@ function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; l
 // ordering inversion from counting as a ghost miss. Keyed victim|shotId
 // plus a victim-only slot mirroring confirmDamageEcho's fallback.
 const preConfirmed = new Map<string, number>();
+// Replication context captured when the unpainted confirm arrived. The
+// noPaint expiry happens seconds later; without this snapshot a victim-
+// starvation artifact and a true unpainted hit are indistinguishable.
+type PreConfirmProbe = VictimProbe & { lane?: string };
+const preConfirmProbe = new Map<string, PreConfirmProbe>();
 const PRECONFIRM_MS = 3000;
+
+function dropPreconfirm(key: string): void {
+  preConfirmed.delete(key);
+  preConfirmProbe.delete(key);
+}
+
+function noPaintClass(shotId: string | undefined): string {
+  if (!shotId) {return 'noshell';}
+  const tomb = shellTombstones.get(shotId);
+  if (tomb) {return `corpse:${tomb.pop ?? 'exp'}${tomb.shellAge === undefined ? '' : `:${tomb.shellAge.toFixed(1)}s`}`;}
+  return shellBirths.has(shotId) ? 'inflight' : 'noshell';
+}
+
+function noPaintProbeFields(probe: PreConfirmProbe | undefined): { lane?: string; cap?: number; lag?: number; rg?: number } {
+  if (!probe) {return {};}
+  return {
+    lane: probe.lane,
+    cap: probe.atCap ? 1 : undefined,
+    lag: probe.viewLagMs,
+    rg: Number(probe.rgGap.toFixed(1)),
+  };
+}
+
+function countNoPaintReplication(probe: PreConfirmProbe | undefined): void {
+  if (!probe) {return;}
+  if (probe.atCap) {parityProbes.hitvisNoPaintCap = (parityProbes.hitvisNoPaintCap ?? 0) + 1;}
+  if (probe.rgGap >= 5) {parityProbes.hitvisNoPaintWide = (parityProbes.hitvisNoPaintWide ?? 0) + 1;}
+}
+
+function countNoPaintClass(cls: string): void {
+  if (cls.startsWith('corpse')) {parityProbes.hitvisNoPaintCorpse = (parityProbes.hitvisNoPaintCorpse ?? 0) + 1;}
+  else if (cls === 'inflight') {parityProbes.hitvisNoPaintInflight = (parityProbes.hitvisNoPaintInflight ?? 0) + 1;}
+  else {parityProbes.hitvisNoPaintNoshell = (parityProbes.hitvisNoPaintNoshell ?? 0) + 1;}
+}
+
+function expirePreconfirm(key: string): void {
+  const probe = preConfirmProbe.get(key);
+  dropPreconfirm(key);
+  parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;
+  parityProbes.hitvisNoPaint = (parityProbes.hitvisNoPaint ?? 0) + 1;
+  const split = key.lastIndexOf('|');
+  const victim = key.slice(0, split);
+  const shotId = key.slice(split + 1) || undefined;
+  // Phantom forensics: corpse = a replica flew and died without ever
+  // painting this victim (flight-divergence class); noshell = no
+  // replica ever existed (spawn-edge lifecycle/loss class). The two
+  // classes have completely different fixes, and the aggregate count
+  // was hiding which one the degraded-net cases actually are.
+  const cls = noPaintClass(shotId);
+  ringHitvis({ kind: `noPaint-${cls}`, victim, shotId, ...noPaintProbeFields(probe) });
+  countNoPaintReplication(probe);
+  countNoPaintClass(cls);
+  noteNoPaintWt(shotId);
+}
 
 function expirePreconfirms(now = performance.now()): void {
   for (const [k, t] of preConfirmed) {
     if (now - t <= PRECONFIRM_MS) {continue;}
-    preConfirmed.delete(k);
-    parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;
-    parityProbes.hitvisNoPaint = (parityProbes.hitvisNoPaint ?? 0) + 1;
-    const split = k.lastIndexOf('|');
-    const victim = k.slice(0, split);
-    const shotId = k.slice(split + 1) || undefined;
-    // Phantom forensics: corpse = a replica flew and died without ever
-    // painting this victim (flight-divergence class); noshell = no
-    // replica ever existed (spawn-edge lifecycle/loss class). The two
-    // classes have completely different fixes, and the aggregate count
-    // was hiding which one the degraded-net cases actually are.
-    let cls = 'noshell';
-    if (shotId) {
-      const tomb = shellTombstones.get(shotId);
-      if (tomb) {cls = `corpse:${tomb.pop ?? 'exp'}${tomb.shellAge === undefined ? '' : `:${tomb.shellAge.toFixed(1)}s`}`;}
-      else if (shellBirths.has(shotId)) {cls = 'inflight';}
-    }
-    ringHitvis({ kind: `noPaint-${cls}`, victim, shotId });
-    if (cls.startsWith('corpse')) {parityProbes.hitvisNoPaintCorpse = (parityProbes.hitvisNoPaintCorpse ?? 0) + 1;}
-    else if (cls === 'inflight') {parityProbes.hitvisNoPaintInflight = (parityProbes.hitvisNoPaintInflight ?? 0) + 1;}
-    else {parityProbes.hitvisNoPaintNoshell = (parityProbes.hitvisNoPaintNoshell ?? 0) + 1;}
-    noteNoPaintWt(shotId);
+    expirePreconfirm(k);
   }
 }
 
@@ -397,8 +435,8 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
   const pk = `${victim}|${shotId ?? ''}`;
   if ((preConfirmed.get(pk) ?? -Infinity) > now0 - PRECONFIRM_MS || (preConfirmed.get(`${victim}|`) ?? -Infinity) > now0 - PRECONFIRM_MS) {
     // One confirm satisfies one stamp - drop both keys either way.
-    preConfirmed.delete(pk);
-    preConfirmed.delete(`${victim}|`);
+    dropPreconfirm(pk);
+    dropPreconfirm(`${victim}|`);
     parityProbes.echoesConfirmed += 1;
     parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
     return;
@@ -500,13 +538,27 @@ export function voidDamageEchoShot(shotId: string, verdict: string): number {
     n += 1;
   }
   for (const k of preConfirmed.keys()) {
-    if (k.endsWith(`|${shotId}`)) {preConfirmed.delete(k);}
+    if (k.endsWith(`|${shotId}`)) {dropPreconfirm(k);}
   }
   if (n > 0) {
     parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + n;
     parityProbes.hitvisVerdictVoid = (parityProbes.hitvisVerdictVoid ?? 0) + n;
   }
   return n;
+}
+
+function rememberPreconfirm(victim: string, shotId: string | null | undefined, lane: string | undefined, now: number): void {
+  const key = `${victim}|${shotId ?? ''}`;
+  preConfirmed.set(key, now);
+  const probe = victimProbeFn?.(victim);
+  if (probe) {preConfirmProbe.set(key, { ...probe, lane });}
+  // The victim-only key must not let shot B's confirm pre-satisfy shot
+  // A's later stamp - only an unlabeled confirm is shot-agnostic.
+  if (shotId == null) {
+    preConfirmed.set(`${victim}|`, now);
+    if (probe) {preConfirmProbe.set(`${victim}|`, { ...probe, lane });}
+  }
+  expirePreconfirms(now);
 }
 
 export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
@@ -563,11 +615,7 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
     // inversion separately; only grace expiry convicts it as noPaint.
     parityProbes.hitvisOrd = (parityProbes.hitvisOrd ?? 0) + 1;
   }
-  preConfirmed.set(`${victim}|${shotId ?? ''}`, now);
-  // The victim-only key must not let shot B's confirm pre-satisfy shot
-  // A's later stamp - only an unlabeled confirm is shot-agnostic.
-  if (shotId == null) {preConfirmed.set(`${victim}|`, now);}
-  expirePreconfirms(now);
+  rememberPreconfirm(victim, shotId, lane, now);
 }
 
 /** Telemetry audit: did a prediction stamp precede this wire hit? */
@@ -651,7 +699,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number; hitvisVerdictVoid?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisNoPaintCap?: number; hitvisNoPaintWide?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number; hitvisVerdictVoid?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   victimScanTotal?: number; victimScanLaneYes?: number; victimScanLaneNo?: number;
   /** Bind-time birth divergence: how far the authority's echo re-seated
@@ -838,6 +886,7 @@ export function voidPendingEchoes(): void {
   noPaintByWt.clear();
   shellFates.clear();
   preConfirmed.clear();
+  preConfirmProbe.clear();
 }
 
 export function sweepDamageEchoes(now: number, stallMs = 0): void {
@@ -1152,8 +1201,11 @@ function noPaintSegment(): string {
   const c = parityProbes.hitvisNoPaintCorpse ?? 0;
   const i = parityProbes.hitvisNoPaintInflight ?? 0;
   const n = parityProbes.hitvisNoPaintNoshell ?? 0;
+  const cap = parityProbes.hitvisNoPaintCap ?? 0;
+  const wide = parityProbes.hitvisNoPaintWide ?? 0;
+  const rep = cap + wide > 0 ? ` rep=cap${cap}/wide${wide}` : '';
   const wt = noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, v]) => `${k}:${v}`).join(' ')}]` : '';
-  return `${np}(${c}c/${i}i/${n}n)${wt}`;
+  return `${np}(${c}c/${i}i/${n}n)${rep}${wt}`;
 }
 
 function wtTag(wt: number, inferred = false): string {

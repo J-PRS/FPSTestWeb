@@ -4,7 +4,7 @@ import {
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
   noteShellFate, parityLines, parityProbes, hitvisRing, sweepDamageEchoes, voidPendingEchoes, voidDamageEchoShot,
-  noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx,
+  noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx, bindVictimProbe,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
@@ -255,6 +255,23 @@ describe('damage echo preconfirm ordering', (): void => {
     expect(parityProbes.hitvisNoPaint ?? 0).toBe(noPaintBefore + 1);
     expect(hitvisRing.at(-1)?.kind.startsWith('noPaint')).toBe(true);
     expect(hitvisRing.at(-1)?.shotId).toBe('orphan-dump');
+    voidPendingEchoes();
+  });
+
+  it('noPaint expiry carries the victim replication state at the unpainted confirm', (): void => {
+    voidPendingEchoes();
+    const v = vid();
+    bindVictimProbe(() => ({ atCap: true, viewLagMs: 720, rgGap: 18.5 }));
+    confirmDamageEcho(v, 'orphan-starved', 'body');
+    const baseNow = performance.now();
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => baseNow + 3100);
+    try {
+      parityLines();
+    } finally {
+      spy.mockRestore();
+      bindVictimProbe(() => null);
+    }
+    expect(hitvisRing.at(-1)).toMatchObject({ kind: expect.stringMatching(/^noPaint/), victim: v, shotId: 'orphan-starved', lane: 'body', cap: 1, lag: 720, rg: 18.5 });
     voidPendingEchoes();
   });
 

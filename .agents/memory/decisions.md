@@ -272,3 +272,4 @@ as rare+small: the boot bind-pending window (HTTP up, WT bind still retrying -> 
 a false negative verdict) can still settle a client on WS until its next natural reconnect. A bootId-triggered
 single re-probe cycle would close it; cost-benefit poor while the common path lands WT 100%.
 - 2026-12-20: every procedural map bin ships with a committed gen<map> bake recipe in _tools/mapbake/ (pinned seeds) - 'png with no clue how' bins are untunable; conversions need a source note instead. Rule added to AGENTS.md after wyrd.bin turned out to have no recipe.
+- 2026-12-19 - hitvis phantom/noPaint rows are not hitreg convictions unless victim replication state is attached: capped extrapolation or multi-meter render/wire gaps make them victim-truth artifacts first, so measurement must preserve lane/cap/lag/gap at the unpainted confirm rather than classifying seconds later.
