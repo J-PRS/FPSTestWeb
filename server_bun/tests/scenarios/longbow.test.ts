@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, freeze, twoPlayers, step } from './harness.ts';
 import { WeaponType } from '../../../shared/weapons.ts';
+import { simNow } from '../../src/simClock.ts';
 
-// Longbow charge draw: hold-to-draw scales arrow speed AND damage,
-// server-measured between the bowDraw intent and the shotFired loose.
+// Longbow charge draw: hold-to-draw scales arrow speed AND damage.
+// The loose carries causal drawMs because network lane ordering cannot.
 // Pins the design card (_docs/2026-12-15_LONGBOW_SPEC.md): tap loose
 // pays the floor (25dmg/60mps), full draw pays the cap (110dmg/160mps),
 // the clamp holds at 0.7s no matter how long the hold, a swapped or
@@ -63,6 +64,43 @@ describe('scenario: longbow charge draw', () => {
     expect(paid).toBeLessThan(125);
     expect(speed).toBeGreaterThan(150);
     expect(speed).toBeLessThan(165);
+  });
+
+  it('the draw stamp, not cross-lane arrival order, measures the charge', () => {
+    const { room, a, b } = setup();
+    const hp = b.health;
+    // The loose rides the fast shot lane and can beat a reliable-stream
+    // bowDraw by hundreds of milliseconds even with zero loss. The draw
+    // stamp is the causal truth; measuring arrival-to-arrival turns an
+    // honest full draw into a tap-speed server arrow.
+    (room as { messages: { handleMessage: (x: string, m: unknown) => void } }).messages.handleMessage(a.id, {
+      type: 'bowDraw', weaponType: WeaponType.Longbow, fireAt: simNow() - 700,
+    } as never);
+    loose(room, a.id); // arrives immediately after the draw edge on this lane
+    const speed = shellSpeedX(room);
+    step(room, 10);
+    const paid = hp - b.health;
+    expect(paid).toBeGreaterThan(95);
+    expect(paid).toBeLessThan(125);
+    expect(speed).toBeGreaterThan(150);
+  });
+
+  it('the loose-carried draw duration survives complete cross-lane inversion', () => {
+    const { room, a, b } = setup();
+    const hp = b.health;
+    // Even a stamped bowDraw can arrive after the fast-lane loose. The
+    // causal duration must ride the loose itself or that inversion still
+    // turns a full-draw client arrow into a tap-speed server arrow.
+    (room as { messages: { handleMessage: (x: string, m: unknown) => void } }).messages.handleMessage(a.id, {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+      weaponType: WeaponType.Longbow, drawMs: 700,
+    } as never);
+    const speed = shellSpeedX(room);
+    step(room, 10);
+    const paid = hp - b.health;
+    expect(paid).toBeGreaterThan(95);
+    expect(paid).toBeLessThan(125);
+    expect(speed).toBeGreaterThan(150);
   });
 
   it('a tap loose with no draw pays the floor - 25 damage at 60 m/s', () => {

@@ -156,11 +156,11 @@ function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef
   }
 
   /** The loose: drop the bank, gate the shot, scale the predicted
-   *  shell's speed by the client-measured charge so it flies the
-   *  server's server-measured arc. Damage never rides this - payment
-   *  is server truth. */
+   *  shell by the client-measured charge and carry that duration on the
+   *  loose - cross-lane arrival order is not causal truth. */
 function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: number): void {
     if (p.bowDrawWid === null) {return;}
+    const drawMs = (nowS - p.bowDrawAt) * 1000;
     p.bowDrawWid = null;
     p.movement.getState().bowDrawing = false;
     if (!chargeGatesOpen(p, def.weaponType, nowS)) {return;}
@@ -177,7 +177,7 @@ function looseChargeDraw(p: Player, def: ReturnType<typeof weaponDef>, nowS: num
     // will never pay (and the tip flat folds on top downstream).
     const dmgScale = cd === undefined || st === undefined ? 1
       : (cd.minDamage + (st.directDamage - cd.minDamage) * frac) / st.directDamage;
-    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult, dmgScale });
+    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult, dmgScale, drawMs });
   }
 
   /** Bank cancel paths shared by swap/reload/melee - one deterministic

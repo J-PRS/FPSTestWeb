@@ -311,6 +311,7 @@ function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfi
       // and reanchorTo converges to ~zero instead of a mid-air jink.
       vel: { x: e.playerVel.x, y: e.playerVel.y, z: e.playerVel.z },
       shotId: p.shotId ?? undefined,
+      drawMs: e.drawMs,
     });
   }
 }

@@ -261,11 +261,11 @@ export class CombatHandler {
   /** 1s sliding window of server-simmed fire intents - the flood gate. */
   private simmedFireTimes = new Map<string, number[]>();
   /** In-progress bow draws (chargeDraw weapons): playerId -> weapon +
-   *  sim-clock draw start. Both endpoints stamp arrival in the SAME
-   *  clock, so uplink transit cancels out of the measured duration and
-   *  a forged instant-full-charge is impossible by construction - the
-   *  duration never rides the wire. Consumed by the loose; cleared on
-   *  death/swap so a banked draw never survives into a later tap. */
+   *  server-clock draw start. The stamped start is causal truth: bowDraw
+   *  rides the reliable JSON lane while the loose rides the fast shot lane,
+   *  so comparing arrival times compresses honest draws by the lane skew.
+   *  Consumed by the loose; cleared on death/swap so a banked draw never
+   *  survives into a later tap. */
   private draws = new Map<string, { wt: number; start: number }>();
   /** Beam intents (LG/Repair) get their own window - they already pay in
    *  the beam branch and never own a shell, so they must not also
@@ -658,12 +658,14 @@ w.n += 1;
    *  its own; all the money gates live on the loose (shotFired). A draw
    *  for a non-charge weapon, or one the player doesn't hold, is noise:
    *  ignored rather than rejected, since the loose validates again. */
-  handleBowDraw(playerId: string, msg: { weaponType?: number }): void {
+  handleBowDraw(playerId: string, msg: { weaponType?: number; fireAt?: number }): void {
     const player = this.playerManager.getPlayer(playerId);
     if (!player || player.isDead || msg.weaponType === undefined) {return;}
     if (getWeaponStats(msg.weaponType)?.chargeDraw === undefined) {return;}
     if (player.weapon !== msg.weaponType) {return;} // draws only bank for the held weapon - the held-edge clears on swap
-    this.draws.set(playerId, { wt: msg.weaponType, start: simNow() });
+    const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+    const stamped = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt) ? msg.fireAt + bias : undefined;
+    this.draws.set(playerId, { wt: msg.weaponType, start: stamped ?? simNow() });
     this.deps.setBowDrawing?.(playerId, true); // ground-speed tax - cleared on the loose
   }
 
@@ -674,17 +676,20 @@ w.n += 1;
     this.deps.setBowDrawing?.(playerId, false);
   }
 
-  /** The loose's charge fraction in [0,1]: server-measured elapsed since
-   *  the draw stamp, clamped to the row's full-draw time. No draw on
-   *  record (lost packet, tap-fire) degrades to 0 = the min-charge tap
-   *  shot, which is exactly what a tap SHOULD pay. Consumes the draw. */
-  private consumeCharge(playerId: string, weaponType: number | undefined): number {
+  /** The loose's charge fraction in [0,1]. New clients carry the causal
+   *  draw duration on the loose itself because bowDraw and shotFired use
+   *  different network lanes; older clients fall back to the stamped draw
+   *  edge, then to the honest tap floor. Consumes the draw. */
+  private consumeCharge(playerId: string, weaponType: number | undefined, drawMs?: number): number {
     const st = weaponType === undefined ? undefined : getWeaponStats(weaponType);
     const cd = st?.chargeDraw;
     if (cd === undefined) {return 1;}
     const d = this.draws.get(playerId);
     this.draws.delete(playerId);
     this.deps.setBowDrawing?.(playerId, false); // the loose frees the feet
+    if (drawMs !== undefined && Number.isFinite(drawMs)) {
+      return chargeFrac(cd, Math.max(0, Math.min(5000, drawMs)) / 1000);
+    }
     if (d === undefined || d.wt !== weaponType) {return 0;}
     return chargeFrac(cd, (simNow() - d.start) / 1000);
   }
@@ -1294,7 +1299,7 @@ win.violations += 1;
     let speedMult = 1;
     let {dmgMult} = spawn;
     if (cdw !== undefined) {
-      const frac = this.consumeCharge(playerId, msg.weaponType);
+      const frac = this.consumeCharge(playerId, msg.weaponType, msg.drawMs);
       const st = getWeaponStats(spawn.wt)!;
       speedMult = (cdw.minSpeed + (st.speed - cdw.minSpeed) * frac) / st.speed;
       dmgMult *= (cdw.minDamage + (st.directDamage - cdw.minDamage) * frac) / st.directDamage;

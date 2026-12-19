@@ -73,6 +73,23 @@ describe('longbow re-bank latch', () => {
     expect(p.bowDrawWid).not.toBeNull();
   });
 
+  it('the loose carries the client-measured draw duration', () => {
+    const p = bowPlayer();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      let evt: { drawMs?: number } | undefined;
+      p.onWeaponFire = (_def, e): void => { evt = e; };
+      p.input.mouseHeld = true;
+      fireWeapons(p);
+      vi.advanceTimersByTime(300);
+      p.input.mouseHeld = false;
+      fireWeapons(p);
+      expect(evt?.drawMs).toBeCloseTo(300, 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reload-cancel reverses the draw instead of vanishing the arrow', () => {
     const p = bowPlayer();
     vi.useFakeTimers({ toFake: ['performance'] });

@@ -256,6 +256,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
           vel: svel.ok ? svel.data : undefined,
           shotId: optShotId(obj.shotId),
           fireAt: isFiniteNumber(obj.fireAt) ? obj.fireAt : undefined,
+          drawMs: isFiniteNumber(obj.drawMs) ? obj.drawMs : undefined,
         },
       };
     },

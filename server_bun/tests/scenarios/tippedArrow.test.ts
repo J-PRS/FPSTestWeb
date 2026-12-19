@@ -112,11 +112,22 @@ describe('scenario: impact grenade tipped onto longbow arrow', () => {
     freeze(room, a.id, { x: 0, y: 31, z: 0 });
     freeze(room, victim.id, { x: 8, y: 31, z: 0 }); // dead on the flight line
     a.weapon = BOW;
+    victim.maxHealth = 500;
+    victim.health = 500; // survive the tip - death/respawn resets the oracle
     const hpBefore = victim.health;
     load(room, a);
     fire(room, a);
-    for (let i = 0; i < 200; i += 1) {step(room, 10);}
-    const tippedDmg = hpBefore - victim.health;
+    const firstDamage = (rm: Room, v: PlayerState, hp: number): number => {
+      // Stop at the first payment: a lethal tipped arrow respawns the
+      // victim long before a fixed multi-second soak ends, which resets
+      // hp and makes a successful kill read as zero damage.
+      for (let i = 0; i < 30; i += 1) {
+        step(rm, 10);
+        if (v.health !== hp) {return hp - v.health;}
+      }
+      return 0;
+    };
+    const tippedDmg = firstDamage(room, victim, hpBefore);
     // Bare-arrow control in a second room, identical staging: the same
     // direct hit WITHOUT the chamber pays only the charge-scaled shaft.
     const room2 = mkRoom({ bots: 2 }, 'tdm');
@@ -124,10 +135,11 @@ describe('scenario: impact grenade tipped onto longbow arrow', () => {
     freeze(room2, a2.id, { x: 0, y: 31, z: 0 });
     freeze(room2, victim2.id, { x: 8, y: 31, z: 0 });
     a2.weapon = BOW;
+    victim2.maxHealth = 500;
+    victim2.health = 500;
     const hpBefore2 = victim2.health;
     fire(room2, a2);
-    for (let i = 0; i < 200; i += 1) {step(room2, 10);}
-    const bareDmg = hpBefore2 - victim2.health;
+    const bareDmg = firstDamage(room2, victim2, hpBefore2);
     // The tip's payload is unambiguous: flat 60 direct + up to 20 blast
     // on top of the shaft. bareDmg is the shaft alone (~25 undrawn).
     expect(bareDmg).toBeGreaterThan(0);

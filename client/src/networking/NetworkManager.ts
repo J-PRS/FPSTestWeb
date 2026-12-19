@@ -924,7 +924,7 @@ this.sendDrops += 1;
       recWireOut('bin:16');
       // Field ABSENCE is semantic (a bare intent's missing dir must not
       // spawn) - pass through untouched, flags carry presence.
-      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, vel: msg.vel, shotId: msg.shotId, fireAt: msg.fireAt }));
+      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, vel: msg.vel, shotId: msg.shotId, fireAt: msg.fireAt, drawMs: msg.drawMs }));
       return;
     }
     if (msg.type === 'jump' || msg.type === 'jetpack') {
@@ -1519,7 +1519,7 @@ this.sendDrops += 1;
    *  so this tells the server to paint muzzle audio/visual on observers.
    *  For SERVER_SIMMED_WEAPONS it's the fire intent - pos/shotId help the
    *  spawn hint + echo binding; the server derives truth itself. */
-  sendShotFired(a: { weaponType?: number; dir?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; shotId?: string }): void {
+  sendShotFired(a: { weaponType?: number; dir?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; shotId?: string; drawMs?: number }): void {
     if (!this.connected) {return;}
     const msg = Object.assign({}, {type: 'shotFired' as const}, a, {fireAt: this.serverNowMs()});
     this.send(msg);
@@ -1533,9 +1533,9 @@ this.sendDrops += 1;
   }
 
   /** Fire-DOWN on a chargeDraw weapon (Longbow): the draw starts. No
-   *  claim journal - a lost draw degrades the loose to the min-charge
-   *  tap shot, which is the honest floor anyway, so there is nothing
-   *  to replay. The server measures duration on its own clock. */
+   *  claim journal - the reliable lane eventually carries the movement-tax
+   *  edge. Charge truth rides the loose as drawMs because comparing these
+   *  two lanes' arrival order is not causal time. */
   sendBowDraw(a: { weaponType?: number }): void {
     if (!this.connected) {return;}
     this.send(Object.assign({}, {type: 'bowDraw' as const}, a, {fireAt: this.serverNowMs()}));

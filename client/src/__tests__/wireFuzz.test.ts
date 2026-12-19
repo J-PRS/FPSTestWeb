@@ -89,7 +89,7 @@ const CODECS: Codec[] = [
   },
   {
     name: 'shot',
-    frame: encodeShot({ weaponType: 5, pos: V, dir: V2, shotId: 's1', fireAt: 1234 }),
+    frame: encodeShot({ weaponType: 5, pos: V, dir: V2, shotId: 's1', fireAt: 1234, vel: V2, drawMs: 640 }),
     decode: decodeShot,
   },
   {
@@ -212,6 +212,12 @@ describe('wire codec fuzz - malformed input contract', () => {
     const out = decodeShot(encodeShot({ weaponType: 5, pos: V, dir: V2, shotId: 's1' }));
     expect(out).not.toBeNull();
     expect(out!.fireAt).toBeUndefined();
+  });
+
+  it('shot drawMs roundtrips as causal charge truth', () => {
+    const out = decodeShot(encodeShot({ weaponType: 50, pos: V, dir: V2, shotId: 's1', vel: V2, drawMs: 640 }));
+    expect(out).not.toBeNull();
+    expect(out!.drawMs).toBeCloseTo(640, 3);
   });
 
   it('no codec throws or emits non-finite on bit-flipped frames', () => {

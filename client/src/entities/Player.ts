@@ -37,11 +37,12 @@ export interface FireEvent {
   origin: THREE.Vector3;
   dir: THREE.Vector3;
   playerVel: THREE.Vector3;
-  /** chargeDraw looses only: the client-measured charge as a launch-speed
-   *  scale, so the predicted shell flies the same arc the server's
-   *  server-measured shell does. Absent = full speed, every other weapon. */
+  /** chargeDraw looses only: client-measured charge truth. speedMult
+   *  scales prediction; drawMs rides the loose so cross-lane arrival order
+   *  cannot turn the server's arrow into a different arc. */
   speedMult?: number;
   dmgScale?: number;
+  drawMs?: number;
 }
 
 export type SkillId = 'bounce' | 'blink' | 'dash' | 'slam' | 'warp' | 'cloak' | 'shield' | 'medkit' | 'sprint';

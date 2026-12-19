@@ -142,8 +142,8 @@ export const SLOT_DEFS: readonly WeaponDef[] = [
   // row's 0.25s fireInterval like autocannon. Appended last.
   def(WeaponType.Hornet, undefined, 0.7),
   // Longbow - the medium frame's powered war bow: hold-to-draw inversion
-  // (press banks, release looses), speed+damage scale with the server-
-  // measured charge. rate is the post-release recovery floor. Appended last.
+  // (press banks, release looses), speed+damage scale with the causal
+  // drawMs carried on the loose. rate is the post-release recovery floor.
   def(WeaponType.Longbow, undefined, 0.9),
 ];
 
