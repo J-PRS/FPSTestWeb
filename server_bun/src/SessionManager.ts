@@ -453,6 +453,14 @@ export class SessionManager {
       try { oldSock.close(1000, 'replaced by reconnect'); } catch { /* gone */ }
     }
     room.markIntro(playerId); // reclaimer's decode baseline reset  -  fulls go to them only
+    // Input-seq rebase: a fresh-page rejoin restarts the client's inputSeq
+    // at 0 while the surviving shadow consumed hundreds - every edge would
+    // stale-drop until the counter climbed back. The client adopts the
+    // watermark out of inputSync (no-op for same-page rejoins, where the
+    // stream is already monotonic), so seq spaces rejoin through the
+    // existing channel - no new wire shape.
+    const inputWatermark = room.moveSim.inputSeqOf(playerId);
+    if (inputWatermark > 0) {room.connections.sendToPlayer(playerId, { type: 'inputSync', lastSeq: inputWatermark });}
     this.applyReclaimClaims(room, playerId, existingPlayer, handshake);
     room.messages.handleHandshake(playerId, undefined, true);
     // Disconnect cancelled any pending respawn  -  if they come back dead,

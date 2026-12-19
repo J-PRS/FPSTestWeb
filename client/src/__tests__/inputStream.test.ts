@@ -42,3 +42,27 @@ describe('InputStream.reset (reconnect epoch)', () => {
     expect(s.held()).toBeNull();
   });
 });
+
+describe('InputStream.resend watermark adoption', () => {
+  it('adopts a server watermark ahead of the local seq so reclaimed-seat edges are not stale-dropped', () => {
+    const s = new InputStream();
+    const sent: { seq?: number }[] = [];
+    s.sendMove(MOVE, ROT, () => {});
+    // Fresh page rejoining inside the grace window: local seq is 1, the
+    // surviving server shadow consumed hundreds before the flap.
+    s.resend(400, (m) => sent.push(m as { seq?: number }), true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].seq).toBe(401);
+    expect(s.seq).toBe(401);
+  });
+
+  it('never rewinds the local seq when the server watermark is behind (ordinary gap recovery)', () => {
+    const s = new InputStream();
+    const sent: { seq?: number }[] = [];
+    s.sendMove(MOVE, ROT, () => {});
+    s.sendMove({ ...MOVE, jump: 1 }, ROT, () => {});
+    s.resend(1, (m) => sent.push(m as { seq?: number }), true);
+    expect(sent[0].seq).toBe(3);
+    expect(s.seq).toBe(3);
+  });
+});

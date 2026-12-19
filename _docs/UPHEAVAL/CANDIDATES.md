@@ -257,7 +257,11 @@ still *decides* rather than predicts.
   class; adds a serialization boundary on shared types.
 
 ### C7 - Session continuity: a reconnecting client never leaves the world (reconnect cure)
-- **Status**: RANKED 2026-12-13 - evidence fresh, JP dump 18:22 same day
+- **Status**: R0 AUDIT 2026-12-20 (2026-12-20_C7_R0_AUDIT.md) - server
+  reclaim convicted in-place by code; input-seq rebase hole found
+  (client seq restarts at 1, server watermark survives, no rebase in
+  either direction); production netbot fleet now drops sockets every
+  5min/bot for continuous reclaim evidence. Prior ranking note:
   (wt flap at t=322s). First cover-slice landed same day (a8090362:
   mid-game session veil + fast first retry) - that is the bandage this
   candidate retires, not the cure.

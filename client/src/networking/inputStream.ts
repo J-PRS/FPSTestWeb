@@ -71,6 +71,13 @@ export class InputStream {
    *  the current input with a fresh seq so the shadow converges. */
   resend(lastSeq: number, send: (m: ClientMessage) => void, connected: boolean): void {
     if (!this.lastInputState || !connected) {return;}
+    // Watermark adoption: a fresh page rejoining inside the grace window
+    // restarts inputSeq at 0 while the surviving server shadow consumed
+    // hundreds - without adoption every edge is stale-dropped server-side
+    // until the counter climbs past the pre-flap watermark. Adopting is a
+    // no-op in the ordinary gap case (server behind), so it is safe here
+    // unconditionally: seqs only need monotonic increase, gaps are fine.
+    this.inputSeq = Math.max(this.inputSeq, lastSeq);
     this.inputSeq += 1;
     const seq = this.inputSeq;
     this.journal(seq, this.lastInputState);
