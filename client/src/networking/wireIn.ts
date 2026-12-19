@@ -728,7 +728,7 @@ this.handlerThrows += 1;
     sentryShot: (data): void | undefined => this.h.onSentryShot?.(data.id, data.owner, data.x, data.y, data.z),
     mortarShot: (data): void | undefined => this.h.onMortarShot?.(data.id, data.owner, data.vx, data.vy, data.vz),
     mineBoom: (data): void | undefined => this.h.onMineBoom?.(data.id, data.pos),
-    padBoing: (data): void | undefined => this.h.onPadBoing?.(data.id, data.pos, { x: data.nx, y: data.ny, z: data.nz }, data.pid as string | undefined, data.dvx as number | undefined, data.dvy as number | undefined, data.dvz as number | undefined),
+    padBoing: (data): void | undefined => this.h.onPadBoing?.(data.id, data.pos, { x: data.nx, y: data.ny, z: data.nz }, data.pid, data.dvx === undefined ? undefined : { x: data.dvx, y: data.dvy ?? 0, z: data.dvz ?? 0 }),
     medkitUse: (data): void | undefined => this.h.onMedkitUse?.(data.id, data.pos, data.pid, data.left),
     invUse: (data): void | undefined => this.h.onInvUse?.(data.id, data.pid, data.pos, data.durS),
     invBreak: (data): void | undefined => this.h.onInvBreak?.(data.id, data.pid),

@@ -562,7 +562,7 @@ export type ServerMessage =
   | { type: 'mineBoom'; id: number; owner: string; pos: Vec3 }
   // Jump pad discharged - launch FX only; the body's new velocity
   // arrives through the normal sim channel. nx/ny/nz = launch dir.
-  | { type: 'padBoing'; id: number; pos: Vec3; nx: number; ny: number; nz: number }
+  | { type: 'padBoing'; id: number; pos: Vec3; nx: number; ny: number; nz: number; pid?: string; dvx?: number; dvy?: number; dvz?: number }
   // Medkit dock charge consumed - pid names the healed body (burst +
   // gulp), left is the server's charges-remaining truth so orb replicas
   // never drift from the dispenser's economy. The heal itself arrives

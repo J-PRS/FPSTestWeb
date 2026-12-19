@@ -2,17 +2,24 @@
 // The server tracks existence and (for sentries) drives combat; clients
 // render dumb visuals keyed by the server id so deployGone can remove them.
 
+import * as THREE from 'three';
 import type { NetCtx } from './ctx.js';
 import { noteDeploy } from '../../core/deployLog.js';
 import { reconcileReplicas } from '../replicas.js';
 import type { DeployKind } from '../../../../shared/deployables.js';
 import type { ArmorClass } from '../../../../shared/botClasses.js';
 
+const _padDv = new THREE.Vector3();
+
 export function wireDeployables(ctx: NetCtx): void {
   const { deps, networkManager } = ctx;
   const mgr = () => deps.entities().deployables;
   const localId = (): string => deps.lazyNetworkManager().getLocalPlayerId();
 
+  networkManager.onDeployAck = (eid): void => {
+    if (mgr().ackLocal(eid)) {noteDeploy(`claim ACK eid=${eid} - verdict owns the plant`);}
+  };
+  networkManager.onDeployRefuse = (): void => mgr().refuseLocal();
   networkManager.onDeploySpawn = (id, owner, kind, pos, team): void => {
     deps.lazyDemoManager?.()?.recordDeploySpawned(id, kind, pos);
     // Own plant: the pod path already rendered it - ackLocal stamps the
@@ -73,9 +80,16 @@ export function wireDeployables(ctx: NetCtx): void {
     mgr().remoteMineBoom(id, pos);
     deps.lazyDemoManager?.()?.recordDeployBoom(id, pos);
   };
-  networkManager.onPadBoing = (id, pos, n): void => {
+  networkManager.onPadBoing = (id, pos, n, pid, dv): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + n.x + n.y + n.z)) {deps.logger.warn(`padBoing #${id} dropped: non-finite payload`); return;}
     mgr().padBoing(id, pos, n);
+    // The launch itself: server impulses are journal-blind and the client
+    // is move-authoritative, so the victim self-applies the wire-carried
+    // dv here - same contract as blast knockback riding hit edges.
+    // Without this the pad never launched a connected human at all.
+    if (pid === localId() && dv && Number.isFinite(dv.x + dv.y + dv.z)) {
+      deps.lazyPlayer().movement.impulse(_padDv.set(dv.x, dv.y, dv.z));
+    }
   };
   networkManager.onMedkitUse = (id, pos, pid, left): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + left)) {deps.logger.warn(`medkitUse #${id} dropped: non-finite payload`); return;}

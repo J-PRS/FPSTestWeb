@@ -151,6 +151,11 @@ export function tickPad(r: RoomDeployables, d: Deployed, _dt: number): void {
       r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'padBoing', 'id', d.id, {
         pos: { x: d.pos.x, y: d.pos.y, z: d.pos.z },
         nx: dv.x / sp, ny: dv.y / sp, nz: dv.z / sp,
+        // The impulse itself rides the edge: clients are move-authoritative
+        // and server impulses are journal-blind, so the victim's client
+        // must self-apply this exact dv or the launch never happens for
+        // them (the blast-knockback pattern, wire-carried not predicted).
+        pid, dvx: dv.x, dvy: dv.y, dvz: dv.z,
       }) as ServerMessage);
     }
   }

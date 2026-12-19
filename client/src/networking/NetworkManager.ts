@@ -199,7 +199,7 @@ export class NetworkManager {
   public onMineBoom: ((id: number, pos: { x: number; y: number; z: number }) => void) | null = null;
   /** Server's jump pad discharged - launch FX only; the body's new
    *  velocity arrives through the normal sim/impulse channel. */
-  public onPadBoing: ((id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }) => void) | null = null;
+  public onPadBoing: ((id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }, pid?: string, dv?: { x: number; y: number; z: number }) => void) | null = null;
   public onMedkitUse: ((id: number, pos: { x: number; y: number; z: number }, pid: string, left: number) => void) | null = null;
   public onInvUse: ((id: number, pid: string, pos: { x: number; y: number; z: number }, durS: number) => void) | null = null;
   public onInvBreak: ((id: number, pid: string) => void) | null = null;
@@ -1239,7 +1239,18 @@ this.sendDrops += 1;
 
   ackClaim(msg: Parameters<ClaimLedger['ack']>[0]): void {
     this.ledger.ack(msg);
+    // Deploy verdicts carry the minted entity id - the plant's ack is
+    // atomic with the verdict, so a lost deploySpawn broadcast can't
+    // strand the local visual. Refusals kill+refund immediately.
+    if (msg.kind === 'deploy') {
+      if (msg.ok && msg.eid !== undefined) {this.onDeployAck?.(msg.eid);}
+      else if (!msg.ok) {this.onDeployRefuse?.();}
+    }
   }
+
+  /** Wired by game/net/deployables - verdict-driven plant confirm/refuse. */
+  onDeployAck?: (eid: number) => void;
+  onDeployRefuse?: () => void;
 
   dropClaims(transportLost: boolean): void {
     this.ledger.dropAll(transportLost);
