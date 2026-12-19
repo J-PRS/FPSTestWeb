@@ -28,7 +28,7 @@ const BELT_LABELS: Record<BeltItem, string> = {
   conc: 'Concussion Grenade',
   remoterailgun: 'Remote Railgun', armornade: 'Armor Grenade',
   proxy: 'Proxy Grenade', satchel: 'Satchel Charge', heal: 'Heal Grenade',
-  hook: 'Grapple', emp: 'EMP Grenade', stone: 'Stone',
+  hook: 'Grapple', emp: 'EMP Grenade', stone: 'Stone', smoke: 'Smoke Bomb',
 };
 
 // Chip width is measured, not hardcoded - canvas-measure the widest
@@ -54,11 +54,11 @@ function compactDrops(ui: BarUi): void {
 }
 
 interface BarUi {
-  slotDrops: Drop[]; beltDrop: Drop | null; skillDrop: Drop | null;
+  slotDrops: Drop[]; slotCells: HTMLElement[]; beltDrop: Drop | null; skillDrop: Drop | null;
   perkDrop: Drop | null; perk2Drop: Drop | null; perkCell: HTMLElement | null; perk2Cell: HTMLElement | null; classDrop: Drop | null; sidearmDrop: Drop | null; meleeDrop: Drop | null; meleeLabel: HTMLElement | null;
   packDrop: Drop | null; beltLabel: HTMLElement | null; skillLabel: HTMLElement | null;
   sidearmLabel: HTMLElement | null; packLabel: HTMLElement | null;
-  sidearmCell: HTMLElement | null; packCell: HTMLElement | null;
+  sidearmCell: HTMLElement | null; packCell: HTMLElement | null; skillCell: HTMLElement | null; meleeCell: HTMLElement | null;
   armorTiles: { v: string; el: HTMLElement }[];
   /** Whole-group boxes - instagib hides ARMOR/WEAPONS/KIT-row-A outright
    *  (kit is forced); only SKILL + PERK stay live. */
@@ -73,10 +73,10 @@ type MkDrop = (options: DropOpt[], onPick: (v: string) => void, opts?: MkDropOpt
 // HP) reads at a glance; everything else stays a dropup chip.
 function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop, refreshAll: () => void): BarUi {
   const ui: BarUi = {
-    slotDrops: [], beltDrop: null, skillDrop: null, perkDrop: null, perk2Drop: null, perkCell: null, perk2Cell: null,
+    slotDrops: [], slotCells: [], beltDrop: null, skillDrop: null, perkDrop: null, perk2Drop: null, perkCell: null, perk2Cell: null,
     classDrop: null, sidearmDrop: null, packDrop: null, meleeDrop: null, meleeLabel: null,
     beltLabel: null, skillLabel: null, sidearmLabel: null, packLabel: null,
-    sidearmCell: null, packCell: null, armorTiles: [],
+    sidearmCell: null, packCell: null, skillCell: null, meleeCell: null, armorTiles: [],
     armorBox: null, weaponBox: null, kitBoxA: null,
   };
 
@@ -153,6 +153,7 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop, refres
     const drop = mkDropFn(weaponOpts, (v): void => deps.lazyPlayer().setLoadoutSlot(i, Number(v)), { faceOpts: allWeaponOpts });
     cell.append(drop.el);
     ui.slotDrops.push(drop);
+    ui.slotCells.push(cell);
   }
 
   // --- KIT: two rows - SIDEARM+BELT+MELEE+PACK up top (4-cell),
@@ -194,6 +195,7 @@ ui.beltDrop = mkDropFn(
 belt.cell.append(ui.beltDrop.el);
 
 const melee = mkCellDom(kitRowA);
+ui.meleeCell = melee.cell;
 ui.meleeLabel = melee.cap;
 ui.meleeDrop = mkDropFn(
   MELEE_FLAVOR_ORDER.map((f): { v: string; label: string } => ({ v: f, label: MELEE_FLAVORS[f].label })).toSorted(byLabel),
@@ -214,6 +216,7 @@ ui.packDrop = mkDropFn(
 pack.cell.append(ui.packDrop.el);
 
 const skill = mkCellDom(kitRowB);
+ui.skillCell = skill.cell;
 ui.skillLabel = skill.cap;
 ui.skillDrop = mkDropFn(
   // Display names, not raw ids: 'medkit' reads as a pickup item while the
@@ -495,7 +498,26 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     ui.sidearmDrop?.setValue(player.menuGear.sidearm);
     ui.packDrop?.setValue(player.menuGear.packItem);
     ui.meleeDrop?.setValue(player.menuGear.meleeFlavor);
+    syncPendingMarks(ui, player);
   }
+
+/** Banked picks dim their cell - the face shows the PICK, and perk /
+ *  perk2 / skill / melee only seat at the next respawn or station refit
+ *  (server pendingGear). Belt / sidearm / pack are live-read, so they
+ *  never pend. The weapon kit pends only while a class swap is banked -
+ *  same-tier slot edits swap the gun in hand immediately. */
+function syncPendingMarks(bar: BarUi, player: ReturnType<LoadoutDeps['lazyPlayer']>): void {
+  const g = player.menuGear;
+  const pend = (cell: HTMLElement | null | undefined, on: boolean): void => { cell?.classList.toggle('pending', on); };
+  pend(bar.perkCell, g.perk !== player.appliedPerk);
+  pend(bar.perk2Cell, g.perk2 !== player.appliedPerk2);
+  pend(bar.skillCell, g.skill !== player.appliedSkill);
+  pend(bar.meleeCell, g.meleeFlavor !== player.appliedMeleeFlavor);
+  const kitPending = player.armory.pendingLoadout !== null;
+  for (const c of bar.slotCells) {pend(c, kitPending);}
+  const classPending = player.armorClass !== player.appliedClass;
+  for (const t of bar.armorTiles) {t.el.classList.toggle('pending', classPending && t.v === player.armorClass);}
+}
 
   /** Key-cap hints ride the current keybinds - re-stamp on every refresh
    *  so a rebind shows up without a menu rebuild. */
