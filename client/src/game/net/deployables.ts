@@ -3,6 +3,7 @@
 // render dumb visuals keyed by the server id so deployGone can remove them.
 
 import type { NetCtx } from './ctx.js';
+import { noteDeploy } from '../../core/deployLog.js';
 import { reconcileReplicas } from '../replicas.js';
 import type { DeployKind } from '../../../../shared/deployables.js';
 import type { ArmorClass } from '../../../../shared/botClasses.js';
@@ -24,8 +25,10 @@ export function wireDeployables(ctx: NetCtx): void {
       // rendered local item or every own plant is a permanent false desync.
       const owned = mgr().netEntries().find(([wireId]) => wireId === id)?.[1];
       if (owned) { owned.owner = owner; owned.team = team; }
+      noteDeploy(`${kind} ACKED serverId=${id} - server owns the plant`);
       return;
     }
+    if (owner === localId()) {noteDeploy(`${kind} spawn echo id=${id} but NO LOCAL ITEM to ack - replica fallback`);}
     mgr().remoteSpawn(id, { owner, kind, pos, team });
     // The pod lands at release - swing the owner's model so the deploy
     // reads as a throw, not a teleporting object.

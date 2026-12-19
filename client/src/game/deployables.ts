@@ -61,7 +61,7 @@ import { writeSolidCols } from './deploySolids.js';
 import { tetherInVerticalReach } from '../../../shared/movementForces.js';
 import { structureNormalAt, structureTopAt, structureSegHit } from './structureSpecs.js';
 import { canThrowPack, packCost } from './deployEconomy.js';
-import { noteDeploy } from '../core/diagDump.js';
+import { noteDeploy, setDeployLive } from '../core/deployLog.js';
 import { ChildLogger } from '../core/Logger.js';
 import type { StructureCollider } from '../../../shared/ballCollide.js';
 export type { DeployKind } from '../../../shared/deployables.js';
@@ -81,6 +81,10 @@ const DEPLOY_DEFS: { kind: DeployKind; label: string; max: number }[] =
 // Sentry mini-rockets live in deployRockets.ts - a real flying body with
 // mild homing, smoke trail, and a blast on contact.
 const depLogger = new ChildLogger('Deployables');
+// Verbose pod lifecycle tracing is opt-in: the Alt+Q rows stay always-on,
+// while frame/event chatter waits for ?deptrace=1.
+const DEPTRACE = urlParams.get('deptrace') === '1';
+const traceDeploy = (line: () => string): void => { if (DEPTRACE) {depLogger.info(line());} };
 const DEPLOY_SLOPE = 0.75; // normal.y floor - can't plant on cliffs
 const POD_SPEED = 30;      // throw velocity along the crosshair
 const POD_INHERIT = 0.6;   // fraction of player velocity carried into the toss
@@ -117,6 +121,7 @@ interface Pod {
   vel: THREE.Vector3;
   ttl: number;
   landed: boolean;
+  glances?: number; // structure-shoulder deflections before seating
 }
 
 type PodBody = DeployTurret | DeployMortar | DeployCg | DeployStation
@@ -276,7 +281,12 @@ export class Deployables {
   private readonly _enemies: Foe[] = [];
   private readonly _foePool: Foe[] = [];
 
+  // Random uid, not a module counter: if the bundle carries two copies of
+  // this module, counter-based ids both read inst=1 and the split-brain
+  // hides - random ids are overwhelmingly distinct across copies.
+  private readonly instId = Math.random().toString(36).slice(2, 8);
   constructor(private deps: DeployDeps) {
+    traceDeploy(() => `construct inst=${this.instId}`);
     this.rockets = new DeployRockets(deps);
     this.remotes = new RemoteDeployables(deps, this.rockets, (): Foe[] => this._enemies);
     this.adopter = new DeployAdopter(deps, this.rockets, this.items, {
@@ -322,7 +332,8 @@ export class Deployables {
     // Aim captured at release, not at keypress - the wind-up is long
     // enough to swing the throw across the sky.
     setTimeout((): void => {
-      if (p.isDead) {return;} // corpse doesn't release the wind-up
+      if (p.isDead) {traceDeploy(() => `podrelease ${def.kind} BLOCKED dead`); return;} // corpse doesn't release the wind-up
+      traceDeploy(() => `podrelease ${def.kind} fire`);
       const dir = new THREE.Vector3(
         Math.cos(p.pitch) * Math.sin(p.yaw),
         Math.sin(p.pitch),
@@ -338,8 +349,9 @@ export class Deployables {
     // gate, but a shot/death in the window must not mint a free pod.
     const pl = this.deps.lazyPlayer();
     const cost = packCost(kind);
-    if (pl.beltCharges < cost) {return;}
+    if (pl.beltCharges < cost) {traceDeploy(() => `throwPod ${kind} BLOCKED drybelt-at-release`); return;}
     pl.beltCharges -= cost;
+    traceDeploy(() => `throwPod inst=${this.instId} ${kind} pos=${p.pos.x.toFixed(1)},${p.pos.y.toFixed(1)},${p.pos.z.toFixed(1)}`);
     const terrain = this.deps.lazyTerrain();
     const pos = p.pos.clone().addScaledVector(dir, 0.8);
     pos.y += 0.4; // release at chest, not feet
@@ -375,17 +387,42 @@ export class Deployables {
     else if (kind === 'mine') {pod.mine = new Mine(this.deps.scene, terrain, pos, false, DEPLOY_ITEMS.mine.ttlS);}
     else {pod.item = SEATED[kind]!.make(this.deps.scene, terrain, pos);}
     this.pods.push(pod);
+    // Independent watchdog: if the sim lane itself is starved or throwing,
+    // the fizzle log cannot fire. This timer is observability only - it
+    // proves wall age vs remaining ttl in the next dump instead of guessing.
+    const bornAt = performance.now();
+    setTimeout((): void => {
+      if (!this.pods.includes(pod) || pod.landed) {return;}
+      depLogger.error(`podwatch ${kind} age=${((performance.now() - bornAt) / 1000).toFixed(1)} ttl=${pod.ttl.toFixed(2)} pos=${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} glances=${pod.glances ?? 0}`);
+    }, (POD_TTL + 0.5) * 1000);
     sfx.dash();
   }
 
   /** Pods fly, unfold, expire - sweep backwards so splices stay cheap.
    *  Lifecycle is must-run: one bad pod body or collision edge must fizzle
    *  that pod, never freeze it in the air or starve the pods behind it. */
+  // Pipeline counters - the Alt+Q autopsy for frozen pods:
+  // lcCalls/tpIter/updCalls decompose exactly which stage never fires.
+  private lcCalls = 0;
+  private tpIter = 0;
+  private updCalls = 0;
+  private lastDt = -1;
+  private lastWall = -1;
+  private traceBeat = 0;
+  private liveBeat = 0;
+
   private tickPods(dt: number, wallDt = dt): void {
+    if (this.pods.length > 0 && DEPTRACE) {
+      this.traceBeat = (this.traceBeat + 1) % 60;
+      if (this.traceBeat === 1) {depLogger.info(`tickalive inst=${this.instId} pods=${this.pods.length} ttl0=${this.pods[0]!.ttl.toFixed(2)}`);}
+    }
+    this.lastDt = dt; this.lastWall = wallDt;
+    this.tpIter += this.pods.length;
     for (let i = this.pods.length - 1; i >= 0; i -= 1) {
       const pod = this.pods[i]!;
       this.catchupPod(pod, dt, wallDt);
       if (pod.ttl <= 0) {
+        if (!pod.landed) {traceDeploy(() => `podfizzle ${pod.kind} pos=${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} glances=${pod.glances ?? 0}`);}
         pod.item?.dispose(this.deps.scene);
         pod.mine?.dispose();
         if (pod.nugget) {this.disposeNuggetPod(pod.nugget);}
@@ -418,6 +455,7 @@ export class Deployables {
 
   /** Pod flight: gravity arc, the item unfolds mid-air, cliffs deflect it. */
   private updatePod(pod: Pod, dt: number): void {
+    this.updCalls += 1;
     const terrain = this.deps.lazyTerrain();
     pod.ttl -= dt;
     pod.vel.y += GRAVITY * dt;
@@ -466,6 +504,7 @@ export class Deployables {
         this.attach(pod, n, rest);
       } else {
         // Cliff face - glance off instead of sticking sideways.
+        pod.glances = (pod.glances ?? 0) + 1;
         pod.pos.y = rest + POD_RADIUS;
         const vn = pod.vel.dot(n);
         pod.vel.addScaledVector(n, -vn * 1.4); // reflect, lose energy
@@ -524,10 +563,14 @@ export class Deployables {
     }
     this.deps.lazyEffects().spawnMoveDust(pod.pos, this._zeroVel, 10, 0.6);
     sfx.land(impact);
+    noteDeploy(`${pod.kind} seated @${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} after ${(POD_TTL - pod.ttl).toFixed(1)}s flight`);
     // Charge was spent at release (throwPod); this claim is the server's
     // copy of the same spend, not a second one. The nugget already claimed
     // at release - the server sims its flight; don't double-charge.
-    if (pod.kind !== 'nugget') {this.deps.lazyNetworkManager().sendDeploy(pod.kind, pod.pos);}
+    if (pod.kind !== 'nugget') {
+      this.deps.lazyNetworkManager().sendDeploy(pod.kind, pod.pos);
+      noteDeploy(`${pod.kind} claim OUT conn=${this.deps.lazyNetworkManager().isConnected()}`);
+    }
   }
 
   /** Cap recycle at SEATING, not release (user 2026-12-16): the old
@@ -986,10 +1029,45 @@ export class Deployables {
     writeSolidCols(this.items, this.remotes.values(), this.solidCols, this.hullCols);
   }
 
+  private podSimRow(): string {
+    return `podsim inst=${this.instId} lcCalls=${this.lcCalls} tpIter=${this.tpIter} updCalls=${this.updCalls} dt=${this.lastDt.toFixed(4)} wall=${this.lastWall.toFixed(4)} pods=${this.pods.length}`;
+  }
+
+  private pushPodLiveLines(lines: string[]): void {
+    for (const pod of this.pods) {
+      lines.push(`pod ${pod.kind} ttl=${pod.ttl.toFixed(1)} landed=${pod.landed ? 1 : 0} pos=${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} vel=${pod.vel.x.toFixed(1)},${pod.vel.y.toFixed(1)},${pod.vel.z.toFixed(1)}`);
+    }
+  }
+
+  private pushMedkitLiveLines(lines: string[]): void {
+    for (const i of this.items) {
+      if (i.kind !== 'medkit' || i.dead) {continue;}
+      const m = (i as { v?: unknown }).v as { armed?: boolean; chargeReady?: () => boolean; health?: number } | undefined;
+      lines.push(`medkit ack=${i.serverId ?? 'NO'} hp=${m?.health ?? '?'} armed=${m?.armed ? 1 : 0} chargeReady=${m?.chargeReady?.() ? 1 : 0} pos=${i.pos.x.toFixed(1)},${i.pos.y.toFixed(1)},${i.pos.z.toFixed(1)}`);
+    }
+  }
+
   /** Must-live player-authored lifecycle, split from optional item/teamplay
    *  systems so a creature/effect fault can never freeze thrown pods. */
   updateLifecycle(dt: number, wallDt = dt): void {
+    this.lcCalls += 1;
     this.tickPods(dt, wallDt);
+    // Unconditional probe row: a frozen pod autopsy cannot afford the row
+    // going silent exactly when the ticking instance's array is empty -
+    // row-absent must mean 'this function never runs', nothing else.
+    if (this.pods.length === 0 && !this.items.some((i): boolean => i.kind === 'medkit' && !i.dead)) {
+      // Idle rows need only prove the lifecycle is alive; refreshing the
+      // no-op case at 2Hz avoids a per-frame diagnostic string allocation.
+      this.liveBeat = (this.liveBeat + 1) % 30;
+      if (this.liveBeat !== 1) {return;}
+      setDeployLive([this.podSimRow()]);
+      return;
+    }
+    this.liveBeat = 0;
+    const lines = [this.podSimRow()];
+    this.pushPodLiveLines(lines);
+    this.pushMedkitLiveLines(lines);
+    setDeployLive(lines);
   }
 
   update(dt: number): void {

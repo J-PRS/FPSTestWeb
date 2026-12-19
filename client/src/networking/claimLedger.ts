@@ -1,3 +1,4 @@
+import { noteDeploy } from '../core/deployLog.js';
 import { ChildLogger } from '../core/Logger.js';
 import { registerDiag } from '../core/fxDiag.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -139,12 +140,17 @@ export class ClaimLedger {
 
   ack(data: Extract<ServerMessage, { type: 'claimAck' }>): void {
     this.pendingClaims.delete(data.seq);
-    if (data.ok) {claimCensus.accepted += 1; return; }
-claimCensus.rejected += 1;
+    if (data.ok) {
+      claimCensus.accepted += 1;
+      if (data.kind === 'deploy') {noteDeploy('claim VERDICT accepted');}
+      return;
+    }
+    claimCensus.rejected += 1;
     const key = `${data.kind}:${data.reason ?? '?'}`;
     claimCensus.byReason.set(key, (claimCensus.byReason.get(key) ?? 0) + 1);
     claimCensus.last = key;
     logger.warn(`claim rejected: ${key}`);
+    if (data.kind === 'deploy') {noteDeploy(`claim VERDICT reject reason=${data.reason ?? '?'}`);}
   }
 
   sweep(now: number, ctx: { pingMs: number; tier: TransportKind | string | undefined; resend?: (msg: object) => void }): void {

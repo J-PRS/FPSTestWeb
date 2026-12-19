@@ -199,6 +199,28 @@ place. CONSEQUENCE, intentional: correct cloaks read SUBDUED - one clean
 fading surface, no additive interior stacking. The dramatic busy look was
 the artifact, not the effect.
 
+The shell's own xray soup (fixed 2026-12-19): after the twins landed, TP
+bodies STILL read as see-through pieces, and the isolation chain that
+convicted the shell is worth recording because every earlier theory died
+against it. Twin rendered alone: clean solid silhouette. Skin rendered
+alone: clean fading figure, zero xray. Shell rendered alone: ALL of it.
+The mechanism: the shell was additive + double-sided + depthWrite false,
+which on a creviced surface is soup BY CONSTRUCTION - every fold (armpit
+gaps, under the backpack, armor seams) is geometrically the foremost
+surface at those pixels, so the twin correctly never occludes it, and
+every overlapping shell layer inside the crevice SUMS additively. The
+read was not "seeing through the body" - it was an honest scanline render
+of every interior surface, glowing cumulatively. Guns never suffer this
+(mostly convex); bodies are all crevice. The twin is therefore necessary
+but INSUFFICIENT - it cannot fix crevices because there is nothing in
+front of them to occlude. Fix: the shell material itself carries
+depthWrite:true + FrontSide, so shell layers self-occlude to one scanline
+surface per pixel while staying additive. TRAP: do not "simplify" the
+shell back to depthWrite false - the interior accumulation returns
+instantly, and do not expect the twin alone to save it. Verification
+harness: _tools/e2e/_cloakxray.ts (join, z-cam, cloak, screenshot), the
+isolation probes inline in _tools/e2e/_twinprobe.ts history.
+
 Third-person specifics:
 
 - Own body: alpha fade + contoured skinned shell riding the skeleton
