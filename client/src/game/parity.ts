@@ -195,7 +195,7 @@ function sampleVictimProbe(victim: string): void {
 // Fan pulls register N server shells under ONE shotId (the pull nonce) -
 // keep every fate so the verdict picks the pellet nearest the predicted
 // contact; last-write-wins read a sibling pellet ~70m away as divergence.
-const shellFates = new Map<string, { ats: { x: number; y: number; z: number }[]; t: number }>();
+const shellFates = new Map<string, { ats: { x: number; y: number; z: number; hit?: boolean }[]; t: number }>();
 
 // WYSIWYG measure: at the moment the client registers a hit on a victim,
 // how far apart were shell center and victim center ON SCREEN - and how
@@ -705,7 +705,7 @@ export function trajDivStats(): { n: number; p50: number; p95: number; max: numb
   return { n: s.length, p50: q(0.5), p95: q(0.95), max: Number((s[s.length - 1] ?? 0).toFixed(1)), over8: s.filter((d) => d > 8).length };
 }
 
-export function noteShellFate(shotId: string, at: { x: number; y: number; z: number }): void {
+export function noteShellFate(shotId: string, at: { x: number; y: number; z: number }, hit?: boolean): void {
   // Wire blast point - NaN turns every divergence diff against it into
   // NaN meters, which renders as a bogus "far" ghost in the dump.
   if (!Number.isFinite(at.x + at.y + at.z)) {return;}
@@ -713,7 +713,7 @@ export function noteShellFate(shotId: string, at: { x: number; y: number; z: num
   if (late !== undefined) {parityMiss('fate-late', { shot: shotId, ageMs: Math.round(performance.now() - late) });}
   parityProbes.fatesSeen += 1;
   const slot = shellFates.get(shotId) ?? { ats: [], t: 0 };
-  if (slot.ats.length < 16) {slot.ats.push({ x: at.x, y: at.y, z: at.z });}
+  if (slot.ats.length < 16) {slot.ats.push({ x: at.x, y: at.y, z: at.z, hit });}
   slot.t = performance.now();
   shellFates.set(shotId, slot);
   if (shellFates.size > 64) {
@@ -817,7 +817,7 @@ export function sweepDamageEchoes(now: number, stallMs = 0): void {
 
 /** Nearest fate to the predicted contact is the trajectory verdict -
  *  single-shell pulls have exactly one, fan pulls pick their pellet. */
-function nearestFate(e: DmgEcho): { fate?: { x: number; y: number; z: number }; count: number } {
+function nearestFate(e: DmgEcho): { fate?: { x: number; y: number; z: number; hit?: boolean }; count: number } {
   const fateList = e.shotId ? shellFates.get(e.shotId)?.ats : undefined;
   if (!fateList || fateList.length === 0) {return { count: 0 };}
   if (!e.at) {return { fate: fateList[0], count: fateList.length };}
@@ -831,7 +831,7 @@ function nearestFate(e: DmgEcho): { fate?: { x: number; y: number; z: number }; 
 /** Detail row for a dmg-echo ghost verdict: painted contact, aim
  *  staleness (wire pos vs painted point), trajectory divergence
  *  (server detonate point vs painted contact). */
-function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number } | undefined, fates: number): Record<string, unknown> {
+function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number; hit?: boolean } | undefined, fates: number): Record<string, unknown> {
   const detail: Record<string, unknown> = Object.assign({}, {victim: e.victim,dmg: e.dmg}, (e.wt === undefined ? {} : { wt: e.wt }), { shot: e.shotId ?? '?' });
   if (e.at) {detail.at = `${e.at.x.toFixed(0)},${e.at.y.toFixed(0)},${e.at.z.toFixed(0)}`;}
   // Aim staleness: the wire pos of the victim at stamp time vs the
@@ -854,7 +854,13 @@ function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number } | 
   // Trajectory divergence: the server's detonate point vs the
   // predicted contact - if the shell itself flew differently, the
   // spawn claim/coalescing changed its arc.
-  if (fate) {detail.srvAt = `${fate.x.toFixed(0)},${fate.y.toFixed(0)},${fate.z.toFixed(0)}`;}
+  if (fate) {
+    detail.srvAt = `${fate.x.toFixed(0)},${fate.y.toFixed(0)},${fate.z.toFixed(0)}`;
+    // Whether the server shell DIED ON THE BODY or flew on (terrain/ttl).
+    // A fly-on fate's position is far past the paint by construction, so
+    // offM only measures trajectory divergence on a body detonation.
+    detail.srvHit = fate.hit === undefined ? '?' : (fate.hit ? 1 : 0);
+  }
   else {detail.srvAt = 'none';} // server shell never detonated - intent died before it ran
   if (fate && e.at) {detail.offM = Number(Math.hypot(fate.x - e.at.x, fate.y - e.at.y, fate.z - e.at.z).toFixed(1));}
   if (fates > 1) {detail.fates = fates;}

@@ -26,6 +26,9 @@ interface GhostRow {
   /** Speed of the wire record at sample time - divergence means more at
    *  60m/s than at 5m/s. */
   spd: number;
+  /** Teleport/reseat artifact (km-scale wire jump or impossible speed) -
+   *  excluded from the percentiles; not interpolation evidence. */
+  tp: boolean;
   /** Interp phase flags at sample time - identifies WHICH mechanism let
    *  rendered diverge from the ghost (DR free-run, converge steer,
    *  extrapolation cap, or plain silence). */
@@ -60,9 +63,15 @@ export function sampleRemoteGhosts(remotes: Iterable<RemotePlayer>): void {
     const rw = Math.hypot(r.x - w.x, r.y - w.y, r.z - w.z);
     const wg = Math.hypot(w.x - g.x, w.y - g.y, w.z - g.z);
     const rg = Math.hypot(r.x - g.x, r.y - g.y, r.z - g.z);
+    const spd = Math.hypot(rp.vel.x, rp.vel.y, rp.vel.z);
+    // Teleport/reseat artifact: a respawn or lane reseat jumps the wire
+    // position kilometers while the render side is still old, and the
+    // velocity estimate spikes to absurd values. Those rows are not
+    // interpolation evidence - keeping them set the ghost max to 18177m.
+    const tp = rw > 500 || spd > 300;
     rows.push({
-      t: now, id: rp.playerId, rw, wg, rg, rgY: Math.abs(r.y - g.y),
-      spd: Math.hypot(rp.vel.x, rp.vel.y, rp.vel.z),
+      t: now, id: rp.playerId, rw, wg, rg, rgY: Math.abs(r.y - g.y), tp,
+      spd,
       sim: rp.isSimulating, conv: rp.interpConverging, cap: rp.interpAtCap,
       silence: Date.now() - rp.lastUpdateTime,
       overMs: rp.interpRenderOvershootMs,
@@ -82,15 +91,17 @@ function pct(vals: number[], f: number): number {
 }
 
 registerDiag('ghosts', () => {
-  const rw = rows.map((r) => r.rw);
-  const wg = rows.map((r) => r.wg);
-  const rg = rows.map((r) => r.rg);
+  const live = rows.filter((r): boolean => !r.tp);
+  const rw = live.map((r) => r.rw);
+  const wg = live.map((r) => r.wg);
+  const rg = live.map((r) => r.rg);
   const now = performance.now();
-  const worst = rows.slice().toSorted((a, b) => b.rg - a.rg).slice(0, 5)
+  const worst = live.slice().toSorted((a, b) => b.rg - a.rg).slice(0, 5)
     .map((r) => `${r.id.slice(0, 12)} rg=${r.rg.toFixed(1)} rgY=${r.rgY.toFixed(1)} rw=${r.rw.toFixed(1)} wg=${r.wg.toFixed(1)} @${Math.round(r.spd)}m/s ${r.sim ? 'SIM' : ''}${r.conv ? 'CONV' : ''}${r.cap ? 'CAP' : ''} sil=${Math.round(r.silence)}ms snap=${Math.round(r.snapAgeMs)}ms over=${Math.round(r.overMs)}ms lag=${Math.round(r.lagMs)}/${Math.round(r.delayMs)}ms arr=${Math.round(r.arrMs)}ms ago=${Math.round(now - r.t)}ms`);
   return {
     ghosts: {
-      n: rows.length,
+      n: live.length,
+      teleport: rows.length - live.length,
       rw: { p50: pct(rw, 0.5), p95: pct(rw, 0.95), max: rw.length > 0 ? Math.max(...rw).toFixed(1) : 0 },
       wg: { p50: pct(wg, 0.5), p95: pct(wg, 0.95), max: wg.length > 0 ? Math.max(...wg).toFixed(1) : 0 },
       rg: { p50: pct(rg, 0.5), p95: pct(rg, 0.95), max: rg.length > 0 ? Math.max(...rg).toFixed(1) : 0 },

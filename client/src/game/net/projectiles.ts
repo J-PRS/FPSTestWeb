@@ -237,7 +237,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // on its painted contact, so pruneShots evicts it before 'gone'
   // lands - keying on localProjectile reported srvAt:none on every
   // real miss by construction.
-  if (position && shotId) {noteShellFate(shotId, position);}
+  if (position && shotId) {noteShellFate(shotId, position, a.hit);}
   localDestroyed(deps, nm, a);
 }
 
