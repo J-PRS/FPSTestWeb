@@ -237,6 +237,11 @@ void loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/mace.glb')).then(asy
 // The dagger - first melee flavor (spec 2026-12-16). Same grip-forward
 // -Z contract as the mace, baked into the obj at export time.
 void new OBJLoader().loadAsync(assetUrl('/assets/models/dagger.obj')).then(async (obj): Promise<void> => {
+  // Mount offset: the 0.55m blade reads lower than the one-metre mace
+  // through the shared swing poses - ride it higher so the tip lands
+  // nearer screen centre mid-swipe. Per-flavor mount table when the
+  // next flavor needs its own pose correction.
+  obj.position.y = 0.08;
   await adoptMeleeProp(obj, 'dagger');
 }).catch((error): void => {
   Logger.warn('dagger viewmodel load failed', error);
