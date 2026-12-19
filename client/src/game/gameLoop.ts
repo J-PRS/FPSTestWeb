@@ -459,6 +459,16 @@ function fillContactBodies(deps: GameLoopDeps): void {
  *  tracking at ~100ms: the classic "numbers, no damage". renderLagMs
  *  stays as the fallback for old wires/creatures. */
 function bindStatsSource(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, networkManager: ReturnType<GameLoopDeps['lazyNetworkManager']>): void {
+  if (!networkManager.hiddenMoveSource) {
+    networkManager.hiddenMoveSource = (): { position: { x: number; y: number; z: number }; rotation: { yaw: number; pitch: number }; velocity: { x: number; y: number; z: number } } => {
+      const p = deps.lazyPlayer();
+      return {
+        position: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
+        rotation: { yaw: p.yaw, pitch: p.pitch },
+        velocity: { x: p.vel.x, y: p.vel.y, z: p.vel.z },
+      };
+    };
+  }
   if (networkManager.statsSource) {return;}
   networkManager.statsSource = (): { fps: number; jsMs: number; renderLagMs: number; renderLag: Record<string, number>; starve: number; starveMs: number; } => {
     const s = perf.snapshot();

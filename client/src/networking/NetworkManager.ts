@@ -634,7 +634,13 @@ export class NetworkManager {
    *  app-level ping alive from here instead. If intensive throttling
    *  suspends timers entirely the silence is real and the reap is right. */
   private hiddenKeepalive(): void {
-    if (!this.isConnected() || this.ws?.ownsPing) {return;}
+    if (!this.isConnected()) {return;}
+    // rAF stops in a hidden tab, but the match does not: send the last
+    // live body truth at the throttled watchdog cadence so the server
+    // shadow keeps correcting instead of going blind for the whole freeze.
+    const move = this.hiddenMoveSource?.();
+    if (move) {this.sendPosition(move.position, move.rotation, move.velocity);}
+    if (this.ws?.ownsPing) {return;}
     const now = Date.now();
     if (now - this.lastPingSendTime >= this.PING_INTERVAL) {
       this.lastPingSendTime = now;
@@ -1426,6 +1432,10 @@ this.sendDrops += 1;
   /** GameLoop feeds live perf numbers - the uplink above can't read
    *  the perf HUD itself without an import cycle the other direction. */
   statsSource: (() => { fps: number; jsMs: number; renderLagMs?: number; renderLag?: Record<string, number>; starve?: number; starveMs?: number }) | null = null;
+  /** Live local-body supplier for the hidden-tab watchdog. The normal
+   *  producer is the frame loop; this callback lets the interval lane send
+   *  the same truth when rAF is frozen. */
+  hiddenMoveSource: (() => { position: { x: number; y: number; z: number }; rotation: { yaw: number; pitch: number }; velocity: { x: number; y: number; z: number } }) | null = null;
   private lastStatsSendTime = 0;
   private static readonly STATS_INTERVAL = 2000;
 

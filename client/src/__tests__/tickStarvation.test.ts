@@ -48,4 +48,44 @@ describe('tick starvation recovery', (): void => {
     expect(sent.filter((s): boolean => s.includes('"type":"tickNack"')).length).toBe(1);
     nm.disconnect();
   });
+
+  it('keeps a throttled hidden tab streaming position truth instead of going blind', async (): Promise<void> => {
+    type Cfg = { onConnect?: () => void };
+    let cfg: Cfg | undefined;
+    let open = false;
+    const binary: Uint8Array[] = [];
+    const transport = {
+      tier: 'ws',
+      ownsPing: true,
+      probe: { lastRxAt: Date.now() },
+      connect: vi.fn(),
+      disconnect: vi.fn((): void => { open = false; }),
+      connected: (): boolean => open,
+      send: vi.fn((data: string | Uint8Array): boolean => {
+        if (data instanceof Uint8Array) {binary.push(data);}
+        return open;
+      }),
+    };
+    const nm = new NetworkManager();
+    nm.setPlayerId('tester-local');
+    const factory = (c: Cfg): unknown => { cfg = c; return transport; };
+    const connecting = nm.connect('ws://x', factory as never);
+    open = true;
+    cfg!.onConnect!();
+    await connecting;
+    nm.hiddenMoveSource = () => ({
+      position: { x: 1, y: 2, z: 3 },
+      rotation: { yaw: 0.4, pitch: -0.2 },
+      velocity: { x: 8, y: 0, z: 0 },
+    });
+    const desc = Object.getOwnPropertyDescriptor(document, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: (): boolean => true });
+    try {
+      (nm as any).checkStall();
+      expect(binary.length).toBe(1);
+    } finally {
+      if (desc) {Object.defineProperty(document, 'hidden', desc);}
+      nm.disconnect();
+    }
+  });
 });

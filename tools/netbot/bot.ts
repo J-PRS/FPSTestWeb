@@ -30,6 +30,7 @@ export class NetBot {
   private loadout = BOT_LOADOUTS[Math.floor(Math.random() * BOT_LOADOUTS.length)] ?? BOT_LOADOUTS[0]!;
   private get cls() { return botClassForLoadout(this.loadout); }
   private shotN = 0;
+  private readonly shotSeqs = new Map<number, number>();
   private thinkTimer: ReturnType<typeof setInterval> | null = null;
   private lastFireAt = 0;
   private posTimer: ReturnType<typeof setInterval> | null = null;
@@ -387,6 +388,8 @@ export class NetBot {
     };
     const dl = Math.hypot(dir.x, dir.y, dir.z) || 1;
     const shotId = `${nc.id}-s${++this.shotN}`;
+    const shotSeq = (this.shotSeqs.get(weaponType) ?? 0) + 1;
+    this.shotSeqs.set(weaponType, shotSeq);
     // Claimless: one fire intent carries aim only - the server sims the
     // shell and declares every outcome. No spawn claim, no hit claim,
     // no settle bookkeeping; a real client predicts and stops there.
@@ -396,6 +399,7 @@ export class NetBot {
       pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
       shotId,
       fireAt: nc.serverNowMs(),
+      shotSeq,
     } as ClientMessage);
     nc.tel.shots++;
   }
