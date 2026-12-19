@@ -130,6 +130,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/traps/2026-10-25_sweepStale-mass-reap-on-stall.md` | Trap: wall-clock staleness sweep mass-reaps live ribbons after a hidden-tab stall → zombie pushes + shared-slot trails |
 | `_docs/traps/2026-10-31_audio-stop-pop.md` | Trap: bare `stop()` mid-waveform clicks - global 15ms fade patch in `audio.ts` beats patching every call site |
 | `_docs/traps/2026-11-08_quat-runaway-aim-pitch.md` | Trap: non-unit bone quats run away exponentially on extreme aim pitch - procedural pose writes must normalize; repro via `_tools/_stretchprobe.ts` |
+| `_docs/traps/2026-12-18_classic-mode-leak-frozen-pods.md` | Trap: persisted fps-mode=classic leaks into online sessions via module-const capture - one live getter owns the invariant (a room kills classic); count every sim gate in prod instead of deducing which fires |
 | `_docs/traps/2026-11-14_mist-midray-camera-crawl.md` | Trap: camera-tracked mid-ray mist sample paints crawling "caustics" on terrain - sample fog modulation at the ray endpoint; bisect motion artifacts with `?x=off` gates, not screenshots |
 | `_docs/traps/2026-11-15_bot-aim-parkinsons.md` | Trap: server bots render the OU aim-error wander in their facing (tr.aim = lag+err+lead) - offline bots hide error in shot rolls; fix = decouple look-point from fire dir, never smooth the wire yaw |
 | `_docs/2026-11-15_PROJECTILE_SHADOWS.md` | **Projectile shadow analysis** - javelin reads blocky+detached because it's a real 0.13m/texel caster at 30Hz raster (1.5m lag at 60m/s); options A (sun-projected sliver blob, recommended) / B (bigger map, wrong direction) / C (none) |
@@ -272,3 +273,4 @@ not part of the game.
   `2026-10-2[0-2]` entries plus the living docs above.
 - `_docs/GAMES/`, `_docs/OLD/`, `_docs/reference/`, `_docs/ROBUSTIFY/`,
   `_docs/UPHEAVAL/` - archived batches; read only for historical context.- [2026-12-08 WebGPU evaluation](2026-12-08_WEBGPU_EVALUATION.md) — async pipeline compilation kills the compile-hitch class structurally, but 23 GLSL shader files + 13 onBeforeCompile sites must be re-authored in TSL; pilot-first recommendation
+- `traps/2026-12-19_phantom-seat-targeting.md` - never-spawned seats are alive+static+invisible; sentryFoe needed the in-world gate (targetability must share renderability's epoch)
