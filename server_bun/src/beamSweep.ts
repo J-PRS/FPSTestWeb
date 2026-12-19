@@ -16,6 +16,7 @@ import { dhypot3 } from '../../shared/dmath.ts';
 import { HEALBEAM_SNAP, HEALBEAM_ATTACH_COS2 } from '../../shared/weapons.ts';
 import type { Vec3, PlayerState } from './types.ts';
 import type { BeamContact } from './CombatHandler.ts';
+import type { WaterDome } from '../../shared/deployItems.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { renderLagOf, renderLagOfTarget, renderLagBoundOf, paintVictimBackMs } from './rewind.ts';
@@ -32,6 +33,10 @@ export interface BeamSweepWorld {
   /** Deployable hulls - same dynCols the projectile contact sweep uses;
    *  a turret body-blocks the beam like a wall. */
   dynSolids?: readonly StructureCollider[];
+  /** Water domes the beam terminates against - lightning dies at the
+   *  surface and electrifies the volume instead. Lazy getter: domes
+   *  expire mid-round, the sweep reads them live. */
+  waterDomes?: () => readonly WaterDome[];
   ballSim?: { balls: Map<number, { id: number; x: number; y: number; z: number; dead: boolean }>; sweepHit(a: Vec3, b: Vec3, pad: number, backMs?: number): { id: number; t: number; d: number } | null };
   creatureSim?: { crawlers: Map<number, { id: number; x: number; y: number; z: number; dead: boolean }>; sweepHit(a: Vec3, b: Vec3, pad: number, backMs?: number): { id: number; t: number; d: number } | null };
   /** Target uplink-transit estimate (ms) - the same lead the tick
@@ -267,6 +272,33 @@ function bounceLeg(world: BeamSweepWorld, lag: LagCtx, bp: Vec3): BeamContact {
   return Object.assign(pick, beamChain(world, pick.contact, cdN, pick.ballId, pick.crawlerId));
 }
 
+/** First dome surface crossing along the ray, as a segment t. The dome
+ *  is a hemisphere on its base plane: full-sphere intersection, but a
+ *  crossing below the base plane is not water. shortcut: a ray that
+ *  clips only the missing lower half reads dry, which is honest because
+ *  terrain underneath blocks those rays first. A muzzle already inside
+ *  discharges instantly - firing lightning underwater IS the classic
+ *  discharge. */
+function waterStop(muzzle: Vec3, end: Vec3, domes: readonly WaterDome[]): { t: number; dome: WaterDome } | null {
+  let best: { t: number; dome: WaterDome } | null = null;
+  for (const dome of domes) {
+    const dx = muzzle.x - dome.x, dy = muzzle.y - dome.y, dz = muzzle.z - dome.z;
+    const c = dx * dx + dy * dy + dz * dz - dome.r * dome.r;
+    if (c < 0) {return { t: 0, dome };}
+    const ex = end.x - muzzle.x, ey = end.y - muzzle.y, ez = end.z - muzzle.z;
+    const b = 2 * (dx * ex + dy * ey + dz * ez);
+    const a2 = ex * ex + ey * ey + ez * ez;
+    if (a2 === 0) {continue;}
+    const disc = b * b - 4 * a2 * c;
+    if (disc < 0) {continue;}
+    const t = (-b - Math.sqrt(disc)) / (2 * a2);
+    if (t < 0 || t > 1) {continue;}
+    if (muzzle.y + ey * t < dome.y) {continue;}
+    if (!best || t < best.t) {best = { t, dome };}
+  }
+  return best;
+}
+
 export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number } = {}): BeamContact | null {
   const includeTeammates = beam.includeTeammates ?? false;
   const snapPad = beam.snapPad ?? HEALBEAM_SNAP;
@@ -274,6 +306,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
   const end = { x: muzzle.x + dir.x * range, y: muzzle.y + dir.y * range, z: muzzle.z + dir.z * range };
   const at = (t: number): Vec3 => ({ x: muzzle.x + (end.x - muzzle.x) * t, y: muzzle.y + (end.y - muzzle.y) * t, z: muzzle.z + (end.z - muzzle.z) * t });
   const { bestT, fieldT } = worldStops(world, muzzle, end, shooterId);
+  const water = waterStop(muzzle, end, world.waterDomes?.() ?? []);
   // Ghost-truth lag-comp: the shooter's beam was aimed at the rendered
   // ghost - sim(t - shooterTransit - renderDelay + vel·lead) - and the
   // rewind history itself rides the target's uplink, so the honest back
@@ -306,9 +339,13 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
     return null;
   };
 
-  const first = sweepEnts(muzzle, end, bestT, dir);
+  const stopT = water && water.t < bestT ? water.t : bestT;
+  const first = sweepEnts(muzzle, end, stopT, dir);
   if (first) {return first;}
 
+  // The beam dies at the water surface ahead of any wall behind it -
+  // and a discharge never bounces.
+  if (water && water.t <= bestT) {return { contact: at(water.t), water: water.dome };}
   // Terrain bounce: the bolt grounds, then arcs to the nearest enemy
   // within LG_BOUNCE_RANGE of the contact - any angle, half damage.
   // Only when the heightfield is the first stopper - walls and hulls

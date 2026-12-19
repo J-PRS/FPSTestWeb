@@ -7,6 +7,7 @@ import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
 import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
+import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN, type WaterDome } from '../../shared/deployItems.ts';
 import { MELEE_REVEAL_S } from '../../shared/status.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -51,6 +52,9 @@ export interface BeamContact {
   chainContact?: Vec3;
   /** Damage multiplier - the terrain-bounce leg pays half. */
   dmgScale?: number;
+  /** The beam terminated at this dome's surface - lightning electrifies
+   *  the whole volume; other beams just stop there. */
+  water?: { x: number; y: number; z: number; r: number };
 }
 
 type BroadcastFn = (msg: ServerMessage, excludePlayerId?: string) => void;
@@ -107,6 +111,9 @@ export interface CombatDeps {
   /** Dome occlusion for blast sweeps - the shell dies at the shield's
    *  edge, so its splash must not reach anyone inside that dome. */
   shieldBlocked?: (from: Vec3, to: Vec3, shooterId: string) => boolean;
+  /** Live water domes (watersphere packs) - blast flat-shock and the
+   *  submerged kinetic tax both test membership. Room.deployables. */
+  waterDomes?: () => readonly WaterDome[];
   /** Server-driven respawn is a declared discontinuity - reseat the
    *  shadow at the spawn or the corpse→spawn jump reads as divergence. */
   moveResync?: (playerId: string, pos: Vec3, yaw: number, fullEnergy?: boolean) => void;
@@ -1635,6 +1642,18 @@ win.violations += 1;
    *  multiplier off the shooter, applyDamage + forceSend + applyHit.
    *  'environment' = no shooter, no friendly check - a crawler bites
    *  whoever it landed on. */
+  /** The submerged-victim direct-damage dial. Reads the victim's live
+   *  position: direct payments judge contact truth, not a rewind ghost,
+   *  and the tax is about where the body IS. Two water rules:
+   *  - kinetic rounds die in water within a meter or two -> x0.5
+   *  - the lightning gun is the classic electrocution trope: water
+   *    conducts, a submerged victim takes the BONUS instead of the tax */
+  private waterTax(target: PlayerState, weapon?: number): number {
+    const domes = this.deps.waterDomes?.();
+    if (!domes || domes.length === 0 || !waterSubmerged(target.position, domes)) {return 1;}
+    return weapon === WeaponType.Lightning ? WATER_SHOCK_TAKEN : WATER_KINETIC_TAKEN;
+  }
+
   serverHit(
     ownerId: string, targetId: string, damage: number, label: string,
     opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string } = {},
@@ -1644,7 +1663,12 @@ win.violations += 1;
     if (ownerId !== 'environment' && this.friendly(ownerId, targetId)) { this.hb('drop.friendly'); return; }
     if (opts.hb) {this.hb(opts.hb);}
     const owner = ownerId === 'environment' ? null : this.playerManager.getPlayer(ownerId);
-    const dmg = damage * (owner ? this.ddMult(owner) : 1);
+    // The water kinetic tax rides the multiplication: bullets, beams
+    // and shell bodies die in water within a meter or two (a .50cal
+    // spends all its energy in the first three feet), so a submerged
+    // victim pays half on every non-blast funnel. Blast never rides
+    // serverHit - it takes the flat-shock amplification instead.
+    const dmg = damage * (owner ? this.ddMult(owner) : 1) * this.waterTax(target, opts.weapon);
     const result = this.playerManager.applyDamage(targetId, dmg);
     target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
     this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd, direct: opts.direct, lane: opts.lane });
@@ -1675,12 +1699,31 @@ win.violations += 1;
 
   private beamPay(playerId: string, player: PlayerState, c: BeamContact | null): void {
     if (!c) {return;}
+    if (c.water) {this.electrifyWater(playerId, player, c.water); return;}
     if (c.playerId) {this.beamPayPlayer(playerId, player, c); return;}
     const s = c.dmgScale ?? 1;
     if (c.ballId !== undefined) {this.creatureTick(playerId, 'ball', c.ballId, c.contact, s);}
     if (c.crawlerId !== undefined) {this.creatureTick(playerId, 'crawl', c.crawlerId, c.contact, s);}
     if (c.chainBallId !== undefined && c.chainContact) {this.creatureTick(playerId, 'ball', c.chainBallId, c.chainContact, LG_CHAIN_DMG_SCALE * s);}
     if (c.chainCrawlerId !== undefined && c.chainContact) {this.creatureTick(playerId, 'crawl', c.chainCrawlerId, c.chainContact, LG_CHAIN_DMG_SCALE * s);}
+  }
+
+  /** The discharge: the beam died at the dome surface, so the whole
+   *  volume conducts - every submerged body eats the tick, the shooter
+   *  included (firing lightning underwater is the classic mistake).
+   *  Teammates ride the same friendly gate splash does. The damage
+   *  climbs the same ramp economy a held beam does, keyed to a fixed
+   *  target id so sweeping dome to dome keeps the ramp. serverHit
+   *  applies WATER_SHOCK_TAKEN on top because every victim IS wet. */
+  private electrifyWater(playerId: string, player: PlayerState, dome: { x: number; y: number; z: number; r: number }): void {
+    const n = this.chargeBank.step(playerId, 'water');
+    const dmg = lgTickDamage(n) * blastPairedDirect(perkMods(player.perk, player.perk2).directDamage, getWeaponStats(WeaponType.Lightning)?.aoeRadius)
+      * (this.deps.mods?.().igun === true ? IGUN_DIRECT_MULT : 1);
+    for (const [pid, victim] of this.playerManager.getAllPlayers()) {
+      if (victim.isDead || this.friendly(playerId, pid)) {continue;}
+      if (!waterSubmerged(victim.position, [dome])) {continue;}
+      this.serverHit(playerId, pid, dmg, 'Lightning', { hb: 'beam.shock', weapon: WeaponType.Lightning });
+    }
   }
 
   /** Shocklance - flat zap on the swept contact: player pays

@@ -12,6 +12,8 @@ import { settings } from '../../core/settings.js';
 import { ATLAS_BLACK } from '../../entities/PlayerModel.js';
 
 import { noteKill } from '../../core/stateDebug.js';
+import { Projectile } from '../../projectiles/Projectile.js';
+import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN } from '../../../../shared/deployItems.js';
 import { GameBot } from './botBrain.js';
 import type { TeamBots } from './index.js';
 import { simRand } from '../../../../shared/simRand.js';
@@ -85,9 +87,21 @@ export function botSay(id: string, line: string | null, vgs?: string, team?: boo
 
 /** Shared local-hit funnel: trigger-time claims and real bot-shell
  *  impacts land here - damage, knockback, death feed + credit. */
+/** Mirror of the serverHit water kinetic tax: submerged victim pays half
+ *  on direct (non-blast, non-melee) damage. */
+function waterTaxedLocal(dmg: number, melee: boolean | undefined, pos: THREE.Vector3, weapon: number | undefined): number {
+  if (melee || Projectile.waterDomes.length === 0 || !waterSubmerged(pos, Projectile.waterDomes)) {return dmg;}
+  // Lightning in water is the shock, not a kinetic round - it amplifies.
+  return dmg * (weapon === WeaponType.Lightning ? WATER_SHOCK_TAKEN : WATER_KINETIC_TAKEN);
+}
+
 export function hurtLocal(b: TeamBots, dmg: number, fromPos: THREE.Vector3, attackerId: string, opts: { src: string; melee?: boolean; weapon?: number; air?: number }): void {
     const p = b.deps.lazyPlayer();
     if (p.isDead) {return;}
+    // Water kinetic tax on the offline victim funnel - mirrors serverHit.
+    // Melee exempt both sides; blast weapons' SPLASH never rides this
+    // path, their direct hits halve here exactly like the server's.
+    const pay = waterTaxedLocal(dmg, opts.melee, p.pos, opts.weapon);
     p.lastDamageSource = opts.src;
     // An explosive hit detonates this same frame - the blast pays the
     // T1 shove, which is the ONLY displacement the server grants a
@@ -102,15 +116,15 @@ export function hurtLocal(b: TeamBots, dmg: number, fromPos: THREE.Vector3, atta
     // stays local so the hit still reads instantly.
     if (b.deps.lazyNetworkManager?.()?.isConnected()) {
       knock();
-      b.deps.lazyHud().showDamage(fromPos, dmg);
+      b.deps.lazyHud().showDamage(fromPos, pay);
       sfx.playerHurt();
-      b.deps.lazyNetworkManager().sendEnvironmentDamage(dmg, attackerId);
+      b.deps.lazyNetworkManager().sendEnvironmentDamage(pay, attackerId);
       return;
     }
-    p.health = Math.max(0, p.health - dmg);
-    b.creditDamage(attackerId, 'local', dmg); // offline CTF dmg economy
+    p.health = Math.max(0, p.health - pay);
+    b.creditDamage(attackerId, 'local', pay); // offline CTF dmg economy
     knock();
-    b.deps.lazyHud().showDamage(fromPos, dmg);
+    b.deps.lazyHud().showDamage(fromPos, pay);
     sfx.playerHurt();
     if (p.health > 0) {return;}
     b.deps.world.killCounts.set(attackerId, (b.deps.world.killCounts.get(attackerId) ?? 0) + 1);

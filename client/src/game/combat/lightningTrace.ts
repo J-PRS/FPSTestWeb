@@ -4,6 +4,7 @@ import { classCapsule } from '../../../../shared/botClasses.js';
 import { HEALBEAM_SNAP, HEALBEAM_ATTACH_COS2 } from '../../../../shared/weapons.js';
 import { segSolidHit } from '../../../../shared/solidWorld.js';
 import { Projectile } from '../../projectiles/Projectile.js';
+import type { WaterDome } from '../../../../shared/deployItems.js';
 import type { CombatDeps } from '../combat.js';
 
 // The honest hitscan ray family: terrain march + structure stop +
@@ -111,6 +112,27 @@ function traceTargetHit(deps: CombatDeps, hitT: number, traceT: { t: number }, o
 // Shared ray: eye + current camera forward → terrain march + nearest
 // sphere hit. Both the damage tick AND the per-frame visual refresh run
 // this - a stale tip between ticks is what detached the bolt on strafes.
+/** First dome surface crossing in meters along the normalized ray -
+ *  same math as the server's waterStop: hemisphere read as a sphere,
+ *  crossings below the base plane don't count, a muzzle already inside
+ *  discharges at zero. */
+function waterTrace(o: THREE.Vector3, d: THREE.Vector3, maxT: number): { t: number; dome: WaterDome } | null {
+  let best: { t: number; dome: WaterDome } | null = null;
+  for (const dome of Projectile.waterDomes) {
+    const dx = o.x - dome.x, dy = o.y - dome.y, dz = o.z - dome.z;
+    const c = dx * dx + dy * dy + dz * dz - dome.r * dome.r;
+    if (c < 0) {return { t: 0, dome };}
+    const b = 2 * (dx * d.x + dy * d.y + dz * d.z);
+    const disc = b * b - 4 * c; // dir is normalized - a = 1
+    if (disc < 0) {continue;}
+    const t = (-b - Math.sqrt(disc)) / 2;
+    if (t < 0 || t > maxT) {continue;}
+    if (o.y + d.y * t < dome.y) {continue;}
+    if (!best || t < best.t) {best = { t, dome };}
+  }
+  return best;
+}
+
 type LgOpts = { range?: number; bounce?: boolean; includeTeammates?: boolean; snapPad?: number; coneCos2?: number };
 
 export function lgTrace(deps: CombatDeps, cam: THREE.Camera, traceT: { t: number },
@@ -121,6 +143,8 @@ export function lgTrace(deps: CombatDeps, cam: THREE.Camera, traceT: { t: number
   /** Terrain-bounce corner - when set, the beam renders two legs and the
    *  hit pays half damage (server resolves the same skip). */
   bend: THREE.Vector3 | null;
+  /** The dome the beam died against - lightning electrifies it. */
+  water: WaterDome | null;
 } {
   _lgO.copy(cam.position);
   cam.getWorldDirection(_lgD);
@@ -140,27 +164,40 @@ function finishTrace(deps: CombatDeps, traceT: { t: number }, world: { hitT: num
   hitTarget: (typeof deps.targets)[number] | null;
   hitPlayerId: string | null;
   bend: THREE.Vector3 | null;
+  water: WaterDome | null;
 } {
   let {hitT} = world;
   const {fieldT} = world;
 
+  // Water caps the reach before any entity pick - bodies past the
+  // surface are shielded because the beam never gets there.
+  const water = waterTrace(_lgO, _lgD, hitT);
+  const capT = water ? Math.min(hitT, Math.max(water.t, 0)) : hitT;
+
   // Targets: ray-vs-sphere, nearest wins - tip lands on the SURFACE entry
   // point (exact aim), never magnetized to the center
-  const hitTarget = traceTargetHit(deps, hitT, traceT, _lgO, _lgD);
+  const hitTarget = traceTargetHit(deps, capT, traceT, _lgO, _lgD);
   hitT = traceT.t;
   const hitPlayerId = tracePlayerHit(deps, hitT, traceT, _lgO, _lgD, o);
   hitT = traceT.t;
 
   _lgHit.copy(_lgO).addScaledVector(_lgD, hitT);
 
+  // The beam dying at the surface outranks everything behind it - and
+  // a discharge never bounces.
+  if (water && water.t <= hitT + 1e-6 && hitTarget === null && hitPlayerId === null) {
+    _lgHit.copy(_lgO).addScaledVector(_lgD, water.t);
+    return { hitT: water.t, hitTarget: null, hitPlayerId: null, bend: null, water: water.dome };
+  }
+
   // Terrain bounce: ground stopped the bolt (not a wall/hull, not an
   // entity) - skip off the slope once, ≤LG_BOUNCE_RANGE, half damage.
   // Mirrors the server's beamSweepRay leg-for-leg.
   if (o.bounce && !hitTarget && !hitPlayerId && fieldT < o.range && hitT === fieldT) {
     const bounced = bounceLeg(deps);
-    if (bounced) {return bounced;}
+    if (bounced) {return { ...bounced, water: null };}
   }
-  return { hitT, hitTarget, hitPlayerId, bend: null };
+  return { hitT, hitTarget, hitPlayerId, bend: null, water: null };
 }
 
 /** World stop for the shared ray: terrain march (1.5m steps + bisect of

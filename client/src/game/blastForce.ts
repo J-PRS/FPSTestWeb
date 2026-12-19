@@ -7,7 +7,8 @@ import type * as THREE from 'three';
 import { getProjectileConfig } from '../projectiles/index.js';
 import { Projectile } from '../projectiles/Projectile.js';
 import { aoeImpulse, aoeImpulseT1At, t1Minbox, aoeDamage as aoeDamageOf, KNOCKBACK_SCALE, BLAST_IMPULSE_MAX, SELF_SPLASH_MAX } from '../../../shared/combat.js';
-import { getWeaponStats } from '../../../shared/weapons.js';
+import { getWeaponStats, WeaponType } from '../../../shared/weapons.js';
+import { waterSubmerged } from '../../../shared/deployItems.js';
 import { blastOccluded } from '../../../shared/solidWorld.js';
 import type { CombatDeps } from './combat.js';
 import type { Targetable } from '../entities/balls.js';
@@ -126,6 +127,13 @@ function blastBallDamage(deps: CombatDeps, hooks: BlastForceHooks, ball: Targeta
   }
 }
 
+/** Water flat-shock mirrors combatBlast: the dome carried the shock -
+ *  wet victims take the full envelope, no falloff. Melee exempt. */
+function wetFlatShock(pos: THREE.Vector3, vpos: THREE.Vector3, weaponType: number | undefined): boolean {
+  return weaponType !== WeaponType.Melee && Projectile.waterDomes.length > 0
+    && waterSubmerged(pos, Projectile.waterDomes) && waterSubmerged(vpos, Projectile.waterDomes);
+}
+
 function splashRemoteFeedback(deps: CombatDeps, playerId: string, rp: RemotePlayer, a: BlastArgs,
   scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined,
   vpos: THREE.Vector3): void {
@@ -134,7 +142,7 @@ function splashRemoteFeedback(deps: CombatDeps, playerId: string, rp: RemotePlay
   // Hitmarker is personal feedback - a bot's blast (shooterId set)
   // clipping a remote isn't my frag to celebrate.
   if (!a.shooterId) {deps.lazyHud().showHitMarker();}
-  const aoeDmg = aoeDamageOf(aoeDamage, dist, radius, scales);
+  const aoeDmg = wetFlatShock(pos, vpos, weaponType) ? Math.round(aoeDamage) : aoeDamageOf(aoeDamage, dist, radius, scales);
   const victimTeam = deps.lazyNetworkManager()?.getPlayers?.().get(playerId)?.team;
   const friendly = victimTeam !== undefined && victimTeam === deps.world.localTeam;
   // Splash on a player/bot shows a number too - direct hits had one

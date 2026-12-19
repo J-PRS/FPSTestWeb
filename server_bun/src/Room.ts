@@ -499,7 +499,7 @@ export class Room {
   };
 
   /** Deploy intent gate: sandboxed modes refuse real deploys outright. */
-  deployGate(pid: string, kind: Parameters<Room['deployables']['handleDeploy']>[1], pos: Parameters<Room['deployables']['handleDeploy']>[2], vel: Parameters<Room['deployables']['handleDeploy']>[3]): string | true {
+  deployGate(pid: string, kind: Parameters<Room['deployables']['handleDeploy']>[1], pos: Parameters<Room['deployables']['handleDeploy']>[2], vel: Parameters<Room['deployables']['handleDeploy']>[3]): string | true | number {
     if (this.mods.instagib === true) {return 'instagib';}
     if (this.mods.gungame === true) {return 'gungame';}
     return this.deployables.handleDeploy(pid, kind, pos, vel);
@@ -1243,6 +1243,7 @@ export class Room {
       solids: this.projectiles.solidColliders,
       dynSolids: this.deployables.hullCols,
       ballSim: this.ballSim, creatureSim: this.creatureSim,
+      waterDomes: (): readonly { x: number; y: number; z: number; r: number }[] => this.deployables.waterDomes(),
       transitOf: (pid): number => this.moveSim.transitOf(pid),
       transitVarOf: (pid): number => this.moveSim.transitVarOf(pid),
       hb: (key): void => this.healthBump(key),

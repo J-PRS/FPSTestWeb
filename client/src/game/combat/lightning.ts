@@ -9,6 +9,7 @@ import {
 } from '../../core/config.js';
 import { getWeaponStats, WeaponType, IGUN_DIRECT_MULT, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { lgTickDamage, LG_TICK_BASE, LG_RAMP_WINDOW_S } from '../../../../shared/combat.js';
+import { waterSubmerged, WATER_SHOCK_TAKEN } from '../../../../shared/deployItems.js';
 import { lgTrace, pickChain, _lgHit, _lgO, _lgD } from './lightningTrace.js';
 import type { CombatDeps, FireArgs, ExplosionArgs } from '../combat.js';
 import type { BlastArgs } from '../blastForce.js';
@@ -353,7 +354,7 @@ export function createLightning(deps: CombatDeps, hooks: LightningHooks) {
     const stats = getWeaponStats(WeaponType.Lightning);
     if (!lg.beam) {lg.beam = new LightningBeam(deps.lazyScene());}
 
-    const { hitT, hitTarget, hitPlayerId, bend } = lgTrace(deps, cam, _traceT);
+    const { hitT, hitTarget, hitPlayerId, bend, water } = lgTrace(deps, cam, _traceT);
 
     // beamTo is display state owned by updateBeamVisual - the tick still
     // fires from the raw _lgHit so damage/explosions stay exact.
@@ -397,6 +398,38 @@ export function createLightning(deps: CombatDeps, hooks: LightningHooks) {
     }
 
     if (hitPlayerId) {zapPlayer(hitPlayerId, stats, bend ? lgBounceDmgScale(bend.distanceTo(_lgHit)) : 1);}
+    zapWater(water);
+  }
+
+  /** The discharge, client mirror of CombatHandler.electrifyWater: the
+   *  beam died at the dome surface, so every submerged enemy in it eats
+   *  the shock at WATER_SHOCK_TAKEN - the x2 lives here because botHit
+   *  is a raw funnel, unlike the server's serverHit which taxes inside.
+   *  shortcut: offline self-shock is unpriced (hurtLocal needs the bots
+   *  host lightning has no handle on); online the server pays it. */
+  function zapWater(dome: { x: number; y: number; z: number; r: number } | null): void {
+    if (!dome) {return;}
+    const nowV = performance.now() / 1000;
+    const stV = lg.rampP.get('$water');
+    const nV = stV && nowV - stV.t <= LG_RAMP_WINDOW_S ? stV.n + 1 : 1;
+    lg.rampP.set('$water', { t: nowV, n: nV });
+    const tick = lgTickDamage(nV) * WATER_SHOCK_TAKEN * (deps.world.igun === true ? IGUN_DIRECT_MULT : 1);
+    let zapped = false;
+    for (const [pid, rp] of deps.world.remotePlayers) {
+      if (rp.isDead) {continue;}
+      const { team } = rp as { team?: string };
+      if (team !== undefined && team === deps.world.localTeam) {continue;}
+      if (!waterSubmerged(rp.position, [dome])) {continue;}
+      zapped = true;
+      deps.lazyDamageNumbers().spawn(rp.position, tick, '#8fdcff', deps.lazyCamera());
+      if (!deps.botHit?.(pid, tick, _lgHit, 'local')) {
+        deps.lazyHealthBarSystem().predictDamage(pid, tick);
+      }
+    }
+    if (zapped) {
+      deps.lazyHud().showHitMarker();
+      sfx.lgSizzle(_lgHit);
+    }
   }
 
   // One beam tick on a remote player: the victim can't ride the generic

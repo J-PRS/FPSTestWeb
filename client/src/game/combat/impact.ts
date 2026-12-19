@@ -24,6 +24,7 @@ import { SplatDecal } from '../../effects/splat.js';
 import { Nugget } from '../../entities/Nugget.js';
 import { PICKUP_ACCENT, pickupParts } from '../../entities/PickupModel.js';
 import { tokenTier } from '../../../../shared/pickups.js';
+import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN } from '../../../../shared/deployItems.js';
 
 import { burstGibs } from '../../entities/swarms.js';
 
@@ -388,19 +389,31 @@ function claimAdmitted(c: CombatCtx, p: Projectile, mine: boolean, willClaim: un
   return true;
 }
 
+/** Mirror of the serverHit water kinetic tax: bullets/shell bodies die
+ *  in water within a meter or two, so a submerged victim pays half. */
+function waterTaxedDirect(dmg: number, target: RemotePlayer | undefined, weapon: number | undefined): number {
+  if (!target || Projectile.waterDomes.length === 0 || !waterSubmerged(target.position, Projectile.waterDomes)) {return dmg;}
+  // Lightning in water is the shock, not a kinetic round - it amplifies.
+  return dmg * (weapon === WeaponType.Lightning ? WATER_SHOCK_TAKEN : WATER_KINETIC_TAKEN);
+}
+
 /** Payment tail for a credited hit: bot authority applies real damage
  *  and ends it; my hits get bar prediction, the authority echo stamp,
  *  and the feedback pass. */
 function creditPredicted(c: CombatCtx, p: Projectile, playerId: string, targetPlayer: RemotePlayer | undefined, hitPos: THREE.Vector3, directDamage: number): void {
   const {deps} = c;
-  if (deps.botHit?.(playerId, directDamage, p.pos, p.shooterId ?? undefined, p.config.weaponType, p.hitAge)) {return;} // bot authority: real damage, no claim
+  // The water kinetic tax, mirrored from serverHit: a submerged victim
+  // pays half on direct (non-blast) damage. Offline authority and the
+  // bar prediction read the same taxed figure.
+  const pay = waterTaxedDirect(directDamage, targetPlayer, p.config.weaponType);
+  if (deps.botHit?.(playerId, pay, p.pos, p.shooterId ?? undefined, p.config.weaponType, p.hitAge)) {return;} // bot authority: real damage, no claim
   if (p.shooterId) {return;} // another shooter's frag - the claim/feedback split already ran
-  deps.lazyHealthBarSystem().predictDamage(playerId, directDamage);
+  deps.lazyHealthBarSystem().predictDamage(playerId, pay);
   // Authority rooms give this hit no claim - stamp it so a server whiff
   // (no playerHit echo within ~RTT) counts as a ghost hit in the dump.
   // P2P/claim rooms already ledger the outcome through claimSeq instead.
   if (deps.lazyNetworkManager()?.authoritySims()) {
-    expectDamageEcho(playerId, directDamage, { wt: p.config.weaponType, shotId: p.pullShotId ?? p.shotId, at: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
+    expectDamageEcho(playerId, pay, { wt: p.config.weaponType, shotId: p.pullShotId ?? p.shotId, at: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
       vWire: targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
       vSpd: targetPlayer?.vel.length(),
       vWireAgeMs: targetPlayer && targetPlayer.lastUpdateTime > 0 ? Date.now() - targetPlayer.lastUpdateTime : undefined,
@@ -1108,7 +1121,7 @@ function handleRemoteImpact(c: CombatCtx, p: Projectile): void {
     spawnClusterBomblets(c, p);
     fxJobSample('piCluster', performance.now() - cl0);
   }
-  if (!p.config.noExplosion && p.config.aoeRadius > 0) {
+  if (!p.config.noExplosion && p.config.aoeRadius > 0 && p.force > 0) {
     // The wire's detonation point beats the painted contact when the
     // destroy already landed - a self-popped replica drifts meters off
     // the server's true blast, and the stamp/echo center has to live

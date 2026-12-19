@@ -235,3 +235,31 @@ export function waterDomeDrag(pos: { x: number; y: number; z: number }, vel: { x
   const k = Math.max(0, 1 - WATERDOME_PROJ_DRAG * sub * dt);
   vel.x *= k; vel.y *= k; vel.z *= k;
 }
+
+// Water combat rules (2026-12-19 design): water carries the blast shock
+// - underwater explosions lose far less energy with distance than air
+// blasts (measured UNDEX peak pressures run orders of magnitude over air
+// at the same radius, and the radial falloff is much slower), while
+// kinetic rounds disintegrate within a meter or two of water. The sim
+// keeps only the shape of that truth, not the numbers:
+//   - blast center + victim both in water = FULL splash, no band falloff
+//   - direct (non-blast) damage on a submerged victim x 0.5
+/** Direct-damage multiplier on a submerged victim - bullets, beams and
+ *  shell bodies all pay it; blast damage never goes through that funnel. */
+export const WATER_KINETIC_TAKEN = 0.5;
+
+/** The lightning gun is the exception to the kinetic tax: water conducts,
+ *  so a submerged victim takes bonus beam damage - the electrocution
+ *  trope. 2x on a weapon whose ticks are small and constant reads as a
+ *  hard zone denial without making dry beams irrelevant. */
+export const WATER_SHOCK_TAKEN = 2;
+
+/** Any dome holds this point under its surface? The blast rule tests
+ *  membership, not depth - the flat-shock simplification deliberately
+ *  drops the real surface-cutoff gradient. */
+export function waterSubmerged(pos: { x: number; y: number; z: number }, domes: readonly WaterDome[]): boolean {
+  for (const d of domes) {
+    if (waterDomeSubmersion(pos, d) > 0) {return true;}
+  }
+  return false;
+}

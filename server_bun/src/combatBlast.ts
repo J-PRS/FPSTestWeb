@@ -9,6 +9,7 @@ import { aoeDamage, aoeImpulseT1At, t1Minbox, KNOCKBACK_SCALE, BLAST_IMPULSE_MAX
 import { STATUS } from '../../shared/status.ts';
 import { POWERUP } from '../../shared/pickups.ts';
 import {type ColliderIndex, blastOccluded} from '../../shared/solidWorld.ts';
+import { waterSubmerged, type WaterDome } from '../../shared/deployItems.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { renderLagOf, renderLagBoundOf } from './rewind.ts';
@@ -66,6 +67,10 @@ interface BlastCtx {
   /** Terminal shell velocity at detonation - the top-up ledger's chord
    *  test reconstructs the last flight segment from it. */
   shellVel?: Vec3;
+  /** Domes the blast center sits inside (snapshot at detonation) - the
+   *  flat-shock rule: water carries the blast, victims in water take the
+   *  full envelope instead of the banded falloff. Undefined = dry pop. */
+  water?: readonly WaterDome[];
 }
 
 /** The CombatHandler surface the blast sweep reads. */
@@ -82,6 +87,8 @@ export interface BlastHost {
      *  so the blast it pops into must respect the same boundary: a victim
      *  inside an enemy dome can't be splashed through it. */
     shieldBlocked?: (from: Vec3, to: Vec3, shooterId: string) => boolean;
+    /** Live water domes - the flat-shock blast rule tests membership. */
+    waterDomes?: () => readonly WaterDome[];
     health?: Map<string, number>;
     /** Target uplink-transit estimate (ms) - the same value the tick
      *  broadcast leads remote positions by. */
@@ -144,12 +151,12 @@ export class BlastRunner {
     if (!trusted && !bound && !this.blastInReach(playerId, player, position, weapon)) {return;}
 
     const ctx = this.buildCtx(playerId, player, position, stats, opts);
+    ctx.water = this.blastWater(position);
 
     // Payload-free bursts (the smoke bomb) still owe their specials, but
     // there is no envelope to splash or shove through.
     if (ctx.impulse > 0 || ctx.baseDamage > 0) {
       this.splashTargets(ctx, playerId, excludeTargetId);
-
       this.emitFanout(playerId, player, position, stats, ctx);
     }
 
@@ -469,6 +476,7 @@ export class BlastRunner {
     // shared/combat.ts - same formula the client predicts with; beam ticks
     // pass a flat figure (the ramp already IS the falloff)
     let damage = directDmg ?? aoeDamage(ctx.baseDamage, dist, ctx.radius, ctx.scales);
+    damage = this.shockAdjust(damage, ctx, tpos, directDmg);
     damage *= this.backstabMult(ctx, targetId, target, tpos);
 
     this.splashPay(ctx, targetId, target, { tpos, dist, offset: { x: tdx, y: tdy, z: tdz }, impulseMag, gd, protectedTarget, shoveOnly, damage });
@@ -478,6 +486,23 @@ export class BlastRunner {
    *  forward = (sin, cos)) points AWAY from the attacker, so the swing
    *  lands on their back. XZ-plane dot only: melee is a ground-plane
    *  weapon. */
+  /** Domes carrying this pop's shockfront: the blast center must be
+   *  wet itself - a shell bursting outside the dome splashes dry rules
+   *  even into the water. Undefined = dry pop. */
+  private blastWater(position: Vec3): readonly WaterDome[] | undefined {
+    const domes = this.h.deps.waterDomes?.();
+    if (!domes || domes.length === 0 || !waterSubmerged(position, domes)) {return undefined;}
+    return domes;
+  }
+
+  /** Water flat-shock: the dome carried the shockfront - everyone wet
+   *  takes the FULL envelope, no band falloff. Melee exempt: a swing
+   *  is not a pressure wave (its victims sit at ~zero falloff anyway). */
+  private shockAdjust(damage: number, ctx: BlastCtx, tpos: Vec3, directDmg: number | undefined): number {
+    if (directDmg !== undefined || !ctx.water || ctx.coneDir !== undefined) {return damage;}
+    return waterSubmerged(tpos, ctx.water) ? ctx.baseDamage : damage;
+  }
+
   private backstabMult(ctx: BlastCtx, targetId: string, target: PlayerState, tpos: Vec3): number {
     const mult = ctx.backstab;
     if (mult === undefined || mult <= 1 || targetId === ctx.shooterId) {return 1;}
@@ -662,7 +687,7 @@ export class BlastRunner {
     const dist = dhypot3(offset.x, offset.y, offset.z);
     // NaN comparisons pass below (dist<=0 on NaN is false) - a poisoned
     // impulse or offset would write NaN velocity the shadow never shakes.
-    if (!(dist > 0) || !Number.isFinite(impulseMag)) {return;}
+    if (!(dist > 0) || !Number.isFinite(impulseMag) || impulseMag <= 0) {return;}
     // Mass is real now - a heavy mech eats 20% less shove, a light sails
     // 33% further. The wire force stays pre-mass: the victim's own
     // applyKnockback divides by its class, so both ends land the same dv.
