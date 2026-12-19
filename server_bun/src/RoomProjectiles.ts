@@ -354,8 +354,12 @@ function spawnGate(room: { mods?: { instagib?: boolean; gungame?: boolean }; gun
 // Shot-exact paint claims repeat for AIM_GHOST_SHOT_MS and can themselves
 // sit behind a congestion/blackhole transit. Corpses must outlive that
 // evidence window or a real painted hit becomes structurally impossible to
-// adjudicate even though both ends later receive the proof.
-const PAINT_CORPSE_MS = AIM_GHOST_SHOT_MS + 1000;
+// adjudicate even though both ends later receive the proof. The second
+// window is forensic: terminal outcome pruning reads the graveyard at
+// outcome-time + 4s (+1s prune granularity), so a corpse that dies at the
+// evidence horizon always reports null there, and the conviction log
+// cannot tell a divergent shell from a pruned corpse.
+const PAINT_CORPSE_MS = AIM_GHOST_SHOT_MS + 3500;
 type GraveyardCorpse = { proj: LiveProj; diedAt: number; paid?: Set<string> };
 
 export class RoomProjectiles {
