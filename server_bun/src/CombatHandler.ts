@@ -516,7 +516,8 @@ export class CombatHandler {
     // armorClass rides too: on a class-locked verdict the shooter's seat
     // tier is the truth their client has to adopt mid-life.
     const shooter = this.playerManager.getPlayer(playerId);
-    this.sendToPlayer(playerId, { type: 'shotRejected', reason: `${kind}: ${reason}`, targetId, weaponType, health: shooter?.health, shotId, armorClass: shooter?.armorClass });
+    const ammoSpent = this.ammoSpentOnRejectedShot(shooter, kind, weaponType, shotId);
+    this.sendToPlayer(playerId, { type: 'shotRejected', reason: `${kind}: ${reason}`, targetId, weaponType, health: shooter?.health, shotId, ammoSpent, armorClass: shooter?.armorClass });
     // A ladder verdict means the shooter's mirror diverged - a rung edge
     // lost to a lane stall leaves them firing the old rung's weapon and
     // reject-spamming every pull. Re-send the authoritative edge so the
@@ -524,6 +525,11 @@ export class CombatHandler {
     if (reason === 'gun-game weapon') {
       this.sendToPlayer(playerId, { type: 'gunRung', rung: shooter?.gunRung ?? 0, wt: shooter?.weapon });
     }
+  }
+
+  private ammoSpentOnRejectedShot(shooter: PlayerState | undefined, kind: string, weaponType: number | undefined, shotId: string | undefined): boolean | undefined {
+    if (kind !== 'Shot' || weaponType === undefined || shotId === undefined) {return undefined;}
+    return shooter?.ammoDebitLog.get(weaponType)?.includes(shotId);
   }
 
   /** Honest-lag drop, not a reject - but the shooter's client already
@@ -1395,6 +1401,14 @@ win.violations += 1;
     return true;
   }
 
+  private noteAmmoDebit(player: PlayerState, weaponType: number | undefined, shotId: string | undefined): void {
+    if (weaponType === undefined || shotId === undefined) {return;}
+    const log = player.ammoDebitLog.get(weaponType) ?? [];
+    log.push(shotId);
+    if (log.length > 32) {log.shift();}
+    player.ammoDebitLog.set(weaponType, log);
+  }
+
   private poolWeaponType(weaponType: number | undefined): number | undefined {
     if (weaponType === undefined) {return undefined;}
     return (getWeaponStats(weaponType)?.ammoCap ?? 0) > 0 ? weaponType : undefined;
@@ -1417,7 +1431,11 @@ win.violations += 1;
     const debitS = debitMs / 1000;
     const poolWt = this.poolWeaponType(msg.weaponType);
     if (poolWt !== undefined) {this.hb(`ammoPool.wt${poolWt}`);}
-    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, debitS, AMMO_AUTHORITY_SLACK_S)) {return true;}
+    if (msg.weaponType === undefined) {return true;}
+    if (spendAmmo(player.ammoPool, msg.weaponType, debitS, AMMO_AUTHORITY_SLACK_S)) {
+      this.noteAmmoDebit(player, poolWt, msg.shotId);
+      return true;
+    }
     // Mag weapons: a dry trigger pull IS the auto-reload signal - the
     // client starts its own reload on the same edge, so mirroring it
     // here keeps both ends convergent even when the explicit reload

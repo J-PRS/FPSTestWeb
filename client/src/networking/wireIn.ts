@@ -634,7 +634,10 @@ this.handlerThrows += 1;
       this.h.onYourHealth?.(data.health, data.armor, data.dead, data.pos, { serverMs: data.serverMs, inWorld: data.inWorld });
     },
     yourCharge: (data): void | undefined => this.h.onYourCharge?.(data.charge),
-    yourAmmo: (data): void | undefined => this.h.onYourAmmo?.(data.ammo, data.at),
+    yourAmmo: (data): void | undefined => {
+      if (data.shots !== undefined) {this.h.noteAmmoEcho(data.shots);}
+      return this.h.onYourAmmo?.(data.ammo, data.at);
+    },
     // Gun-game ladder edge (owner-only): swap the locked band to the
     // rung weapon. Prediction only - the server gate is the law.
     gunRung: (data): void | undefined => this.h.onGunRung?.(data.rung, data.wt),
@@ -722,7 +725,10 @@ this.handlerThrows += 1;
 rejectCensus.total += 1;
       rejectCensus.byReason.set(data.reason, (rejectCensus.byReason.get(data.reason) ?? 0) + 1);
       rejectCensus.last = `${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`;
-      if (data.shotId) {voidDamageEchoShot(data.shotId, 'reject');}
+      if (data.shotId) {
+        voidDamageEchoShot(data.shotId, 'reject');
+        if (data.ammoSpent === false) {this.h.releaseAmmoDebit(data.shotId);}
+      }
       if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId, undefined, false);}
       const wName = data.weaponType === undefined ? undefined : String(WeaponType[data.weaponType] ?? data.weaponType);
       netProbeClaim('reject', data.reason, wName, data.targetId, this.h.getPing());

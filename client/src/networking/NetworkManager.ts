@@ -1025,19 +1025,43 @@ this.sendDrops += 1;
     }
   }
 
+  private readonly representedAmmoShots = new Map<string, number>();
+  private ammoEchoExactAt = -Infinity;
+
+  /** Exact debit oracle carried by new yourAmmo echoes: these shotIds were
+   *  inside the server's count at generation, independent of clock estimates. */
+  noteAmmoEcho(shots: Record<string, string[]>): void {
+    const now = performance.now();
+    this.ammoEchoExactAt = now;
+    for (const ids of Object.values(shots)) {
+      for (const id of ids) {this.representedAmmoShots.set(id, now);}
+    }
+    while (this.representedAmmoShots.size > 256) {
+      this.representedAmmoShots.delete(this.representedAmmoShots.keys().next().value as string);
+    }
+  }
+
+  /** A pre-cost verdict proves the server never debited this pull, so it
+   *  must not be held out of the next ammo echo as if payment were pending. */
+  releaseAmmoDebit(shotId: string): void {
+    this.representedAmmoShots.set(shotId, performance.now());
+  }
+
   /** Predicted pool debits not represented in a server ammo echo stamped
-   *  at `echoAt`. A stamped trigger after the echo can never be inside
-   *  its count even after the shot verdict lands; dropping it from the
-   *  holdback at ack time re-inflated plasma pools by every recent pull
-   *  and manufactured the repeating server-side ammo-dry rejects. */
+   *  at `echoAt`. Exact echoes make representation authoritative; legacy
+   *  echoes fall back to stamped-trigger ordering plus unresolved verdicts. */
   pendingAmmoDebits(weaponType: number, echoAt?: number): number {
+    const now = performance.now();
+    const exact = now - this.ammoEchoExactAt < 10_000;
     return this.claimIntents.filter((e): boolean => {
       if (e.msg.type !== 'shotFired' || (e.msg as { weaponType?: number }).weaponType !== weaponType) {return false;}
-      const { fireAt } = e.msg as { fireAt?: number };
+      if (now - e.t >= NetworkManager.FIRE_FRESH_MS) {return false;}
+      const { fireAt, shotId } = e.msg as { fireAt?: number; shotId?: string };
+      if (exact) {return shotId === undefined || !this.representedAmmoShots.has(shotId);}
       if (echoAt !== undefined && fireAt !== undefined && Number.isFinite(fireAt)) {
         if (fireAt > echoAt) {return true;}
       }
-      return !e.acked && performance.now() - e.t < NetworkManager.FIRE_FRESH_MS;
+      return !e.acked;
     }).length;
   }
 

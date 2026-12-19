@@ -592,7 +592,10 @@ export type ServerMessage =
   // truth. The third element is ms until a magazine reload completes
   // (omitted when no reload is running) - remaining-time, not a stamp,
   // because the client's perf clock shares no epoch with the server wall.
-  | { type: 'yourAmmo'; ammo: [number, number, number?][]; at?: number }
+  | { type: 'yourAmmo'; ammo: [number, number, number?][]; at?: number;
+      /** Exact debit representation at generation, keyed by decimal weaponType.
+       *  Prevents clock-estimate ordering races around the echo instant. */
+      shots?: Record<string, string[]> }
   // Combat claim refused - the shooter's predicted damage never happened.
   // Sent ONLY to the shooter so the client can log why a landed shot did
   // nothing (stale projectile, dead/friendly target, implausible claim).
@@ -605,6 +608,9 @@ export type ServerMessage =
        *  must stop on a reject (it's a verdict, not transport loss), and
        *  without the id it can't tell the two apart. */
       shotId?: string;
+      /** Whether this refused shot still paid its pool-ammo debit before
+       *  a later refusal. False lets prediction release that debit exactly. */
+      ammoSpent?: boolean;
       /** The shooter's seat tier - a class-locked reject means the two
        *  ends disagree on the enforced class, so the client adopts this
        *  instead of rejecting for the rest of the life. */
