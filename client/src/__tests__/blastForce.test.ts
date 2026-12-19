@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createBlastForce, type BlastArgs } from '../game/blastForce.js';
+import { ghostClaims } from '../game/ghostClaim.js';
 import { Projectile } from '../projectiles/Projectile.js';
 import { ExplosionTracker } from '../utils/ExplosionTracker.js';
 import type { CombatDeps } from '../game/combat.js';
@@ -132,6 +133,7 @@ describe('applyExplosionForce - local player', (): void => {
 
 const mkRemote = (x: number) => ({
   position: new THREE.Vector3(x, 0, 0),
+  vel: new THREE.Vector3(),
   isDead: false,
   applyPredictedKnockback: vi.fn(),
 });
@@ -147,6 +149,20 @@ describe('applyForceToRemotes', (): void => {
     expect(rp.applyPredictedKnockback).not.toHaveBeenCalled();
     expect(r.hbs.predictDamage).toHaveBeenCalledWith('p1', 20); // 40 * 0.5
     expect(r.hud.showHitMarker).toHaveBeenCalled();
+  });
+
+  it('painted splash creates exact non-direct evidence for the same shell', (): void => {
+    const r = mkRig();
+    ghostClaims.length = 0;
+    const rp = mkRemote(5);
+    r.remotes.set('p1', rp);
+    (r.net as { authoritySims?: () => boolean }).authoritySims = (): boolean => true;
+    r.blast.applyExplosionForce(args({ shotId: 'splash-exact', weaponType: 0 }));
+    const row = ghostClaims.find((c): boolean => c.id === 'p1' && c.shot === 'splash-exact');
+    expect(row).toBeDefined();
+    expect(row?.direct).toBe(false);
+    expect(row?.x).toBe(5);
+    ghostClaims.length = 0;
   });
 
   it('a direct-hit target gets no splash preview', (): void => {

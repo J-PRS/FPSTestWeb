@@ -139,17 +139,7 @@ function packInputFlags(input: { jump: number; ski: number; jet?: number; sprint
 
 export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number; sprint?: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number } }): Uint8Array {
   const { inputSeq, input, aim } = ext ?? {};
-  let aimLen = 0;
-  if (aim !== undefined) {
-    aimLen = 14;
-    if (aim.d === 1) {aimLen = 15;}
-    if (aim.pt !== undefined) {aimLen = 20;}
-    if (aim.pt !== undefined && aim.shot !== undefined) {aimLen = 30;}
-    // Clock-bootstrap exact attribution: 25B = ghost14 + direct byte +
-    // 10B shot id. The size class is unowned by every legacy/paint combo,
-    // so exact identity survives even before the server clock exists.
-    if (aim.pt === undefined && aim.d === 1 && aim.shot !== undefined) {aimLen = 25;}
-  }
+  const aimLen = aim === undefined ? 0 : aimTailLen(aim);
   const buf = new ArrayBuffer(30 + (inputSeq === undefined ? 0 : 4) + (input === undefined ? 0 : 3) + aimLen);
   const d = new DataView(buf);
   let o = 0;
@@ -177,6 +167,15 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
   return new Uint8Array(buf, 0, o);
 }
 
+function aimTailLen(aim: { d?: number; pt?: number; shot?: string }): number {
+  if (aim.pt !== undefined) {return aim.shot === undefined ? 20 : 30;}
+  // Clock-bootstrap exact attribution: 25B = ghost14 + verdict byte +
+  // 10B shot id. The size class is unowned by every legacy/paint combo,
+  // so exact identity survives even before the server clock exists.
+  if (aim.d !== undefined && aim.d !== 0) {return aim.shot === undefined ? 15 : 25;}
+  return 14;
+}
+
 /** Drawn-ghost tail write: wid + the rendered xyz, then either the bare
  *  direct byte (legacy 15B) or the paint-stamp extension (20B). The pt
  *  stamp truncates to u32 ms - safe because consumers diff it against
@@ -189,7 +188,7 @@ function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y:
   d.setFloat32(o, aim.y, true); o += 4;
   d.setFloat32(o, aim.z, true); o += 4;
   if (aim.pt !== undefined) {
-    d.setUint8(((o += 1) - 1), aim.d === 1 ? 1 : 0);
+    d.setUint8(((o += 1) - 1), (aim.d ?? 0) & 0xFF);
     d.setUint32(o, Math.round(aim.pt) >>> 0, true); o += 4;
     // Per-shell attribution: 10 ascii bytes, zero-padded. shotIds are
     // client-minted short base36 - longer ids truncate, which still
@@ -205,8 +204,8 @@ function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y:
     // wire epoch the shooter was looking at, so validation need not infer
     // render time from ping/jitter estimates.
     d.setUint8(((o += 1) - 1), Math.max(0, Math.min(255, Math.round((aim.viewLagMs ?? 0) / 4))));
-  } else if (aim.d === 1) {
-    d.setUint8(((o += 1) - 1), 1);
+  } else if (aim.d !== undefined && aim.d !== 0) {
+    d.setUint8(((o += 1) - 1), aim.d & 0xFF);
     if (aim.shot !== undefined) {
       for (let i = 0; i < 10; i++) {
         d.setUint8(o + i, i < aim.shot.length ? aim.shot.charCodeAt(i) & 0x7F : 0);
@@ -294,7 +293,8 @@ function decodeTailShot(d: DataView, o: number): string | undefined {
 function decodeBootstrapAim(d: DataView, o: number, base: { wid: number; x: number; y: number; z: number }): WirePosition['aim'] {
   const shot = decodeTailShot(d, o + 15);
   if (shot === undefined) {return undefined;}
-  return { ...base, ...(d.getUint8(o + 14) === 1 ? { d: 1 as const } : {}), shot };
+  const db = d.getUint8(o + 14);
+  return { ...base, ...(db === 0 ? {} : { d: db }), shot };
 }
 
 function decodePaintAim(d: DataView, o: number, aimLen: number, base: { wid: number; x: number; y: number; z: number }): WirePosition['aim'] {
@@ -303,7 +303,7 @@ function decodePaintAim(d: DataView, o: number, aimLen: number, base: { wid: num
   const shot = aimLen === 30 ? decodeTailShot(d, o + 19) : undefined;
   const viewLagMs = d.getUint8(o + (aimLen === 30 ? 29 : 19)) * 4;
   const lag = viewLagMs > 0 ? { viewLagMs } : {};
-  const withPt = { ...base, ...(db === 1 ? { d: 1 as const } : {}), pt, ...lag };
+  const withPt = { ...base, ...(db === 0 ? {} : { d: db }), pt, ...lag };
   return shot === undefined ? withPt : { ...withPt, shot };
 }
 

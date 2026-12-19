@@ -60,6 +60,21 @@ describe('position aim tail: paint stamp', () => {
     expect(d?.aim?.d).toBe(1);
   });
 
+  it('preserves the exact splash verdict byte through paint and bootstrap tails', () => {
+    const painted = encodePosition(POS, ROT, VEL, 8, 40, {
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 2, pt: 1234, shot: 'splash42' },
+    });
+    const pd = decodePosition(painted);
+    expect(pd?.aim?.d).toBe(2);
+    expect(pd?.aim?.shot).toBe('splash42');
+    const boot = encodePosition(POS, ROT, VEL, 8, 40, {
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 2, shot: 'splash42' },
+    });
+    const bd = decodePosition(boot);
+    expect(bd?.aim?.d).toBe(2);
+    expect(bd?.aim?.shot).toBe('splash42');
+  });
+
   it('carries exact shot attribution before clock sync through the 25B tail', () => {
     const f = encodePosition(POS, ROT, VEL, 7, 40, {
       inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },

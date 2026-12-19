@@ -9,7 +9,7 @@
 // the spot against rewind/live slack, so a forged claim buys nothing.
 import { paintVictimState } from './paintVictimState.js';
 
-export interface PaintedGhost { id: string; x: number; y: number; z: number; at: number; direct: boolean; shot?: string; viewLagMs?: number; sent?: number }
+export interface PaintedGhost { id: string; x: number; y: number; z: number; at: number; direct: boolean; shot?: string; viewLagMs?: number; sent?: number; splash?: boolean }
 
 export const ghostClaim: PaintedGhost = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
 /** 2.5s of chaingun-rate exact evidence is ~28 unique shots; 32 keeps
@@ -58,4 +58,11 @@ export function consumeGhostClaim(id: string, shot: string): boolean {
   if (i === -1) {return false;}
   ghostClaims.splice(i, 1);
   return true;
+}
+/** Splash paint is the same causal evidence shape with a distinct verdict;
+ *  the wrapper keeps the body-contact API unchanged. */
+export function noteSplashGhostClaim(id: string, x: number, y: number, z: number, shot?: string): void {
+  noteGhostClaim(id, x, y, z, false, shot);
+  const row = shot === undefined ? undefined : ghostClaims.find((c): boolean => c.id === id && c.shot === shot);
+  if (row) {row.splash = true;}
 }

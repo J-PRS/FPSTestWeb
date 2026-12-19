@@ -18,6 +18,7 @@ import { parityMiss, parityStamp, expectDamageEcho, kbEchoHorizon, kbStampDeadli
 import { ballGhostPos } from '../projectiles/sweep.js';
 import { targetDemoId } from '../demo/types.js';
 import { isBotId } from '../../../shared/botNames.js';
+import { noteSplashGhostClaim } from './ghostClaim.js';
 
 export interface BlastForceHooks {
   onTargetDestroyed(t: Targetable, impulse?: THREE.Vector3, weaponType?: number, shooterId?: string): void;
@@ -162,6 +163,10 @@ function stampSplashEcho(deps: CombatDeps, playerId: string, a: BlastArgs, aoeDm
   expectDamageEcho(playerId, aoeDmg, { wt: weaponType, shotId: a.shotId, at: { x: pos.x, y: pos.y, z: pos.z },
     vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length(),
     vSim: deps.world.remotePlayers.get(playerId)?.isSimulating, vCap: deps.world.remotePlayers.get(playerId)?.atCap });
+  // Splash paint is exact evidence too, but explicitly non-direct: the
+  // corpse lane may re-pay the blast envelope, never upgrade it to a body
+  // hit the screen did not show.
+  if (a.shotId != null) {noteSplashGhostClaim(playerId, vpos.x, vpos.y, vpos.z, a.shotId);}
 }
 
 function splashRemote(deps: CombatDeps, playerId: string, rp: RemotePlayer, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {

@@ -693,7 +693,10 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
     const pt = sn === undefined ? undefined : Math.round(sn - (now - claim.at));
-    return { aim: { wid, x: claim.x, y: claim.y, z: claim.z, ...(claim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }), ...(claim.viewLagMs === undefined ? {} : { viewLagMs: claim.viewLagMs }) }, claim };
+    let verdict = 0;
+    if (claim.splash === true) {verdict = 2;}
+    else if (claim.direct) {verdict = 1;}
+    return { aim: { wid, x: claim.x, y: claim.y, z: claim.z, ...(verdict === 0 ? {} : { d: verdict }), ...(pt === undefined ? {} : { pt }), ...(claim.shot === undefined ? {} : { shot: claim.shot }), ...(claim.viewLagMs === undefined ? {} : { viewLagMs: claim.viewLagMs }) }, claim };
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);

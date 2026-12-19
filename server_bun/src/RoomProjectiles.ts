@@ -142,6 +142,9 @@ export interface LiveProj {
   /** Victims whose strict contact was already withheld for paintedOnly:
    *  suppresses per-tick census spam while the shell passes through. */
   paintWithheld?: Set<string>;
+  /** Terminal blast truth retained on the corpse: exact painted splash
+   *  evidence can re-adjudicate its victim without replaying bystanders. */
+  blast?: { at: Vec3; weaponType: number; attribWeaponType?: number; radiusScale: number; dmgScale?: number; air: number; vel: Vec3; stuckVictim?: string };
 }
 
 // Player aim height - matches where the client sweeps the capsule center.
@@ -941,10 +944,21 @@ export class RoomProjectiles {
    *  top-up ledger owns its upgrade. Paying full corpse direct too would
    *  count splash once and direct once for one painted contact. */
   private corpseSplashPaid(shooterId: string, victimId: string, namedShot: string | undefined, nowW: number): boolean {
-    return this.room.messages?.combat?.payLedger?.some((e): boolean =>
+    const combat = this.room.messages?.combat as { exactSplashPaidAt?: (shooter: string, victim: string, shot: string) => number | undefined; payLedger?: { shooterId: string; victimId: string; shot?: string; at: number }[] } | undefined;
+    if (namedShot !== undefined && combat?.exactSplashPaidAt?.(shooterId, victimId, namedShot) !== undefined) {return true;}
+    return combat?.payLedger?.some((e): boolean =>
       e.shooterId === shooterId && e.victimId === victimId
       && (namedShot === undefined || e.shot === namedShot)
       && nowW - e.at <= 1000) === true;
+  }
+
+  private corpseSplashRescue(c: GraveyardCorpse, victimId: string, pt: Vec3, namedShot: string | undefined): boolean {
+    if (namedShot === undefined || (pt as { d?: number }).d !== 2 || c.proj.blast === undefined) {return false;}
+    const b = c.proj.blast;
+    const combat = this.room.messages?.combat as { retroSplashVictim?: (ownerId: string, victimId: string, blast: { pos: Vec3; weaponType: number; attribWeaponType?: number; radiusScale: number; dmgScale?: number; shotId?: string; air?: number; vel?: Vec3; stuckVictim?: string }) => boolean } | undefined;
+    const paid = combat?.retroSplashVictim?.(c.proj.ownerId, victimId, { pos: b.at, weaponType: b.weaponType, attribWeaponType: b.attribWeaponType, radiusScale: b.radiusScale, dmgScale: b.dmgScale, shotId: c.proj.pull, air: b.air, vel: b.vel, stuckVictim: b.stuckVictim }) === true;
+    if (paid) {this.exactBump(namedShot, 'shot.exactSplashRescue');}
+    return paid;
   }
 
   /** Corpses: the shell that already popped on terrain inside the
@@ -958,6 +972,17 @@ export class RoomProjectiles {
       if (!this.corpseCandidate(c, shooterId, victimId, namedShot, unusableEvidence)) {continue;}
       this.exactBump(namedShot, 'shot.exactCorpseCandidate');
       if (this.corpseSplashPaid(shooterId, victimId, namedShot, nowW)) {continue;}
+      if (namedShot !== undefined && (pt as { d?: number }).d === 2) {
+        // Exact absence of the direct bit means the screen painted splash,
+        // not body contact. Paying the direct line here would over-credit
+        // the hit the shooter saw; the corpse's terminal blast re-pays only
+        // the splash envelope, with no bystander replay.
+        if (this.corpseSplashRescue(c, victimId, pt, namedShot)) {
+          (c.paid ??= new Set()).add(victimId);
+          return true;
+        }
+        continue;
+      }
       if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
         (c.paid ??= new Set()).add(victimId);
         return true;
@@ -1064,7 +1089,9 @@ export class RoomProjectiles {
     const tipWt = proj.variant === PROJVAR_TIPPED ? tipSourceWeapon(proj.weaponType) : undefined;
     const blastWt = tipWt ?? proj.weaponType;
     const contactAge = proj.contactAge ?? proj.p.age;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, blastWt, directHitId, { shotId: proj.pull, air: contactAge, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: stuckVictim?.id, attribWeaponType: tipWt === undefined ? undefined : proj.weaponType });
+    const vel = { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z };
+    proj.blast = { at: Object.assign({}, blastAt), weaponType: blastWt, attribWeaponType: tipWt === undefined ? undefined : proj.weaponType, radiusScale, dmgScale, air: contactAge, vel, stuckVictim: stuckVictim?.id };
+    this.room.messages.serverBlast(proj.ownerId, blastAt, blastWt, directHitId, { shotId: proj.pull, air: contactAge, radiusScale, vel, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: stuckVictim?.id, attribWeaponType: proj.blast.attribWeaponType });
     return tipWt;
   }
 

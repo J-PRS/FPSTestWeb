@@ -337,10 +337,18 @@ export class CombatHandler {
   /** Direct-line payments by exact pull: a late paint report for a shell
    *  that already strict-hit is fulfilled evidence, not a missing shell. */
   private readonly exactDirectPaid = new Map<string, number>();
+  /** Splash payments by exact pull: corpse rescue must never double-pay
+   *  after the short top-up ledger has expired. */
+  private readonly exactSplashPaid = new Map<string, number>();
 
   exactDirectPaidAt(shooterId: string, victimId: string, shot: string): number | undefined {
     const at = this.exactDirectPaid.get(`${shooterId}|${victimId}|${shot}`);
     return at !== undefined && wallNow() - at <= 2500 ? at : undefined;
+  }
+
+  exactSplashPaidAt(shooterId: string, victimId: string, shot: string): number | undefined {
+    const at = this.exactSplashPaid.get(`${shooterId}|${victimId}|${shot}`);
+    return at !== undefined && wallNow() - at <= 3500 ? at : undefined;
   }
 
   /** WYSIWYG retro top-up: a splash payment the shooter proves was a
@@ -1672,6 +1680,10 @@ win.violations += 1;
     this.blast.serverBlast(ownerId, position, weaponType, excludeTargetId, opts);
   }
 
+  retroSplashVictim(ownerId: string, targetId: string, blast: { pos: Vec3; weaponType: number; attribWeaponType?: number; radiusScale: number; dmgScale?: number; shotId?: string; air?: number; vel?: Vec3; stuckVictim?: string }): boolean {
+    return this.blast.retroSplashVictim(ownerId, targetId, blast);
+  }
+
   /** Rope-dart contact - the projectile sim resolved the hook's connect
    *  point; blast owns the impulse. */
   grapple(ownerId: string, anchor: Vec3, victimId: string | null): void {
@@ -1892,13 +1904,24 @@ win.violations += 1;
   }
 
   applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string; br?: number }): void {
-    if (opts.shotId !== undefined && opts.direct === true && damage > 0) {
+    if (opts.shotId !== undefined && damage > 0) {
       const now = wallNow();
-      this.exactDirectPaid.set(`${shooterId}|${targetId}|${opts.shotId}`, now);
-      while (this.exactDirectPaid.size > 200) {
-        const first = this.exactDirectPaid.entries().next().value as [string, number] | undefined;
-        if (first === undefined || now - first[1] <= 2500) {break;}
-        this.exactDirectPaid.delete(first[0]);
+      const key = `${shooterId}|${targetId}|${opts.shotId}`;
+      if (opts.direct === true) {
+        this.exactDirectPaid.set(key, now);
+        while (this.exactDirectPaid.size > 200) {
+          const first = this.exactDirectPaid.entries().next().value as [string, number] | undefined;
+          if (first === undefined || now - first[1] <= 2500) {break;}
+          this.exactDirectPaid.delete(first[0]);
+        }
+      }
+      if (opts.lane === 'splash') {
+        this.exactSplashPaid.set(key, now);
+        while (this.exactSplashPaid.size > 400) {
+          const first = this.exactSplashPaid.entries().next().value as [string, number] | undefined;
+          if (first === undefined || now - first[1] <= 3500) {break;}
+          this.exactSplashPaid.delete(first[0]);
+        }
       }
     }
     this.hitLedger.applyHit(this, shooterId, targetId, damage, result, opts);

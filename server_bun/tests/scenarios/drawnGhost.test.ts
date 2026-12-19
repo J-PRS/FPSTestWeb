@@ -213,7 +213,7 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
-      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, pt: wallNow() - 800, viewLagMs: 0, shot: 'shotA' },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, d: 1, pt: wallNow() - 800, viewLagMs: 0, shot: 'shotA' },
     });
     expect(hp(room, 'vic')).toBeLessThan(hp0);
   });
@@ -234,7 +234,7 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
-      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 4, pt: wallNow() - 80, viewLagMs: 0, shot: 'shotP' },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 4, d: 1, pt: wallNow() - 80, viewLagMs: 0, shot: 'shotP' },
     });
     expect(hp(room, 'vic')).toBeLessThan(hp0);
     expect(hp0 - hp(room, 'vic')).toBeLessThan(15);
@@ -327,6 +327,36 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(hp(room, 'vic')).toBeLessThan(hp0);
     expect(room.health.get('shot.exactUnresolvedRecovered')).toBe(1);
     expect(room.health.get('shot.exactUnresolvedTerminal') ?? 0).toBe(0);
+  });
+
+  it('shot-exact splash evidence retro-pays the painted blast victim without upgrading to direct', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const victim = room.players.getPlayer('vic')!;
+    victim.position = { x: vic.x, y: vic.y, z: vic.z + 12 };
+    victim.velocity = { x: 0, y: 0, z: 80 };
+    const hpStart = hp(room, 'vic');
+    const id = room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotSplash' });
+    expect(id).not.toBeNull();
+    const proj = [...(room.projectiles as unknown as { projs: Map<string, { pull: string; p: { pos: Vec3; age: number } }> }).projs.values()]
+      .find((p) => p.pull === 'shotSplash');
+    expect(proj).toBeDefined();
+    (proj as { p: { age: number } }).p.age = 0.2;
+    (proj as { p: { pos: Vec3 } }).p.pos.x = 0;
+    room.projectiles.detonate(proj as never, (proj as { p: { pos: Vec3 } }).p.pos);
+    const hp0 = hp(room, 'vic');
+    expect(hp0).toBe(hpStart);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 4, d: 2, pt: wallNow() - 40, viewLagMs: 0, shot: 'shotSplash' },
+    });
+    const paid = hp0 - hp(room, 'vic');
+    expect(paid).toBeGreaterThan(0);
+    expect(paid).toBeLessThan(50);
+    expect(room.health.get('shot.exactSplashRescue')).toBe(1);
   });
 
   it('an unlabeled stale report still expires fast', () => {

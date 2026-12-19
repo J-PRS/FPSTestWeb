@@ -801,6 +801,25 @@ export class BlastRunner {
     // Both loose objects' knocks live inside processAOE above.
   }
 
+  /** Retroactive one-victim splash adjudication for exact painted evidence.
+   *  Reuses the normal splash funnel so falloff, occlusion, water, perks,
+   *  knockback and friendly fire cannot drift, but never replays the blast
+   *  against bystanders. */
+  retroSplashVictim(ownerId: string, targetId: string, blast: { pos: Vec3; weaponType: number; attribWeaponType?: number; radiusScale: number; dmgScale?: number; shotId?: string; air?: number; vel?: Vec3; stuckVictim?: string }): boolean {
+    const owner = this.h.playerManager.getPlayer(ownerId);
+    const target = this.h.playerManager.getPlayer(targetId);
+    if (!owner || !target || target.isDead) {return false;}
+    let stats = getWeaponStats(blast.weaponType);
+    if (!stats || stats.aoeRadius <= 0) {return false;}
+    if (blast.radiusScale !== 1) {stats = Object.assign({}, stats, { aoeRadius: stats.aoeRadius * blast.radiusScale });}
+    const scaled = blast.dmgScale === undefined ? stats : Object.assign({}, stats, { aoeDamage: stats.aoeDamage * blast.dmgScale, directDamage: (stats.directDamage ?? 0) * blast.dmgScale });
+    const ctx = this.buildCtx(ownerId, owner, Object.assign({}, blast.pos), scaled, { weapon: blast.attribWeaponType ?? blast.weaponType, shotId: blast.shotId, air: blast.air, vel: blast.vel, stuckVictim: blast.stuckVictim });
+    ctx.water = this.blastWater(blast.pos);
+    const before = { health: target.health, armor: target.armor, dead: target.isDead };
+    this.splashOne(ctx, targetId, target, targetId === ownerId);
+    return target.health !== before.health || target.armor !== before.armor || (!before.dead && target.isDead);
+  }
+
   /** Server-owned mine blast - owner is the shooter for scoring/friendly
    *  checks, but the sim decided to detonate. Position check skipped: the
    *  blast center is the mine's own spot, not the owner's. */
