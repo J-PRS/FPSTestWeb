@@ -870,7 +870,7 @@ export class RoomProjectiles {
    *  payment land in the direct or splash ledger before going terminal. */
   private exactLedgerPaid(kind: 'exactSplashPaidAt' | 'exactDirectPaidAt', shooterId: string, victimId: string, shot: string | undefined): boolean {
     if (shot === undefined) {return false;}
-    const combat = this.room.messages?.combat as Record<string, unknown> | undefined;
+    const combat = this.room.messages?.combat as unknown as Record<string, unknown> | undefined;
     const fn = combat?.[kind] as ((a: string, b: string, c: string) => number | undefined) | undefined;
     return fn?.call(combat, shooterId, victimId, shot) !== undefined;
   }
