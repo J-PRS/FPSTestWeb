@@ -60,25 +60,71 @@ let dischargeFx: ((pos: THREE.Vector3, amount: number) => void) | null = null;
 /** Pop `damage` worth of banked charge on target `id` at `at`. Returns
  *  the amount detonated (0 = nothing banked). Lightning's own ticks
  *  skip this - they charge, not detonate. */
-const _zapP = new THREE.Vector3();
-const _zapV = new THREE.Vector3();
-/** Electrified-dome buzz: impact spark bursts scattered across the dome
- *  volume, reseeded every beam tick while the trigger holds - reads as
- *  the whole volume crackling, no per-dome material state needed. */
-export function zapBuzz(fx: { spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void }, dome: { x: number; y: number; z: number; r: number }): void {
-  for (let i = 0; i < 3; i += 1) {
-    // Random point inside the hemisphere: cube-reject is fine at 3 tries
-    // per tick, and a slight flatten keeps sparks out of the floor.
-    _zapP.set(
-      dome.x + (Math.random() * 2 - 1) * dome.r,
-      dome.y + Math.random() * dome.r * 0.9,
-      dome.z + (Math.random() * 2 - 1) * dome.r,
-    );
-    const dx = _zapP.x - dome.x, dy = _zapP.y - dome.y, dz = _zapP.z - dome.z;
-    if (dx * dx + dy * dy + dz * dz > dome.r * dome.r) {continue;}
-    _zapV.set(0, 1, 0);
-    fx.spawnImpact(_zapP, _zapV);
+const _zapV = new THREE.Vector3(0, 1, 0);
+const _zapA = new THREE.Vector3();
+const _zapB = new THREE.Vector3();
+const _zapM = new THREE.Vector3();
+const _zapN = new THREE.Vector3();
+/** Random point on the dome's upper hemisphere surface. */
+function zapSurf(dome: { x: number; y: number; z: number; r: number }, out: THREE.Vector3): void {
+  // Reject the rare degenerate vertical; upper hemisphere only - the
+  // base plane is dirt, not water.
+  const az = Math.random() * Math.PI * 2;
+  const el = Math.random() * Math.PI * 0.45;
+  const rr = dome.r * 0.999;
+  out.set(
+    dome.x + Math.cos(az) * Math.cos(el) * rr,
+    dome.y + Math.sin(el) * rr + 0.05,
+    dome.z + Math.sin(az) * Math.cos(el) * rr,
+  );
+}
+
+/** One jagged arc from A to B as chained beam segments: midpoint
+ *  displacement perpendicular to the chord, amplitude scaled by chord
+ *  length - the Niagara burst-loop crawl translated onto the pooled
+ *  spawnBeam flash. Reseeded every beam tick, so the arcs dance. */
+function zapArc(fx: { spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex?: number, lifeS?: number): void }, a: THREE.Vector3, b: THREE.Vector3): void {
+  _zapM.copy(a);
+  // Segment count scales with chord: ~1.5m links read as crackle, a
+  // fixed count stretched across the whole dome reads as straight lines.
+  const segs = Math.min(6, Math.max(3, Math.ceil(a.distanceTo(b) / 1.5)));
+  for (let i = 1; i <= segs; i += 1) {
+    const t = i / segs;
+    _zapN.lerpVectors(a, b, t);
+    if (i < segs) {
+      const chord = a.distanceTo(b);
+      _zapN.x += (Math.random() * 2 - 1) * chord * 0.16;
+      _zapN.y += (Math.random() * 2 - 1) * chord * 0.16;
+      _zapN.z += (Math.random() * 2 - 1) * chord * 0.16;
+    }
+    fx.spawnBeam(_zapM, _zapN, 0x9F_E8_FF, 0.1);
+    _zapM.copy(_zapN);
   }
+}
+
+/** Electrified-dome buzz: jagged lightning arcs crawling the water skin
+ *  plus one through the volume, reseeded every beam tick while the
+ *  trigger holds. The standard procedural-arc recipe (reshaped many
+ *  times a second, additive, never a flipbook) riding the pooled
+ *  spawnBeam flash - no new VFX infrastructure. */
+export function zapBuzz(fx: { spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void; spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex?: number, lifeS?: number): void }, dome: { x: number; y: number; z: number; r: number }): void {
+  // Two surface-crawling arcs.
+  for (let i = 0; i < 2; i += 1) {
+    zapSurf(dome, _zapA);
+    zapSurf(dome, _zapB);
+    if (_zapA.distanceToSquared(_zapB) < 4) {continue;} // too short to read
+    zapArc(fx, _zapA, _zapB);
+  }
+  // One arc through the volume: surface to a random interior point.
+  zapSurf(dome, _zapA);
+  _zapB.set(
+    dome.x + (Math.random() * 2 - 1) * dome.r * 0.5,
+    dome.y + Math.random() * dome.r * 0.5,
+    dome.z + (Math.random() * 2 - 1) * dome.r * 0.5,
+  );
+  zapArc(fx, _zapA, _zapB);
+  // Contact flash at the strike point keeps the entry readable.
+  fx.spawnImpact(_zapA, _zapV);
 }
 
 export function lgDischarge(id: number, damage: number, at: THREE.Vector3): number {
