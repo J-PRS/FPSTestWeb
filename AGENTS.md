@@ -188,6 +188,13 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
 
 ## Rules of the road
 
+- Every procedurally baked map bin (`maps/<name>.bin`) must ship with its
+  committed bake recipe: `_tools/mapbake/gen<name>.js|ts|py` with seeds and
+  parameters pinned inside the file (or an exact documented invocation in a
+  header comment). Never commit a generated bin without its generator - a
+  bin with no recipe is untunable and will eventually be reverse-engineered
+  or thrown away. Conversions of real-game maps (oacmp*, raindance, ...) are
+  exempt but need a header note or doc naming their source.
 - Server owns every interactive outcome; clients send claims/intents.
   Client-only interaction is decor or a bug.
 - Non-player objects never stream positions - broadcast state EDGES +
