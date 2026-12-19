@@ -127,6 +127,10 @@ export class RemotePlayer {
     const age = Math.min((Date.now() - this.lastUpdateTime) / 1000, 1);
     return out.copy(this.wirePosition).addScaledVector(this.vel, age - Math.max(0, this.interp.viewLagMs / 1000));
   }
+  /** Buffered wire truth at an exact server-tick epoch. Hit-epoch
+   *  forensics need this rather than the post-knockback position that
+   *  is current when the damage edge arrives. */
+  sampleGhostAt(serverMs: number, out: THREE.Vector3): boolean { return this.interp.sampleGhostAt(serverMs, out); }
   get interpUnderruns(): number { return this.interp.underruns; }
   get interpExtCapMs(): number { return this.interp.extCapMs; }
   get interpAtCap(): boolean { return this.interp.atCap; }
@@ -636,6 +640,7 @@ export class RemotePlayer {
     WeaponType.ArmorGrenade, WeaponType.Concussion, WeaponType.EMP,
     WeaponType.ProxyGrenade, WeaponType.SatchelCharge, WeaponType.BeltSticky,
     WeaponType.HealGrenade, WeaponType.Hook, WeaponType.BeltDisc,
+    WeaponType.SmokeBomb,
   ]);
 
   // Remote fired a weapon - kick the gun's procedural recoil

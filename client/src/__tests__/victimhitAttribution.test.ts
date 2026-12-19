@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { scanCensusD, scanNearestShell } from '../game/net/players.js';
+import { hitEpochScanPos, scanCensusD, scanNearestShell } from '../game/net/players.js';
 import { noteShellCorpse, victimhitBlastExcess, victimhitJudgeable, victimhitShellExcess } from '../game/parity.js';
+import { classCapsule } from '../../../shared/botClasses.js';
 
 type Deps = Parameters<typeof scanNearestShell>[0];
 
@@ -53,17 +54,32 @@ describe('victimhit exact attribution', (): void => {
     expect(exact.shell).toContain('sa0.70 ro2.5 popwire td0.5');
     expect(exact.truthD).toBeCloseTo(0.5);
     expect(exact.renderOff).toBeCloseTo(2.5);
+    const capped = scanNearestShell(depsFor([shell(shooter, 'exact', 1)]), shooter, new THREE.Vector3(0, 0, 0), 'exact', classCapsule('medium'));
+    expect(capped.best).toBeCloseTo(4.37, 1);
+    expect(capped.truthD).toBeCloseTo(0.02, 1);
     const missing = scanNearestShell(depsFor([]), shooter, new THREE.Vector3(0, 0, 0), 'missing');
     expect(missing.src).toBe('exact-miss');
     expect(missing.best).toBe(Infinity);
   });
 
-  it('late-gone visual overshoot is a network artifact only when server truth died at the victim', (): void => {
+  it('terminal server truth is the hitreg distance; visual overshoot stays a separate render defect', (): void => {
     const pos = { x: 0, y: 0, z: 0 };
     const base = { best: 138, bestWt: 3, src: 'exact', shellCount: 1 };
-    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 138 }, 'shot', pos)).toBe(-6);
-    expect(scanCensusD({ ...base, truthD: 5, renderOff: 138 }, 'shot', pos)).toBe(138);
-    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 7 }, 'shot', pos)).toBe(138);
+    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 138 }, 'shot', pos)).toBe(0.8);
+    expect(scanCensusD({ ...base, truthD: 5, renderOff: 138 }, 'shot', pos)).toBe(5);
+    expect(scanCensusD({ ...base, truthD: 0.8, renderOff: 1 }, 'shot', pos)).toBe(0.8);
+    expect(scanCensusD({ ...base, renderOff: 138 }, 'shot', pos)).toBe(138);
+  });
+
+  it('hit-epoch scans use buffered victim truth instead of the post-hit position', (): void => {
+    const current = new THREE.Vector3(10, 0, 0);
+    const epoch = new THREE.Vector3(2, 3, 4);
+    const out = new THREE.Vector3();
+    const vic = { pos: current, sampleGhostAt: (_ms: number, o: THREE.Vector3): boolean => { o.copy(epoch); return true; } };
+    expect(hitEpochScanPos(vic, 5000, out)).toBe(out);
+    expect(out.equals(epoch)).toBe(true);
+    expect(hitEpochScanPos({ ...vic, sampleGhostAt: (): boolean => false }, 5000, out)).toBe(current);
+    expect(hitEpochScanPos(vic, undefined, out)).toBe(current);
   });
 
   it('probe classification excludes artifacts and subtracts splash radius plus rewind gap', (): void => {
@@ -71,6 +87,10 @@ describe('victimhit exact attribution', (): void => {
     expect(victimhitJudgeable(row)).toBe(true);
     expect(victimhitShellExcess(row)).toBeCloseTo(1.5);
     expect(victimhitBlastExcess(row)).toBeCloseTo(1.5);
+    expect(victimhitShellExcess({ d: 1, shooter: 'vh-wake', wt: 3, sa: 0.1, q: false })).toBeCloseTo(0.2);
+    expect(victimhitShellExcess({ d: 1, shooter: 'vh-wake', wt: 3, sa: 1, q: false })).toBe(0);
+    expect(victimhitShellExcess({ ...row, hl: 'body' })).toBeCloseTo(2.8);
+    expect(victimhitShellExcess({ ...row, hl: 'splash' })).toBeCloseTo(1.5);
     expect(victimhitJudgeable({ ...row, q: true })).toBe(false);
     expect(victimhitJudgeable({ ...row, d: -3 })).toBe(false);
     expect(victimhitJudgeable({ ...row, d: -6 })).toBe(false);

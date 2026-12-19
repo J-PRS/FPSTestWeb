@@ -13,6 +13,7 @@ import { paintCensus } from './ghostClaim.js';
 import { vitalsDropStats } from './net/vitals.js';
 import { ChildLogger } from '../core/Logger.js';
 import { WEAPONS, WeaponType, serverSimmed } from '../../../shared/weapons.js';
+import { hitRadiusAt } from '../../../shared/combat.js';
 
 const logger = new ChildLogger('Parity');
 
@@ -226,10 +227,10 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }[] = [];
-export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }): void {
-  const { d, shooter, wt, iwt, bd, gd, src, q, lane, vc, sc } = row;
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, sc });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }): void {
+  const { d, shooter, wt, iwt, sa, sm, ep, td, ro, hl, bd, gd, src, q, lane, vc, sc } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, td, ro, hl, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, sc });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -245,9 +246,18 @@ export function victimhitJudgeable(v: VictimHitRow): boolean {
  *  gap. This uses the base weapon radius because the hit edge does not
  *  carry the shooter's perk-scaled radius; treat it as a classified
  *  measurement, not a server adjudication replay. */
-function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'gd'>): number {
-  const aoe = v.wt === undefined ? 0 : (WEAPONS[v.wt]?.aoeRadius ?? 0);
-  return aoe + Math.max(0, v.gd ?? 0);
+function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'sa' | 'gd' | 'hl'>): number {
+  const row = v.wt === undefined ? undefined : WEAPONS[v.wt];
+  const aoe = row?.aoeRadius ?? 0;
+  // d is shell-center-to-capsule-surface distance, so the direct-contact
+  // budget is the wake/body envelope rather than raw eye meters. Missing
+  // shell age uses the fully-grown hitMax rather than convicting unknowns.
+  const contact = row === undefined ? 0 : Math.max(row.bodyRadius ?? 0, hitRadiusAt(v.wt, v.sa ?? Number.POSITIVE_INFINITY));
+  // body/wake/topup payments claim direct shell contact: splash radius
+  // cannot excuse their terminal truth. Splash/legacy rows keep the aoe
+  // budget because a shell correctly detonating nearby is still WYSIWYG.
+  const direct = v.hl === 'body' || v.hl === 'wake' || v.hl === 'topup';
+  return (direct ? contact : Math.max(aoe, contact)) + Math.max(0, v.gd ?? 0);
 }
 export function victimhitShellExcess(v: VictimHitRow): number {
   return Math.max(0, v.d - victimhitLegitGap(v));
@@ -615,6 +625,7 @@ export const parityProbes: {
   hitvisPainted?: number; hitvisPhantom?: number;
   hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisNoPaintCorpse?: number; hitvisNoPaintNoshell?: number; hitvisNoPaintInflight?: number; hitvisDupeEdge?: number; hitvisOrd?: number; hitvisLateConfirm?: number; hitvisTopup?: number; hitvisVerdictVoid?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
+  victimScanTotal?: number; victimScanLaneYes?: number; victimScanLaneNo?: number;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
    *  (dvM). THE decomposition probe for birth-vs-drift divergence. */

@@ -31,6 +31,11 @@ import { rejectCensus, dedupCensus, dropCensus } from './claimLedger.js';
 import { urlParams } from '../core/params.js';
 
 const logger = new ChildLogger('Wire');
+type PlayerHitCallback = NonNullable<NetworkManager['onPlayerHit']>;
+// serverMs/payment lane are part of the hit-edge runtime contract;
+// NetworkManager's legacy callback type is being edited in another lane,
+// so this seam widens locally instead of colliding with that file.
+type PlayerHitWithEpoch = (...args: [...Parameters<PlayerHitCallback>, serverMs?: number, hitLane?: string]) => void;
 /** Ghost-delta tail stats - see handlePlayerHit. window-exposed for diagDump. */
 const gdStats = { n: 0, sum: 0, max: 0, over2: 0, over4: 0 };
 // window guard: net-layer unit tests import this module in a DOM-less bun
@@ -1141,7 +1146,7 @@ dropCensus.total += 1;
       return;
     }
     checkHit(data.shotId, data.targetId, data.seq, data.damage);
-    recHit(data.shooterId, data.targetId, data.damage, wasPredicted);
+    recHit(data.shooterId, data.targetId, data.damage, wasPredicted, { lane: (data as { lane?: string }).lane, serverMs: (data as { serverMs?: number }).serverMs });
     if (data.targetId === this.h.getLocalPlayerId()) {this.h.lastHealthEventAt = Date.now();}
     // Update REMOTE player health in storage (local player health handled
     // by callback). A fresh hit also proves the server holds the target
@@ -1151,7 +1156,7 @@ dropCensus.total += 1;
     // proof: they happened, but death/newer damage may already have landed.
     if (!lateHit) {this.h.patchRemotePlayer(data.targetId, { health: data.health, isDead: false });}
     noteVictimRespawn(data.targetId);
-    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd, lateHit);
+    (this.h.onPlayerHit as PlayerHitWithEpoch | null)?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd, lateHit, (data as { serverMs?: number }).serverMs, (data as { lane?: string }).lane);
   }
 
   private handlePlayerKill(data: Extract<ServerMessage, { type: 'playerKill' }>): void {
