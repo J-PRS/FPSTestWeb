@@ -89,6 +89,16 @@ function killByPort(port: number): void {
   } catch { /* netstat unavailable - child kill still ran */ }
 }
 
+/** Bun's kill() stops only the direct npx/cmd shim on Windows; the real
+ *  vite/server grandchild then keeps the probe port forever. taskkill /T
+ *  is ownership-exact: it reaps only the tree this stack spawned. */
+function killProcTree(p: Subprocess): void {
+  if (process.platform === 'win32') {
+    try { execFileSync('taskkill', ['/F', '/T', '/PID', String(p.pid)], { stdio: 'ignore' }); return; } catch { /* already dead */ }
+  }
+  try { p.kill(); } catch { /* already dead */ }
+}
+
 async function spawnGameServer(procs: Subprocess[], from: number): Promise<number> {
   for (let port = from; port < from + 60; port++) {
     if (!await udpFree(port) || !await tcpFree(port)) {continue;}
@@ -141,11 +151,11 @@ async function spawnGameServer(procs: Subprocess[], from: number): Promise<numbe
       const verdict = /WebTransport (listening|server failed to start|disabled|addon unavailable)|EADDRINUSE/;
       const t0 = Date.now();
       while (!verdict.test(earlyLog) && Date.now() - t0 < 1200) await sleep(100);
-      if (/EADDRINUSE/.test(earlyLog)) { procs.pop()?.kill(); continue; }
+      if (/EADDRINUSE/.test(earlyLog)) { const p = procs.pop(); if (p) {killProcTree(p);} continue; }
       return port;
     } catch (e) {
       console.error(`game server port ${port} failed health wait: ${String(e).slice(0, 120)} log=${JSON.stringify(earlyLog.slice(-500))}`);
-      procs.pop()?.kill();
+      const p = procs.pop(); if (p) {killProcTree(p);}
     }
   }
   throw new Error('no free port for game server');
@@ -165,7 +175,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
           try { await fetch(`http://localhost:${serverPort}/dev/shutdown`); } catch { /* dead */ }
           for (let i = 0; i < 30 && p.exitCode === null; i++) {await sleep(200);}
         }
-        p.kill();
+        killProcTree(p);
       } catch { /* already dead */ }
     }
     // Orphan sweep: children killed above only reap their handle - npx/cmd
@@ -198,7 +208,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
         if (p.exitCode !== null) continue;
         return port;
       } catch {
-        procs.pop()?.kill();
+        const p = procs.pop(); if (p) {killProcTree(p);}
       }
     }
     throw new Error('no free port for vite');

@@ -1,7 +1,7 @@
 /**
  * victimcensus.ts - clean-session victimhit conviction measurement.
  *
- *   E2E_GPU=1 bun _tools/e2e/victimcensus.ts [--secs 150]
+ *   E2E_GPU=1 bun _tools/e2e/victimcensus.ts [--secs 150] [--pinweap 15]
  *
  * The 2026-12-18 production dump showed victimhit blast attribution
  * convicting shells absurdly far past the blast (avg excess 19m, worst
@@ -24,10 +24,11 @@ import { upStack } from './env.ts';
 const arg = (name: string, dflt: string): string =>
   process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1]! : dflt;
 const SECS = Number(arg('secs', '150'));
+const PINWEAP = arg('pinweap', '');
 
 const warns: string[] = [];
 const stack = await upStack();
-const client = await launchClient(stack.clientUrl('&room=victimcensus&bots=14&autopilot=1&telemetry=deep'));
+const client = await launchClient(stack.clientUrl(`&room=victimcensus&bots=14&autopilot=1&telemetry=deep${PINWEAP ? `&pinweap=${PINWEAP}` : ''}`));
 client.page.on('console', (m) => {
   const t = m.text();
   if (t.includes('victimhit-big') || t.includes('exact-miss')) {warns.push(t.slice(0, 240));}

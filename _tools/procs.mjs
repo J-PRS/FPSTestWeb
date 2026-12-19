@@ -131,6 +131,20 @@ while (grew) {
 // cores on this shared tree (measured: two stale servers cost ~8 cores).
 const viteProbe = (v) => /vite/i.test(v.cmd) && !/--port[ =]5500\b/.test(v.cmd);
 const staleVite = (v) => viteProbe(v) && (v.ageS > 6 * 3600 || (v.ageS > 600 && (v.cpuS ?? 0) / v.ageS > 0.5));
+// npx/cmd wrappers can outlive the harness while the real vite child keeps
+// listening. The wrapper chain then LOOKS parented one link at a time, but
+// walking it ends at a dead pid: no live harness can reap that server.
+const detachedVite = (v) => {
+  if (!viteProbe(v)) {return false;}
+  let pid = v.ppid;
+  for (let n = 0; n < 12 && pid; n += 1) {
+    const parent = byPid.get(pid);
+    if (!parent) {return true;}
+    if (parent.cmd.includes('--persistent')) {return false;}
+    pid = parent.ppid;
+  }
+  return false;
+};
 // `_botlab.ts <seconds>` is self-terminating by contract; surviving five
 // minutes past its own duration is a stuck harness even if the detached
 // cmd wrapper that launched it is technically still alive.
@@ -138,7 +152,7 @@ const overtimeBotlab = (v) => {
   const m = v.cmd.match(/_botlab\.ts\s+(\d+)/);
   return m !== null && v.ageS > Number(m[1]) + 300;
 };
-const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v) || overtimeBotlab(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
+const victims = [...tree.values()].filter((v) => (!byPid.has(v.ppid) || staleVite(v) || detachedVite(v) || overtimeBotlab(v)) && !v.cmd.includes('--persistent')).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);
