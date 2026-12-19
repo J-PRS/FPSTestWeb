@@ -352,6 +352,7 @@ function spawnGate(room: { mods?: { instagib?: boolean; gungame?: boolean }; gun
 // evidence window or a real painted hit becomes structurally impossible to
 // adjudicate even though both ends later receive the proof.
 const PAINT_CORPSE_MS = AIM_GHOST_SHOT_MS + 1000;
+type GraveyardCorpse = { proj: LiveProj; diedAt: number; paid?: Set<string> };
 
 export class RoomProjectiles {
   readonly room: ProjHost;
@@ -626,7 +627,7 @@ export class RoomProjectiles {
    *  window otherwise can't be adjudicated at all - the voided-hit
    *  design gap (no splash fallback exists to upgrade). Corpses freeze
    *  pos/vel/age at death; diedAt makes the ballistic rewind death-aware. */
-  private readonly graveyard: { proj: LiveProj; diedAt: number; paid?: Set<string> }[] = [];
+  private readonly graveyard: GraveyardCorpse[] = [];;
 
   plant(proj: LiveProj, at: Vec3): void {
     const vl = dhypot3(proj.p.vel.x, proj.p.vel.y, proj.p.vel.z) || 1;
@@ -846,6 +847,27 @@ export class RoomProjectiles {
     ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot);
   }
 
+  private corpseCandidate(c: GraveyardCorpse, shooterId: string, victimId: string, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
+    if (c.proj.ownerId !== shooterId) {return false;}
+    if (namedShot !== undefined && c.proj.pull !== namedShot) {return false;}
+    if (c.paid?.has(victimId)) {return false;}
+    if (unusableEvidence?.(c.proj) === true) {return false;}
+    // Splash-capable corpses are exact-evidence-only: an unlabeled
+    // crosshair report cannot prove which of several already-popped
+    // shells the screen showed connecting.
+    return (c.proj.stats.aoeRadius ?? 0) === 0 || namedShot !== undefined;
+  }
+
+  /** A splash payment for this same pull is not unpaid evidence: the
+   *  top-up ledger owns its upgrade. Paying full corpse direct too would
+   *  count splash once and direct once for one painted contact. */
+  private corpseSplashPaid(shooterId: string, victimId: string, namedShot: string | undefined, nowW: number): boolean {
+    return this.room.messages?.combat?.payLedger?.some((e): boolean =>
+      e.shooterId === shooterId && e.victimId === victimId
+      && (namedShot === undefined || e.shot === namedShot)
+      && nowW - e.at <= 1000) === true;
+  }
+
   /** Corpses: the shell that already popped on terrain inside the
    *  report's transit window - exactly the hits the live loop can't see.
    *  `paid` is a per-victim set rather than consuming the corpse because
@@ -854,10 +876,8 @@ export class RoomProjectiles {
     const nowW = wallNow();
     while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > PAINT_CORPSE_MS) {this.graveyard.shift();}
     for (const c of this.graveyard) {
-      if (c.proj.ownerId !== shooterId) {continue;}
-      if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
-      if (c.paid?.has(victimId)) {continue;}
-      if (unusableEvidence?.(c.proj) === true) {continue;}
+      if (!this.corpseCandidate(c, shooterId, victimId, namedShot, unusableEvidence)) {continue;}
+      if (this.corpseSplashPaid(shooterId, victimId, namedShot, nowW)) {continue;}
       if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
         (c.paid ??= new Set()).add(victimId);
         return true;
@@ -974,11 +994,12 @@ export class RoomProjectiles {
     // own detonate() mutates the same map.
     this.riderPop(proj, at);
     this.projs.delete(proj.id);
-    // Direct-only corpse: splash shells already paid their neighborhood,
-    // but a no-splash shell dying on terrain leaves no ledger entry at
-    // all - keep it adjudicable for the report that's still in transit.
-    // A death that already direct-hit someone is resolved, not a corpse.
-    if (proj.stats.aoeRadius === 0 && directHitId == null) {this.graveyardCorpse(proj);}
+    // Contact-damage corpse: splash shells already paid their neighborhood,
+    // but their victim may still owe the direct line when the exact paint
+    // report arrives after death. Corpses never redetonate; payment uses the
+    // direct-only path in corpseDirectPay so the original blast is not applied
+    // twice. A death that already direct-hit someone is resolved, not a corpse.
+    if (proj.stats.fuseOnly !== true && proj.stats.stick !== true && proj.stats.directDamage > 0 && directHitId == null) {this.graveyardCorpse(proj);}
     // `at` rides the edge: a replica's replay drifts past the real
     // contact by ~a transit of flight; exploding AT the wire point keeps
     // every predicted blast centered where the authority put it.
@@ -1050,14 +1071,23 @@ export class RoomProjectiles {
     }
   }
 
-  /** Direct-only corpse: a no-splash shell dying on terrain leaves no
-   *  ledger entry at all - keep it adjudicable for the report that's
-   *  still in transit. */
+  /** Contact-damage corpse: keep the dead shell adjudicable for exact
+   *  paint evidence still in transit. */
   private graveyardCorpse(proj: LiveProj): void {
     const diedAt = wallNow();
     proj.diedAt = diedAt;
+    this.room.health?.set('shot.corpseStore', (this.room.health?.get('shot.corpseStore') ?? 0) + 1);
     this.graveyard.push({ proj, diedAt });
-    if (this.graveyard.length > 64) {this.graveyard.shift();}
+    if (this.graveyard.length > 256) {this.graveyard.shift();}
+  }
+
+  /** Late corpse proof pays only the victim's direct line. The corpse's
+   *  original terrain/world blast already resolved once; redetonating it
+   *  would double splash every bystander. */
+  corpseDirectPay(proj: LiveProj, victimId: string, bodyDirect: boolean | undefined, gd: number | undefined): void {
+    const rampAge = bodyDirect ? proj.contactAge ?? proj.p.age : undefined;
+    this.room.health?.set('shot.corpseDirectPay', (this.room.health?.get('shot.corpseDirectPay') ?? 0) + 1);
+    this.payDirectHit(proj, victimId, { bodyDirect, gd }, rampAge);
   }
 
   /** Direct-hit victim payment + the lane decomposition ledger: body

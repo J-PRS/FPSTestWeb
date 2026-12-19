@@ -963,6 +963,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     }
     // srvlanes never counted this lane (it lives outside bodyTry).
     r.room.health?.set('shot.latePay', (r.room.health?.get('shot.latePay') ?? 0) + 1);
+    if (proj.paintWithheld?.has(victimId)) {r.room.health?.set('shot.strictWithheldRescued', (r.room.health?.get('shot.strictWithheldRescued') ?? 0) + 1);}
+    // Graveyard corpses already detonated once at their real terminal
+    // point. Late proof pays the victim's direct line only; replaying
+    // detonate() would apply the corpse's splash to bystanders twice.
+    if (proj.diedAt !== undefined) {
+      r.corpseDirectPay(proj, victimId, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId, proj.pull), pd, cap.radius + stats.bodyRadius), gd);
+      return true;
+    }
     // Stick weapons attach here too - the retro credit is how most live
     // victim contacts arrive (the strict sweep diverges from the painted
     // arc by birth reconstruction), and detonating instead consumed the

@@ -169,6 +169,28 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(hp(room, 'vic')).toBeLessThan(hp0);
   });
 
+  it('shot-exact Plasma corpse evidence pays the direct victim without replaying splash', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    const id = room.projectiles.spawn('sh', WeaponType.PlasmaGun,
+      { x: -30, y: 31.4, z: vic.z + 4 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotP' });
+    expect(id).not.toBeNull();
+    const proj = [...(room.projectiles as unknown as { projs: Map<string, { pull: string; p: { pos: Vec3; age: number } }> }).projs.values()]
+      .find((p) => p.pull === 'shotP');
+    expect(proj).toBeDefined();
+    (proj as { p: { age: number } }).p.age = 0.2;
+    room.projectiles.detonate(proj as never, (proj as { p: { pos: Vec3 } }).p.pos);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 4, pt: wallNow() - 80, viewLagMs: 0, shot: 'shotP' },
+    });
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+    expect(hp0 - hp(room, 'vic')).toBeLessThan(15);
+  });
+
   it('exact victim epochs use paintAt-fireAt so clock offset error cancels', () => {
     const { room, vic } = pair();
     const victim = room.players.getPlayer('vic')!;
@@ -710,5 +732,29 @@ describe('scenario: graveyard corpse consumption', () => {
     report(2);
     report(3);
     expect(hp(room, 'vic')).toBe(hpAfterFirst);
+  });
+
+  it('a splash-paid Plasma corpse upgrades through the ledger instead of double-paying direct', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.PlasmaGun,
+      { x: -30, y: 31.4, z: vic.z + 2 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotS' });
+    const {projs} = (room.projectiles as unknown as { projs: Map<number, { id: number; p: { pos: Vec3; age: number } }> });
+    const shell = [...projs.values()][0]!;
+    shell.p.pos.x = vic.x;
+    shell.p.pos.y = vic.y + 0.4;
+    shell.p.pos.z = vic.z + 2;
+    shell.p.age = 0.1;
+    (room.projectiles as unknown as { detonate(p: unknown, at: Vec3): void }).detonate(shell, Object.assign({}, shell.p.pos));
+    const afterSplash = hp(room, 'vic');
+    expect(afterSplash).toBeLessThan(hp0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z + 2, d: 1, pt: wallNow() - 80, viewLagMs: 0, shot: 'shotS' },
+    });
+    expect(hp0 - hp(room, 'vic')).toBeCloseTo(14, 1);
   });
 });
