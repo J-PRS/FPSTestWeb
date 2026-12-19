@@ -178,7 +178,12 @@ function infoWire(room: Room): Partial<RoomInfo> {
       const shooterWid = e.shooterId === 'environment' ? 0 : room.wireIds.get(e.shooterId);
       if (shooterWid === undefined) {return false;}
       if (e.shooterId !== 'environment') {room.noteEngagement(e.shooterId, e.targetId);}
-      room.connections.broadcastBinaryReliable(encodeHit(Object.assign({}, e, { targetWid, shooterWid, serverMs: room.tickSeq * SERVER_TICK_MS })), 'volatile'); // combat events journal  -  same 3s staleness window the JSON lane carried
+      // The ledger stamps serverMs at hit creation; reusing emission-time
+      // tickSeq here would move replayed/journaled hits forward in time
+      // and corrupt exact victim reconstruction. The legacy callback type
+      // lags the runtime hit metadata, so read the field structurally here.
+      const serverMs = (e as { serverMs?: number }).serverMs ?? room.tickSeq * SERVER_TICK_MS;
+      room.connections.broadcastBinaryReliable(encodeHit(Object.assign({}, e, { targetWid, shooterWid, serverMs })), 'volatile'); // combat events journal  -  same 3s staleness window the JSON lane carried
       return true;
     },
     // Generic S→C binary relay plumbing  -  the wireId+pos event family

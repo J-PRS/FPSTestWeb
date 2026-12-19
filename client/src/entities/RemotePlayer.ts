@@ -130,6 +130,8 @@ export class RemotePlayer {
    *  forensics need this rather than the post-knockback position that
    *  is current when the damage edge arrives. */
   sampleGhostAt(serverMs: number, out: THREE.Vector3): boolean { return this.interp.sampleGhostAt(serverMs, out); }
+  /** Snapshot-bracket width at a forensic epoch; undefined outside covered truth. */
+  ghostSpanAt(serverMs: number): number | undefined { return this.interp.ghostSpanAt(serverMs); }
   get interpUnderruns(): number { return this.interp.underruns; }
   get interpExtCapMs(): number { return this.interp.extCapMs; }
   get interpAtCap(): boolean { return this.interp.atCap; }

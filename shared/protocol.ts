@@ -426,7 +426,10 @@ export type ServerMessage =
       planted?: boolean;
       /** Body contact (vs terrain) - diagnostics: trajDiv on hits
        *  measures target render-lag, not arc error. */
-      hit?: boolean }
+      hit?: boolean;
+      /** Swept contact fraction inside the server integration step -
+       *  hit forensics reconstruct the exact intra-tick victim epoch. */
+      contactT?: number }
   | { type: 'snapshot'; players: SnapshotPlayer[]; timestamp: number }
   | { type: 'stateHash'; hash: string; tick: number; playerCount: number; timestamp: number;
       /** First wire-hash experiment (quantized health/liveness), kept for
