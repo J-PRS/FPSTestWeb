@@ -27,6 +27,10 @@ export interface DeployItemDef {
   ttlS: number;
   /** Belt charges spent per plant. */
   cost: number;
+  /** Moves under its own power (drone escort, spider mine, loiter munition) -
+   *  the intel sweep must NOT grant these the long static-target memory:
+   *  a minute-long contact on a mover is a live through-wall tracker. */
+  mobile?: boolean;
   // Combat envelope - the behavior half both sims must agree on. These
   // used to live as private per-side constants ("mirrors client"); a
   // turret/drone range or mine fuse drifting shows up as ghost hits or
@@ -123,7 +127,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // ring; the channel/cooldown numbers live in deployTuning (server
   // behavior, not menu facts).
   invstation: { label: 'Inventory Station', cap: 1, hp: 100, ttlS: 300, cost: 4, armS: 1, triggerDist: 2.2, bodyR: 1.2, bodyH: 0.45 },
-  drone:   { label: 'Drone',   cap: 2, hp: 40,  ttlS: 90,  cost: 2, range: 35, fireInterval: 1.6, damage: 9, hoverUp: 2.5, bodyR: 0.7, bodyH: 0.6 },
+  drone:   { label: 'Drone',   cap: 2, hp: 40,  ttlS: 90,  cost: 2, range: 35, fireInterval: 1.6, damage: 9, hoverUp: 2.5, bodyR: 0.7, bodyH: 0.6, mobile: true },
   // Barrier: the dome is an energy FIELD - it stops shells, not bodies.
   // The bodyR/bodyH here is just the emitter post it unfolds from.
   shield:  { label: 'Barrier', cap: 1, hp: 120, ttlS: 120, cost: 2, shieldRadius: 6, bodyR: 0.7, bodyH: 1 },
@@ -149,13 +153,13 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // counter is that it's 10hp and audible while it loiters. One-shot:
   // the dive consumes the item. launchSpeed = dive speed, hoverUp =
   // loiter altitude, triggerDist = dive commit ring.
-  loiter:  { label: 'Loiter Munition', cap: 2, hp: 10, ttlS: 90, cost: 3, armS: 1, triggerDist: 22, launchSpeed: 42, hoverUp: 8, orbitR: 9, orbitRate: 0.55, blastDamage: 65, blastRadius: 8, knockback: 14, bodyR: 0.9, bodyH: 1.2 },
+  loiter:  { label: 'Loiter Munition', cap: 2, hp: 10, ttlS: 90, cost: 3, armS: 1, triggerDist: 22, launchSpeed: 42, hoverUp: 8, orbitR: 9, orbitRate: 0.55, blastDamage: 65, blastRadius: 8, knockback: 14, bodyR: 0.9, bodyH: 1.2, mobile: true },
   // Spider mine: the ground-bound sibling - a fast scuttler that chases
   // GROUNDED hostiles inside its ring and detonates in reach. Air is the
   // hard counter: a jetting or falling body never trips it (a hover is
   // genuinely safe over the skittering thing), and it dies cheap like
   // the loiter. launchSpeed = crawl speed.
-  spider:  { label: 'Spider Mine', cap: 3, hp: 10, ttlS: 60, cost: 2, armS: 0.8, triggerDist: 24, launchSpeed: 14, blastDamage: 50, blastRadius: 7, knockback: 14, bodyR: 0.6, bodyH: 0.5 },
+  spider:  { label: 'Spider Mine', cap: 3, hp: 10, ttlS: 60, cost: 2, armS: 0.8, triggerDist: 24, launchSpeed: 14, blastDamage: 50, blastRadius: 7, knockback: 14, bodyR: 0.6, bodyH: 0.5, mobile: true },
   // Jammer: an emitter bubble hiding its side from PULSE detection -
   // the base mast's sweep skips protected players inside the radius.
   // Personal-LOS sightings and motion sensors still read you: jammers

@@ -28,6 +28,7 @@ import type { BrainCtx } from '../../shared/botBrain.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { stealthHidden } from '../../shared/status.ts';
 import type { IntelContact } from '../../shared/protocol.ts';
+import { DEPLOY_ITEMS } from '../../shared/deployItems.ts';
 
 const SWEEP_S = 1;
 /** Personal sight envelope - matches the bot sight domain (botHunt's
@@ -175,6 +176,9 @@ export class RoomIntel {
 
   /** Enemy deployables: static targets, so one honest sighting is a
    *  long-lived contact - they cannot walk out of their last-known.
+   *  MOBILE kinds (drone/spider/loiter) get only the player-grade
+   *  linger: the static rationale inverts for a mover, where a long
+   *  contact is a live tracker on whatever it follows.
    *  Keyed `deploy:<id>` to share the client's marker namespace; the
    *  wire shape (id+xyz) needs no new channel. */
   private sweepDeploys(v: Row, players: Row[], teams: boolean, sight2: number, now: number, mates: Row[] | null): void {
@@ -186,7 +190,7 @@ export class RoomIntel {
       if (!losClear(this.ctx as BrainCtx, v.position, d.pos)) {continue;}
       share ??= this.matesOf(v, players, teams);
       const key = `deploy:${d.id}`;
-      const linger = now + DEPLOY_LINGER_MS;
+      const linger = now + (DEPLOY_ITEMS[d.kind]?.mobile ? BASE_LINGER_MS : DEPLOY_LINGER_MS);
       for (const m of share) {this.touch(m.id, key, d.pos, linger, now);}
       this.touch(v.id, key, d.pos, linger, now);
     }
