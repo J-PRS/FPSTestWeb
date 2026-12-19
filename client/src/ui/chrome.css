@@ -451,12 +451,11 @@ body.lobby-open #overlay-center { display: none; }
 #loadout-bar.lo-lock .lo-cells.lo-grid4 { grid-template-columns: 1fr 1fr; }
 #loadout-bar .lo-cell { display: flex; flex-direction: column; gap: 3px; align-items: stretch; flex: 1; min-width: 0; }
 /* Banked picks (perk/skill/melee always; the weapon kit under a class
-   swap) dim until the life boundary seats them - the face still shows
-   the pick, the cap tags it as not-yet-live. */
-#loadout-bar .lo-cell.pending > .lo-drop { opacity: 0.5; }
+   swap) mark until the life boundary seats them - only the face TEXT
+   dims so the chip still reads clickable; the cap tags it NEXT. */
+#loadout-bar .lo-cell.pending > .lo-drop > span:first-child { opacity: 0.55; }
 #loadout-bar .lo-cell.pending .lo-cap::after { content: ' NEXT'; color: rgb(var(--ui-accent-rgb) / 0.75); }
-#loadout-bar .lo-tile.pending { opacity: 0.55; }
-#loadout-bar .lo-tile.pending:hover { opacity: 0.8; }
+#loadout-bar .lo-tile.pending .lo-tile-name { opacity: 0.55; }
 #loadout-bar .lo-cap {
   font-size: 0.66rem; letter-spacing: 0.18em; font-weight: 600;
   color: rgb(var(--ui-dim-rgb) / 0.55); text-align: center;
