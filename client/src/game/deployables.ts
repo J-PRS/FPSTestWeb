@@ -1123,15 +1123,26 @@ export class Deployables {
       // plant (server LOS sweep, shared across mates). Static targets
       // make the contact effectively permanent - they can't walk out of
       // their last-known. Offline/debug/igun bypass like player markers.
+      let mem = false;
+      let markPos: { x: number; y: number; z: number } = item.pos;
       if (!friendly) {
         const nm = this.deps.lazyNetworkManager();
         const seeAll = !nm.isConnected() || this.deps.world?.igun || debugOverlaysOn() || urlParams.debug;
-        if (!seeAll && !intelContact(key)) {return;}
+        const contact = intelContact(key);
+        if (!seeAll && !contact) {return;}
+        // Mem-grade contact = last-known, not live: render the ghost at
+        // the stamped xyz like the player path does. Drawing a mem
+        // contact at the live replicated pos would be a live through-wall
+        // tracker - exactly what the intel boundary exists to deny.
+        if (contact && !contact.fresh) {
+          mem = true;
+          markPos = contact;
+        }
       }
       // Keyed AFTER the intel gate: a contact that drops out of the
       // feed must lose its marker, not freeze it on screen forever.
       seen.add(key);
-      hud.updateDeployIndicator(key, item.pos, cam, friendly);
+      hud.updateDeployIndicator(key, markPos, cam, friendly, mem);
     };
     for (const i of this.items) {mark(i.serverId, i);}
     for (const [id, item] of this.remotes.replicas()) {mark(id, item);}
