@@ -209,3 +209,5 @@ client/reports/
 native/dist/
 _tools/soundlab_report/
 client/bun.lock
+# Scratch screenshot folders (e.g. assets/mace1_shots); tracked shots are unaffected
+*_shots/
