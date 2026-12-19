@@ -7,7 +7,7 @@
 // itself 1.3-7s) while maps change ~never. Files copy only when missing
 // or content-different (size+mtime); a same-size same-mtime file is the
 // same file for a library that is edited by humans, not generated.
-import { copyFileSync, mkdirSync, readdirSync, statSync, utimesSync } from 'fs';
+import { copyFileSync, linkSync, mkdirSync, readdirSync, statSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -29,10 +29,18 @@ function sameFile(a, b) {
 function syncFile(s, d) {
   entries += 1;
   if (sameFile(s, d)) {return;}
-  copyFileSync(s, d);
-  // copyFileSync doesn't carry timestamps - set them explicitly or the
-  // sameFile check above never hits and every build re-copies everything.
-  utimesSync(d, statSync(s).atime, statSync(s).mtime);
+  // HARDLINK first: vite's emptyOutDir wipes dist/maps at every build, so
+  // the incremental skip rarely gets to fire in the real pipeline - but a
+  // link is pure metadata: no 232MB of data re-hits the disk, no Defender
+  // scan per file, full-library relink measured ~1s vs 5-9s copying.
+  // dist/maps is read-only output, so sharing inodes with the source is
+  // safe (map edits go through write-new-rename like any editor save).
+  try { linkSync(s, d); } catch {
+    copyFileSync(s, d);
+    // copyFileSync doesn't carry timestamps - set them explicitly or the
+    // sameFile check above never hits and every build re-copies everything.
+    utimesSync(d, statSync(s).atime, statSync(s).mtime);
+  }
   copied += 1;
 }
 

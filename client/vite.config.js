@@ -229,14 +229,19 @@ export default defineConfig(({ mode }) => ({
       // but a one-shot stamp left every newer src file reading 'stale'
       // forever after /dev/rebuild or an external npm run build.
       const buildStamp = () => {
+        // Top-level files only: vite rewrites game.js/game.css/index.html
+        // and re-copies public/'s root files every build, so the newest of
+        // those IS the build stamp. Recursing here stat-ed all 1165+
+        // dist/maps files (plus sfx/weapons/assets) on every freshness
+        // scan - hundreds of stats per scan, and never once the answer:
+        // asset trees are not build outputs.
         let newest = 0;
-        const walk = (d) => {
-          for (const f of readdirSync(d, { withFileTypes: true })) {
-            const p = join(d, f.name);
-            if (f.isDirectory()) {walk(p);} else {newest = Math.max(newest, statSync(p).mtimeMs);}
+        try {
+          for (const f of readdirSync(join(root, 'client/dist'), { withFileTypes: true })) {
+            if (f.isDirectory()) {continue;}
+            newest = Math.max(newest, statSync(join(root, 'client/dist', f.name)).mtimeMs);
           }
-        };
-        try { walk(join(root, 'client/dist')); } catch { /* no dist */ }
+        } catch { /* no dist */ }
         return newest;
       };
       // Scan result carries `newest` (mtime of the youngest stale file):
