@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { setTreeFrozen } from './viewmodel/vmMerge.js';
-import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
+import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT, MAUL_ENTER, MAUL_COCK, MAUL_CONTACT, MAUL_EXIT, MAUL_ROT_ENTER, MAUL_ROT_COCK, MAUL_ROT_CONTACT, MAUL_ROT_EXIT } from './viewmodel/weaponsGeo.js';
 import { MELEE_COOLDOWN } from '../core/config.js';
 
 // Animation envelopes - the three dip cycles (belt throw, weapon switch,
@@ -55,6 +55,37 @@ export const SWING_STRIKE_T = SWING_LOAD;
 /** How much of the head's rotation the sweep covers - the rest is the whip. */
 const SWING_HEAD_LAG = 0.35;
 
+// Per-flavor swing specs - the pose keys and phase times one flavor
+// flies. Mace/dagger share the horizontal sweep (the dagger is a prop
+// swap, not a choreography change); the maul gets the overhead chop:
+// longer load sells the wind-up, longer follow-through sells the whiff
+// recovery. Damage still adjudicates at intent time - these times are
+// presentation only until a flavor earns a server-side windup delay.
+interface SwingSpec {
+  pos: { enter: THREE.Vector3; cock: THREE.Vector3; contact: THREE.Vector3; exit: THREE.Vector3 };
+  rot: { enter: THREE.Euler; cock: THREE.Euler; contact: THREE.Euler; exit: THREE.Euler };
+  load: number; sweep: number; whip: number; out: number; headLag: number;
+}
+const MACE_SPEC: SwingSpec = {
+  pos: { enter: HAMMER_ENTER, cock: HAMMER_COCK, contact: HAMMER_CONTACT, exit: HAMMER_EXIT },
+  rot: { enter: HAMMER_ROT_ENTER, cock: HAMMER_ROT_COCK, contact: HAMMER_ROT_CONTACT, exit: HAMMER_ROT_EXIT },
+  load: SWING_LOAD, sweep: SWING_SWEEP, whip: SWING_WHIP, out: SWING_OUT, headLag: SWING_HEAD_LAG,
+};
+const SWING_SPECS: Record<string, SwingSpec> = {
+  maul: {
+    pos: { enter: MAUL_ENTER, cock: MAUL_COCK, contact: MAUL_CONTACT, exit: MAUL_EXIT },
+    rot: { enter: MAUL_ROT_ENTER, cock: MAUL_ROT_COCK, contact: MAUL_ROT_CONTACT, exit: MAUL_ROT_EXIT },
+    load: 0.16, sweep: 0.08, whip: 0.05, out: 0.26, headLag: 0.3,
+  },
+};
+function swingSpecFor(flavor: string): SwingSpec { return SWING_SPECS[flavor] ?? MACE_SPEC; }
+
+/** FX timing per flavor - fire.ts delays the whoosh/impact to these. */
+export function meleeSwingTimes(flavor: string): { strike: number; contact: number } {
+  const s = swingSpecFor(flavor);
+  return { strike: s.load, contact: s.load + s.sweep + s.whip };
+}
+
 // Magazine reload: lower quick, stay down for the duration, raise timed
 // so the gun is back exactly when the mag is ready - the envelope is the
 // reload's total length, not a fixed cycle.
@@ -102,6 +133,7 @@ export class VmEnvelopes {
   private thrustT = -1;
   private swingT = -1;
   private swingLanded = false;
+  private swingSpec: SwingSpec = MACE_SPEC;
   /** True while the live swing is the mirrored backswing - the pose
    *  tick reads it, and fire.ts reads it to flip the smear tilt so the
    *  ribbon agrees with the hammer. */
@@ -175,7 +207,7 @@ export class VmEnvelopes {
   /** The melee swing - warhammer chops across while the gun dips.
    *  `landed` stretches the connect dwell so the head visibly STOPS
    *  on the target instead of sweeping through it. */
-  swing(landed = false): void {
+  swing(landed = false, flavor = 'mace'): void {
     // Combo chaining (Vermintide/Dying Light style): a swing that follows
     // the previous one closely is the mirrored BACKSWING - the arm's
     // natural pendulum, so spam/held melee alternates sides. A fresh
@@ -189,6 +221,7 @@ export class VmEnvelopes {
     this.lastSwingStartMs = now;
     this.swingT = 0;
     this.swingLanded = landed;
+    this.swingSpec = swingSpecFor(flavor);
     this.h.hammerGroup.visible = true;
   }
 
@@ -332,8 +365,13 @@ export class VmEnvelopes {
   private poseSwingDip(dt: number): number {
     if (this.swingT < 0) {return 0;}
     this.swingT += dt;
+    const spec = this.swingSpec;
     const hold = this.swingLanded ? SWING_HIT_HOLD : SWING_WHIFF_HOLD;
-    const total = SWING_LOAD + SWING_SWEEP + SWING_WHIP + hold + SWING_OUT;
+    const loadEnd = spec.load;
+    const sweepEnd = loadEnd + spec.sweep;
+    const whipEnd = sweepEnd + spec.whip;
+    const holdEnd = whipEnd + hold;
+    const total = holdEnd + spec.out;
     const t = this.swingT;
     const hg = this.h.hammerGroup;
     // The gun rides the swing scalar DOWN into a holster dip and back - 
@@ -343,69 +381,68 @@ export class VmEnvelopes {
     if (t >= total) {
       this.swingT = -1;
       hg.visible = false;
-      hg.position.copy(HAMMER_ENTER);
-      hg.rotation.copy(HAMMER_ROT_ENTER);
+      hg.position.copy(spec.pos.enter);
+      hg.rotation.copy(spec.rot.enter);
       return 0;
     }
-    if (t < SWING_LOAD) {
-      // Load: the grip pulls back-right and the head cocks over the top.
-      // The handle is what the player sees coming in. The dip scalar
-      // rises with the load - the gun lowers as the hammer cocks, not
-      // before.
-      const u = t / SWING_LOAD;
+    if (t < loadEnd) {
+      // Load: the grip pulls back and the head cocks over. The handle is
+      // what the player sees coming in. The dip scalar rises with the
+      // load - the gun lowers as the head cocks, not before.
+      const u = t / spec.load;
       const e = u * u * (3 - 2 * u);
-      hg.position.lerpVectors(HAMMER_ENTER, HAMMER_COCK, e);
+      hg.position.lerpVectors(spec.pos.enter, spec.pos.cock, e);
       hg.rotation.set(
-        HAMMER_ROT_ENTER.x + (HAMMER_ROT_COCK.x - HAMMER_ROT_ENTER.x) * e,
-        HAMMER_ROT_ENTER.y + (HAMMER_ROT_COCK.y - HAMMER_ROT_ENTER.y) * e,
-        HAMMER_ROT_ENTER.z + (HAMMER_ROT_COCK.z - HAMMER_ROT_ENTER.z) * e,
+        spec.rot.enter.x + (spec.rot.cock.x - spec.rot.enter.x) * e,
+        spec.rot.enter.y + (spec.rot.cock.y - spec.rot.enter.y) * e,
+        spec.rot.enter.z + (spec.rot.cock.z - spec.rot.enter.z) * e,
       );
       return e;
     }
-    if (t < SWING_LOAD + SWING_SWEEP) {
-      // The handle leads: the grip accelerates across the frame while the
-      // head only covers a third of its rotation - it is being dragged.
-      const u = (t - SWING_LOAD) / SWING_SWEEP;
+    if (t < sweepEnd) {
+      // The handle leads: the grip accelerates across while the head
+      // only covers a fraction of its rotation - it is being dragged.
+      const u = (t - loadEnd) / spec.sweep;
       const e = 1 - (1 - u) * (1 - u);
-      hg.position.lerpVectors(HAMMER_COCK, HAMMER_CONTACT, e);
-      const r = e * SWING_HEAD_LAG;
+      hg.position.lerpVectors(spec.pos.cock, spec.pos.contact, e);
+      const r = e * spec.headLag;
       hg.rotation.set(
-        HAMMER_ROT_COCK.x + (HAMMER_ROT_CONTACT.x - HAMMER_ROT_COCK.x) * r,
-        HAMMER_ROT_COCK.y + (HAMMER_ROT_CONTACT.y - HAMMER_ROT_COCK.y) * r,
-        HAMMER_ROT_COCK.z + (HAMMER_ROT_CONTACT.z - HAMMER_ROT_COCK.z) * r,
+        spec.rot.cock.x + (spec.rot.contact.x - spec.rot.cock.x) * r,
+        spec.rot.cock.y + (spec.rot.contact.y - spec.rot.cock.y) * r,
+        spec.rot.cock.z + (spec.rot.contact.z - spec.rot.cock.z) * r,
       );
       return 1;
     }
-    if (t < SWING_LOAD + SWING_SWEEP + SWING_WHIP) {
+    if (t < whipEnd) {
       // The whip: the head snaps the rest of the way into the contact.
       // Fast in, hard stop - the impact frame.
-      const u = (t - SWING_LOAD - SWING_SWEEP) / SWING_WHIP;
+      const u = (t - sweepEnd) / spec.whip;
       const e = 1 - (1 - u) * (1 - u) * (1 - u);
-      const r = SWING_HEAD_LAG + (1 - SWING_HEAD_LAG) * e;
-      hg.position.copy(HAMMER_CONTACT);
+      const r = spec.headLag + (1 - spec.headLag) * e;
+      hg.position.copy(spec.pos.contact);
       hg.rotation.set(
-        HAMMER_ROT_COCK.x + (HAMMER_ROT_CONTACT.x - HAMMER_ROT_COCK.x) * r,
-        HAMMER_ROT_COCK.y + (HAMMER_ROT_CONTACT.y - HAMMER_ROT_COCK.y) * r,
-        HAMMER_ROT_COCK.z + (HAMMER_ROT_CONTACT.z - HAMMER_ROT_COCK.z) * r,
+        spec.rot.cock.x + (spec.rot.contact.x - spec.rot.cock.x) * r,
+        spec.rot.cock.y + (spec.rot.contact.y - spec.rot.cock.y) * r,
+        spec.rot.cock.z + (spec.rot.contact.z - spec.rot.cock.z) * r,
       );
       return 1;
     }
-    if (t < SWING_LOAD + SWING_SWEEP + SWING_WHIP + hold) {
+    if (t < holdEnd) {
       // Hit-stop: the head is planted on the target.
-      hg.position.copy(HAMMER_CONTACT);
-      hg.rotation.copy(HAMMER_ROT_CONTACT);
+      hg.position.copy(spec.pos.contact);
+      hg.rotation.copy(spec.rot.contact);
       return 1;
     }
-    // Follow-through: the head carries on past the target and out of the
-    // bottom-left. It keeps rotating (momentum) while the grip settles.
-    const u = (t - SWING_LOAD - SWING_SWEEP - SWING_WHIP - hold) / SWING_OUT;
+    // Follow-through: the head carries on past the target and out.
+    // It keeps rotating (momentum) while the grip settles.
+    const u = (t - holdEnd) / spec.out;
     const ep = u * u * (3 - 2 * u);
     const er = 1 - (1 - u) * (1 - u);
-    hg.position.lerpVectors(HAMMER_CONTACT, HAMMER_EXIT, ep);
+    hg.position.lerpVectors(spec.pos.contact, spec.pos.exit, ep);
     hg.rotation.set(
-      HAMMER_ROT_CONTACT.x + (HAMMER_ROT_EXIT.x - HAMMER_ROT_CONTACT.x) * er,
-      HAMMER_ROT_CONTACT.y + (HAMMER_ROT_EXIT.y - HAMMER_ROT_CONTACT.y) * er,
-      HAMMER_ROT_CONTACT.z + (HAMMER_ROT_EXIT.z - HAMMER_ROT_CONTACT.z) * er,
+      spec.rot.contact.x + (spec.rot.exit.x - spec.rot.contact.x) * er,
+      spec.rot.contact.y + (spec.rot.exit.y - spec.rot.contact.y) * er,
+      spec.rot.contact.z + (spec.rot.exit.z - spec.rot.contact.z) * er,
     );
     return 1 - u;
   }
