@@ -72,8 +72,9 @@ interface BotHooks {
    *  center banner (that's reserved for YOUR frags/deaths). */
   killFeed(shooter: string, victim: string, localIsShooter: boolean, localIsVictim: boolean,
     meta?: { shooter?: string; target?: string; weapon?: number; air?: number }): void;
-  /** Find nearest nugget to a position. */
-  nearestNugget(pos: THREE.Vector3, maxDist: number): Nugget | null;
+  /** Find the best nugget for a bot - pile value vs distance, with
+   *  hpFrac weakening the value pull when the bot needs healing. */
+  nearestNugget(pos: THREE.Vector3, maxDist: number, hpFrac: number): Nugget | null;
   /** Nearest hostile creature (targets list entry) for a bot to fight. */
   nearestCreature(pos: THREE.Vector3, maxDist: number): Targetable | null;
   /** This map spawns real (scored) creatures - mirrors the server's
@@ -491,21 +492,8 @@ export class TeamBots {
     // as resolveShot (a connected room's wire remotes can't attribute).
     const online = this.deps.lazyNetworkManager?.()?.isConnected() ?? false;
     if (!online) {
-      if (bot.wantBelt) {this.fire.throwBelt(bot);}
-      if (bot.wantDeploy) {this.tryDeploy(bot);}
-      // Flag pass: the carrier's intent carries the receiver's pos -
-      // same arc a human G-press resolves, aimed at the teammate.
-      if (bot.wantPass) {this.ctf?.throwBot(bot, bot.wantPass); bot.wantPass = null;}
-      if (bot.wantRepair) {
-        // Welding - the heal rate mirrors a human trigger hold (~50hp/s
-        // at think cadence). A welded item counts as productive work for
-        // the meter: parked but not sheeping.
-        const welded = this.hooks.botWeld?.(bot.wantRepair) ?? false;
-        if (welded) {this.sheep.markShot(bot.playerId);}
-        else {bot.wantRepair = null;} // died mid-walk - drop the intent
-      }
+      this.offlineActs(bot, Boolean(shot));
       this.trySiege(bot);
-      this.fire.tryPropel(bot, Boolean(shot));
     }
     if (shot) {this.sheep.markShot(bot.playerId);}
     this.sheepTick(bot, acc, foes, terrain);
@@ -599,7 +587,7 @@ export class TeamBots {
     // Nuggets mode KNOWS the field - wide scan like the server's, and
     // the goal picker's distance falloff decides whether the hike is
     // worth it. Elsewhere a short scan is opportunism, not an objective.
-    ctx.nugget = this.spec.flags ? null : this.hooks.nearestNugget(bot.position, this.mode === 'nuggets' || this.mode === 'headhunt' ? 500 : 60);
+    ctx.nugget = this.spec.flags ? null : this.hooks.nearestNugget(bot.position, this.mode === 'nuggets' || this.mode === 'headhunt' ? 500 : 60, bot.botHp / Math.max(1, bot.botMaxHp));
     this.applyObjective(ctx, bot, info);
     ctx.moveSkill = bot.skill?.movement;
     ctx.thrift = bot.skill?.thrift;
@@ -1117,10 +1105,6 @@ export class TeamBots {
     _collectors.push({ id: 'local', pos: p.pos, alive: !p.isDead, pickupScale: p.mods.pickupRadius });
     for (const b of this.bots) {_collectors.push({ id: b.playerId, pos: b.position, alive: !b.isDead, pickupScale: b.perkMods.pickupRadius });}
     return _collectors;
-  }
-
-  private pushScore(): void {
-    pushScore(this);
   }
 
   dispose(): void {

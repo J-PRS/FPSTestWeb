@@ -14,6 +14,7 @@ import { BOT_EYE } from './botHunt.ts';
 import { BOT_TUNING as T } from './botTuning.ts';
 import { distSq } from './botVec.ts';
 import { ENERGY } from './movement.ts';
+import { pickupSustainNeed } from './pickups.ts';
 import type { BotVec, BrainCtx } from './botBrain.ts';
 
 /** Mutable goal/wander/revenge state - the brain owns the bag, the
@@ -229,7 +230,12 @@ export class BotGoals {
       // own corpse to lose) on top of the hoarder's appetite.
       const hunger = ctx.held === undefined ? 1
         : 1 + Math.min(1, ctx.held * 0.02) + Math.max(0, 1 - ctx.held / 15) * 0.6;
-      offer(ctx.pickup, w * pileW * (0.3 + this.greed() * 1.4) * hunger);
+      // Sustain appetite: quadratic so mild scratches barely matter,
+      // while a critically hurt bot treats a nearby token as the heal it
+      // is. Distance falloff still keeps this local - no cross-map
+      // ambulance runs for a white coin.
+      const sustain = pickupSustainNeed(ctx.healthFrac ?? 1, ctx.armorFrac ?? 1);
+      offer(ctx.pickup, w * pileW * (0.3 + this.greed() * 1.4) * hunger * (1 + sustain * sustain * 1.5));
     }
     // A posted defender hears the same gunfire - he just doesn't go
     // look. Beyond the leash it's someone else's job; wandering is

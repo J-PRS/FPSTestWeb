@@ -57,6 +57,17 @@ describe('BotGoals.pick - priority ladder', () => {
     expect(s.goal).toEqual({ x: 5, y: 0, z: 5 });
   });
 
+  it('a hurt bot prices a nearby pickup as sustain over the far objective', () => {
+    const { s, g } = kit();
+    g.pick(flat({
+      objective: { x: 150, y: 0, z: 0 },
+      pickup: { x: 20, y: 0, z: 0 },
+      pickupVal: 1,
+      healthFrac: 0.2,
+    }), pos);
+    expect(s.goal).toEqual({ x: 20, y: 0, z: 0 });
+  });
+
   it('critically hurt folds toward the nearest ally', () => {
     const { s, g } = kit();
     g.pick(flat({

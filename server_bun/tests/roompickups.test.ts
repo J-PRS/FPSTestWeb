@@ -2,6 +2,7 @@ import { simMs } from '../src/simClock.ts';
 import { describe, it, expect } from 'bun:test';
 import { Room } from '../src/Room.ts';
 import { resolveMapSpec } from '../../shared/mapSpec.ts';
+import { choosePickup } from '../../shared/pickups.ts';
 
 const TEAM_SPEC = resolveMapSpec({ mode: 'nuggets' });
 const FFA_SPEC = resolveMapSpec({ mode: 'dm' });
@@ -107,7 +108,7 @@ describe('RoomPickups', () => {
   it('expired gems despawn', () => {
     const room = new Room('t', null, '', TEAM_SPEC);
     room.pickups!.spawn({ x: 0, y: 0, z: 0 });
-    for (let i = 0; i < 1300; i++) room.pickups!.tick(0.05); // 65s > 60s TTL
+    for (let i = 0; i < 1300; i++) {room.pickups!.tick(0.05);} // 65s > 60s TTL
     expect(room.pickups!.snapshot().length).toBe(0);
   });
 
@@ -132,5 +133,17 @@ describe('RoomPickups', () => {
     p.protectedUntil = simMs(0);
     room.messages.handleMessage('p1', { type: 'heal', amount: 25 });
     expect(p.health).toBe(50); // dedicated sims pickups itself - no free-form heal lane
+  });
+});
+
+describe('choosePickup sustain pricing', () => {
+  const white = { id: 1, pos: { x: 100, y: 0, z: 0 }, val: 1 };
+  const purple = { id: 2, pos: { x: 150, y: 0, z: 0 }, val: 27 };
+  const snaps = [white, purple];
+  const pos = { x: 0, y: 0, z: 0 };
+
+  it('healthy bots still chase the rich spill, hurt bots take the close heal', () => {
+    expect(choosePickup(snaps, pos, 500, 1, 1)?.item).toBe(purple);
+    expect(choosePickup(snaps, pos, 500, 0.2, 0)?.item).toBe(white);
   });
 });

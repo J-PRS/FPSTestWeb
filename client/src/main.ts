@@ -66,6 +66,7 @@ import { shootRevealed } from '../../shared/status.js';
 import { MOVEMENT_CONFIG } from '../../shared/movement.js';
 import { REPAIR_HEAL_PER_TICK } from '../../shared/weapons.js';
 import { gunGameRoll } from '../../shared/gunGame.js';
+import { choosePickup } from '../../shared/pickups.js';
 
 import { applyDebugHooks } from './game/debugHooks.js';
 import { shipMatchResult } from './game/matchResults.js';
@@ -592,22 +593,8 @@ function setupOfflineMode(mode: string, mapSpec?: MapSpec): void {
       remoteKillFeed: (text): void => { fragMessages.show(text); hud.logEvent(text); },
       fragBanner: (text): void => { fragMessages.showKill(text); hud.logEvent(text); },
       killFeed: (s, t, ls, lt, meta): void => hud.feedKill(s, t, ls, lt, meta),
-      nearestNugget: (pos, maxDist) => {
-        let best: typeof entities.nuggets[0] | null = null;
-        let bd = maxDist * maxDist;
-        for (const n of entities.nuggets) {
-          if (n.collected || n.dead) {continue;}
-          const d = n.pos.distanceToSquared(pos);
-          if (d >= bd) {continue;}
-          // Headhunt: value out-pulls proximity - a purple spill shrinks
-          // its effective distance up to 70%, so fat coins draw the
-          // lobby while 1-coins stay opportunism. Plain nuggets (val 1)
-          // price out essentially unchanged.
-          const eff = d * (1 - Math.min(n.val, 27) / 27 * 0.7);
-          if (eff < bd) { bd = eff; best = n; }
-        }
-        return best;
-      },
+      nearestNugget: (pos, maxDist, hpFrac) =>
+        choosePickup(entities.nuggets, pos, maxDist, hpFrac, 1, (n): boolean => n.collected || n.dead)?.item ?? null,
       nearestCreature: (pos, maxDist) => {
         let best = null;
         let bd = maxDist * maxDist;

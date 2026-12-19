@@ -4,6 +4,8 @@
  * them, in any mode. One table owns both the wire `kind` strings and the
  * effect numbers so client colors and server tuning stay in lockstep.
  */
+import { dhypot2, dhypot3 } from './dmath.ts';
+
 export type PickupKind = 'gem' | 'tag' | 'token' | 'heal' | 'armor' | 'regen' | 'dd';
 // Tokens are held-score (headhunt), not a timed buff - they sit with
 // gems/tags on the "score pickup" side of the kind split.
@@ -115,4 +117,61 @@ export function rollCreatureDrop(r0: number, r1: number): PowerupKind | null {
     if (roll < acc) {return kind;}
   }
   return 'heal';
+}
+
+type PickupVec = { x: number; y: number; z: number };
+
+/** How badly a collector needs sustain, 0..1. Missing health dominates;
+ *  missing armor only primes the need because armor is a backup pool -
+ *  death-prone bots respawn without it, but a full-hp bot should not act
+ *  mortally wounded just because the armor battery is empty. */
+export function pickupSustainNeed(hpFrac = 1, armorFrac = 1): number {
+  const hp = Math.min(1, Math.max(0, hpFrac));
+  const armor = Math.min(1, Math.max(0, armorFrac));
+  return Math.max(1 - hp, (1 - armor) * 0.35);
+}
+
+/** Distance after pile-value pull. At full sustain a rich pile shrinks
+ *  its distance by up to 70%; as sustain need rises the value pull fades
+ *  quadratically, so a badly hurt bot prices the nearest small heal as
+ *  nearest instead of chasing the richest spill across the map. */
+export function pickupEffectiveDistance(d: number, pileVal: number, hpFrac = 1, armorFrac = 1): number {
+  const valuePull = Math.min(Math.max(0, pileVal), 40) / 40 * 0.7;
+  const need = pickupSustainNeed(hpFrac, armorFrac);
+  return d * (1 - valuePull * (1 - need * need));
+}
+
+/** Price the pile, not the coin: corpse loot decomposes into several
+ *  denominations scattered at one spot. Sum every pickup inside 15m. */
+export function pileValueAt(snaps: readonly { pos: PickupVec; val?: number }[], g: PickupVec): number {
+  let val = 0;
+  for (const h of snaps) {
+    if (dhypot2(h.pos.x - g.x, h.pos.z - g.z) < 15) {val += h.val ?? 1;}
+  }
+  return val;
+}
+
+/** Shared bot pickup scan - server snapshots and offline entities both
+ *  feed structural {pos,val} rows here so the two bot armies price the
+ *  same field the same way. */
+export function choosePickup<T extends { pos: PickupVec; val?: number }>(
+  snaps: readonly T[],
+  pos: PickupVec,
+  maxDist: number,
+  hpFrac = 1,
+  armorFrac = 1,
+  reject?: (snap: T, d: number) => boolean,
+): { item: T; val: number; effD: number } | null {
+  let best: { item: T; val: number; effD: number } | null = null;
+  let bestD = Infinity;
+  for (const g of snaps) {
+    const d = dhypot3(g.pos.x - pos.x, g.pos.y - pos.y, g.pos.z - pos.z);
+    // Even a maximum-value pile cannot shrink below 30% of real distance;
+    // past that bound the expensive pile scan cannot change the argmax.
+    if (d >= maxDist || d * 0.3 >= bestD || reject?.(g, d)) {continue;}
+    const val = pileValueAt(snaps, g.pos);
+    const effD = pickupEffectiveDistance(d, val, hpFrac, armorFrac);
+    if (effD < bestD) {bestD = effD; best = { item: g, val, effD };}
+  }
+  return best;
 }

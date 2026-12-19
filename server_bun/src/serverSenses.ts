@@ -17,12 +17,12 @@ import { BOT_LOADOUTS, pickBotWeapon, type BotLoadout } from '../../shared/botLo
 import { aimSkillFor, type BotSkill } from '../../shared/botSkill.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
 
-import { dist3 } from '../../shared/botVec.ts';
 import { WeaponType } from '../../shared/weapons.ts';
 import type { BotRole } from '../../shared/flagGoals.ts';
 import type { CommandTask } from './botCommand.ts';
 import { BotRouting } from './botRouting.ts';
 import { DEPLOY_HP } from '../../shared/deployables.ts';
+import { choosePickup, POWERUP } from '../../shared/pickups.ts';
 
 
 import type { TeamId } from '../../shared/teams.ts';
@@ -270,7 +270,7 @@ export class ServerBotSenses {
   /** The sensorium for one think tick - see file header for what's legal
    *  on each channel. */
   // oxlint-disable-next-line complexity, max-params -- the ctx assembler; one field list, one call
-  build(id: string, p: { id: string; team?: string; position: Vec3; velocity: Vec3; health: number; maxHealth: number; kills?: number; deaths?: number; heldTokens?: number; skill?: string; armorClass?: string }, goal: { pos: BotVec; flagPos?: BotVec | null; infiltrating: boolean; running?: boolean; runner?: boolean; wave?: boolean; marshal?: boolean; posted?: number } | null, now: number, skill?: BotSkill, sharedParties?: ReturnType<ServerBotSenses['partiesOf']>, builder?: boolean): BrainCtx {
+  build(id: string, p: { id: string; team?: string; position: Vec3; velocity: Vec3; health: number; maxHealth: number; armor?: number; kills?: number; deaths?: number; heldTokens?: number; skill?: string; armorClass?: string }, goal: { pos: BotVec; flagPos?: BotVec | null; infiltrating: boolean; running?: boolean; runner?: boolean; wave?: boolean; marshal?: boolean; posted?: number } | null, now: number, skill?: BotSkill, sharedParties?: ReturnType<ServerBotSenses['partiesOf']>, builder?: boolean): BrainCtx {
     // Competence-biased draw: the weapon pick and the aim error read
     // the same matrix, so a phenom both reaches for its gun and lands it.
     const bias = skill ? (t: number): number => aimSkillFor(skill, t, 0) : undefined;
@@ -301,7 +301,7 @@ export class ServerBotSenses {
       ), (skill ? {
         aimSkill: (d: number, targetSpeed: number): number =>
           aimSkillFor(skill, pickBotWeapon(this.loadouts.get(id) ?? BOT_LOADOUTS[0]!, d, d, bias, skill?.courage), targetSpeed),
-      } : {}), {solids: this.room.ballSim.colliders,solidIndex: this.room.ballSim.colliderIndex,energy: this.room.moveSim.energyOf(id) ?? undefined,moveSkill: skill?.movement,thrift: skill?.thrift,airLove: skill?.airLove,healthFrac: p.maxHealth > 0 ? p.health / p.maxHealth : 1,skill: p.skill,beltItem: this.loadouts.get(id)?.belt,held: this.room.mode === 'headhunt' ? p.heldTokens : undefined,convoy: this.convoyOf(p),spillSoon: this.spillWatchOf(p),desperate: this.desperateOf(p),capSync: this.routing.capSyncFor(p),confidence: this.confidenceOf(p),hero: this.heroOf(p),threats: bp ? ((): Vec3[] => { const t = sharedEnv.wallPerf!(); const v = this.room.projectiles.incomingNear(p.position, 12); bp('sense:threats', t); return v; })() : this.room.projectiles.incomingNear(p.position, 12),sounds: bp ? ((): Vec3[] => { const t = sharedEnv.wallPerf!(); const v = this.room.noisesNear(p.position, 50); bp('sense:sounds', t); return v; })() : this.room.noisesNear(p.position, 50),imapQuietDir: (v: BotVec): { x: number; z: number; } =>
+      } : {}), {solids: this.room.ballSim.colliders,solidIndex: this.room.ballSim.colliderIndex,energy: this.room.moveSim.energyOf(id) ?? undefined,moveSkill: skill?.movement,thrift: skill?.thrift,airLove: skill?.airLove,healthFrac: p.maxHealth > 0 ? p.health / p.maxHealth : 1,armorFrac: p.armor === undefined ? undefined : Math.min(1, Math.max(0, p.armor / POWERUP.maxArmor)),skill: p.skill,beltItem: this.loadouts.get(id)?.belt,held: this.room.mode === 'headhunt' ? p.heldTokens : undefined,convoy: this.convoyOf(p),spillSoon: this.spillWatchOf(p),desperate: this.desperateOf(p),capSync: this.routing.capSyncFor(p),confidence: this.confidenceOf(p),hero: this.heroOf(p),threats: bp ? ((): Vec3[] => { const t = sharedEnv.wallPerf!(); const v = this.room.projectiles.incomingNear(p.position, 12); bp('sense:threats', t); return v; })() : this.room.projectiles.incomingNear(p.position, 12),sounds: bp ? ((): Vec3[] => { const t = sharedEnv.wallPerf!(); const v = this.room.noisesNear(p.position, 50); bp('sense:sounds', t); return v; })() : this.room.noisesNear(p.position, 50),imapQuietDir: (v: BotVec): { x: number; z: number; } =>
         this.room.influence.quietestDir(v, this.room.influence.dangerLayer(p.team ?? 'alpha')),imapHottest: (v: BotVec): { x: number; z: number; v: number; } | null => this.room.influence.hottestNear(v, 'opportunity'),imapDanger: (v: BotVec): number =>
         this.room.influence.value(v, this.room.influence.dangerLayer(p.team ?? 'alpha')),notice: this.notices.for(id, p.team, now),repair: builder === false ? null : this.repairJob(p), now});
     // Squad spot-report: reports land via reportSpots() AFTER the bot's
@@ -370,54 +370,30 @@ export class ServerBotSenses {
     return { menace, pos, topKills, foeTeamKills, myTeamKills, hp };
   }
 
-  /** Which gem to chase: nearest within real reach, unless the bot is so
-   *  hurt the contested walk is suicide. Enemies near the GEM camp the
-   *  grab - a healthy bot accepts that trade, a wounded one doesn't. */
-
-  private pickupFor(p: { id: string; team?: string; position: Vec3; health: number; maxHealth: number }, foes: BotEnemy[]): { pos: BotVec; val: number } | null {
+  /** Which pickup to chase. Pile value pulls healthy bots toward rich
+   *  spills; missing hp/armor progressively restores honest distance so
+   *  a hurt bot grabs the close small heal instead of hiking to a jackpot.
+   *  Enemies near the pickup camp the grab - a healthy bot accepts that
+   *  trade, a wounded one doesn't. */
+  private pickupFor(p: { id: string; team?: string; position: Vec3; health: number; maxHealth: number; armor?: number }, foes: BotEnemy[]): { pos: BotVec; val: number } | null {
     const snaps = this.parties.tick().pickups;
     if (snaps.length === 0) {return null;}
     // Nuggets bots KNOW the gem field out to the horizon - the senses
     // report it wide, and the goal picker's distance falloff decides
-    // whether the walk is worth it (a 400m gem offers at ~0.2 weight;
-    // anything within real reach still wins outright). Elsewhere it's
-    // opportunism - a pickup scan isn't a job there.
+    // whether the walk is worth it. Elsewhere it's opportunism.
     const nuggets = this.room.mode === 'nuggets' || this.room.mode === 'headhunt';
-    const worthIt = (d: number): boolean => nuggets ? d < 500 : d < 140;
-    let best: { pos: BotVec; val: number } | null = null, bestD = Infinity;
-    for (const g of snaps) {
-      const d = dist3(p.position, g.pos);
-      if (!worthIt(d)) {continue;}
-      const val = pileValueAt(snaps, g.pos);
-      // A fat pile out-pulls a near white - value shrinks effective
-      // distance up to 70%, so a purple spill draws the lobby while a
-      // lone 1-coin stays opportunism. Non-token kinds carry val≈0-1
-      // and price out unchanged.
-      const effD = d * (1 - Math.min(val, 40) / 40 * 0.7);
-      if (effD >= bestD) {continue;}
-      const hurt = p.maxHealth > 0 && p.health / p.maxHealth < 0.4;
-      if (hurt) {
-        let camped = false;
-        for (const f of foes) {
-          if (!f.alive) {continue;}
-          if (Math.hypot(f.pos.x - g.pos.x, f.pos.z - g.pos.z) < 35) { camped = true; break; }
-        }
-        if (camped && d > 12) {continue;} // close enough to sneeze on it anyway
+    const hpFrac = p.maxHealth > 0 ? p.health / p.maxHealth : 1;
+    const armorFrac = p.armor === undefined ? 1 : Math.min(1, Math.max(0, p.armor / POWERUP.maxArmor));
+    const hurt = hpFrac < 0.4;
+    const choice = choosePickup(snaps, p.position, nuggets ? 500 : 140, hpFrac, armorFrac, (g, d): boolean => {
+      if (!hurt || d <= 12) {return false;} // close enough to sneeze on it anyway
+      for (const f of foes) {
+        if (!f.alive) {continue;}
+        if (Math.hypot(f.pos.x - g.pos.x, f.pos.z - g.pos.z) < 35) {return true;}
       }
-      bestD = effD; best = { pos: g.pos, val };
-    }
-    return best;
+      return false;
+    });
+    return choice ? { pos: choice.item.pos, val: choice.val } : null;
   }
 
-}
-
-/** Price the PILE, not the coin: a rich corpse decomposes into
- *  denominations (27+9+3+1) scattered at the spot, so two purples there
- *  out-pull one. Sum every pickup inside 15m of g. */
-function pileValueAt(snaps: { pos: Vec3; val?: number }[], g: Vec3): number {
-  let val = 0;
-  for (const h of snaps) {
-    if (Math.hypot(h.pos.x - g.x, h.pos.z - g.z) < 15) {val += h.val ?? 1;}
-  }
-  return val;
 }

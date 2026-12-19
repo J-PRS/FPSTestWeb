@@ -209,6 +209,9 @@ export interface BrainCtx {
   beltItem?: WeaponType;
   /** Own health as a 0..1 fraction - mend decision input. */
   healthFrac?: number;
+  /** Own armor as a 0..1 fraction of the armor cap. Omit where the host
+   *  has no armor pool; missing armor mildly primes pickup hunger. */
+  armorFrac?: number;
   /** Own held tokens (headhunt) - the hoard-protection read: carriers
    *  break contact earlier so the regen drip can top them back up. */
   held?: number;
