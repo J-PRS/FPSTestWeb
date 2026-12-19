@@ -67,7 +67,7 @@ export class WebTransportGameTransport implements GameTransport {
       // server kills it at its 15s join timeout, observed ~16s cadence).
       // Die early so the flap bench parks WT and the retry lands on WS.
       const setupWatch = setTimeout((): void => {
-        if (!this.writer) { this.declareDead('wt setup stall'); this.wt.close(); }
+        if (!this.writer) { this.declareDead('wt setup stall'); this.closeSessionOrdered(); }
       }, 8000);
       try {
       // Reliable JSON lane: one bidi stream, newline-delimited frames.
@@ -98,7 +98,7 @@ export class WebTransportGameTransport implements GameTransport {
         // Distinct close reason: the server's wt-death warn can class
         // rotation closes apart from real pathology instead of every
         // 50s cycling looking like a kill.
-        try { this.wt.close({ closeCode: 1, reason: 'rotation' }); } catch { /* already gone */ }
+        this.closeSessionOrdered({ closeCode: 1, reason: 'rotation' });
         this.declareDead('proactive rotation');
       }, WebTransportGameTransport.ROTATE_MS + jitter);
       return;
@@ -144,7 +144,7 @@ export class WebTransportGameTransport implements GameTransport {
       // tight: a full map gameState (or a 'bin'-wrapped segment burst)
       // legitimately exceeds it. 4MB keeps the guard without killing
       // real frames.
-      if (carry.length > 4 * 1024 * 1024) { this.declareDead('wt line overflow'); this.wt.close(); return; }
+      if (carry.length > 4 * 1024 * 1024) { this.declareDead('wt line overflow'); this.closeSessionOrdered(); return; }
       let nl = 0;
       while ((nl = carry.indexOf('\n')) >= 0) {
         const line = carry.slice(0, nl);
@@ -388,6 +388,30 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   connected(): boolean { return this.open; }
+  /** Chromium SIGSEGVs the renderer when wt.close() lands in the same
+   *  task as in-flight stream writes (the libp2p#3699 shape - every
+   *  headless-probe frame-detach correlated with a session teardown,
+   *  zero on WS). The documented non-crash matrix: drain the writers
+   *  first, close the session in a later task. Drains are bounded -
+   *  close() can hang on a half-dead session, and the point is the task
+   *  separation, not the ack. */
+  private closeSessionOrdered(info?: { closeCode: number; reason: string }): void {
+    const { wt } = this;
+    const halves = [this.writer, this.dgWriter, this.binWriter]
+      .filter((w): w is WritableStreamDefaultWriter<Uint8Array> => w !== null);
+    const closeWt = (): void => {
+      setTimeout((): void => {
+        try { if (info) {wt.close(info);} else {wt.close();} } catch { /* already gone */ }
+      }, 0);
+    };
+    if (halves.length === 0) { closeWt(); return; }
+    const drain = (w: WritableStreamDefaultWriter<Uint8Array>): Promise<unknown> =>
+      Promise.race([w.close().catch((): void => undefined), new Promise((r): NodeJS.Timeout => setTimeout(r, 250))]);
+    // drain() can't reject (the race swallows it) - the trailing catch is
+    // belt for the suspenders, same as the pumps above.
+    Promise.all(halves.map(drain)).then(closeWt).catch((): void => undefined);
+  }
+
   /** Deliberate teardown ONLY - losing probe / NetworkManager shutdown.
    *  Internal failures must use declareDead() so the tier manager learns
    *  the lane died and reprobes. */
@@ -395,8 +419,8 @@ export class WebTransportGameTransport implements GameTransport {
     this.open = false;
     if (this.rotateTimer) { clearTimeout(this.rotateTimer); this.rotateTimer = null; }
     this.wantBinLane = false;
+    this.closeSessionOrdered();
     this.stream = null; this.rr = null; this.dr = null; this.binStream = null; this.binWriter = null;
-    this.wt?.close();
   }
 }
 
