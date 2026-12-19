@@ -235,6 +235,22 @@ function grantHitEnergy(b: TeamBots, attackerId: string, victimId: string): void
     }
 }
 
+function spawnBotVitalsBar(b: TeamBots, rp: GameBot, playerId: string, dmg: number, died: boolean): void {
+  // Same cloak gate as the wire-hit path: invisible victims give no
+  // vitals readout. Offline bots reach cloak through botEnergy.
+  if (!(rp.isCloakHidden && rp.ghostT <= 0)) {b.deps.lazyHealthBarSystem().spawn(playerId, dmg, died ? 0 : rp.botHp);}
+}
+
+function hitLocalVictim(b: TeamBots, dmg: number, fromPos: THREE.Vector3, attackerId: string, weapon?: number, air?: number): boolean {
+  hurtLocal(b, dmg, fromPos, attackerId, { src: attackerId.replace('bot:', ''), weapon, air });
+  grantHitEnergy(b, attackerId, 'local');
+  if (concStrip(b, 'local', dmg, weapon, b.deps.lazyPlayer().pos)) {
+    const p = b.deps.lazyPlayer();
+    p.energy = Math.max(0, p.energy - CONC_JET_DRAIN); // the escape tax - jets sputter
+  }
+  return true;
+}
+
 /** Player/explosion damage routed here when the victim is a bot -
  *  combat consults `hit` before predictDamage. A bot shell can also
  *  hit 'local' (sweepLocal) - that resolves through the same funnel. */
@@ -247,21 +263,13 @@ export function hitF(b: TeamBots, playerId: string, dmg: number, fromPos: THREE.
     // Rabbit: while a carrier exists, only pairs involving the rabbit
     // (or a bottom feeder) resolve - same gate the server applies.
     if (b.rabbit?.blocks(attackerId, playerId, b.bottomFeeders())) {return true;}
-    if (playerId === 'local') {
-      hurtLocal(b, dmg, fromPos, attackerId, { src: attackerId.replace('bot:', ''), weapon, air });
-      grantHitEnergy(b, attackerId, playerId);
-      if (concStrip(b, playerId, dmg, weapon, b.deps.lazyPlayer().pos)) {
-        const p = b.deps.lazyPlayer();
-        p.energy = Math.max(0, p.energy - CONC_JET_DRAIN); // the escape tax - jets sputter
-      }
-      return true;
-    }
+    if (playerId === 'local') {return hitLocalVictim(b, dmg, fromPos, attackerId, weapon, air);}
     const rp = b.deps.world.remotePlayers.get(playerId);
     if (!(rp instanceof GameBot)) {return false;}
     b.creditDamage(attackerId, playerId, dmg); // bot victim - attacker banks chip
     const died = rp.takeDamageLocal(dmg, fromPos, attackerId);
     grantHitEnergy(b, attackerId, playerId);
-    b.deps.lazyHealthBarSystem().spawn(playerId, dmg, died ? 0 : rp.botHp);
+    spawnBotVitalsBar(b, rp, playerId, dmg, died);
     if (!died && concStrip(b, playerId, dmg, weapon, rp.position)) {
       rp.energy = Math.max(0, rp.energy - CONC_JET_DRAIN);
     }
