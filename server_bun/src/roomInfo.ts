@@ -11,7 +11,8 @@ import type { RoomInfo } from './MessageHandler.ts';
 import type { BeamContact } from './CombatHandler.ts';
 import type { ServerMessage, RoomMods } from '../../shared/protocol.ts';
 import { ENERGY } from '../../shared/movement.ts';
-import { encodeHit, SERVER_TICK_MS } from '../../shared/wire.ts';
+import { encodeHit } from '../../shared/wire.ts';
+import { outgoingTickMs } from './tickHelpers.ts';
 import { wallNow } from './wallClock.ts';
 import { simNow } from './simClock.ts';
 import { CONFIG } from './config.ts';
@@ -44,7 +45,7 @@ function infoBase(room: Room, roomName: string): Partial<RoomInfo> {
       return out;
     },
     idOfWid: (wid): string | undefined => room.widToId.get(wid),
-    tickMsOf: (): number => room.tickSeq * SERVER_TICK_MS,
+    tickMsOf: (): number => outgoingTickMs(room.tickSeq),
     simsWorldState: (): ServerMessage[] => room.sims.flatMap((s): ServerMessage[] => s.worldState?.() ?? []),
     bases: room.spec.bases,
     structures: room.structs.eff(),
@@ -182,7 +183,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
       // tickSeq here would move replayed/journaled hits forward in time
       // and corrupt exact victim reconstruction. The legacy callback type
       // lags the runtime hit metadata, so read the field structurally here.
-      const serverMs = (e as { serverMs?: number }).serverMs ?? room.tickSeq * SERVER_TICK_MS;
+      const serverMs = (e as { serverMs?: number }).serverMs ?? outgoingTickMs(room.tickSeq);
       room.connections.broadcastBinaryReliable(encodeHit(Object.assign({}, e, { targetWid, shooterWid, serverMs })), 'volatile'); // combat events journal  -  same 3s staleness window the JSON lane carried
       return true;
     },

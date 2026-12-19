@@ -6,11 +6,10 @@ import type { PlayerState } from './types.ts';
 import { lgChargeAt } from '../../shared/combat.ts';
 import { heldBuffRates, POWERUP } from '../../shared/pickups.ts';
 import { BELT_MAX, BELT_REGEN_S, ammoOf, reloadOf, WEAPONS } from '../../shared/weapons.ts';
-import { healPerTick } from './tickHelpers.ts';
+import { healPerTick, outgoingTickMs } from './tickHelpers.ts';
 import { healPool } from './healPool.ts';
 import { CONFIG } from './config.ts';
 import { wallMs } from './wallClock.ts';
-import { SERVER_TICK_MS } from '../../shared/wire.ts';
 
 function sendHealth(room: Room, playerId: string, p: PlayerState, now: number): void {
   p.healthEchoAt = wallMs(now);
@@ -19,7 +18,7 @@ function sendHealth(room: Room, playerId: string, p: PlayerState, now: number): 
     dead: p.isDead,
     pos: { x: p.position.x, y: p.position.y, z: p.position.z },
     inWorld: p.hasReceivedPosition,
-    serverMs: room.tickSeq * SERVER_TICK_MS,
+    serverMs: outgoingTickMs(room.tickSeq),
   });
 }
 

@@ -8,6 +8,13 @@ import { POWERUP } from '../../shared/pickups.ts';
 import { GRAVITY, MOVEMENT_CONFIG } from '../../shared/movement.ts';
 import { classMass } from '../../shared/botClasses.ts';
 import type { PlayerState } from './types.ts';
+import { SERVER_TICK_MS } from '../../shared/wire.ts';
+
+/** Epoch of the frame currently being built: TickLoop increments tickSeq
+ *  only after record construction, so causal stamps need the next index. */
+export function outgoingTickMs(tickSeq: number): number {
+  return (tickSeq + 1) * SERVER_TICK_MS;
+}
 
 // Medkit: hp restored per broadcast tick while the mending flag is up --
 // a field patch, not a fountain. Rate is shared (status.ts).

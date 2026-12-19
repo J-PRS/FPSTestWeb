@@ -120,8 +120,8 @@ export interface RoomInfo {
   /** v3 record-id roster snapshot for gameState joins - Room.wireIds as
    *  {wireId: playerId}; deltas only reach sockets already live. */
   wireIds?: () => Record<number, string>;
-  /** Room tick clock in milliseconds - combat edges stamp it so clients
-   *  can order delayed damage/death effects against declared reseats. */
+  /** Outgoing tick-frame boundary in milliseconds - combat edges stamp it
+   *  so clients order delayed damage/death effects against declared reseats. */
   tickMsOf?: () => number;
   /** Flag snapshot supplier for gameState joins - RoomFlags.snapshot. */
   flags?: () => { team: TeamId; pos: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[];
