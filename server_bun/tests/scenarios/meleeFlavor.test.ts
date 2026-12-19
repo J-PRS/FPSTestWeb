@@ -171,6 +171,24 @@ describe('scenario: melee flavors', () => {
     expect(maulClose).toBeGreaterThan(maceClose);
   });
 
+  it('sword reach sits between dagger and mace: 2.5m connects for sword, not dagger', () => {
+    const room = mkRoom({ bots: 2 });
+    const [a, b] = twoPlayers(room);
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 2.5, y: 31, z: 0 }); // outside the dagger's 2.2m, inside the sword's 2.8m
+    const pa = room.players.getPlayer(a.id)!;
+    pa.meleeFlavor = 'dagger';
+    const hp = b.health;
+    swing(room, a.id);
+    expect(hp - b.health).toBe(0);
+    pa.meleeFlavor = 'sword';
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 2.5, y: 31, z: 0 });
+    step(room, 2);
+    swing(room, a.id);
+    expect(hp - b.health).toBeGreaterThan(0);
+  });
+
   it('tighter dagger arc whiffs off-axis where the mace cone connects', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
