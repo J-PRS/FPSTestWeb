@@ -6,6 +6,7 @@ Keep entries one line; the fix lives in git, the *lesson* lives here.
 When the same class recurs, promote it to AGENTS.md/a skill/an oxlint
 rule and delete the lines - memory is a staging area, not an archive.
 
+- 2026-12-19 - swept body hits must stamp the first contact fraction, not end-of-step projectile state → terminal gone/blast/contactAge truth needs the same continuous-collision epoch as the hit verdict or fast shells manufacture meter-scale fake hitreg divergence.
 - 2026-12-17 - painted-ghost evidence must be keyed to victim AND trigger-pull shot id and retained through the shell's adjudication window: a latest-victim report lets shell B inherit shell A's paint, while a 350ms single slot dies before slow server-shell catchup. Keep exact and unlabeled reports separate.
 - 2026-12-17 - deferred verdict/ordering maps must expire at report/dump time, not only when a later same-kind event arrives: low-hit sessions otherwise print GOOD while an unmatched event remains permanently inside grace.
 - 2026-10-11 - regex sweep spread→Object.assign emitted invalid syntax + broke narrowing/const-literal types → mechanical rewrites must pass tsc before commit, not just look plausible

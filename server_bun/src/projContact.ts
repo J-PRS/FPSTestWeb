@@ -109,6 +109,38 @@ function capsuleReach(t: { armorClass: string }, reach: number): number {
   return reach + cap.half + cap.radius;
 }
 
+type BodyCapsule = ReturnType<typeof classCapsule>;
+function pointCapsuleAxisDist(p: Vec3, c: Vec3, cap: BodyCapsule): number {
+  const dxz = Math.hypot(p.x - c.x, p.z - c.z);
+  const dy = Math.max(0, Math.abs(p.y - c.y) - cap.half);
+  return Math.hypot(dxz, dy);
+}
+
+/** First shell/capsule contact fraction along one integration segment.
+ *  The hit verdict is a swept min-distance test; without recovering `t`
+ *  the gone edge and blast center are stamped at end-of-step, meters past
+ *  the body on fast shells. Victim center interpolates across the same
+ *  fraction so a moving target is tested at the same instant as the shell. */
+export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radius: number): number | undefined {
+  const inside = (t: number): boolean => {
+    const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
+    const c = { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t, z: c0.z + (c1.z - c0.z) * t };
+    return pointCapsuleAxisDist(p, c, cap) <= radius;
+  };
+  if (inside(0)) {return 0;}
+  for (let i = 1; i <= 16; i += 1) {
+    let hi = i / 16;
+    if (!inside(hi)) {continue;}
+    let lo = (i - 1) / 16;
+    for (let n = 0; n < 8; n += 1) {
+      const mid = (lo + hi) / 2;
+      if (inside(mid)) {hi = mid;} else {lo = mid;}
+    }
+    return hi;
+  }
+  return undefined;
+}
+
 /** Creature sweep - server shells connect with the swarm the same way a
  *  client's creatureHit claim does: earliest ball contact along the leg. */
 /** Creature sims run server-side - no uplink in their history and no
@@ -283,6 +315,7 @@ function bodySweep(cx: Sweep): boolean {
     const cap = classCapsule(target.armorClass);
     const tp = rewindPos(target, back, r.field);
     const pc = { x: gx, y: gy + cap.centerOff, z: gz };
+    let pc0 = pc;
     let pd = segCapsuleDist(from, p.pos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     if (speed > 1) {
       // Victim-in-motion: a frozen capsule quantizes a skier crossing the
@@ -294,7 +327,7 @@ function bodySweep(cx: Sweep): boolean {
       const tp0 = rewindPos(target, back + cx.dt * 1000, r.field);
       const mx = tp0.x - tp.x, my = tp0.y - tp.y, mz = tp0.z - tp.z;
       if (mx * mx + my * my + mz * mz > 0.0001) {
-        const pc0 = { x: pc.x + mx, y: pc.y + my, z: pc.z + mz };
+        pc0 = { x: pc.x + mx, y: pc.y + my, z: pc.z + mz };
         const pd0 = segCapsuleDist(from, p.pos, pc0.x, pc0.y - cap.half, pc0.y + cap.half, pc0.z);
         if (pd0 < pd) {pd = pd0;}
       }
@@ -430,10 +463,17 @@ function bodySweep(cx: Sweep): boolean {
     if (ghostDrawn) {r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);}
     // Wake contact counts as a hit but earns no airtime ramp - the
     // skillshot bonus is body-contact only, like the claim path.
-    if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid, { x: gx, y: gy, z: gz }); return true; }
+    const hitT = sweptBodyContactT(from, p.pos, pc0, pc, cap, treach + cap.radius) ?? 1;
+    const at = {
+      x: from.x + (p.pos.x - from.x) * hitT,
+      y: from.y + (p.pos.y - from.y) * hitT,
+      z: from.z + (p.pos.z - from.z) * hitT,
+    };
+    proj.contactAge = p.age - cx.dt * (1 - hitT);
+    if (stats.stick) { r.attach(proj, at, pid, { x: gx, y: gy, z: gz }); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
-    r.detonate(proj, Object.assign({}, p.pos), { directHitId: pid, bodyDirect: directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), gd });
+    r.detonate(proj, at, { directHitId: pid, bodyDirect: directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), gd });
     return true;
   }
 

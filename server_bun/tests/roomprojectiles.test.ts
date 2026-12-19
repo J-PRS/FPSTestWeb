@@ -212,6 +212,27 @@ describe('RoomProjectiles', () => {
     expect(b.age).toBeGreaterThan(0);
   });
 
+  it('a body-contact gone edge stamps the swept contact point, not end-of-step', () => {
+    const { room, shooter, target } = arena();
+    shooter.position = { x: 0, y: EYE, z: 0 };
+    target.position = { x: 20, y: EYE, z: 0 };
+    const gone: NonNullable<ReturnType<typeof decodeProjGone>>[] = [];
+    const prevBin = room.connections.broadcastBinaryReliable.bind(room.connections);
+    room.connections.broadcastBinaryReliable = (data: Uint8Array) => {
+      const g = decodeProjGone(data);
+      if (g) {gone.push(g);}
+      prevBin(data);
+    };
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    for (let i = 0; i < 10; i += 1) {room.projectiles.tick(0.05);}
+    expect(target.health).toBeLessThan(target.maxHealth);
+    expect(gone.length).toBe(1);
+    expect(gone[0]!.position.x).toBeLessThan(21); // old end-of-step truth landed near x=24
+    expect(gone[0]!.position.x).toBeGreaterThan(17);
+    expect(gone[0]!.age).toBeLessThan(0.14);
+  });
+
   it('a slow-moving player closing in still gets hit', () => {
     const { room, shooter, target } = arena();
     shooter.position = { x: 0, y: EYE, z: 0 };
