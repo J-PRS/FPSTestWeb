@@ -11,7 +11,7 @@ const mkDeps = () => ({ logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), 
 
 const row = (posAt: number | undefined, isDead = false) => ({
   isDead, posAt, position: { x: 0, y: 0, z: 0 },
-}) as never;
+});
 
 afterEach(() => { vi.useRealTimers(); });
 
