@@ -81,9 +81,12 @@ describe('pool ammo echo reconciliation', (): void => {
     const sent: { shotSeq?: number; weaponType?: number; shotId?: string }[] = [];
     (h.nm as unknown as { connected: boolean }).connected = true;
     (h.nm as unknown as { send(m: unknown): void }).send = (m: unknown): void => { sent.push(m as { shotSeq?: number; weaponType?: number; shotId?: string }); };
-    h.nm.sendShotFired({ weaponType: WeaponType.PlasmaGun, shotId: 'p1' });
-    h.nm.sendShotFired({ weaponType: WeaponType.PlasmaGun, shotId: 'p2' });
-    h.nm.sendShotFired({ weaponType: WeaponType.Disc, shotId: 'd1' });
+    const fire = (weaponType: number, shotId: string): void => {
+      (h.nm as unknown as { sendShotFired(a: { weaponType: number; shotId: string }): void }).sendShotFired({ weaponType, shotId });
+    };
+    fire(WeaponType.PlasmaGun, 'p1');
+    fire(WeaponType.PlasmaGun, 'p2');
+    fire(WeaponType.Disc, 'd1');
     expect(sent.map((m) => [m.weaponType, m.shotSeq])).toEqual([
       [WeaponType.PlasmaGun, 1], [WeaponType.PlasmaGun, 2], [WeaponType.Disc, 1],
     ]);
