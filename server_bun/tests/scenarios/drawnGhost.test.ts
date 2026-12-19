@@ -74,6 +74,7 @@ describe('scenario: drawn-ghost aim report', () => {
     });
     expect(room.players.getPlayer('sh')?.aimGhostShots?.get('vic|shotTrade')?.z).toBe(4);
     expect(room.health.get('shot.exactPaintRx')).toBe(1);
+    expect(room.health.get('shot.exactPaintStored')).toBe(1);
     expect(room.health.get('shot.exactPaintSweep')).toBe(1);
     expect(room.health.get('shot.exactPaintUnique')).toBe(1);
   });

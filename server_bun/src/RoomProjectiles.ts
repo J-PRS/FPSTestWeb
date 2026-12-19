@@ -830,16 +830,22 @@ export class RoomProjectiles {
   }
 
   ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
+    const namedShot = (pt as { shot?: string }).shot;
+    this.exactBump(namedShot, 'shot.exactSweepReport');
     const victim = this.room.players.getPlayer(victimId);
-    if (victim === undefined || victim === null || victim.isDead) {return;}
+    if (victim === undefined || victim === null || victim.isDead) {
+      this.exactBump(namedShot, 'shot.exactSweepVictimGate');
+      return;
+    }
     const shooter = this.room.players.getPlayer(shooterId);
-    if (!CONFIG.friendlyFire && victim.team !== undefined && shooter?.team === victim.team) {return;}
+    if (!CONFIG.friendlyFire && victim.team !== undefined && shooter?.team === victim.team) {
+      this.exactBump(namedShot, 'shot.exactSweepTeamGate');
+      return;
+    }
     // Per-shell attribution: a report naming its shell tests THAT shell
     // alone - one forged or stale spot can no longer cash in whichever
     // live shell happens to thread the slack, and multi-shell flights
     // stop cross-paying (a bolt in the air never absorbs the disc's hit).
-    const namedShot = (pt as { shot?: string }).shot;
-    this.exactBump(namedShot, 'shot.exactSweepReport');
     // Exact-only shells cannot use an unlabeled report at all. Skip them
     // before the per-shell/corpse loops: at Chaingun rates the old inner
     // refusal turned one crosshair frame into dozens of pointless tests

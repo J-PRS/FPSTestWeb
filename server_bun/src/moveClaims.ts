@@ -169,6 +169,7 @@ export class MoveClaims {
     this.noteShotGhost(player, aimId, row, now);
     // Reports past the read window credit nothing - prune lazily.
     if (g.size > 8) {for (const [k, v] of g) {if (now - v.at > 2000) {g.delete(k);}}}
+    this.noteExactSweep(aim);
     this.h.ghostSweep?.(playerId, aimId, aim);
   }
 
@@ -182,9 +183,13 @@ export class MoveClaims {
     if (aim.shot !== undefined) {this.h.hb('shot.exactPaintWidMiss');}
   }
 
+  private noteExactSweep(aim: NonNullable<Extract<ClientMessage, { type: 'position' }>['aim']>): void {
+    if (aim.shot !== undefined) {this.h.hb('shot.exactPaintSweep');}
+  }
+
   private noteShotGhost(player: PlayerState, victimId: string, row: AimGhostReport, now: WallMs): void {
     if (row.shot === undefined) {return;}
-    this.h.hb('shot.exactPaintSweep');
+    this.h.hb('shot.exactPaintStored');
     let sg = player.aimGhostShots;
     if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
     const key = `${victimId}|${row.shot}`;
