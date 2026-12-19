@@ -172,6 +172,10 @@ export function pin(room: Room, playerId: string, pos: Vec3): void {
   room.moveSim.resync(playerId, pos, 0);
   p.position = Object.assign({}, pos);
   p.protectedUntil = simMs(0);
+  // Pinned means in-world: sensor targeting gates on the first position
+  // report, and a test body standing in a staged shot has implicitly
+  // reported. Tests that need a never-spawned phantom reset this after.
+  p.hasReceivedPosition = true;
 }
 
 /** pin + silence the brain - pinned bots that keep thinking wander out of
