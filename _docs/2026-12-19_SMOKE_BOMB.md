@@ -8,11 +8,16 @@ Fuse-thrown; no damage, splash, or knockback.
 - **Projectile:** no `terrainBounce`. First terrain or wall contact pops it.
   Player bodies do not detonate it (`armTime == maxLifetime`), so it can't be
   blocked by bodies. Max fuse 1.5s.
-- **Cloud (visual, everyone):** `Explosion` with `vfx === 'smoke'`. Up to 14
+- **Cloud (visual, everyone):** `Explosion` with `vfx === 'smoke'`. Up to 18
   billboard puffs from a CC0 Unity Labs `WispySmoke01` 8x8 flipbook
   (`client/public/assets/vfx/wispy_smoke_8x8.png`, source in
-  `client/public/ATTRIBUTION.txt`). Puffs sit in free air above the hit point,
-  pop out, then drift and fade on staggered random lifetimes.
+  `client/public/ATTRIBUTION.txt`). Puffs spawn in a ground-flattened
+  ellipsoid (`spawnSmoke` in `client/src/effects/explosion.ts`) sized past
+  the 10m cloak radius - wispy alpha reads smaller than the quad, so the
+  visible edge overshoots the gameplay radius on purpose. Puffs may spawn
+  down to ~0.4m over the local terrain and their lower halves clip into
+  the dirt via depth test, so the cloud grounds instead of floating. Pop
+  out, lazy near-horizontal drift, staggered random lifetimes.
 - **Cloak (server-authoritative):** `combatBlast.smokeAll` sets
   `PlayerState.smokeUntil` for the thrower and friendlies inside radius 10m.
   Skipped: dead players, enemies, flag carriers, and targets behind a wall.

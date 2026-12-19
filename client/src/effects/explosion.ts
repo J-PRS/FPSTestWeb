@@ -73,32 +73,7 @@ export class Explosion {
       // a fast staggered pop gives it birth weight, then the stream keeps
       // the low disk alive for roughly the cloak duration.
       this.smoke = true;
-      // Pseudo-volume: flipbook clouds sampled inside a sphere above the hit
-      // point, rejected below the dirt so the cloud fills free air.
-      this.smokeBase = 5 * sizeScale;
-      const R = 3.2 * sizeScale;
-      const centerY = pos.y + 0.8 * sizeScale;
-      // Many small puffs, not a few huge quads: each has its own size, frame
-      // phase and drift, so the cloud reads as a churning volume. A puff is
-      // only placed where its lower half stays above the dirt.
-      for (let tries = 0; tries < 160 && this.smokeSprites.length < 14 && sheetReady(); tries += 1) {
-        const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
-        if (v.lengthSq() > 1) {continue;}
-        const f = 0.45 + Math.random() * 0.55;
-        const p = new THREE.Vector3(pos.x + v.x * R, centerY + v.y * R * 0.6, pos.z + v.z * R);
-        const floor = terrain ? terrain.getHeight(p.x, p.z) : pos.y;
-        if (p.y < floor + this.smokeBase * f * 0.45) {continue;}
-        const tex = smokeTexture();
-        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, color: new THREE.Color(1.5, 1.5, 1.5) });
-        const sp = new THREE.Sprite(mat);
-        sp.position.copy(p);
-        sp.rotation.z = Math.random() * Math.PI * 2;
-        scene.add(sp);
-        const drift = new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4 + Math.random() * 0.4, (Math.random() - 0.5) * 1.2);
-        // Staggered lifetimes: puffs dissolve one by one, never in a single frame.
-        const life = SMOKE_CLOAK_S + 0.5 + Math.random() * 2.5;
-        this.smokeSprites.push({ sp, tex, f, life, phase: Math.floor(Math.random() * SMOKE_FRAMES), origin: p, drift });
-      }
+      this.spawnSmoke(scene, pos, terrain, sizeScale);
       return;
     }
 
@@ -106,6 +81,42 @@ export class Explosion {
     this.layers = new ExplosionLayers(scene, this.sparks, this.tint, this.hasTint);
     this.layers.spawn(vfx, pos, mult, directHit, timeScale, { terrain, staticRing: opts[4] });
     this.sparks.finalize();
+  }
+
+  /** Pseudo-volume sized to the 10m cloak envelope plus a margin -
+   *  wispy smoke is mostly transparent, so the visible edge has to
+   *  overshoot the gameplay radius or the cover reads smaller than it
+   *  is. Spread is an ellipsoid flattened hard toward the dirt: the
+   *  coverage that matters is the ground ring, not a sphere. */
+  private spawnSmoke(scene: THREE.Scene, pos: THREE.Vector3, terrain: Terrain | undefined, sizeScale: number): void {
+    this.smokeBase = 6 * sizeScale;
+    const R = 6 * sizeScale;
+    const centerY = pos.y + 0.6 * sizeScale;
+    // Many small puffs, not a few huge quads: each has its own size, frame
+    // phase and drift, so the cloud reads as a churning volume. Puffs may
+    // spawn almost on the dirt - the quad's lower half clips into the
+    // terrain via depth test, which is what grounds the cloud.
+    for (let tries = 0; tries < 200 && this.smokeSprites.length < 18 && sheetReady(); tries += 1) {
+      const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
+      if (v.lengthSq() > 1) {continue;}
+      const f = 0.45 + Math.random() * 0.55;
+      const p = new THREE.Vector3(pos.x + v.x * R, centerY + v.y * R * 0.35, pos.z + v.z * R);
+      const floor = terrain ? terrain.getHeight(p.x, p.z) : pos.y;
+      if (p.y < floor + 0.4) {continue;}
+      const tex = smokeTexture();
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, color: new THREE.Color(1.5, 1.5, 1.5) });
+      const sp = new THREE.Sprite(mat);
+      sp.position.copy(p);
+      sp.rotation.z = Math.random() * Math.PI * 2;
+      scene.add(sp);
+      // Mostly horizontal churn with a lazy billow - the old 0.4-0.8 m/s
+      // rise carried the whole cloud 3-6m up over the cloak window and
+      // left the dirt ring bare.
+      const drift = new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.1 + Math.random() * 0.25, (Math.random() - 0.5) * 1.2);
+      // Staggered lifetimes: puffs dissolve one by one, never in a single frame.
+      const life = SMOKE_CLOAK_S + 0.5 + Math.random() * 2.5;
+      this.smokeSprites.push({ sp, tex, f, life, phase: Math.floor(Math.random() * SMOKE_FRAMES), origin: p, drift });
+    }
   }
 
   update(dt: number): void {
