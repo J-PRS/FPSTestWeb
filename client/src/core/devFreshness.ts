@@ -2,6 +2,7 @@
 // dev-watch restart countdown. Extracted from main.ts; the behavior is
 // dev-only but the boot file should not carry the DOM/poll plumbing.
 import { hudRegion } from '../ui/hud/regions.js';
+import { Logger } from './Logger.js';
 import { noteStale, staleCount, staleSplit } from './staleFiles.js';
 import type { ServerEndpoints } from '../networking/endpoints.js';
 
@@ -42,26 +43,55 @@ function restartServerIfStale(files: string[]): void {
 
 let rebuildDiv: HTMLDivElement | null = null;
 
-function rebuildPreview(): void {
+function rebuildPreview(reason: string): void {
   if (!rebuildDiv) {
     rebuildDiv = document.createElement('div');
     rebuildDiv.style.cssText =
       'position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);z-index:99999;' +
       'font:14px monospace;color:#ffb84d;background:rgba(0,0,0,0.75);padding:10px 16px;border-radius:6px;';
-    rebuildDiv.textContent = '⟳ rebuilding...';
+    rebuildDiv.textContent = 'rebuilding...';
     document.body.append(rebuildDiv);
   }
+  // State lines go through Logger so a failure lands in the Alt+Q dump -
+  // the success path reloads the page and takes its buffer with it, so
+  // everything below is written for the failure case: what triggered the
+  // build, which files were stale, and the tail of npm's actual output.
   fetch('/dev/stale')
     .then((r) => r.ok ? r.json() : null)
-    .then((d): void => { restartServerIfStale(d?.files ?? []); })
-    .catch((): void => { /* no stale probe - skip server restart */ });
+    .then((d): void => {
+      const files = (d?.files ?? []) as string[];
+      Logger.warn(`rebuild: fired (${reason}) stale=${files.length}${files.length > 0 ? ` [${files.slice(0, 12).join(', ')}]` : ''}`);
+      restartServerIfStale(files);
+    })
+    .catch((): void => { Logger.warn(`rebuild: fired (${reason}) stale probe absent`); });
   fetch('/dev/rebuild', { method: 'POST' })
-    .then((r): undefined => {
-      if (r.ok) {window.location.reload();}
-      else {rebuildDiv!.textContent = `rebuild failed (${r.status})`;}
+    .then(async (r): Promise<undefined> => {
+      if (r.ok) {window.location.reload(); return undefined;}
+      let body = '';
+      try { body = await r.text(); } catch { /* unreadable body - status still logs */ }
+      let tail = body;
+      let ms = '?';
+      try {
+        const j = JSON.parse(body) as { tail?: string; ms?: number };
+        tail = j.tail ?? body;
+        ms = String(j.ms ?? '?');
+      } catch { /* older preview - body was the bare error string */ }
+      if (r.status === 409) {
+        // The blur auto-rebuild was mid-build - nobody failed, the other
+        // build finishes and this press is redundant. Logged distinctly so
+        // a 409 never masquerades as a build error again.
+        rebuildDiv!.textContent = 'rebuild already in flight - wait a beat';
+        Logger.warn(`rebuild: 409 already-in-flight (${reason}) - not a failure, the blur build is still running`);
+      } else {
+        rebuildDiv!.textContent = `rebuild failed (${r.status})`;
+        Logger.warn(`rebuild: FAILED status=${r.status} ms=${ms} tail: ${tail.slice(-1200).replace(/\n/g, ' | ')}`);
+      }
       return undefined;
     })
-    .catch((): void => { rebuildDiv!.textContent = 'rebuild endpoint missing'; });
+    .catch((): void => {
+      rebuildDiv!.textContent = 'rebuild endpoint missing';
+      Logger.warn(`rebuild: endpoint missing or preview dead (${reason})`);
+    });
 }
 
 function wirePreviewFreshness(): void {
@@ -69,7 +99,7 @@ function wirePreviewFreshness(): void {
   addEventListener('keydown', (e: KeyboardEvent): void => {
     if (!e.altKey || e.code !== 'KeyR' || e.repeat) {return;}
     e.preventDefault();
-    rebuildPreview();
+    rebuildPreview('alt-r');
   });
   // Alt-tab away = "I'm done editing for now": if the badge would show
   // stale files, rebuild in the background so the bundle is fresh on
@@ -81,7 +111,7 @@ function wirePreviewFreshness(): void {
   addEventListener('blur', (): void => {
     fetch('/dev/stale')
       .then((r) => r.ok ? r.json() : null)
-      .then((d) => { if (d && d.count > 0 && Date.now() - (d.newest ?? 0) > 15_000) {rebuildPreview();} })
+      .then((d) => { if (d && d.count > 0 && Date.now() - (d.newest ?? 0) > 15_000) {rebuildPreview('blur-auto');} })
       .catch((): void => { /* no stale probe - do nothing */ });
   });
   let lastCount = 0;

@@ -268,13 +268,18 @@ export default defineConfig(({ mode }) => ({
       // /dev/server-restart kills the game process.
       server.middlewares.use('/dev/rebuild', (req, res) => {
         if (!isLoopback(req)) {res.statusCode = 403; res.end('loopback only'); return;}
-        if (req.method !== 'POST' || rebuilding) {res.statusCode = rebuilding ? 409 : 404; res.end(); return;}
+        if (req.method !== 'POST' || rebuilding) {res.statusCode = rebuilding ? 409 : 404; res.end('already rebuilding'); return;}
         rebuilding = true;
         // Long response - build is ~1s, client reloads after it lands.
-        execFile('npm', ['run', 'build'], { cwd: join(root, 'client'), shell: true }, (err) => {
+        // The output tail rides the response both ways: 'command failed'
+        // alone is evidence-free, and the failure case never reloads so
+        // the client can log it into the Alt+Q dump.
+        const t0 = Date.now();
+        execFile('npm', ['run', 'build'], { cwd: join(root, 'client'), shell: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
           rebuilding = false;
+          const tail = `${stdout ?? ''}\n${stderr ?? ''}`.trim().split('\n').slice(-30).join('\n');
           res.statusCode = err ? 500 : 200;
-          res.end(String(err ?? 'ok'));
+          res.end(JSON.stringify({ ok: !err, ms: Date.now() - t0, tail }));
         });
       });
       // The browser can't know the server admin token (and must never carry
