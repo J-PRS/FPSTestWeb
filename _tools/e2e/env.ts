@@ -60,10 +60,16 @@ function udpFree(port: number): Promise<boolean> {
  *  pass waitHttp while our strictPort spawn dies, then survive down() (not
  *  our child) and haunt every later stack on that port. */
 function tcpFree(port: number): Promise<boolean> {
+  // Windows can still bind 127.0.0.1:<port> while a foreign 0.0.0.0:<port>
+  // vite owns the wildcard listener, so a bind probe is not evidence of
+  // freedom here. Connecting is: any listener at all makes the port unsafe
+  // for waitHttp's identity-blind readiness check.
   return new Promise((res) => {
-    const s = net.createServer();
-    s.once('error', () => res(false));
-    s.listen(port, '127.0.0.1', () => s.close(() => res(true)));
+    const s = net.connect({ port, host: '127.0.0.1' });
+    const done = (free: boolean): void => { s.destroy(); res(free); };
+    s.once('connect', () => done(false));
+    s.once('error', () => done(true));
+    s.setTimeout(500, () => done(false));
   });
 }
 
@@ -203,7 +209,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
     // stale server bound on IPv6 loopback would silently win the ws while
     // IPv4 probes hit the spawned server - a split-brain that hid real
     // bugs for hours.
-    clientUrl: (extra = '') => `http://localhost:${clientPort}/?server=127.0.0.1:${serverPort}${extra}`,
+    clientUrl: (extra = '') => `http://127.0.0.1:${clientPort}/?server=127.0.0.1:${serverPort}${extra}`,
     // /metrics is ops-gated - the same token the stack default-armed.
     serverMetrics: async () => (await fetch(`http://localhost:${serverPort}/metrics`,
       { headers: { authorization: `Bearer ${process.env.FPS_ADMIN_TOKEN ?? 'testadmin'}` } })).json() as Promise<Record<string, unknown>>,

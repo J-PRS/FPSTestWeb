@@ -207,5 +207,12 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
 }
 
 export async function closeClient(c: Client): Promise<void> {
-  await c.page.browser().close();
+  // browser().close() can hang or throw after the page's network process
+  // died first; game-server/vite cleanup must not depend on that handshake.
+  try {
+    await Promise.race([
+      c.page.browser().close(),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+  } catch { /* process death already did the close - cleanup must continue */ }
 }

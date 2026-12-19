@@ -484,7 +484,10 @@ function inferredVictimWt(shooterId: string, hitShotId: string | undefined): num
 
 function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }, afterScan?: (scan: ShellScan, pos: THREE.Vector3) => void): void {
   const { hitShotId, gd, vc, lane } = opts;
-  if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
+  // lastKb/lastRespawn are LOCAL-body lifecycle clocks (wireKnockback is
+  // victim-only). Suppressing remote-victim scans with them starves the
+  // census exactly when a crowded room produces useful bot-vs-bot volume.
+  if (lane !== 'remote' && (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600)) {return;}
   // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
   // of the same death (they travel as separate messages), so an exact-
   // miss or noshell at scan time may just mean the corpse is not
@@ -612,6 +615,10 @@ function victimhitWarnable(best: number, src: string, bestWt: number | undefined
   return best === Infinity && hitShotId !== undefined && shooterD > 5;
 }
 
+function victimhitLifecycleBlocked(localId: string | undefined, kbMs: number, rsMs: number): boolean {
+  return localId !== undefined && (kbMs < 400 || rsMs < 600);
+}
+
 function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitShotId?: string): void {
   if (scan.src === 'exact-live' || scan.src === 'exact-pierce') {return;} // ordering/correct-pierce artifact - never hit geometry
   const { best, bestWt } = scan;
@@ -634,7 +641,7 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   // full spawn teleport - the 30-200m exact/corpse tail). Suppress both.
   const kbMs = Math.round(performance.now() - lastKbAt);
   const rsMs = Math.round(performance.now() - lastRespawnAt);
-  if (kbMs < 400 || rsMs < 600) {return;}
+  if (victimhitLifecycleBlocked(localId, kbMs, rsMs)) {return;}
   // Cluster bursts (MRV rain) land several near-identical edges in the same
   // ms - one warn per distinct reading, not six copies of it.
   const key = `${src}${bestWt}${Math.round(best)}`;

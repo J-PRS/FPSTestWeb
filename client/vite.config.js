@@ -158,6 +158,12 @@ const distSize = {
   },
 };
 
+// Worktrees junction-link the same physical node_modules. Vite's default
+// dep cache therefore collides across concurrent agents, producing 504
+// Outdated Optimize Dep boot loops; key the cache by the checkout path.
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const viteCacheDir = join(repoRoot, 'client', 'node_modules', `.vite-${createHash('sha256').update(repoRoot).digest('hex').slice(0, 8)}`);
+
 const stripOldAssets = {
   name: 'strip-old-assets',
   apply: 'build',
@@ -205,6 +211,7 @@ const pruneLiveUnused = {
 };
 
 export default defineConfig(({ mode }) => ({
+  cacheDir: viteCacheDir,
   // `vite --mode noreload` (npm run dev:noreload): agentic edit batches were
   // nuking in-world state on every file save. HMR socket stays alive but the
   // stale-notify plugin SWALLOWS every update and instead pushes a custom
@@ -428,7 +435,7 @@ export default defineConfig(({ mode }) => ({
       // Conditionally use WSS/443 only when accessing through cloudflared tunnel
       protocol: process.env.VITE_HMR_URL ? "wss" : "ws",
       host: process.env.VITE_HMR_URL, // undefined = auto-detect from page URL (works for LAN access)
-      clientPort: process.env.VITE_HMR_URL ? 443 : 5400,
+      clientPort: process.env.VITE_HMR_URL ? 443 : undefined, // default follows the page's actual vite port; hardcoding 5400 cross-wired isolated e2e servers into foreign dev servers
       overlay: true, // Show error overlay
     },
     watch: {

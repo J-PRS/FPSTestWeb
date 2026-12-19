@@ -27,7 +27,7 @@ const SECS = Number(arg('secs', '150'));
 
 const warns: string[] = [];
 const stack = await upStack();
-const client = await launchClient(stack.clientUrl('&room=victimcensus&bots=14&autopilot=1'));
+const client = await launchClient(stack.clientUrl('&room=victimcensus&bots=14&autopilot=1&telemetry=deep'));
 client.page.on('console', (m) => {
   const t = m.text();
   if (t.includes('victimhit-big') || t.includes('exact-miss')) {warns.push(t.slice(0, 240));}
@@ -35,23 +35,37 @@ client.page.on('console', (m) => {
 
 try {
   await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
+  await client.waitFor(`window.__botpilot`, 15000); // otherwise rows=0 is harness silence, not a clean hitreg census
   await client.waitFor(`t.world.remotePlayers.entities.size >= 1`, 30000);
   console.log(`  in combat - soaking ${SECS}s (autopilot, 14 bots)`);
   await new Promise((r) => setTimeout(r, SECS * 1000));
 
   // Combat-volume evidence first: rows=0 means nothing unless the local
   // seat actually took fire. deaths/hp prove the census population exists.
-  const volume = await client.test<{ health: number; dead: boolean }>(
-    `({ hp: t.player.health, dead: t.player.isDead })`,
+  const volume = await client.test<{ hp: number; dead: boolean; wireHits: Record<string, number>; onHit: string }>(
+    `((() => {
+      const hits = window.__telemetry?.dump().hits ?? [];
+      const local = t.networkManager.getLocalPlayerId();
+      const wireHits = {
+        total: hits.length,
+        selfSplash: hits.filter((h) => h.shooter === h.target).length,
+        localVictim: hits.filter((h) => h.target === local).length,
+        remoteVictim: hits.filter((h) => h.target !== local && h.shooter !== h.target).length,
+      };
+      return { hp: t.player.health, dead: t.player.isDead, wireHits, onHit: typeof t.networkManager.onPlayerHit };
+    })())`,
   );
   let rows: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; judgeable?: boolean; sx?: number; bx?: number }[] = [];
   let importErr = '';
   try {
-    rows = await client.test<typeof rows>(`((async () => { const m = await import('/src/game/parity.js'); return (m.victimHitProx ?? []).map((r) => ({ ...r, judgeable: m.victimhitJudgeable(r), sx: m.victimhitShellExcess(r), bx: m.victimhitBlastExcess(r) })); })())`);
+    // .ts is the module key Vite actually serves internally; importing the
+    // source-authored .js alias evaluates a second parity module whose rows
+    // are empty no matter how much combat the real instance measured.
+    rows = await client.test<typeof rows>(`((async () => { const m = await import('/src/game/parity.ts'); return (m.victimHitProx ?? []).map((r) => ({ ...r, judgeable: m.victimhitJudgeable(r), sx: m.victimhitShellExcess(r), bx: m.victimhitBlastExcess(r) })); })())`);
   } catch (e) {
     importErr = String(e).slice(0, 140);
   }
-  console.log(`  volume: hp=${volume.health} dead=${volume.dead} importErr=${importErr || '-'}`);
+  console.log(`  volume: hp=${volume.hp} dead=${volume.dead} onHit=${volume.onHit} wireHits=${JSON.stringify(volume.wireHits)} importErr=${importErr || '-'}`);
 
   // The lane must have been alive for the census to mean anything.
   const seq = await client.test<number>(`t.networkManager.lastTickSeq`);
