@@ -129,6 +129,14 @@ function parseContentOverrides(items, root, rels) {
   });
 }
 
+function applyContentOverrides(contentOverrides, root, tempEnv) {
+  for (const ov of contentOverrides) {
+    const mode = (gitText(['ls-files', '-s', '--', ov.rel], root, tempEnv).match(/^(\d+)/)?.[1]) ?? '100644';
+    const hash = gitText(['hash-object', '-w', ov.file], root, tempEnv);
+    runGit(['update-index', '--add', '--cacheinfo', `${mode},${hash},${ov.rel}`], { cwd: root, env: tempEnv });
+  }
+}
+
 async function retryGitLock(args, cwd, env, what) {
   let last = null;
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -187,11 +195,7 @@ async function commitSafe(opts) {
     // working-tree file. Multi-agent trees need this when one file carries
     // both finished local work and unfinished foreign work: the foreign
     // bytes stay untouched in the tree and simply never enter this commit.
-    for (const ov of contentOverrides) {
-      const mode = (gitText(['ls-files', '-s', '--', ov.rel], root, tempEnv).match(/^(\d+)/)?.[1]) ?? '100644';
-      const hash = gitText(['hash-object', '-w', ov.file], root, tempEnv);
-      runGit(['update-index', '--add', '--cacheinfo', `${mode},${hash},${ov.rel}`], { cwd: root, env: tempEnv });
-    }
+    applyContentOverrides(contentOverrides, root, tempEnv);
     const stagedBeforeHook = splitNull(gitText(['diff', '--cached', '--name-only', '-z'], root, tempEnv));
     if (stagedBeforeHook.length === 0) {fail('selected paths have no committable changes');}
     const targetSet = new Set(rels);
@@ -214,6 +218,11 @@ async function commitSafe(opts) {
         }
       }
     }
+
+    // Hooks run in the shared working tree even under a private index.
+    // They must not mutate it in git-safe mode, but reapplying the immutable
+    // images here keeps the override contract true even if a hook restages.
+    applyContentOverrides(contentOverrides, root, tempEnv);
 
     const commitPaths = splitNull(gitText(['diff', '--cached', '--name-only', '-z'], root, tempEnv));
     if (!commitPaths.length) {fail('nothing staged after pre-commit');}
@@ -295,6 +304,8 @@ function selfTest() {
     assert(runSelfTestGit(['log', '-1', '--format=%B'], dir).stdout.includes('`backticks`'), 'message bytes survived');
 
     writeFileSync(path.join(dir, 'a.txt'), 'foreign unfinished a\n');
+    mkdirSync(path.join(dir, '.githooks'));
+    writeFileSync(path.join(dir, '.githooks', 'pre-commit'), '#!/bin/sh\ngit add a.txt\nexit 0\n');
     const override = path.join(dir, 'override-a.txt');
     writeFileSync(override, 'finished override a\n');
     writeFileSync(msg, 'content override commit\n');

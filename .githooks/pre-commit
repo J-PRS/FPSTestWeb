@@ -164,9 +164,17 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(client|ser
 if [ -n "$STAGED" ]; then
   # The repo-pinned binary, not floating npx-latest: lint rules are part of
   # the tree's reproducible contract and must not change under a commit.
-  echo "$STAGED" | xargs -n 50 client/node_modules/.bin/oxlint --fix || exit 1
-  # The fixer rewrites files - restage so the commit carries the fix.
-  echo "$STAGED" | xargs -r git add
+  if [ -n "$FPS_SAFE_COMMIT" ]; then
+    # Exact private-index commits may stage immutable override images while
+    # foreign unfinished bytes occupy the shared working tree. Mutating or
+    # restaging that tree here would silently replace the override with
+    # foreign bytes, so git-safe commits lint read-only.
+    echo "$STAGED" | xargs -n 50 client/node_modules/.bin/oxlint || exit 1
+  else
+    echo "$STAGED" | xargs -n 50 client/node_modules/.bin/oxlint --fix || exit 1
+    # The fixer rewrites files - restage so the commit carries the fix.
+    echo "$STAGED" | xargs -r git add
+  fi
 fi
 
 # Debt ratchet: the diff must not touch code carrying lint warnings —
