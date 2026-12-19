@@ -231,7 +231,10 @@ export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: num
 export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }): void {
   const { d, shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd, gd, src, q, lane, vc, vr, sc } = row;
   victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, vr, sc });
-  if (victimHitProx.length > 40) {victimHitProx.shift();}
+  // Bot-heavy rooms generate several hits/sec; 40 rows covered only the
+  // last few seconds and evicted the sparse exact measurements a census
+  // exists to capture. Rows are small - keep a minute-scale window.
+  if (victimHitProx.length > 256) {victimHitProx.shift();}
 }
 
 function victimEpochJudgeable(v: VictimHitRow): boolean {

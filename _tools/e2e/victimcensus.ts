@@ -28,7 +28,7 @@ const PINWEAP = arg('pinweap', '');
 
 const warns: string[] = [];
 const stack = await upStack();
-const client = await launchClient(stack.clientUrl(`&room=victimcensus&bots=14&autopilot=1&telemetry=deep${PINWEAP ? `&pinweap=${PINWEAP}` : ''}`));
+const client = await launchClient(stack.clientUrl(`&room=victimcensus&bots=14&autopilot=1&telemetry=deep&monitor=1${PINWEAP ? `&pinweap=${PINWEAP}` : ''}`));
 client.page.on('console', (m) => {
   const t = m.text();
   if (t.includes('victimhit-big') || t.includes('exact-miss')) {warns.push(t.slice(0, 240));}
@@ -93,6 +93,26 @@ try {
   const seq = await client.test<number>(`t.networkManager.lastTickSeq`);
   console.log(`  end-of-soak tickSeq=${seq} rows=${rows.length} warns=${warns.length}`);
 
+  let serverPaint: Record<string, number> = {};
+  try {
+    const metrics = await stack.serverMetrics();
+    const rooms = (metrics.rooms ?? []) as { name?: string; health?: Record<string, number> }[];
+    const health = rooms.find((r) => r.name === 'victimcensus')?.health ?? {};
+    const keys = ['shot.paintedOnlyBirth', 'shot.payStrict', 'shot.paintRescueLive', 'shot.paintRescue', 'shot.strictWithheld', 'shot.paintRefuseOwn', 'shot.paintRefuseUnlabeled', 'shot.paintRefuseOtherShot', 'shot.bodyRefuse', 'drop.ammoDry', 'drop.ammoDry.wt23'];
+    serverPaint = Object.fromEntries(keys.map((k) => [k, health[k] ?? 0]));
+  } catch { serverPaint = { metricsError: 1 }; }
+  console.log(`  serverPaint ${JSON.stringify(serverPaint)}`);
+
+  let monitorCounts: Record<string, number> = {};
+  let monitorRing: unknown[] = [];
+  try {
+    const mon = await client.test<{ counts: Record<string, number>; ring: unknown[] }>(`window.__monitor ? window.__monitor.dump() : { counts: {}, ring: [] }`);
+    monitorCounts = mon.counts;
+    monitorRing = mon.ring.slice(-20);
+  } catch { monitorCounts = { monitorError: 1 }; }
+  console.log(`  monitor ${JSON.stringify(monitorCounts)}`);
+  if (monitorRing.length > 0) {console.log(`  monitorRing ${JSON.stringify(monitorRing)}`);}
+
   type Counts = { judgeable: number; shellWithin: number; shellExcess: number; blastWithin: number; blastExcess: number; noshell: number };
   const blankCounts = (): Counts => ({ judgeable: 0, shellWithin: 0, shellExcess: 0, blastWithin: 0, blastExcess: 0, noshell: 0 });
   const lanes = { self: blankCounts(), remote: blankCounts(), unknown: blankCounts() };
@@ -120,7 +140,7 @@ try {
   const self = lanes.self;
   console.log(`  census(self-victim): judgeable=${self.judgeable} shellWithinBudget=${self.shellWithin} shellExcessGt2m=${self.shellExcess} blastWithinBudget=${self.blastWithin} blastExcessGt2m=${self.blastExcess} noshell=${self.noshell} | remote-victim n=${lanes.remote.judgeable} shellExcess=${lanes.remote.shellExcess} blastExcess=${lanes.remote.blastExcess} noshell=${lanes.remote.noshell} | exactEpoch=${exactEpoch} artifacts=${artifacts} stalled=${stalled} visualOvershoot=${visualOvershoot} of ${rows.length}`);
   for (const w of warns.slice(0, 12)) {console.log(`    warn: ${w}`);}
-  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, self, remote: lanes.remote, unknown: lanes.unknown, exactEpoch, artifacts, stalled, visualOvershoot, warns: warns.length, tickSeq: seq })}`);
+  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, self, remote: lanes.remote, unknown: lanes.unknown, exactEpoch, artifacts, stalled, visualOvershoot, warns: warns.length, tickSeq: seq, serverPaint, monitorCounts })}`);
   // Raw rows carry the exact/blast distances and the radius+rewind-adjusted
   // excess values; sx/bx are the conviction numbers, not the raw meters.
   console.log(`VHROWS ${JSON.stringify(rows)}`);
