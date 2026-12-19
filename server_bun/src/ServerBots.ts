@@ -426,6 +426,9 @@ export class ServerBots {
       ] as const).filter(([bit]): number => rising & bit).map(([, n]): "MEND" | "SHIELD" | "CLOAK" => n);
       logger.debug('Bot skill on', { id, skill: names.join('+') });
     }
+    // Same force-disable as the human ingest mask (wire.ts): objective
+    // items don't stealth, so a carrier's cloak claim never lands.
+    if ((claim & STATUS.CLOAK) !== 0 && this.room.flags?.carries(id)) {claim &= ~STATUS.CLOAK;}
     p.status = (p.status & ~CLIENT_STATUS_MASK) | claim;
   }
 

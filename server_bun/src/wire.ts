@@ -27,7 +27,7 @@ import type { MessageHandler } from './MessageHandler.ts';
 import { DEPLOY_KINDS, type DeployKind } from '../../shared/deployables.ts';
 import { perkBanksAtRespawn, isPerkId } from '../../shared/perks.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
-import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
+import { CLIENT_STATUS_MASK, STATUS } from '../../shared/status.ts';
 import { WEAPONS, sanitizeKit } from '../../shared/weapons.ts';
 import { wallNow } from './wallClock.ts';
 
@@ -333,7 +333,13 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (!p || p.isDead) {return;}
       const apply = (e: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number } }): boolean => {
         const i = e.input;
-        const newStatus = (i.status ?? 0) & CLIENT_STATUS_MASK;
+        let newStatus = (i.status ?? 0) & CLIENT_STATUS_MASK;
+        // The flag is not the player: a carrier's cloak claim is masked
+        // at ingest, so every downstream reader (wire suppression, bots,
+        // sensors, spawns) sees the truth without patching each one. The
+        // honest client force-drops the toggle at pickup anyway - this
+        // is the untrusted-client backstop.
+        if ((newStatus & STATUS.CLOAK) !== 0 && h.roomInfo.carriesFlag?.(id)) {newStatus &= ~STATUS.CLOAK;}
         // Stale edges must not touch skiing/status either - the sim's
         // seq gate decides before we commit.
         if (h.roomInfo.moveInput?.(id, i, newStatus, e.seq, e.ageMs, e.fireAt) === false) {return false;}

@@ -1,6 +1,7 @@
 import { ENERGY, cloakDrainPerSec } from '../../../../shared/movement.js';
 import { MEND_HP_PER_SEC } from '../../../../shared/status.js';
 import type { SkillsCtx } from './skills.js';
+import { localCarry } from '../../game/flagCarry.js';
 
 // Energy-channel toggles - cloak, shield, mend. Same economy shape:
 // a cheap ante plus a continuous drain; the channel drops when the tank
@@ -30,6 +31,9 @@ export class SkillChannels {
 
   toggleCloak(): void {
     if (this.cloaked) { this.setCloak(false); return; }
+    // The flag is not the player - objective items don't stealth. A
+    // carrier's toggle refuses exactly like a dry tank does.
+    if (localCarry()) {return;}
     if (!this.ctx.spendEnergy(CLOAK_COST)) {return;} // can't pay the ante
     this.setCloak(true);
   }
@@ -42,6 +46,10 @@ export class SkillChannels {
 
   updateCloak(dt: number): void {
     if (!this.cloaked) {return;}
+    // Force-disabled while carrying: pickup mid-channel surfaces you as
+    // if toggled off - the normal decloak transition plays, the bit
+    // drops, energy stops draining. Per-frame so no edge can strand it.
+    if (localCarry()) {this.setCloak(false); return;}
     // Horizontal speed prices the upkeep: sitting still is nearly free,
     // running full tilt burns ~10x - slower is sneakier.
     const speed = Math.hypot(this.ctx.vel.x, this.ctx.vel.z);

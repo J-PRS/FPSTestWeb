@@ -15,6 +15,7 @@ import { profOct, mkLoft, mkAnnulus } from '../entities/viewmodel/weaponKit';
 import { assetUrl } from '../core/assetUrl.js';
 import { deckMat, darkMat } from '../structures/structKit';
 import { mkFlagMesh } from './ctfFlags.js';
+import { setLocalCarry } from './flagCarry.js';
 import { TEAM_COLORS, TEAM_LABEL, FLAG_PICKUP_R, FLAG_HOME_R, FLAG_RESET_S, flagTouchBonus,
   bank, type TeamId, type TeamScores } from '../../../shared/teams.js';
 import type { StructureSpec } from '../../../shared/mapSpec.js';
@@ -374,6 +375,9 @@ export class FlagRunBridge {
     for (const f of this.flags) {
       this.tickFlag(f, dt, touchers, player);
     }
+    // Same per-frame rewrite as ctfFlags - the cloak force-disable reads
+    // this, and no grab/cap/drop edge may strand it.
+    setLocalCarry(this.flags.some((f): boolean => f.state === 'carried' && f.carrier === 'local'));
     this.updateFlagMarkers();
   }
 

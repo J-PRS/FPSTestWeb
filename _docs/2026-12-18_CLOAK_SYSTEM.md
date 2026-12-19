@@ -257,12 +257,19 @@ shaded a fifth of the screen.
   never how healthy it is. Reveal-window hits (ghostT live) read normal.
 - Melee and beam weapons obey the fire-reveal contract. DONE 2026-12-18
   (the intent-path hole - melee pays a 500ms flash, see contract rules).
-- Flag-carrier cloak is UNDECIDED design: carried flag positions are never
-  broadcast (clients pin the mesh to the carrier's rendered body), so a
-  cloaked carrier's flag freezes mid-air at the vanish point while he runs
-  it invisibly - the defense loses all objective tracking. Classic answers:
-  the flag floats visible at the carrier's true position (the flag is not
-  the player), or cloak forbidden while carrying. Needs a user verdict.
+- Flag-carrier cloak is FORBIDDEN - verdict landed 2026-12-19: the flag is
+  not the player, objective items don't stealth. Implementation in three
+  layers: the client toggle refuses while carrying and pickup mid-channel
+  force-drops the cloak as if toggled off (skillChannels reads the
+  flagCarry.ts module boolean, rewritten per frame by whichever flag sim
+  is live - offline ctf/flagrun per-frame, online per wire update - so no
+  edge can strand it); the server masks the CLOAK bit at the ingest point
+  (wire.ts) for untrusted clients, so every downstream reader - wire
+  suppression, bots, sensors, spawns - sees truth without per-site
+  patching; server bots get the same mask at their status write
+  (ServerBots.applyStatus). Scenario pin: tests/scenarios/flagCloakMask.
+  The freeze-in-air problem the question raised is retired by construction
+  - a carrier is simply never cloaked.
 - Positional decloak audio cue: NOT built.
 - Motion-sensor counterplay web: partial (motion sensors exist, turret linking
   not built).

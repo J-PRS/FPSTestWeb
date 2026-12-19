@@ -227,6 +227,9 @@ function infoWire(room: Room): Partial<RoomInfo> {
     // hidden flag: masked CLOAK claim, modeled tank alive, shoot-
     // reveal window closed (lastFireSim is sim-ms domain).
     cloakHidden: (pid): boolean => room.cloakHiddenOf(pid),
+    // The cloak force-disable truth: carrying ANY flag masks the bit at
+    // ingest (wire.ts) - objective items don't stealth.
+    carriesFlag: (pid): boolean => room.flags?.carries(pid) ?? false,
     moveResync: (pid, pos, yaw, fullEnergy): void => {
       room.moveSim.resync(pid, pos, yaw, fullEnergy);
       // Resync re-anchors the shadow  -  also refresh the class speed

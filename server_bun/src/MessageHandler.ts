@@ -225,6 +225,7 @@ export interface RoomInfo {
   /** Wire-invisible cloak: position-bearing emits must not leak to
    *  non-teammates while this holds (records, relays, snapshots). */
   cloakHidden?: (playerId: string) => boolean;
+  carriesFlag?: (playerId: string) => boolean;
   moveResync?: (playerId: string, pos: Vec3, yaw: number, fullEnergy?: boolean) => void;
   /** Bot chat lands as a 'botSpoke' event - Room relays it as a 'reply'
    *  notice to the squad. Player chat lands as 'chat' - Room keyword-

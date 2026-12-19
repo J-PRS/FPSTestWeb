@@ -5,6 +5,7 @@ import { TEAM_COLORS, TEAM_LABEL, FLAG_HOME_R, FLAG_RESET_S, CTF_PTS, bank, flag
 import type { GameBot } from './bots/botBrain.js';
 import { roleObjective, roleSide, wantKOut, ROLE_PRIORITY, STRICT_CLASS, misfitClass, type BotRole, type FlagSituation } from '../../../shared/flagGoals.js';
 import * as sfx from '../core/sfx.js';
+import { setLocalCarry } from './flagCarry.js';
 import { mkFlagStand, FLAG_STAND_TOP } from '../structures/structures.js';
 import { wornMetalMat } from '../entities/procMetal.js';
 import { GRAVITY } from '../core/config.js';
@@ -449,6 +450,13 @@ export class CtfFlags {
 
   update(dt: number): void {
     this.rebalanceRoles(performance.now());
+    // Cloak force-disable reads this per frame - rewrite it the same way,
+    // so no grab/cap/drop/death edge can strand the boolean.
+    let carry = false;
+    for (const f of this.flags.values()) {
+      if (f.state === 'carried' && f.carrier === 'local') {carry = true;}
+    }
+    setLocalCarry(carry);
     for (const [team, f] of this.flags) {
       const px = f.pos.x, py = f.pos.y, pz = f.pos.z;
       if (f.state === 'carried') { this.tickCarried(team, f); }

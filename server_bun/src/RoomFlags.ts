@@ -336,6 +336,16 @@ export class RoomFlags {
     return null;
   }
 
+  /** Is this player carrying ANY flag right now - the cloak force-disable
+   *  check. The flag is not the player: objective items don't stealth,
+   *  so a carrier's cloak bit is masked at ingest and never honored. */
+  carries(playerId: string): boolean {
+    for (const f of this.flags.values()) {
+      if (f.state === 'carried' && f.carrier === playerId) {return true;}
+    }
+    return false;
+  }
+
   private tickCarried(f: RoomFlag, dt: number): TeamId | null {
     const carrier = f.carrier ? this.room.players.getPlayer(f.carrier) : undefined;
     if (!carrier || carrier.isDead) {

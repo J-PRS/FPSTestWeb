@@ -9,6 +9,7 @@ import { Explosion } from '../../effects/explosion.js';
 import { TEAM_COLORS, type TeamId } from '../../../../shared/teams.js';
 import { mkFlagStand, FLAG_STAND_TOP } from '../../structures/structures.js';
 import { mkFlagMesh } from '../ctfFlags.js';
+import { syncCarryFromWire } from '../flagCarry.js';
 import { flagReturnFx } from '../flagFx.js';
 import { speakAnnounce } from '../../core/tts.js';
 
@@ -265,6 +266,9 @@ frag.show(retMsg);
     deps.lazyDemoManager?.()?.recordFlagUpdate(f.team, f.state, f.pos, f.carrier);
     marker.carrier = f.state === 'carried' ? f.carrier : null;
     deps.world.flagStates[f.team] = f.state;
+    // Cloak force-disable reads this - rewritten per wire update across
+    // every marker, so no grab/cap/drop edge can strand the boolean.
+    syncCarryFromWire(deps.world.flagMarkers.values(), networkManager.getLocalPlayerId(), f);
     // Per-frame HUD diamond + mesh drive read this - tickFlagMarkers
     // runs every frame regardless of frustum, unlike a render hook.
     deps.world.flagMarkers.set(f.team, marker);
