@@ -152,8 +152,8 @@ export const HAMMER_ROT_EXIT = new THREE.Euler(-0.25, 0.43, -0.55);
 // longer phase times in vmEnvelopes sell the commitment.
 export const MAUL_ENTER = new THREE.Vector3(-0.02, 0.16, 0.15);
 export const MAUL_COCK = new THREE.Vector3(0.06, 0.36, 0.12);
-export const MAUL_CONTACT = new THREE.Vector3(-0.06, -0.12, 0.12);
-export const MAUL_EXIT = new THREE.Vector3(-0.14, -0.3, 0.1);
+export const MAUL_CONTACT = new THREE.Vector3(0, -0.04, 0.12);
+export const MAUL_EXIT = new THREE.Vector3(-0.1, -0.24, 0.1);
 export const MAUL_ROT_ENTER = new THREE.Euler(0.4, -0.6, 0.1);
 export const MAUL_ROT_COCK = new THREE.Euler(1.3, -0.5, 0.1);
 export const MAUL_ROT_CONTACT = new THREE.Euler(-0.5, 0.1, -0.15);
