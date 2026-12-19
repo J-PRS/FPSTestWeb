@@ -51,6 +51,9 @@ interface BlastCtx {
    *  client-prediction cone (MELEE_ARC_DOT) are refused, so a punch
    *  can't phantom-hit someone behind the swinger's back. */
   coneDir?: Vec3;
+  /** Flavor-specific cone width (melee picker) - absent reads the shared
+   *  MELEE_ARC_DOT default, which is the mace row exactly. */
+  arcDot?: number;
   /** Victim a shaped charge is physically glued to (victim-stuck shells):
    *  the stick IS the contact confirmation, so the host measures at live
    *  truth - rewind/ghost divergence is irrelevant for a blast going off
@@ -119,7 +122,7 @@ export class BlastRunner {
     return renderLagBoundOf(this.h.deps.transitOf, this.h.deps.transitVarOf, playerId);
   }
 
-  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string } = {}): void {
+  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number } = {}): void {
     const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
@@ -191,7 +194,7 @@ export class BlastRunner {
   /** The blast adjudication context: lag-comp inputs, perk-modified
    *  envelope, banded base damage. One build per blast - every sweep
    *  (splash/plating/heals/emp) reads the same frozen numbers. */
-  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string }): BlastCtx {
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3; stuckVictim?: string; arcDot?: number }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
@@ -210,7 +213,7 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir, stuckVictim: opts.stuckVictim,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir, stuckVictim: opts.stuckVictim, arcDot: opts.arcDot,
     };
   }
 
@@ -378,6 +381,17 @@ export class BlastRunner {
 
   private readonly refuseRate = new Map<string, { n: number; at: number }>();
 
+  /** Melee cone gate - true when the victim is outside the swing arc.
+   *  Split out of splashOne: the blast funnel is branch-heavy enough
+   *  without the flavor-picker cone width inlined. */
+  private meleeConeRefuse(ctx: BlastCtx, targetId: string, target: PlayerState, tpos: Vec3, dist: number): boolean {
+    if (ctx.coneDir === undefined || targetId === ctx.shooterId || dist <= 0.01) {return false;}
+    const dot = ((tpos.x - ctx.pos.x) * ctx.coneDir.x + (tpos.y - ctx.pos.y) * ctx.coneDir.y + (tpos.z - ctx.pos.z) * ctx.coneDir.z) / dist;
+    if (dot >= (ctx.arcDot ?? MELEE_ARC_DOT)) {return false;}
+    this.refuse('cone', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
+    return true;
+  }
+
   /** One target inside (or outside) a blast envelope: lag-comp position,
    *  wall occlusion, scaled damage, knockback impulse, friendly gate. */
   splashOne(ctx: BlastCtx, targetId: string, target: PlayerState, shoveOnly = false, directDmg?: number, impulseOnly = false): void {
@@ -401,13 +415,7 @@ export class BlastRunner {
     // test is a plain dot against the swing aim - same MELEE_ARC_DOT the
     // client predicts with. Keeps behind-the-back hugs from phantom-
     // hitting victims the swinger never saw (the victim-side WYSIWYG).
-    if (ctx.coneDir !== undefined && targetId !== ctx.shooterId && dist > 0.01) {
-      const dot = (tdx * ctx.coneDir.x + tdy * ctx.coneDir.y + tdz * ctx.coneDir.z) / dist;
-      if (dot < MELEE_ARC_DOT) {
-        this.refuse('cone', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
-        return;
-      }
-    }
+    if (this.meleeConeRefuse(ctx, targetId, target, tpos, dist)) {return;}
     if (this.splashGated(ctx, targetId, target, tpos, dist)) {return;}
 
     const gd = this.ghostDelta(ctx, targetId, target, tpos);

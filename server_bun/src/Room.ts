@@ -486,8 +486,8 @@ export class Room {
       this.creatureSim.splashDamage(e.ownerId, e.pos, e.radius, e.maxDamage);
     },
     meleeSweep: (e): void => {
-      this.ballSim.meleeSweep(e.playerId, e.pos, e.dir);
-      this.creatureSim.meleeSweep(e.playerId, e.pos, e.dir);
+      this.ballSim.meleeSweep(e.playerId, e.pos, e.dir, e);
+      this.creatureSim.meleeSweep(e.playerId, e.pos, e.dir, e);
     },
     armor: (e): void => {
       this.ballSim.armorBlast(e.pos, e.radius, e.amount);
@@ -591,6 +591,10 @@ export class Room {
     if (p.pendingSkill) {
       p.skill = p.pendingSkill;
       p.pendingSkill = undefined;
+    }
+    if (p.pendingMelee) {
+      p.meleeFlavor = p.pendingMelee;
+      p.pendingMelee = undefined;
     }
     // The shadow's jet/energy economy rederives from the LIVE perks -
     // the reconnect path never needed this line (the shadow reseats

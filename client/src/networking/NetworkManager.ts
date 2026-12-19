@@ -804,6 +804,7 @@ export class NetworkManager {
       kit: this.joinKit?.(),
       armorClass: this.joinClass?.(),
       skill: this.joinPick('fps-skill', this.joinSkill?.()),
+      melee: settings.get('fps-melee') || undefined,
     };
   }
 
@@ -1634,9 +1635,9 @@ this.sendDrops += 1;
    *  Both slots ride every update: the pair banks/applies together, so
    *  a slot the client didn't touch must still be declared or the
    *  server would keep a stale half. */
-  sendPerkUpdate(perk: string, perk2?: string, skill?: string): void {
+  sendPerkUpdate(perk: string, perk2?: string, skill?: string, melee?: string): void {
     if (!this.connected) {return;}
-    this.send({ type: 'perkUpdate', perk, perk2, skill });
+    this.send({ type: 'perkUpdate', perk, perk2, skill, melee });
   }
 
   /** Primary kit (weaponTypes, slot count enforced server-side) - rides

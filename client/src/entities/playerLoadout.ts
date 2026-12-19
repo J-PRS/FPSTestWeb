@@ -1,3 +1,4 @@
+import { isMeleeFlavor, type MeleeFlavor } from '../../../shared/meleeFlavors.js';
 import { settings } from '../core/settings.js';
 import { SLOT_COUNT, weaponDef, widOf, LANCE_WID } from '../weapons.js';
 import { WeaponType, KIT_SLOTS } from '../../../shared/weapons.js';
@@ -55,6 +56,7 @@ export interface LoadoutHost {
   loadout: number[];
   weaponIndex: number;
   beltItem: BeltItem;
+  meleeFlavor: MeleeFlavor;
   /** Chambered loadable shell (stats.loadable) - the kit lock drops it. */
   loadedShell?: number;
   sidearm: SidearmId;
@@ -94,18 +96,18 @@ export class PlayerLoadout {
    *  is pending, live fields otherwise. Same picked-vs-applied split as
    *  the weapon kit: the belt/sidearm/pack/perk/skill you're BUILDING for
    *  the tier must not leak into the life you're still living. */
-  private gearPick(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
+  private gearPick(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId; meleeFlavor: MeleeFlavor } {
     return this.pendingGear ?? this.h;
   }
 
   /** The picks the menu displays/edits - pending while a swap is banked. */
-  menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
+  menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId; meleeFlavor: MeleeFlavor } {
     return this.gearPick();
   }
 
   /** Banked gear - non-null while armorClass ≠ appliedClass. Installed by
    *  applyPendingClass alongside the weapon kit. */
-  pendingGear: { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } | null = null;
+  pendingGear: { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId; meleeFlavor: MeleeFlavor } | null = null;
 
   /** Pre-instagib kit snapshot - non-null while the room modifier owns
    *  the chassis. Live fields only: nothing here touches settings, so a
@@ -265,22 +267,22 @@ export class PlayerLoadout {
 
   private gearBundle(): string {
     const g = this.gearPick();
-    return [g.beltItem, g.sidearm, g.packItem, g.perk, g.perk2, g.skill].join(',');
+    return [g.beltItem, g.sidearm, g.packItem, g.perk, g.perk2, g.skill, g.meleeFlavor].join(',');
   }
 
   private saveGear(): void {
     settings.set(PlayerLoadout.GEAR_KEY[this.h.armorClass], this.gearBundle());
   }
 
-  private parseGear(c: ArmorClass): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
+  private parseGear(c: ArmorClass): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId; meleeFlavor: MeleeFlavor } {
     const saved = settings.get(PlayerLoadout.GEAR_KEY[c]);
     const f = (saved || ',,,,,').split(',');
     // Legacy 5-field bundles (pre-two-perk saves) end at skill - shift
     // the tail so the old kit migrates with perk2 'none', not a skill
     // id read as a perk.
     const legacy = f.length <= 5;
-    const [belt, side, pack, perk, perk2, skill] = legacy
-      ? [f[0], f[1], f[2], f[3], 'none', f[4]]
+    const [belt, side, pack, perk, perk2, skill, melee] = legacy
+      ? [f[0], f[1], f[2], f[3], 'none', f[4], undefined]
       : f;
     const {h} = this;
     return {
@@ -290,6 +292,7 @@ export class PlayerLoadout {
       perk: (perk || h.perk) as PerkId,
       perk2: ((perk2 || h.perk2) || 'none') as PerkId,
       skill: (skill || h.skill) as SkillId,
+      meleeFlavor: (isMeleeFlavor(melee) ? melee : h.meleeFlavor) as MeleeFlavor,
     };
   }
 
@@ -301,6 +304,7 @@ export class PlayerLoadout {
     this.h.perk = g.perk;
     this.h.perk2 = g.perk2;
     this.h.skill = g.skill;
+    this.h.meleeFlavor = g.meleeFlavor;
   }
   // wid derives from SLOT_DEFS by weaponType - hardcoded indices went
   // stale the moment HealBeam appended after Blaster (blaster was
@@ -460,12 +464,14 @@ export class PlayerLoadout {
       this.h.perk = g.perk;
       this.h.perk2 = g.perk2;
       this.h.skill = g.skill;
+      this.h.meleeFlavor = g.meleeFlavor;
       settings.set('fps-belt', g.beltItem);
       settings.set('fps-sidearm', g.sidearm);
       settings.set('fps-pack', g.packItem);
       settings.set('fps-perk', g.perk);
       settings.set('fps-perk2', g.perk2);
       settings.set('fps-skill', g.skill);
+      settings.set('fps-melee', g.meleeFlavor);
     }
     if (this.h.appliedClass === c) {
       // Same tier, new life: remembered or banked picks can still carry
@@ -662,6 +668,12 @@ export class PlayerLoadout {
   setSkill(s: SkillId): void {
     this.gearPick().skill = s;
     if (!this.pendingGear) {settings.set('fps-skill', s);}
+    this.saveGear();
+  }
+
+  setMeleeFlavor(v: MeleeFlavor): void {
+    this.gearPick().meleeFlavor = v;
+    if (!this.pendingGear) {settings.set('fps-melee', v);}
     this.saveGear();
   }
 

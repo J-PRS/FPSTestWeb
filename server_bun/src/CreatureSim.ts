@@ -264,16 +264,18 @@ export class CreatureSim {
   /** Server-derived melee swing - same cone BallCombat.meleeSweep pays
    *  balls with; crawler claims never carried an impulse, so this is
    *  damage-only like the claim path it replaces. */
-  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec): void {
+  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec, rows?: { reach: number; arcDot: number; dmgScale: number }): void {
     const stats = getWeaponStats(WeaponType.Melee);
-    const reach = stats.aoeRadius, dmg = MELEE_CREATURE_DAMAGE;
+    const reach = rows?.reach ?? stats.aoeRadius;
+    const dmg = MELEE_CREATURE_DAMAGE * (rows?.dmgScale ?? 1);
+    const arcDot = rows?.arcDot ?? MELEE_ARC_DOT;
     for (const c of this.crawlers.values()) {
       if (c.dead) {continue;}
       const rad = 'radius' in c ? (c.radius as number) : 1.4;
       const dx = c.x - pos.x, dy = c.y - pos.y, dz = c.z - pos.z;
       const d = Math.hypot(dx, dy, dz);
       if (d > reach + rad || d < 1e-6) {continue;}
-      if ((dx / d) * dir.x + (dy / d) * dir.y + (dz / d) * dir.z < MELEE_ARC_DOT) {continue;}
+      if ((dx / d) * dir.x + (dy / d) * dir.y + (dz / d) * dir.z < arcDot) {continue;}
       this.handleHit(ownerId, c.id, dmg);
     }
   }

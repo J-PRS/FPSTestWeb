@@ -41,7 +41,7 @@ interface SwitchKit {
   armorClass: string;
   transport?: TransportKind;
   name?: string;
-  pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk' | 'pendingPerk2' | 'pendingSkill'>;
+  pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk' | 'pendingPerk2' | 'pendingSkill' | 'pendingMelee'>;
 }
 
 /** A host hopping into a pre-existing room with different sim toggles
@@ -102,7 +102,7 @@ export class RoomSwitcher {
     this.seatOnReady(to, ws, playerId, {
       perk: prev?.perk ?? 'none', perk2: prev?.perk2, kit: prev?.kit ? [...prev.kit] : undefined, armorClass: prev?.armorClass ?? 'medium',
       transport: prev?.transport, name: prev?.name,
-      pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk, pendingPerk2: prev.pendingPerk2, pendingSkill: prev.pendingSkill } as const : undefined,
+      pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk, pendingPerk2: prev.pendingPerk2, pendingSkill: prev.pendingSkill, pendingMelee: prev.pendingMelee } as const : undefined,
     });
     // Same gate check the join path sends - a host hopping into a
     // pre-existing room with different sim toggles must hear it.
@@ -203,6 +203,7 @@ export class RoomSwitcher {
       joined.pendingPerk = cap < 1 ? undefined : pending.pendingPerk;
       joined.pendingPerk2 = cap < 2 ? undefined : pending.pendingPerk2;
       joined.pendingSkill = pending.pendingSkill;
+      joined.pendingMelee = pending.pendingMelee;
     }
     // Room hops don't stop the client's stream: reports emitted in the
     // OLD room keep arriving for ~1 RTT and would poison the fresh

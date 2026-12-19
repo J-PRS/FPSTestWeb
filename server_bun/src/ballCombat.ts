@@ -93,15 +93,21 @@ export class BallCombat {
   /** Server-derived melee swing - the intent already validated pos/dir,
    *  so the cone pays full damage + radial shove with no claim. Mirrors
    *  the client's cone (reach + body radius, MELEE_ARC_DOT). */
-  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec): void {
+  meleeSweep(ownerId: string, pos: SimVec, dir: SimVec, rows?: { reach: number; arcDot: number; force: number; dmgScale: number }): void {
     const stats = getWeaponStats(WeaponType.Melee);
-    const reach = stats.aoeRadius, dmg = MELEE_CREATURE_DAMAGE, force = stats.knockbackForce;
+    // Rows ride the sweep event when the swinger's flavor resolved them;
+    // absent (legacy callers) falls back to the shared row, which is the
+    // mace exactly.
+    const reach = rows?.reach ?? stats.aoeRadius;
+    const dmg = MELEE_CREATURE_DAMAGE * (rows?.dmgScale ?? 1);
+    const force = rows?.force ?? stats.knockbackForce;
+    const arcDot = rows?.arcDot ?? MELEE_ARC_DOT;
     for (const b of this.host.balls().values()) {
       if (b.dead) {continue;}
       const dx = b.x - pos.x, dy = b.y - pos.y, dz = b.z - pos.z;
       const d = dhypot3(dx, dy, dz);
       if (d > reach + b.radius || d < 1e-6) {continue;}
-      if ((dx / d) * dir.x + (dy / d) * dir.y + (dz / d) * dir.z < MELEE_ARC_DOT) {continue;}
+      if ((dx / d) * dir.x + (dy / d) * dir.y + (dz / d) * dir.z < arcDot) {continue;}
       this.handleHit(ownerId, b.id, dmg, (dx / d) * force, (dy / d) * force, (dz / d) * force);
     }
   }

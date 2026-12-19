@@ -28,6 +28,7 @@ type Schema = {
   'fps-sidearm': string;      // SidearmId - PlayerLoadout.SIDEARM keys
   'fps-pack': string;         // DeployKind - 'turret' | 'mine' | 'station' | 'drone' | 'shield'
   'fps-skill': string;        // SkillId
+  'fps-melee': string;        // MeleeFlavor
   'fps-perk': string;         // PerkId - slot 1
   'fps-perk2': string;        // PerkId - slot 2, 'none' default
   'fps-class': string;        // ArmorClass (light|medium|heavy)
@@ -101,6 +102,7 @@ const DEFAULTS: Schema = {
   'fps-sidearm': 'pistol',
   'fps-pack': 'nugget',
   'fps-skill': 'dash',
+  'fps-melee': 'mace',
   'fps-perk': 'jumpstart',
   'fps-perk2': 'none',
   'fps-class': 'medium',

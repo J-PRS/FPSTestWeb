@@ -84,6 +84,7 @@ export type ClientMessage =
       /** Equipped Q-slot skill - the server shadows its cooldown; a claim
        *  naming a different skill is refused. */
       skill?: string;
+      melee?: string;
       /** Chosen display name - sanitized server-side, carried on
        *  gameState/playerJoined for scoreboard/chat/feed rendering. The
        *  id remains the identity; names are cosmetic and non-unique. */
@@ -270,7 +271,7 @@ export type ClientMessage =
   // skill rides the same message: the Q pick banks with the pair (a
   // mid-life skill swap is a free ability, so it lands at respawn or
   // station refit, never live). Absent skill = legacy client, unchanged.
-  | { type: 'perkUpdate'; perk: string; perk2?: string; skill?: string }
+  | { type: 'perkUpdate'; perk: string; perk2?: string; skill?: string; melee?: string }
   // Weapon kit re-declare: unlike perk/class the kit shoulders INSTANTLY
   // (the menu edits live slots), so the intent applies on arrival. The
   // count cap is the teeth - any 3 primaries are legal, never a 4th.

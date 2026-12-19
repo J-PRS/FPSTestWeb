@@ -29,6 +29,7 @@ import { perkBanksAtRespawn, isPerkId } from '../../shared/perks.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
 import { CLIENT_STATUS_MASK, STATUS } from '../../shared/status.ts';
 import { WEAPONS, sanitizeKit } from '../../shared/weapons.ts';
+import { isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 import { wallNow } from './wallClock.ts';
 
 /** weaponType is a claim the cadence law and belt costs key off - an
@@ -85,6 +86,18 @@ export interface WireEntry<K extends ClientMessage['type']> {
 }
 
 /** Types without their own bucket share this one. */
+/** Two-slot perk resolution: absent perk2 keeps the seated pick, the
+ *  slot cap forces 'none', and a doubled pick collapses (a doubled id
+ *  would double-dip the merge). Split out of the perkUpdate handler -
+ *  the wire seam is branch-heavy enough without slot arithmetic inlined. */
+function resolvePerkPair(cap: number, perk: string, perk2wire: string | undefined, seated2: string | undefined): { perk1: string; perk2: string } {
+  const perk1: string = cap < 1 ? 'none' : perk;
+  let perk2: string = perk2wire !== undefined && isPerkId(perk2wire) ? perk2wire : (seated2 ?? 'none');
+  if (cap < 2) {perk2 = 'none';}
+  if (perk2 === perk1) {perk2 = 'none';}
+  return { perk1, perk2 };
+}
+
 export const WIRE_DEFAULT_LIMIT: RateLimit = { maxCount: 120, windowMs: 1000 };
 
 const parseEdge = (raw: unknown): { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet: number; sprint: number; status: number }; rotation: { yaw: number; pitch: number } } | string => {
@@ -637,7 +650,10 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (obj.skill !== undefined && (typeof obj.skill !== 'string' || obj.skill.length > 16)) {
         return { success: false, error: 'skill must be a short string' };
       }
-      return { success: true, data: { type: 'perkUpdate', perk: obj.perk, ...(obj.perk2 === undefined ? {} : { perk2: obj.perk2 }), ...(obj.skill === undefined ? {} : { skill: obj.skill }) } };
+      if (obj.melee !== undefined && !isMeleeFlavor(obj.melee)) {
+        return { success: false, error: 'melee must be a known flavor' };
+      }
+      return { success: true, data: { type: 'perkUpdate', perk: obj.perk, ...(obj.perk2 === undefined ? {} : { perk2: obj.perk2 }), ...(obj.skill === undefined ? {} : { skill: obj.skill }), ...(obj.melee === undefined ? {} : { melee: obj.melee }) } };
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
@@ -645,11 +661,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       // Two slots: absent perk2 = unchanged (legacy one-slot clients never
       // had it). Duplicate picks collapse - a doubled id would double-dip
       // the merge. perkSlots caps slot 2 for custom games.
-      const cap = h.roomInfo.mods?.().perkSlots ?? 2;
-      const perk1: string = cap < 1 ? 'none' : m.perk;
-      let perk2: string = m.perk2 !== undefined && isPerkId(m.perk2) ? m.perk2 : (p.perk2 ?? 'none');
-      if (cap < 2) {perk2 = 'none';}
-      if (perk2 === perk1) {perk2 = 'none';}
+      const { perk1, perk2 } = resolvePerkPair(h.roomInfo.mods?.().perkSlots ?? 2, m.perk, m.perk2, p.perk2);
       // Stat-free perks (chambered, recon, ...) carry no HP/regen/jet
       // economy - the respawn bank exists to stop mid-life stat flips,
       // not to hold weapon behavior hostage. Apply those the moment the
@@ -673,6 +685,11 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       // skill cancels the bank - same convergence rule as classUpdate.
       if (m.skill !== undefined) {
         p.pendingSkill = m.skill === p.skill ? undefined : m.skill;
+      }
+      // Melee flavor banks under the exact skill rule - same active-feel
+      // exploit class, same convergence on re-picking the seated flavor.
+      if (m.melee !== undefined) {
+        p.pendingMelee = m.melee === (p.meleeFlavor ?? 'mace') ? undefined : m.melee;
       }
     },
   },

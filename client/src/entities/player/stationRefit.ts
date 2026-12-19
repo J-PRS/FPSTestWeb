@@ -26,6 +26,7 @@ export interface StationHost {
   applyPendingClass(c?: ArmorClass): void;
   applyPendingPerk(): void;
   applyPendingSkill(): void;
+  applyPendingMelee(): void;
   onStationRoot: ((on: boolean) => void) | null;
 }
 
@@ -79,6 +80,7 @@ export class StationRefit {
     h.applyPendingClass(cls);
     h.applyPendingPerk();
     h.applyPendingSkill();
+    h.applyPendingMelee();
     h.health = Math.min(h.health, h.maxHealth);
     h.beltCharges = BELT_MAX;
     h.ammoPool.clear(); // absent cell reads full - the refill IS the clear
