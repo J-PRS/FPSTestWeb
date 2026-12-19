@@ -165,7 +165,11 @@ export class WtBotSocket {
         const { done, value } = await rr.read();
         if (done) {break;}
         const frame = new Uint8Array(value);
-        this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
+        // Server clock probes deliberately bypass the wire-frame envelope:
+        // raw UTF-8 JSON on the datagram lane. Browsers already accept
+        // that shape; the harness must too or its clock never syncs.
+        if (frame[0] === 0x7B) {this.emitMessage(decoder.decode(frame));}
+        else {this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);}
       }
     } catch { /* session close is reported by closed/reliable */ }
   }
@@ -192,6 +196,12 @@ export class WtBotSocket {
     this.binChain = this.binChain.then(async (): Promise<void> => {
       await writer.write(frame);
     }).catch((): void => { if (this.binWriter === writer) {this.binWriter = null;} });
+  }
+
+  sendReliableBin(data: Uint8Array): boolean {
+    if (this.readyState !== 1 || !this.writer) {return false;}
+    this.writeReliable(`{"type":"bin","d":"${btoa(Array.from(data, (b): string => String.fromCharCode(b)).join(''))}"}`);
+    return true;
   }
 
   send(data: string | Uint8Array): void {

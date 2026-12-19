@@ -72,6 +72,11 @@ export interface NetTelemetry {
    *  datagram-bearing client frames sent. */
   udpRx: number;
   udpTx: number;
+  pingRx: number;
+  srvPingRx: number;
+  paintPaints: number;
+  paintTx: number;
+  paintWidMiss: number;
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -94,7 +99,7 @@ export class NetClient {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
     gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
-    fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0,
+    fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0, pingRx: 0, srvPingRx: 0, paintPaints: 0, paintTx: 0, paintWidMiss: 0,
   };
 
   /** Self state - pos driven by bot locomotion (position channel), the
@@ -198,6 +203,13 @@ export class NetClient {
   get clockSampleMs(): number | undefined { return this.serverClock.sampleMs; }
   get clockBiasMs(): number | undefined { return this.serverClock.biasMs; }
   get clockBiasStreak(): number { return this.serverClock.biasStreak; }
+  get clockStaleDrops(): number { return this.serverClock.staleDrops; }
+
+  widOf(playerId: string): number | undefined {
+    for (const [wid, pid] of this.wireIds) {if (pid === playerId) {return wid;}}
+    return undefined;
+  }
+
   closed = false;
   closeInfo = '';
   private lastTickAt = 0;
@@ -355,6 +367,15 @@ export class NetClient {
     // or position arriving early would kill the connection outright.
     if (!this.ws || !this.joined || (this.pendingRoom && msg.type !== 'switchRoom')) {return;}
     this.link.send(this.ws, JSON.stringify(msg), steady);
+  }
+
+  /** Ordered backup for causal one-shot binary evidence. WT movement is
+   *  normally datagram-only; exact paint is causal truth, so it also rides
+   *  the reliable JSON/binary envelope exactly like the browser echo. */
+  sendReliableBin(data: Uint8Array): void {
+    if (!this.ws || !this.joined || this.pendingRoom) {return;}
+    const ws = this.ws as unknown as { sendReliableBin?(data: Uint8Array): boolean };
+    if (ws.sendReliableBin?.(data) !== true) {this.sendBin(data, true);}
   }
 
   /** Binary lane - same joined gate as send(); the movement/intent frames
@@ -745,6 +766,7 @@ export class NetClient {
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
       case 'srvPing': {
+        this.tel.srvPingRx += 1;
         this.srvPingMs = m.rtt;
         if (m.timestamp !== undefined) {
           const rx = this.pingRxAt.get(m.timestamp);
@@ -760,6 +782,7 @@ export class NetClient {
       // stamp + rtt/2 also seeds the clock offset fireAt rides on -
       // same math as NetworkManager.pingReceived.
       case 'ping': {
+        this.tel.pingRx += 1;
         this.send({ type: 'pong', timestamp: m.timestamp });
         const rx = Date.now();
         this.pingRxAt.set(m.timestamp, rx);

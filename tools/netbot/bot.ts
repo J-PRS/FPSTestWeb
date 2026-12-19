@@ -7,8 +7,8 @@
 // exercise - a server-internal bot can never produce a reject.
 
 import { BotBrain, type BotEnemy, type BrainCtx } from '../../shared/botBrain.ts';
-import { MoveSim, ENERGY } from '../../shared/movement.ts';
-import { CLASS_STATS,HEAVY_ONLY_WEAPONS } from '../../shared/botClasses.ts';
+import { MoveSim, ENERGY, GRAVITY } from '../../shared/movement.ts';
+import { CLASS_STATS,HEAVY_ONLY_WEAPONS, classCapsule } from '../../shared/botClasses.ts';
 
 import { BOT_LOADOUTS, botClassForLoadout, pickBotWeapon, type BotLoadout } from '../../shared/botLoadouts.ts';
 import { aimSkillFor } from '../../shared/botSkill.ts';
@@ -18,6 +18,8 @@ import type { WeaponType } from '../../shared/weaponTable.ts';
 import type { ClientMessage, Vec3 } from '../../shared/protocol.ts';
 import { assignRole, roleObjective, WIRE_ROLES, type BotRole, type FlagSituation } from '../../shared/flagGoals.ts';
 import type { NetClient, RemoteEntry } from './netClient.ts';
+import { projStep, segCapsuleDist, type SimProjectile } from '../../shared/projSim.ts';
+import { hitRadiusAt } from '../../shared/combat.ts';
 import { encodePosition, encodeInputMove, encodePosClaim, WIRE_JUMP, WIRE_JETPACK } from '../../shared/wire.ts';
 
 const THINK_S = 0.3;
@@ -31,11 +33,15 @@ const SIM_HZ = 60;
 /** Client-side cruise speed - roughly a medium on skis. */
 const CRUISE = 32;
 
+type BotShell = SimProjectile & { shotId: string; weaponType: number; painted: Set<string> };
+type BotPaintClaim = { id: string; x: number; y: number; z: number; at: number; shot: string; sent: number; widMissed?: boolean };
+
 export class NetBot {
   private brain: BotBrain;
   private loadout = BOT_LOADOUTS[Math.floor(Math.random() * BOT_LOADOUTS.length)] ?? BOT_LOADOUTS[0]!;
   private get cls() { return botClassForLoadout(this.loadout); }
   private shotN = 0;
+  private readonly shotNonce = Math.random().toString(36).slice(2, 7);
   private readonly shotSeqs = new Map<number, number>();
   private thinkTimer: ReturnType<typeof setInterval> | null = null;
   private lastFireAt = 0;
@@ -395,7 +401,7 @@ export class NetBot {
       z: aim.z - nc.self.pos.z,
     };
     const dl = Math.hypot(dir.x, dir.y, dir.z) || 1;
-    const shotId = `${nc.id}-s${++this.shotN}`;
+    const shotId = `s${this.shotNonce}${(this.shotN += 1).toString(36)}`;
     const shotSeq = (this.shotSeqs.get(weaponType) ?? 0) + 1;
     this.shotSeqs.set(weaponType, shotSeq);
     // Claimless: one fire intent carries aim only - the server sims the
@@ -405,13 +411,34 @@ export class NetBot {
       type: 'shotFired', weaponType,
       dir: { x: dir.x / dl, y: dir.y / dl, z: dir.z / dl },
       pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
+      // Browser claims carry live owner velocity: omitting it makes the
+      // server spawn a different inherited arc than the client modeled.
+      vel: { x: nc.self.vel.x, y: nc.self.vel.y, z: nc.self.vel.z },
       shotId,
       fireAt: nc.serverNowMs(),
       shotSeq,
     } as ClientMessage);
     nc.tel.shots++;
+    // Browser-parity predicted shell: the harness does not render, but it
+    // still needs an independent local collision truth before exact paint
+    // evidence can mean anything. Burst fans stay unmodeled for now.
+    if ((w.burst ?? 1) === 1) {
+      const inh = w.inherit ?? 0.5;
+      this.shells.push({
+        pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
+        vel: {
+          x: (dir.x / dl) * w.speed + nc.self.vel.x * inh,
+          y: (dir.y / dl) * w.speed + nc.self.vel.y * inh,
+          z: (dir.z / dl) * w.speed + nc.self.vel.z * inh,
+        },
+        age: 0, shotId, weaponType, painted: new Set(),
+      });
+      if (this.shells.length > 32) {this.shells.shift();}
+    }
   }
 
+  private readonly shells: BotShell[] = [];
+  private readonly paintClaims: BotPaintClaim[] = [];
   private inSeq = 0;
   private sim: MoveSim | null = null;
   private wantMove = { yaw: 0, forward: 0, right: 0, jet: false, jump: false };
@@ -472,6 +499,65 @@ export class NetBot {
    *  keep its stale position AND stale momentum). */
   private wasDead = false;
 
+  private stepShells(dt: number): void {
+    const {nc} = this;
+    for (let si = this.shells.length - 1; si >= 0; si -= 1) {
+      const shell = this.shells[si]!;
+      const stats = WEAPONS[shell.weaponType];
+      if (!stats) {this.shells.splice(si, 1); continue;}
+      const from = projStep(shell, dt, stats.gravity ? GRAVITY : 0, { x: 0, y: 0, z: 0 });
+      let terrainHit = false;
+      if (nc.surface) {
+        for (let k = 1; k <= 4; k += 1) {
+          const t = k / 4;
+          const x = from.x + (shell.pos.x - from.x) * t;
+          const y = from.y + (shell.pos.y - from.y) * t;
+          const z = from.z + (shell.pos.z - from.z) * t;
+          if (y <= nc.surface.getHeight(x, z)) {terrainHit = true; break;}
+        }
+      }
+      if (terrainHit) {this.shells.splice(si, 1); continue;}
+      let spent = shell.age >= (stats.maxLifetime ?? 2);
+      for (const [victimId, victim] of nc.roster) {
+        // Harness-only paint population: exact evidence is meaningful on
+        // wire-client victims without turning server-native bot fights into
+        // an overpowered rescue harness.
+        if (!victimId.startsWith('nb') || victim.isDead || shell.painted.has(victimId)) {continue;}
+        if (nc.self.team && victim.team === nc.self.team) {continue;}
+        const cap = classCapsule(victim.cls);
+        const cy = victim.pos.y + cap.centerOff;
+        const dist = segCapsuleDist(from, shell.pos, victim.pos.x, cy - cap.half, cy + cap.half, victim.pos.z);
+        const reach = Math.max(stats.bodyRadius, hitRadiusAt(shell.weaponType, shell.age));
+        if (dist > reach + cap.radius) {continue;}
+        shell.painted.add(victimId);
+        this.nc.tel.paintPaints += 1;
+        this.paintClaims.push({ id: victimId, x: victim.pos.x, y: victim.pos.y, z: victim.pos.z, at: Date.now(), shot: shell.shotId, sent: 0 });
+        if (this.paintClaims.length > 32) {this.paintClaims.shift();}
+        if (stats.pierce !== true) {spent = true;}
+        break;
+      }
+      if (spent) {this.shells.splice(si, 1);}
+    }
+  }
+
+  private nextPaintClaim(): { row: BotPaintClaim; wid: number } | undefined {
+    const now = Date.now();
+    for (let i = this.paintClaims.length - 1; i >= 0; i -= 1) {
+      if (now - this.paintClaims[i]!.at >= 2500) {this.paintClaims.splice(i, 1);}
+    }
+    let best: BotPaintClaim | undefined;
+    let bestWid: number | undefined;
+    for (const row of this.paintClaims) {
+      const wid = this.nc.widOf(row.id);
+      if (wid === undefined) {
+        if (row.widMissed !== true) {row.widMissed = true; this.nc.tel.paintWidMiss += 1;}
+        continue;
+      }
+      if (best === undefined || row.sent < best.sent) {best = row; bestWid = wid;}
+    }
+    return best === undefined || bestWid === undefined ? undefined : { row: best, wid: bestWid };
+  }
+
   private stepSim(): void {
     const {nc} = this;
     if (nc.self.isDead) { this.wasDead = true; return; }
@@ -509,6 +595,7 @@ export class NetBot {
       bodies.push({ id, x: r.pos.x, y: r.pos.y, z: r.pos.z, h: st.eyeHeight, mass: st.mass, r: st.radius, vx: r.vel.x, vz: r.vel.z });
     }
     sim.update(dt);
+    this.stepShells(dt);
     nc.self.pos = { x: sim.state.pos.x, y: sim.state.pos.y, z: sim.state.pos.z };
     nc.self.vel = { x: sim.state.vel.x, y: sim.state.vel.y, z: sim.state.vel.z };
   }
@@ -530,6 +617,17 @@ export class NetBot {
     // position freezes at spawn while the wire records keep flowing.
     // Binary lanes (same frames the browser client sends) - ~4-5× less
     // upload than the JSON senders, which is what capped WAN fleets.
-    nc.sendBin(encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, { inputSeq: this.inSeq, input: move }), true);
+    const paint = this.nextPaintClaim();
+    let aim;
+    if (paint) {
+      const sn = nc.serverNowMs();
+      const pt = sn === undefined ? undefined : Math.round(sn - (Date.now() - paint.row.at));
+      aim = { wid: paint.wid, x: paint.row.x, y: paint.row.y, z: paint.row.z, d: 1, shot: paint.row.shot, viewLagMs: 0, ...(pt === undefined ? {} : { pt }) };
+      paint.row.sent += 1;
+      nc.tel.paintTx += 1;
+    }
+    const posFrame = encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, { inputSeq: this.inSeq, input: move, ...(aim === undefined ? {} : { aim }) });
+    nc.sendBin(posFrame, true);
+    if (aim !== undefined) {nc.sendReliableBin(posFrame);}
   }
 }
