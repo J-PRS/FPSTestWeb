@@ -60,6 +60,18 @@ describe('position aim tail: paint stamp', () => {
     expect(d?.aim?.d).toBe(1);
   });
 
+  it('carries exact shot attribution before clock sync through the 25B tail', () => {
+    const f = encodePosition(POS, ROT, VEL, 7, 40, {
+      inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 1, shot: 'sabczz' },
+    });
+    const d = decodePosition(f);
+    expect(d?.aim?.shot).toBe('sabczz');
+    expect(d?.aim?.pt).toBeUndefined();
+    expect(d?.aim?.d).toBe(1);
+    expect(d?.inputSeq).toBe(99);
+  });
+
   it('legacy 14/15B shapes still decode with no pt', () => {
     const legacy = encodePosition(POS, ROT, VEL, 7, 40, {
       inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },

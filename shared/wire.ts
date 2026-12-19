@@ -145,6 +145,10 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
     if (aim.d === 1) {aimLen = 15;}
     if (aim.pt !== undefined) {aimLen = 20;}
     if (aim.pt !== undefined && aim.shot !== undefined) {aimLen = 30;}
+    // Clock-bootstrap exact attribution: 25B = ghost14 + direct byte +
+    // 10B shot id. The size class is unowned by every legacy/paint combo,
+    // so exact identity survives even before the server clock exists.
+    if (aim.pt === undefined && aim.d === 1 && aim.shot !== undefined) {aimLen = 25;}
   }
   const buf = new ArrayBuffer(30 + (inputSeq === undefined ? 0 : 4) + (input === undefined ? 0 : 3) + aimLen);
   const d = new DataView(buf);
@@ -201,7 +205,15 @@ function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y:
     // wire epoch the shooter was looking at, so validation need not infer
     // render time from ping/jitter estimates.
     d.setUint8(((o += 1) - 1), Math.max(0, Math.min(255, Math.round((aim.viewLagMs ?? 0) / 4))));
-  } else if (aim.d === 1) { d.setUint8(((o += 1) - 1), 1); }
+  } else if (aim.d === 1) {
+    d.setUint8(((o += 1) - 1), 1);
+    if (aim.shot !== undefined) {
+      for (let i = 0; i < 10; i++) {
+        d.setUint8(o + i, i < aim.shot.length ? aim.shot.charCodeAt(i) & 0x7F : 0);
+      }
+      o += 10;
+    }
+  }
   return o;
 }
 
@@ -259,6 +271,8 @@ function posTailMid(tail: number): number {
   // The 30B attribution tail (paint + 10B shot id) owns 30/33/34/37
   // outright: no legacy aim/mid combo reaches past 27.
   if (midSized(tail - 30)) {return tail - 30;}
+  // The 25B bootstrap attribution tail owns 25/28/29/32 outright.
+  if (midSized(tail - 25)) {return tail - 25;}
   if (midSized(tail - 20)) {return tail - 20;}
   if (midSized(tail - 14)) {return tail - 14;}
   if (midSized(tail - 15)) {return tail - 15;}
@@ -267,30 +281,42 @@ function posTailMid(tail: number): number {
 
 /** The drawn-ghost tail at `o`: u16 wid + xyz floats, plus the direct
  *  verdict byte when the tail is the extended 15B shape. */
+function decodeTailShot(d: DataView, o: number): string | undefined {
+  let chars = '';
+  for (let i = 0; i < 10; i++) {
+    const c = d.getUint8(o + i);
+    if (c === 0) {break;}
+    chars += String.fromCharCode(c);
+  }
+  return chars.length > 0 ? chars : undefined;
+}
+
+function decodeBootstrapAim(d: DataView, o: number, base: { wid: number; x: number; y: number; z: number }): WirePosition['aim'] {
+  const shot = decodeTailShot(d, o + 15);
+  if (shot === undefined) {return undefined;}
+  return { ...base, ...(d.getUint8(o + 14) === 1 ? { d: 1 as const } : {}), shot };
+}
+
+function decodePaintAim(d: DataView, o: number, aimLen: number, base: { wid: number; x: number; y: number; z: number }): WirePosition['aim'] {
+  const db = d.getUint8(o + 14);
+  const pt = d.getUint32(o + 15, true);
+  const shot = aimLen === 30 ? decodeTailShot(d, o + 19) : undefined;
+  const viewLagMs = d.getUint8(o + (aimLen === 30 ? 29 : 19)) * 4;
+  const lag = viewLagMs > 0 ? { viewLagMs } : {};
+  const withPt = { ...base, ...(db === 1 ? { d: 1 as const } : {}), pt, ...lag };
+  return shot === undefined ? withPt : { ...withPt, shot };
+}
+
+/** The drawn-ghost tail at `o`: u16 wid + xyz floats, plus the direct
+ *  verdict byte when the tail is the extended 15B shape. */
 function decodeAimTail(d: DataView, o: number, aimLen: number): WirePosition['aim'] {
   const wid = d.getUint16(o, true);
   const ax = d.getFloat32(o + 2, true), ay = d.getFloat32(o + 6, true), az = d.getFloat32(o + 10, true);
   if (!Number.isFinite(ax + ay + az)) {return undefined;}
-  if (aimLen === 20 || aimLen === 30) {
-    const db = d.getUint8(o + 14);
-    const pt = d.getUint32(o + 15, true);
-    let shot: string | undefined;
-    if (aimLen === 30) {
-      let chars = '';
-      for (let i = 0; i < 10; i++) {
-        const c = d.getUint8(o + 19 + i);
-        if (c === 0) {break;}
-        chars += String.fromCharCode(c);
-      }
-      if (chars.length > 0) {shot = chars;}
-    }
-    const viewLagMs = d.getUint8(o + (aimLen === 30 ? 29 : 19)) * 4;
-    const lag = viewLagMs > 0 ? { viewLagMs } : {};
-    const base = db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 as const, pt, ...lag } : { wid, x: ax, y: ay, z: az, pt, ...lag };
-    return shot === undefined ? base : { ...base, shot };
-  }
-  const db = aimLen === 15 ? d.getUint8(o + 14) : 0;
-  return db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 } : { wid, x: ax, y: ay, z: az };
+  const base = { wid, x: ax, y: ay, z: az };
+  if (aimLen === 25) {return decodeBootstrapAim(d, o, base);}
+  if (aimLen === 20 || aimLen === 30) {return decodePaintAim(d, o, aimLen, base);}
+  return aimLen === 15 && d.getUint8(o + 14) === 1 ? { ...base, d: 1 } : base;
 }
 
 /** Optional tails in order: inputSeq(4) input(3) aim(14/15). aim is LAST,
@@ -314,7 +340,7 @@ function decodePosTail(d: DataView, tail: number, oIn: number, msg: WirePosition
     msg.input = undefined;
   }
   const aimLen = tail - mid;
-  msg.aim = aimLen === 14 || aimLen === 15 || aimLen === 20 || aimLen === 30 ? decodeAimTail(d, o, aimLen) : undefined;
+  msg.aim = aimLen === 14 || aimLen === 15 || aimLen === 20 || aimLen === 25 || aimLen === 30 ? decodeAimTail(d, o, aimLen) : undefined;
 }
 
 // ---- C→S inputMove (binary) ----
