@@ -83,6 +83,11 @@ const GRANDFATHERED: Record<string, number> = {
   // aggregates frame encoders) - pinned; still alarms at +15%.
   // Re-pinned at 1227 after the binary event family + evScratch ring.
   'shared/wire.ts': 1227,
+  // Crossed via the melee-flavor wire batch (perkUpdate melee field +
+  // the perk-pair extraction) - server wire.ts is the inbound validator/
+  // handler seam and legitimately aggregates intent validation the way
+  // shared/wire.ts aggregates encoders. Pinned; still alarms at +15%.
+  'server_bun/src/wire.ts': 905,
   // Breached via the gonne/basilisk builders - ballistic viewmodel
   // file legitimately aggregates gun constructors; next split goes to
   // weaponsGeoArchive. Pinned; still alarms at +15%. Re-pinned at 1084
