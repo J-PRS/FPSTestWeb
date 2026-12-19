@@ -55,10 +55,16 @@ featherjets/overcharge kit belt alts (`shared/botLoadouts.ts`), and
   grant the same tick.
 
 `BotArsenal.throwBelt` aims smoke at `smokeAim` - a point ~6m ahead along
-the bot's velocity (or facing when nearly still) - instead of the hunt
-position, so the cloud always lands inside the bot's own 10m cloak radius.
-The ServerBots charge gate reads `beltThrowCost(beltWt)` so smoke's 2-charge
-cost is honored.
+the bot's velocity (or facing when nearly still). `lobAt` then picks
+`smokeDir` instead of the hunt lob: the flat-ground pitch solve overshoots
+a 6m self-aim ~3x (muzzle sits ~2.4m over the dirt, so the shell lands
+15-20m out, outside the cloak radius), so smoke dives steeply and tags
+terrain a few meters ahead. Zero-payload throws also skip the
+`selfBlastBlocked` march in `lobVetoed` - smoke can't self-frag, and its
+10m radius always tripped the veto on a self-aimed pop. A successful belt
+throw stamps `lastFireSim`/`smokeUntil` like the human fire claim, so a
+cloaked bot can't keep lobbing under the grant. The ServerBots charge
+gate reads `beltThrowCost(beltWt)` so smoke's 2-charge cost is honored.
 
 ## Verified
 
@@ -66,6 +72,10 @@ cost is honored.
   matching the energy cloak), enemies lose the player, firing breaks it.
 - `E2E_GPU=1 bun _tools/e2e/_smoketp.ts` captures third-person frames for
   smoke vs energy cloak from the same spot.
+- Sim: `tests/scenarios/smokeBomb.test.ts` bot case - a smoke-belt bot's
+  `throwBelt` dives, pops inside its own 10m radius, `smokeUntil` +
+  `cloakHiddenOf` go true for it and a nearby ally, and a later grenade
+  lob clears the grant.
 
 ## Known gaps
 
