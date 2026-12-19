@@ -24,6 +24,10 @@ const THINK_S = 0.3;
 // Match a moving browser client's wire cadence: 10Hz made the harness
 // itself visibly choppy even when replication was healthy.
 const POS_HZ = 20;
+// Browser prediction is render-rate, not uplink-rate. Keep the local
+// movement mirror at 60Hz while positions still go out at the real 20Hz
+// wire cadence, or the harness manufactures meters of muzzle divergence.
+const SIM_HZ = 60;
 /** Client-side cruise speed - roughly a medium on skis. */
 const CRUISE = 32;
 
@@ -36,6 +40,7 @@ export class NetBot {
   private thinkTimer: ReturnType<typeof setInterval> | null = null;
   private lastFireAt = 0;
   private posTimer: ReturnType<typeof setInterval> | null = null;
+  private simTimer: ReturnType<typeof setInterval> | null = null;
   private hopTimer: ReturnType<typeof setInterval> | null = null;
   private dropTimer: ReturnType<typeof setInterval> | null = null;
   /** Fire silence during the last stretch before a room hop - jittered
@@ -87,10 +92,11 @@ export class NetBot {
   start(): void {
     this.thinkTimer = setInterval(() => this.think(), THINK_S * 1000);
     this.posTimer = setInterval(() => this.sendPos(), 1000 / POS_HZ);
+    this.simTimer = setInterval(() => this.stepSim(), 1000 / SIM_HZ);
   }
 
   stop(): void {
-    for (const t of [this.thinkTimer, this.posTimer, this.hopTimer, this.dropTimer]) {
+    for (const t of [this.thinkTimer, this.posTimer, this.simTimer, this.hopTimer, this.dropTimer]) {
       if (t) {clearInterval(t);}
     }
   }
@@ -466,46 +472,52 @@ export class NetBot {
    *  keep its stale position AND stale momentum). */
   private wasDead = false;
 
+  private stepSim(): void {
+    const {nc} = this;
+    if (nc.self.isDead) { this.wasDead = true; return; }
+    const sim = this.ensureSim();
+    if (!sim) {return;}
+    // A server-side snap (respawn, correction, room-hop gameState) is
+    // the truth - reseat the local sim on it instead of gliding over.
+    const ddx = nc.self.pos.x - sim.state.pos.x;
+    const ddy = nc.self.pos.y - sim.state.pos.y;
+    const ddz = nc.self.pos.z - sim.state.pos.z;
+    if (this.wasDead || ddx * ddx + ddy * ddy + ddz * ddz > 20 * 20) {
+      sim.setState({ pos: { ...nc.self.pos }, vel: { ...nc.self.vel }, yaw: this.wantMove.yaw, pitch: 0, onGround: true });
+    }
+    this.wasDead = false;
+    // Mouse-speed turn toward targetYaw - an instant snap per think
+    // is the dead giveaway the sheep meter was built to catch.
+    const dt = 1 / SIM_HZ;
+    const TURN = 6.5 * dt;
+    let dy = this.targetYaw - this.wantMove.yaw;
+    dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
+    this.wantMove.yaw += Math.abs(dy) < TURN ? dy : Math.sign(dy) * TURN;
+    sim.state.yaw = this.wantMove.yaw;
+    this.jetting = this.wantMove.jet && this.energy > 0;
+    this.energy = Math.max(0, Math.min(ENERGY.max,
+      this.energy + (this.jetting ? -ENERGY.jetDrain : ENERGY.jetCharge) * dt));
+    const skiHeld = !this.forceTarget;
+    sim.setInput({ forward: this.wantMove.forward, right: this.wantMove.right, jumpHeld: this.wantMove.jump, skiHeld, jetHeld: this.jetting });
+    // Body contact: the server shadow resolves every live roster body,
+    // so the local mirror sees the same shoves or it reads divergence.
+    const {bodies} = sim;
+    bodies.length = 0;
+    for (const [id, r] of nc.roster) {
+      if (r.isDead) {continue;}
+      const st = CLASS_STATS[r.cls as keyof typeof CLASS_STATS] ?? CLASS_STATS.medium;
+      bodies.push({ id, x: r.pos.x, y: r.pos.y, z: r.pos.z, h: st.eyeHeight, mass: st.mass, r: st.radius, vx: r.vel.x, vz: r.vel.z });
+    }
+    sim.update(dt);
+    nc.self.pos = { x: sim.state.pos.x, y: sim.state.pos.y, z: sim.state.pos.z };
+    nc.self.vel = { x: sim.state.vel.x, y: sim.state.vel.y, z: sim.state.vel.z };
+  }
+
   private sendPos(): void {
     const {nc} = this;
     nc.pollTickStarvation();
     if (nc.self.isDead) { this.wasDead = true; return; }
     const sim = this.ensureSim();
-    if (sim) {
-      // A server-side snap (respawn, correction, room-hop gameState) is
-      // the truth - reseat the local sim on it instead of gliding over.
-      const ddx = nc.self.pos.x - sim.state.pos.x;
-      const ddy = nc.self.pos.y - sim.state.pos.y;
-      const ddz = nc.self.pos.z - sim.state.pos.z;
-      if (this.wasDead || ddx * ddx + ddy * ddy + ddz * ddz > 20 * 20) {
-        sim.setState({ pos: { ...nc.self.pos }, vel: { ...nc.self.vel }, yaw: this.wantMove.yaw, pitch: 0, onGround: true });
-      }
-      this.wasDead = false;
-      // Mouse-speed turn toward targetYaw - an instant snap per think
-      // is the dead giveaway the sheep meter was built to catch.
-      const TURN = 6.5 / POS_HZ;
-      let dy = this.targetYaw - this.wantMove.yaw;
-      dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
-      this.wantMove.yaw += Math.abs(dy) < TURN ? dy : Math.sign(dy) * TURN;
-      sim.state.yaw = this.wantMove.yaw;
-      this.jetting = this.wantMove.jet && this.energy > 0;
-      this.energy = Math.max(0, Math.min(ENERGY.max,
-        this.energy + (this.jetting ? -ENERGY.jetDrain : ENERGY.jetCharge) * (1 / POS_HZ)));
-      const skiHeld = !this.forceTarget;
-      sim.setInput({ forward: this.wantMove.forward, right: this.wantMove.right, jumpHeld: this.wantMove.jump, skiHeld, jetHeld: this.jetting });
-      // Body contact: the server shadow resolves every live roster body,
-      // so the local mirror sees the same shoves or it reads divergence.
-      const {bodies} = sim;
-      bodies.length = 0;
-      for (const [id, r] of nc.roster) {
-        if (r.isDead) {continue;}
-        const st = CLASS_STATS[r.cls as keyof typeof CLASS_STATS] ?? CLASS_STATS.medium;
-        bodies.push({ id, x: r.pos.x, y: r.pos.y, z: r.pos.z, h: st.eyeHeight, mass: st.mass, r: st.radius, vx: r.vel.x, vz: r.vel.z });
-      }
-      sim.update(1 / POS_HZ);
-      nc.self.pos = { x: sim.state.pos.x, y: sim.state.pos.y, z: sim.state.pos.z };
-      nc.self.vel = { x: sim.state.vel.x, y: sim.state.vel.y, z: sim.state.vel.z };
-    }
     const yaw = sim ? sim.state.yaw : Math.atan2(nc.self.vel.x, nc.self.vel.z);
     this.inSeq++;
     const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: this.forceTarget ? 0 : 1, jet: this.jetting ? 1 : 0 };
