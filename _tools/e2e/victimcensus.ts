@@ -44,7 +44,7 @@ async function waitStep(label: string, expr: string, timeoutMs: number): Promise
 
 try {
   try {
-    await waitStep('connected', `t.networkManager && t.networkManager.isConnected()`, 30000);
+    await waitStep('connected', `t.networkManager && t.networkManager.isConnected()`, 60000); // cold isolated dep-optimize can legitimately eat the old 30s before gameplay even starts
     await waitStep('botpilot', `window.__botpilot`, 15000); // otherwise rows=0 is harness silence, not a clean hitreg census
     await waitStep('remote victim population', `t.world.remotePlayers.entities.size >= 1`, 30000);
   } catch (e) {
@@ -72,7 +72,7 @@ try {
       return { hp: t.player.health, dead: t.player.isDead, wireHits, hitTail, onHit: typeof t.networkManager.onPlayerHit };
     })())`,
   );
-  let rows: { d: number; shooter: string; wt?: number; sa?: number; sm?: boolean; ep?: boolean; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; judgeable?: boolean; sx?: number; bx?: number }[] = [];
+  let rows: { d: number; shooter: string; wt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; judgeable?: boolean; sx?: number; bx?: number }[] = [];
   let importErr = '';
   try {
     // .ts is the module key Vite actually serves internally; importing the
@@ -95,8 +95,9 @@ try {
   type Counts = { judgeable: number; shellWithin: number; shellExcess: number; blastWithin: number; blastExcess: number; noshell: number };
   const blankCounts = (): Counts => ({ judgeable: 0, shellWithin: 0, shellExcess: 0, blastWithin: 0, blastExcess: 0, noshell: 0 });
   const lanes = { self: blankCounts(), remote: blankCounts(), unknown: blankCounts() };
-  let artifacts = 0, stalled = 0, visualOvershoot = 0;
+  let artifacts = 0, stalled = 0, visualOvershoot = 0, exactEpoch = 0;
   for (const r of rows) {
+    if (r.eh === true) {exactEpoch += 1;}
     if (r.judgeable !== true) {
       artifacts += 1;
       if (r.q === true) {stalled += 1;}
@@ -116,9 +117,9 @@ try {
     }
   }
   const self = lanes.self;
-  console.log(`  census(self-victim): judgeable=${self.judgeable} shellWithinBudget=${self.shellWithin} shellExcessGt2m=${self.shellExcess} blastWithinBudget=${self.blastWithin} blastExcessGt2m=${self.blastExcess} noshell=${self.noshell} | remote-victim n=${lanes.remote.judgeable} shellExcess=${lanes.remote.shellExcess} blastExcess=${lanes.remote.blastExcess} noshell=${lanes.remote.noshell} | artifacts=${artifacts} stalled=${stalled} visualOvershoot=${visualOvershoot} of ${rows.length}`);
+  console.log(`  census(self-victim): judgeable=${self.judgeable} shellWithinBudget=${self.shellWithin} shellExcessGt2m=${self.shellExcess} blastWithinBudget=${self.blastWithin} blastExcessGt2m=${self.blastExcess} noshell=${self.noshell} | remote-victim n=${lanes.remote.judgeable} shellExcess=${lanes.remote.shellExcess} blastExcess=${lanes.remote.blastExcess} noshell=${lanes.remote.noshell} | exactEpoch=${exactEpoch} artifacts=${artifacts} stalled=${stalled} visualOvershoot=${visualOvershoot} of ${rows.length}`);
   for (const w of warns.slice(0, 12)) {console.log(`    warn: ${w}`);}
-  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, self, remote: lanes.remote, unknown: lanes.unknown, artifacts, stalled, visualOvershoot, warns: warns.length, tickSeq: seq })}`);
+  console.log(`VICTIMCENSUS ${JSON.stringify({ rows: rows.length, self, remote: lanes.remote, unknown: lanes.unknown, exactEpoch, artifacts, stalled, visualOvershoot, warns: warns.length, tickSeq: seq })}`);
   // Raw rows carry the exact/blast distances and the radius+rewind-adjusted
   // excess values; sx/bx are the conviction numbers, not the raw meters.
   console.log(`VHROWS ${JSON.stringify(rows)}`);

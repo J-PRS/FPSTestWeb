@@ -247,6 +247,8 @@ describe('RoomProjectiles', () => {
     expect(gone[0]!.position.x).toBeLessThan(21); // old end-of-step truth landed near x=24
     expect(gone[0]!.position.x).toBeGreaterThan(17);
     expect(gone[0]!.age).toBeLessThan(0.14);
+    expect(gone[0]!.contactT).toBeGreaterThan(0.2);
+    expect(gone[0]!.contactT).toBeLessThan(0.7);
   });
 
   it('a slow-moving player closing in still gets hit', () => {

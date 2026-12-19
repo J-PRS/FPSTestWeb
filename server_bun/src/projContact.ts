@@ -470,6 +470,7 @@ function bodySweep(cx: Sweep): boolean {
       z: from.z + (p.pos.z - from.z) * hitT,
     };
     proj.contactAge = p.age - cx.dt * (1 - hitT);
+    proj.contactT = hitT;
     if (stats.stick) { r.attach(proj, at, pid, { x: gx, y: gy, z: gz }); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
@@ -877,6 +878,10 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     return bodySweep({r, proj, stats, from, reach, dt, owner, ffExtraBackMs}) || creatureSweep(r, proj, stats, from, reach, owner);
   }
 
+  function bounceCountExhausted(stats: ReturnType<typeof getWeaponStats>, bounces: number): boolean {
+    return stats.maxBounces !== undefined && bounces > stats.maxBounces;
+  }
+
   /** Dirt contact: fuse bombs skip off the surface (bounce/lodge/cook-off
    *  bookkeeping lives here); everything else sticks, plants, or pops. */
   function terrainContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
@@ -893,7 +898,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
       // Same contract the client's canBounce reads: an armed shell
       // pops on dirt - only the pre-arm arc skips off the surface.
       proj.bounces = (proj.bounces ?? 0) + 1;
-      if (stats.maxBounces !== undefined && proj.bounces > stats.maxBounces) {
+      if (bounceCountExhausted(stats, proj.bounces)) {
         r.detonate(proj, hit); return true;
       }
       // Lodge: first dirt contact plants the shell via the glue-bomb
@@ -931,7 +936,9 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // contactAge: the wire age is post-step p.age; the swept contact
     // is dt*(1-t) older in flight - stamp it or replicas read the
     // contact ~speed*dt further along the arc than it is.
-    proj.contactAge = p.age - dt * (1 - segPointT(from, p.pos, hit));
+    const terrainT = segPointT(from, p.pos, hit);
+    proj.contactAge = p.age - dt * (1 - terrainT);
+    proj.contactT = terrainT;
     if (stats.stick) { r.attach(proj, hit); return true; }
     // Tipped shells never plant: the impact nade on the bodkin is
     // contact-fused - ANY touch is the pop, a whiffed arrow burying
@@ -948,7 +955,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     const dyn = r.room.deployables?.hullCols;
     const dh = dyn?.length ? segSolidHit(from, p.pos, dyn, undefined, proj.ownerTeam) : null;
     const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
-    if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
+    if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); proj.contactT = hit.t; if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
     return shieldContact(r, proj, stats, from, dt);
   }
 
@@ -965,6 +972,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
       z: from.z + (p.pos.z - from.z) * st,
     };
     proj.contactAge = p.age - dt * (1 - st);
+    proj.contactT = st;
     if (stats.stick) { r.attach(proj, at); return true; }
     r.detonate(proj, at);
     return true;

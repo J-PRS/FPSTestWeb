@@ -134,6 +134,14 @@ describe('wire-id event/gameState race', (): void => {
     expect(destroyed).toHaveLength(2);
   });
 
+  it('carries swept terminal contact fractions through the gone callback', (): void => {
+    const { wire, destroyed } = makeWire();
+    wire.binary(encodeProjGone({ projId: 11, age: 0.2, position: { x: 1, y: 2, z: 3 }, shotId: 'shot1', hit: true, contactT: 0.375 }));
+    expect(destroyed).toHaveLength(1);
+    expect(destroyed[0]?.[6]).toBe(true);
+    expect(destroyed[0]?.[7]).toBeCloseTo(0.375);
+  });
+
 });
 
 describe('wire lifecycle ordering', (): void => {

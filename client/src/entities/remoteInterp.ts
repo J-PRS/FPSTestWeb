@@ -165,6 +165,8 @@ export class RemoteInterp {
   get wirePingMs(): number { return this.ping; }
   /** Buffered truth at a server-time epoch - history, not projection. */
   sampleGhostAt(t: number, out: THREE.Vector3): boolean { return this.net.sampleAt(t, out); }
+  /** Snapshot-bracket width at that epoch; undefined outside covered truth. */
+  ghostSpanAt(t: number): number | undefined { return this.net.spanAt(t); }
   /** Buffer starved → extrapolation cap hit: each underrun is a visible
    *  freeze/dead-reckon episode. extCapMs is total severity. */
   get underruns(): number { return this.net.underruns; }

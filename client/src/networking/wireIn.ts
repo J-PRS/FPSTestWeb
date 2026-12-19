@@ -36,6 +36,9 @@ type PlayerHitCallback = NonNullable<NetworkManager['onPlayerHit']>;
 // NetworkManager's legacy callback type is being edited in another lane,
 // so this seam widens locally instead of colliding with that file.
 type PlayerHitWithEpoch = (...args: [...Parameters<PlayerHitCallback>, serverMs?: number, hitLane?: string]) => void;
+type ProjectileDestroyedCallback = NonNullable<NetworkManager['onProjectileDestroyed']>;
+// contactT rides terminal shell truth; same legacy-callback seam as hit epochs.
+type ProjectileDestroyedWithContact = (...args: [...Parameters<ProjectileDestroyedCallback>, contactT?: number]) => void;
 /** Ghost-delta tail stats - see handlePlayerHit. window-exposed for diagDump. */
 const gdStats = { n: 0, sum: 0, max: 0, over2: 0, over4: 0 };
 // window guard: net-layer unit tests import this module in a DOM-less bun
@@ -519,7 +522,7 @@ this.handlerThrows += 1;
     const g = decodeProjGone(data);
     if (g && this.projGoneDupe(g)) {return;}
     if (g) {
-      try { this.h.onProjectileDestroyed?.(`sp-${g.projId}`, g.shotId, g.position, g.age, g.fizzle, g.planted, g.hit); }
+      try { (this.h.onProjectileDestroyed as ProjectileDestroyedWithContact | null)?.(`sp-${g.projId}`, g.shotId, g.position, g.age, g.fizzle, g.planted, g.hit, g.contactT); }
       catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for projGone: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);}
     }
   }
@@ -666,7 +669,7 @@ this.handlerThrows += 1;
     jetpack: (data): void | undefined => this.h.onPlayerJetpack?.(data.playerId, data.position),
     projectileCreated: (data): void | undefined => this.h.onProjectileCreated?.(data.projectileId, data.ownerId, data.position, data.velocity, data.weaponType, data.shotId, data.pellet, data.age, data.t, data.variant, data.bloomSeq),
     playerShot: (data): void | undefined => this.h.onPlayerShot?.(data.id, data.weaponType, data.pos, data.dir),
-    projectileDestroyed: (data): void | undefined => this.h.onProjectileDestroyed?.(data.projectileId, data.shotId, data.position ?? undefined, data.age ?? undefined, data.fizzle === true, data.planted === true, data.hit === true),
+    projectileDestroyed: (data): void | undefined => (this.h.onProjectileDestroyed as ProjectileDestroyedWithContact | null)?.(data.projectileId, data.shotId, data.position ?? undefined, data.age ?? undefined, data.fizzle === true, data.planted === true, data.hit === true, (data as { contactT?: number }).contactT),
     snapshot: (data): void | undefined => this.h.onSnapshot?.(data.players || [], data.timestamp || Date.now()),
     stateHash: (data): void | undefined => this.h.onStateHash?.(data),
     correction: (data): void => this.h.handleCorrection(data),

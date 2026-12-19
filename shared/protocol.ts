@@ -461,8 +461,10 @@ export type ServerMessage =
   /** Uniform claim verdict - one ack per claim that carried claimSeq.
    *  `reason` is the server's drop cause when ok=false. The client's
    *  pending-claim ledger classifies the rest (transport-lost,
-   *  unconfirmed) instead of guessing. */
-  | { type: 'claimAck'; kind: string; seq: number; ok: boolean; reason?: string }
+   *  unconfirmed) instead of guessing. `eid` on a deploy accept is the
+   *  minted entity id - the planter's ack rides the verdict itself, so a
+   *  lost deploySpawn broadcast can't strand the local plant visual. */
+  | { type: 'claimAck'; kind: string; seq: number; ok: boolean; reason?: string; eid?: number }
   // Relayed declared-teleport - observers snap instead of interpolating
   // across the gap (interp across 50m reads as a rocket-flight glitch)
   | { type: 'teleport'; playerId: string; position: Vec3; velocity: Vec3; reseatMs?: number }

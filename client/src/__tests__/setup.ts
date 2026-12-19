@@ -50,7 +50,7 @@ if (typeof globalThis.document === 'undefined') {
     // Test seam - every element the stub makes, so tests can find module-
     // cached nodes (shotFeed's stack) that never reach document.body.
     _all: [] as unknown[],
-    createElement: (): Record<string, unknown> & { children: unknown[]; } => {
+    createElement: (_tag?: string): Record<string, unknown> & { children: unknown[]; } => {
       const el: Record<string, unknown> & { children: unknown[] } = {
         style: {},
         // Canvas 2d is drawn into, never read back - a bare ctx suffices
@@ -80,6 +80,10 @@ if (typeof globalThis.document === 'undefined') {
         height: 0,
         _parent: null as { children: unknown[] } | null,
         addEventListener: (): void => { return; },
+        removeEventListener: (): void => { return; },
+        src: '',
+        crossOrigin: '',
+        fetchPriority: '',
         append(...nodes: unknown[]): void { for (const n of nodes) { el.children.push(n); if (n && typeof n === 'object') {(n as Record<string, unknown>)._parent = el;} } },
         prepend(n: unknown): void { el.children.unshift(n); (n as Record<string, unknown>)._parent = el; },
         appendChild(n: unknown): unknown { el.children.push(n); (n as Record<string, unknown>)._parent = el; return n; },
@@ -91,6 +95,14 @@ if (typeof globalThis.document === 'undefined') {
       (globalThis.document as unknown as { _all: unknown[] })._all.push(el);
       return el;
     },
+    createElementNS: (): Record<string, unknown> & { children: unknown[] } => ({
+      children: [],
+      addEventListener: (): void => { return; },
+      removeEventListener: (): void => { return; },
+      src: '',
+      crossOrigin: '',
+      fetchPriority: '',
+    }),
     createTextNode: (s: string): { textContent: string; } => ({ textContent: s }),
     body: { append: (): void => { return; }, appendChild: (): void => { return; }, removeChild: (): void => { return; } },
     hidden: false,

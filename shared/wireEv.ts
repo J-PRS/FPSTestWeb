@@ -367,13 +367,26 @@ export interface WireProjGone {
    *  cause byte. Diagnostics only: lets trajDiv split server-truth
    *  body contacts from world contacts honestly. */
   hit?: boolean;
+  /** Swept contact fraction inside the server integration step (0=start,
+   *  1=end). Terminal truth is otherwise only tick-boundary truth: victim
+   *  forensics cannot reconstruct the exact hit epoch from a corpse that
+   *  names where but not when contact happened. Positional trailing slots
+   *  mean a contactT frame also carries the cause/flags bytes. */
+  contactT?: number;
+}
+
+function projGoneTailPlan(g: WireProjGone): { cause: number; needCause: boolean; needFlags: boolean; len: number } {
+  let cause = 0;
+  if (g.fizzle) {cause = 1;} else if (g.planted) {cause = 2;}
+  const needCause = cause !== 0 || g.hit !== undefined || g.contactT !== undefined;
+  const needFlags = g.hit !== undefined || g.contactT !== undefined;
+  return { cause, needCause, needFlags, len: (needCause ? 1 : 0) + (needFlags ? 1 : 0) + (g.contactT === undefined ? 0 : 4) };
 }
 
 export function encodeProjGone(g: WireProjGone): Uint8Array {
   const sid = g.shotId === undefined ? null : ENC.encode(g.shotId);
-  let cause = 0;
-  if (g.fizzle) {cause = 1;} else if (g.planted) {cause = 2;}
-  const len = 22 + (sid ? 1 + sid.length : 0) + (cause || g.hit ? 1 : 0) + (g.hit ? 1 : 0);
+  const tail = projGoneTailPlan(g);
+  const len = 22 + (sid ? 1 + sid.length : 0) + tail.len;
   const { u8, dv } = evScratch(len);
   const b = u8.byteOffset;
   let o = 0;
@@ -382,9 +395,20 @@ export function encodeProjGone(g: WireProjGone): Uint8Array {
   dv.setFloat32(b + o, g.age, true); o += 4;
   dv.setFloat32(b + o, g.position.x, true); dv.setFloat32(b + o + 4, g.position.y, true); dv.setFloat32(b + o + 8, g.position.z, true); o += 12;
   if (sid) { u8[o] = sid.length; o += 1; u8.set(sid, o); o += sid.length; }
-  if (cause || g.hit) { u8[o] = cause; o += 1; }
-  if (g.hit) { u8[o] = 1; }
+  if (tail.needCause) { u8[o] = tail.cause; o += 1; }
+  if (tail.needFlags) { u8[o] = g.hit ? 1 : 0; o += 1; }
+  if (g.contactT !== undefined) {dv.setFloat32(b + o, g.contactT, true);}
   return u8.subarray(0, len);
+}
+
+function decodeProjGoneTail(d: DataView, u8: Uint8Array, start: number): { fizzle: boolean; planted: boolean; hit: true | undefined; contactT: number | undefined } {
+  let o = start;
+  const cause = o < u8.length ? d.getUint8(o) : 0; if (o < u8.length) {o += 1;}
+  const flags = o < u8.length ? d.getUint8(o) : 0; if (o < u8.length) {o += 1;}
+  let contactT: number | undefined;
+  if (o + 4 <= u8.length) {contactT = d.getFloat32(o, true);}
+  if (contactT !== undefined && (!Number.isFinite(contactT) || contactT < 0 || contactT > 1)) {contactT = undefined;}
+  return { fizzle: cause === 1, planted: cause === 2, hit: (flags & 1) !== 0 || undefined, contactT };
 }
 
 export function decodeProjGone(u8: Uint8Array): WireProjGone | null {
@@ -401,9 +425,7 @@ export function decodeProjGone(u8: Uint8Array): WireProjGone | null {
     shotId = DEC.decode(u8.subarray(o, o + n)); o += n;
   }
   if (!Number.isFinite(age) || !Number.isFinite(position.x + position.y + position.z)) {return null;}
-  const cause = o < u8.length ? d.getUint8(o) : 0; if (o < u8.length) {o += 1;}
-  const flags = o < u8.length ? d.getUint8(o) : 0;
-  return { projId, age, position, shotId, fizzle: cause === 1, planted: cause === 2, hit: (flags & 1) !== 0 || undefined };
+  return { projId, age, position, shotId, ...decodeProjGoneTail(d, u8, o) };
 }
 
 export interface WireProjBounce {

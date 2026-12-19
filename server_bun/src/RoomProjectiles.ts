@@ -91,6 +91,10 @@ export interface LiveProj {
    *  (~speed x dt) behind where same-age replicas project. Set by the
    *  contact sweep when the segment fraction is known. */
   contactAge?: number;
+  /** Swept contact fraction inside the integration step that produced
+   *  contactAge. The terminal edge carries it so victim reconstruction
+   *  can sample the exact intra-tick hit epoch instead of the tick end. */
+  contactT?: number;
   /** Owner's team at spawn - team-filtered solids (shield gates) let the
    *  shell through when it matches. undefined = teamless/owner gone. */
   ownerTeam?: string;
@@ -599,10 +603,10 @@ export class RoomProjectiles {
     const bin = this.room.connections;
     const n = proj.id.startsWith('sp-') ? Number(proj.id.slice(3)) : Number.NaN;
     if (bin && Number.isFinite(n)) {
-      bin.broadcastBinaryReliable(encodeProjGone({ projId: n, age: ageAt, position: at, shotId: proj.pull, fizzle, planted, hit }));
+      bin.broadcastBinaryReliable(encodeProjGone({ projId: n, age: ageAt, position: at, shotId: proj.pull, fizzle, planted, hit, contactT: proj.contactT }));
       return;
     }
-    this.room.broadcast(verbPayload(WORLD_MODEL.projectile!, 'gone', 'projectileId', proj.id, { position: at, shotId: proj.pull, age: ageAt, fizzle: fizzle || undefined, planted: planted || undefined, hit: hit || undefined }) as ServerMessage);
+    this.room.broadcast(verbPayload(WORLD_MODEL.projectile!, 'gone', 'projectileId', proj.id, { position: at, shotId: proj.pull, age: ageAt, fizzle: fizzle || undefined, planted: planted || undefined, hit: hit || undefined, contactT: proj.contactT }) as ServerMessage);
   }
 
   /** Planted spear corpses (stats.plants): the terrain/wall contact
@@ -893,6 +897,7 @@ export class RoomProjectiles {
     // (~0.1-0.3s) instead of its pop (~attach+3s) and every replica
     // reads a garbage epoch: the wt18 traj-epoch class.
     proj.contactAge = undefined;
+    proj.contactT = undefined;
     // Victim-riding sticks must reach the wire: the ride is terminal and
     // the victim keeps moving, so a replica that missed the contact (or
     // glued at its own stale-capsule point) diverges without bound until

@@ -87,6 +87,17 @@ describe('SnapshotBuffer', (): void => {
     expect(buf.arrivalInterval).toBeLessThan(100);
   });
 
+  it('spanAt names covered bracket width and refuses extrapolated epochs', (): void => {
+    const buf = new SnapshotBuffer();
+    buf.push(1000, {x:0,y:0,z:0}, {yaw:0,pitch:0}, {x:1,y:0,z:0});
+    buf.push(1050, {x:1,y:0,z:0}, {yaw:0,pitch:0}, {x:1,y:0,z:0});
+    buf.push(1150, {x:2,y:0,z:0}, {yaw:0,pitch:0}, {x:1,y:0,z:0});
+    expect(buf.spanAt(1025)).toBe(50);
+    expect(buf.spanAt(1100)).toBe(100);
+    expect(buf.spanAt(999)).toBeUndefined();
+    expect(buf.spanAt(1151)).toBeUndefined();
+  });
+
 });
 
 describe('SnapshotBuffer - extrapolation bounds', (): void => {

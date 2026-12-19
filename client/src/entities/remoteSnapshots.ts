@@ -346,6 +346,19 @@ export class SnapshotBuffer {
     return this.latestArrive > 0 ? Date.now() - this.latestArrive : -1;
   }
 
+  /** Width of the snapshot bracket containing server-time `t`, undefined
+   *  when the buffer cannot straddle it at all. Hit-epoch proof needs this
+   *  distinction: sampleAt intentionally extrapolates/clamps for gameplay,
+   *  but forensic rows may only measure covered wire truth. */
+  spanAt(t: number): number | undefined {
+    const snaps = this.snapshots;
+    if (!Number.isFinite(t) || snaps.length < 2 || t < snaps[0]!.t || t > snaps[snaps.length - 1]!.t) {return undefined;}
+    let i = snaps.length - 2;
+    while (i >= 0 && snaps[i]!.t > t) {i -= 1;}
+    if (i < 0) {return undefined;}
+    return snaps[i + 1]!.t - snaps[i]!.t;
+  }
+
   /** Epoch query - the buffered truth at server-time `t`, linear between
    *  the straddling snapshots, bounded extrapolation off the newest.
    *  Unlike sample(): no render clock, no slewing - a pure history read

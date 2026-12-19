@@ -118,7 +118,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
     ballHit: (pid, id, dmg) => room.ballSim.handleHit(pid, id, dmg),
     crawlerHit: (pid, id, dmg) => room.creatureSim.handleHit(pid, id, dmg),
     repairTarget: (pid, muz, dir, range): number | null => room.deployables.repairTarget(pid, muz, dir, range),
-    onDeploy: (pid, kind, pos, vel): string | true => room.deployGate(pid, kind, pos, vel),
+    onDeploy: (pid, kind, pos, vel): string | true | number => room.deployGate(pid, kind, pos, vel),
     onRepair: (pid, targetId): string | true => room.deployables.repair(pid, targetId),
     deployables: () => room.deployables.snapshot(),
     influence: room.influence,
@@ -199,6 +199,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
     // shield's edge can't splash victims inside it.
     shieldBlocked: (from, to, shooterId): boolean =>
       room.deployables.shieldedPoint(to, shooterId, from),
+    waterDomes: () => room.deployables.waterDomes(),
     // Instant-skill claim: the client already spent the energy locally  -
     // mirror the same ante on the shadow or the tank drifts 50 apart.
     onSkillUse: (pid, skill): true | "gone" => {

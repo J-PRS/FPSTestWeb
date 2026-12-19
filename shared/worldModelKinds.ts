@@ -424,6 +424,9 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // stale capsules, so trajDiv on hits measures target lag, not arc
       // error. Lets the probe split the populations honestly.
       { name: 'hit', wire: 'bool', channel: 'edge', absent: null },
+      // Swept contact fraction inside the integration step - victim
+      // forensics reconstruct the exact hit epoch instead of tick-end.
+      { name: 'contactT', wire: 'num', channel: 'edge', absent: null },
     ],
     // Belt-sticky combo: `projectileId` is the RIDER glued dead-center
     // onto `host` - replicas parent to the host's path the same tick.

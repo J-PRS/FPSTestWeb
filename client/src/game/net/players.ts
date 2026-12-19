@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { REMOTE_PLAYER_FIXED_DT, DEBUG_LOG_SAMPLE_RATE } from '../../core/config.js';
 import * as sfx from '../../core/sfx.js';
 import { classCapsule, type ArmorClass } from '../../../../shared/botClasses.js';
-import { finiteVec } from '../../../../shared/wire.js';
+import { finiteVec, SERVER_TICK_MS } from '../../../../shared/wire.js';
 import { inv } from '../../../../shared/invariants.js';
 import { urlParams } from '../../core/params.js';
 import { weaponDef } from '../../weapons.js';
@@ -398,8 +398,21 @@ const _hitEpochPos = new THREE.Vector3();
 /** Victim position for hit forensics: server-stamped hit epoch when the
  *  snapshot buffer has it, current position only when the edge carries
  *  no server clock. Post-hit knockback must not become fake hitreg gap. */
-export function hitEpochScanPos(vic: { pos: THREE.Vector3; sampleGhostAt(serverMs: number, out: THREE.Vector3): boolean }, serverMs: number | undefined, out: THREE.Vector3): THREE.Vector3 {
-  return serverMs !== undefined && vic.sampleGhostAt(serverMs, out) ? out : vic.pos;
+const HIT_EPOCH_MAX_SPAN_MS = 75; // nominal victim brackets are 50ms; wider means a missing snapshot, not interpolable truth
+function hitEpochCovered(vic: { wireServerMs?: number; ghostSpanAt?(serverMs: number): number | undefined }, serverMs: number): boolean {
+  // sampleAt extrapolates off the newest snapshot or clamps before the
+  // oldest when asked outside the buffer. That is useful for aim paint,
+  // but hitreg proof may not measure fiction: no tight straddling wire
+  // truth means the row is coverage artifact, never conviction.
+  if (vic.ghostSpanAt !== undefined) {
+    const span = vic.ghostSpanAt(serverMs);
+    return span !== undefined && span <= HIT_EPOCH_MAX_SPAN_MS;
+  }
+  return vic.wireServerMs === undefined || serverMs <= vic.wireServerMs;
+}
+
+export function hitEpochScanPos(vic: { pos: THREE.Vector3; wireServerMs?: number; ghostSpanAt?(serverMs: number): number | undefined; sampleGhostAt(serverMs: number, out: THREE.Vector3): boolean }, serverMs: number | undefined, out: THREE.Vector3): THREE.Vector3 {
+  return serverMs !== undefined && hitEpochCovered(vic, serverMs) && vic.sampleGhostAt(serverMs, out) ? out : vic.pos;
 }
 let lastKbAt = -Infinity;
 let lastRespawnAt = -Infinity;
@@ -464,7 +477,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const cap = victimScanCapsule(deps, opts);
   const scan = scanNearestShell(deps, shooterId, pos, opts.hitShotId, cap);
   opts.cap = cap;
-  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, lane: opts.lane, hitLane: opts.hitLane, cap, sm: opts.sm, ep: opts.ep, vc: victimContext(deps, opts.victimId) },
+  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, victimId: opts.victimId, lane: opts.lane, serverMs: opts.serverMs, hitLane: opts.hitLane, cap, sm: opts.sm, ep: opts.ep, vc: victimContext(deps, opts.victimId) },
     (resolved, at) => maybeWarnVictimHit(deps, shooterId, at, resolved, opts.localId, opts.hitShotId));
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
@@ -472,7 +485,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   victimScanDebugViz(deps, shooterId, pos, opts.hitShotId);
 }
 
-export interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; shell?: string; truthD?: number; renderOff?: number; bestAge?: number }
+export interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; shell?: string; truthD?: number; renderOff?: number; bestAge?: number; tx?: number; ty?: number; tz?: number; contactT?: number }
 
 /** Weapons the victimhit scan can never attribute: multi-stage carriers
  *  (MRV airburst, RemoteRailgun mid-flight discharge) detonate their
@@ -516,8 +529,59 @@ function inferredVictimWt(shooterId: string, hitShotId: string | undefined): num
   return wtForShot(hitShotId) ?? lastWeaponByPlayer.get(shooterId)?.wt;
 }
 
+export function exactHitEpochMs(serverMs: number, contactT: number): number {
+  return serverMs - (1 - contactT) * SERVER_TICK_MS;
+}
+
+interface ContactEpochScanCtx { victimId?: string; serverMs?: number; hitLane?: string }
+
+function refineScanAtContactEpoch(deps: NetCtx['deps'], epoch: ContactEpochScanCtx, cap: ScanCapsule | undefined, scan: ShellScan, pos: THREE.Vector3): { scan: ShellScan; pos: THREE.Vector3; exact: boolean } {
+  const { victimId, serverMs, hitLane } = epoch;
+  const vic = victimId === undefined ? undefined : deps.world.remotePlayers.get(victimId);
+  const directLane = hitLane === 'body' || hitLane === 'wake' || hitLane === 'topup';
+  if (!vic || serverMs === undefined || scan.contactT === undefined || scan.tx === undefined || !directLane) {return { scan, pos, exact: false };}
+  const exactMs = exactHitEpochMs(serverMs, scan.contactT);
+  const out = new THREE.Vector3();
+  if (!hitEpochCovered(vic, exactMs) || !vic.sampleGhostAt(exactMs, out)) {return { scan, pos, exact: false };}
+  const truthD = victimSurfaceDist(scan.tx, scan.ty ?? 0, scan.tz ?? 0, out, cap);
+  // The corpse identity came from exact shotId; only its victim-relative
+  // geometry changes when the terminal edge discloses WHEN inside the
+  // tick contact happened. best follows truth here because scanCensusD
+  // prefers truthD and the warn path reads best.
+  return { scan: { ...scan, best: truthD, truthD }, pos: out, exact: true };
+}
+
+function contactEpochRetryNeeded(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, hitLane: string | undefined, scan: ShellScan, exact: boolean): boolean {
+  const directLane = hitLane === 'body' || hitLane === 'wake' || hitLane === 'topup';
+  if (exact || !directLane || victimId === undefined || serverMs === undefined || scan.contactT === undefined || scan.tx === undefined) {return false;}
+  return deps.world.remotePlayers.get(victimId) !== undefined;
+}
+
+function retryScanPos(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, fallback: THREE.Vector3): THREE.Vector3 {
+  const vic = victimId === undefined ? undefined : deps.world.remotePlayers.get(victimId);
+  if (!vic || serverMs === undefined) {return fallback;}
+  const out = new THREE.Vector3();
+  // The hit edge can outrun the same-tick victim snapshot. The delayed
+  // retry exists for ordering, so resample after that snapshot lands
+  // instead of freezing the first extrapolated victim position.
+  return hitEpochScanPos(vic, serverMs, out).clone();
+}
+
+function epochCoverageNow(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, fallback: boolean | undefined): boolean | undefined {
+  const vic = victimId === undefined ? undefined : deps.world.remotePlayers.get(victimId);
+  return vic && serverMs !== undefined ? hitEpochCovered(vic, serverMs) : fallback;
+}
+
+function epochSpanNow(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, scan: ShellScan, hitLane: string | undefined): number | undefined {
+  const vic = victimId === undefined ? undefined : deps.world.remotePlayers.get(victimId);
+  if (!vic || serverMs === undefined) {return undefined;}
+  const directLane = hitLane === 'body' || hitLane === 'wake' || hitLane === 'topup';
+  const epochMs = directLane && scan.contactT !== undefined ? exactHitEpochMs(serverMs, scan.contactT) : serverMs;
+  return (vic as { ghostSpanAt?(serverMs: number): number | undefined }).ghostSpanAt?.(epochMs);
+}
+
 function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }, afterScan?: (scan: ShellScan, pos: THREE.Vector3) => void): void {
-  const { hitShotId, gd, vc, lane, cap, sm, ep, hitLane } = opts;
+  const { hitShotId, gd, vc, lane, cap, sm, ep, hitLane, victimId, serverMs } = opts;
   // lastKb/lastRespawn are LOCAL-body lifecycle clocks (wireKnockback is
   // victim-only). Suppressing remote-victim scans with them starves the
   // census exactly when a crowded room produces useful bot-vs-bot volume.
@@ -530,15 +594,20 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, sa: scan.bestAge, sm, ep, td: scan.truthD, ro: scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), lane, iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
-    afterScan?.(scan, pos);
-    return;
+    const rfn = refineScanAtContactEpoch(deps, { victimId, serverMs, hitLane }, cap, scan, pos);
+    if (!contactEpochRetryNeeded(deps, victimId, serverMs, hitLane, scan, rfn.exact)) {
+      noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: rfn.scan.shell });
+      afterScan?.(rfn.scan, rfn.pos);
+      return;
+    }
   }
   const victimNow = pos.clone();
   setTimeout(() => {
-    const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId, cap);
-    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, sa: retry.bestAge, sm, ep, td: retry.truthD, ro: retry.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), lane, iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
-    afterScan?.(retry, victimNow);
+    const retryPos = retryScanPos(deps, victimId, serverMs, victimNow);
+    const retry0 = scanNearestShell(deps, shooterId, retryPos, hitShotId, cap);
+    const rfn = refineScanAtContactEpoch(deps, { victimId, serverMs, hitLane }, cap, retry0, retryPos);
+    noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: rfn.scan.shell });
+    afterScan?.(rfn.scan, rfn.pos);
   }, 150);
 }
 
@@ -571,14 +640,14 @@ function corpseTruthD(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimP
 
 function corpseCtx(c: NonNullable<ReturnType<typeof corpseByShotId>>, victimPos: THREE.Vector3, cap?: ScanCapsule): string {
   const td = corpseTruthD(c, victimPos, cap) ?? Number.NaN;
-  return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'} td${Number.isFinite(td) ? td.toFixed(1) : '-'}`;
+  return `ca${Math.round(c.corpseAgeMs ?? -1)} sa${c.shellAge === undefined ? '-' : c.shellAge.toFixed(2)} ro${c.renderOff === undefined ? '-' : c.renderOff.toFixed(1)} pop${c.pop ?? '-'} ct${c.contactT === undefined ? '-' : c.contactT.toFixed(2)} td${Number.isFinite(td) ? td.toFixed(1) : '-'}`;
 }
 
 type ExactLiveCandidate = { d: number; wt: number | undefined; shell: string; age: number };
 type ExactCorpse = NonNullable<ReturnType<typeof corpseByShotId>>;
 
 function exactCorpseResult(corpse: ExactCorpse, shellCount: number, victimPos: THREE.Vector3, cap?: ScanCapsule): ShellScan {
-  return { best: victimSurfaceDist(corpse.x ?? victimPos.x, corpse.y ?? victimPos.y, corpse.z ?? victimPos.z, victimPos, cap), bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos, cap), truthD: corpseTruthD(corpse, victimPos, cap), renderOff: corpse.renderOff, bestAge: corpse.shellAge };
+  return { best: victimSurfaceDist(corpse.x ?? victimPos.x, corpse.y ?? victimPos.y, corpse.z ?? victimPos.z, victimPos, cap), bestWt: corpse.wt, src: 'exact', shellCount, shell: corpseCtx(corpse, victimPos, cap), truthD: corpseTruthD(corpse, victimPos, cap), renderOff: corpse.renderOff, bestAge: corpse.shellAge, tx: corpse.tx, ty: corpse.ty, tz: corpse.tz, contactT: corpse.contactT };
 }
 
 function exactLiveResult(exactLive: ExactLiveCandidate, shellCount: number): ShellScan {

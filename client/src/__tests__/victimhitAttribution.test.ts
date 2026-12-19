@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { hitEpochScanPos, scanCensusD, scanNearestShell } from '../game/net/players.js';
+import { exactHitEpochMs, hitEpochScanPos, scanCensusD, scanNearestShell } from '../game/net/players.js';
 import { noteShellCorpse, victimhitBlastExcess, victimhitJudgeable, victimhitShellExcess } from '../game/parity.js';
 import { classCapsule } from '../../../shared/botClasses.js';
 
@@ -51,7 +51,7 @@ describe('victimhit exact attribution', (): void => {
     const exact = scanNearestShell(depsFor([shell(shooter, 'exact', 1)]), shooter, new THREE.Vector3(0, 0, 0), 'exact');
     expect(exact.src).toBe('exact');
     expect(exact.best).toBeCloseTo(5);
-    expect(exact.shell).toContain('sa0.70 ro2.5 popwire td0.5');
+    expect(exact.shell).toContain('sa0.70 ro2.5 popwire ct- td0.5');
     expect(exact.truthD).toBeCloseTo(0.5);
     expect(exact.renderOff).toBeCloseTo(2.5);
     const capped = scanNearestShell(depsFor([shell(shooter, 'exact', 1)]), shooter, new THREE.Vector3(0, 0, 0), 'exact', classCapsule('medium'));
@@ -80,6 +80,18 @@ describe('victimhit exact attribution', (): void => {
     expect(out.equals(epoch)).toBe(true);
     expect(hitEpochScanPos({ ...vic, sampleGhostAt: (): boolean => false }, 5000, out)).toBe(current);
     expect(hitEpochScanPos(vic, undefined, out)).toBe(current);
+    const stamped = { ...vic, wireServerMs: 5000 };
+    expect(hitEpochScanPos(stamped, 5000, out)).toBe(out);
+    expect(hitEpochScanPos(stamped, 5050, out)).toBe(current);
+    expect(hitEpochScanPos({ ...vic, ghostSpanAt: (): number => 50 }, 5000, out)).toBe(out);
+    expect(hitEpochScanPos({ ...vic, ghostSpanAt: (): number => 100 }, 5000, out)).toBe(current);
+    expect(hitEpochScanPos({ ...vic, ghostSpanAt: (): undefined => undefined }, 5000, out)).toBe(current);
+  });
+
+  it('terminal contact fractions name the exact intra-tick hit epoch', (): void => {
+    expect(exactHitEpochMs(5050, 1)).toBe(5050);
+    expect(exactHitEpochMs(5050, 0)).toBe(5000);
+    expect(exactHitEpochMs(5050, 0.375)).toBeCloseTo(5018.75);
   });
 
   it('probe classification excludes artifacts and subtracts splash radius plus rewind gap', (): void => {
@@ -94,5 +106,13 @@ describe('victimhit exact attribution', (): void => {
     expect(victimhitJudgeable({ ...row, q: true })).toBe(false);
     expect(victimhitJudgeable({ ...row, d: -3 })).toBe(false);
     expect(victimhitJudgeable({ ...row, d: -6 })).toBe(false);
+    const remote = { ...row, lane: 'remote' as const, sm: true, ep: true };
+    expect(victimhitJudgeable({ ...remote, ct: undefined })).toBe(true);
+    expect(victimhitJudgeable({ ...remote, ep: false, ct: undefined })).toBe(false);
+    expect(victimhitJudgeable({ ...remote, hl: 'body', ct: 0.5, eh: true })).toBe(true);
+    expect(victimhitJudgeable({ ...remote, hl: 'body', ct: 0.5, eh: false })).toBe(false);
+    expect(victimhitJudgeable({ ...remote, hl: 'splash', ct: 0.5, eh: false })).toBe(true);
+    expect(victimhitJudgeable({ ...remote, ct: 0.5, eh: true })).toBe(false);
+    expect(victimhitJudgeable({ ...remote, sm: false })).toBe(false);
   });
 });
