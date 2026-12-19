@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync, statSync, readFileSync, watch } from 'node:fs';
+import { mkdirSync, appendFileSync, writeFileSync, existsSync, readdirSync, rmSync, statSync, readFileSync, watch } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -278,6 +278,16 @@ export default defineConfig(({ mode }) => ({
         execFile('npm', ['run', 'build'], { cwd: join(root, 'client'), shell: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
           rebuilding = false;
           const tail = `${stdout ?? ''}\n${stderr ?? ''}`.trim().split('\n').slice(-30).join('\n');
+          // Persistent evidence: the client reloads on success and its
+          // log buffer dies with it, so every outcome lands in
+          // logs/rebuild.log (gitignored) whether or not anyone ever
+          // pastes an Alt+Q dump. Failures carry the npm output tail.
+          try {
+            mkdirSync(join(root, 'logs'), { recursive: true });
+            const line = `[${new Date().toISOString()}] rebuild ${err ? 'FAIL' : 'ok'} ms=${Date.now() - t0}` +
+              (err ? `\n${tail}\n---` : '');
+            appendFileSync(join(root, 'logs', 'rebuild.log'), `${line}\n`);
+          } catch { /* logging must never break the build loop */ }
           res.statusCode = err ? 500 : 200;
           res.end(JSON.stringify({ ok: !err, ms: Date.now() - t0, tail }));
         });
