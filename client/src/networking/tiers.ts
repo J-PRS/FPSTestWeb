@@ -13,7 +13,7 @@ import {type ConnectionConfig, WebSocketConnection} from './WebSocketConnection.
 import type { GameTransport } from './transport.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import { netLogger } from './netLog.js';
-import { tryWebTransport } from './tiersWebTransport.js';
+import { tryWebTransport, wtProbeUnreachable } from './tiersWebTransport.js';
 // failing for unrelated reasons. Cache the miss for 30s.
 const MISS_CACHE_MS = 30_000;
 
@@ -83,9 +83,23 @@ export async function connectGameTransport(config: ConnectionConfig, opts?: Tier
     : null;
   capExpired = true;
   // Only an actual probe refreshes the miss window - a skipped probe must
-  // not extend the cache or the tier never gets retried.
-  if (probeWt && !wt) {missUntil.wt = Date.now() + MISS_CACHE_MS;}
+  // not extend the cache or the tier never gets retried. And only a probe
+  // that REACHED the server is a WT verdict: across a restart every retry
+  // fails at the wthash fetch, and caching those blinded the one reconnect
+  // that mattered - the client landed on WS and never re-probed (the
+  // deterministic wt -> ws downgrade the restartheal epilogues showed).
+  if (probeWt && !wt && !wtProbeUnreachable()) {missUntil.wt = Date.now() + MISS_CACHE_MS;}
   if (wt) { wtC.arm(); logger.info('tier: WebTransport'); return wt; }
+  if (probeWt && wtProbeUnreachable()) {
+    // The server is DOWN - the WS floor can't connect either, and settling
+    // on it would let its private retry loop own the whole down-window
+    // with the probe never re-running: the generation would connect WS on
+    // the server's return and never re-probe WT (the deterministic
+    // wt -> ws post-restart downgrade the restartheal epilogues showed).
+    // Fail the attempt instead - the outer loop re-probes every cycle, so
+    // the first retry after the server boots measures WT fairly.
+    throw new Error('server unreachable - wt probe inconclusive, retrying');
+  }
   logger.info('tier: WebSocket');
   return new WebSocketConnection(config);
 }
@@ -232,6 +246,15 @@ this.attempts += 1;
     return; }).catch((error): void => {
       if (gen !== this.gen) {return;}
       this.config.onError?.(error instanceof Error ? error : new Error(String(error)));
+      // A failed probe is a failed connect - cycle the outer loop so the
+      // next attempt re-probes. This is the path the server-down window
+      // drives: no inner transport exists to retry, so without the timer
+      // the generation would die here and never notice the server boot.
+      if (!this.closed) {
+        this.reconnectTimer = setTimeout((): void => {
+          if (!this.closed && this.gen === gen) {this.connect(this.url);}
+        }, TieredTransport.BACKOFF_MS);
+      }
     });
   }
 
