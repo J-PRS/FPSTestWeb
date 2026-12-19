@@ -225,3 +225,4 @@ youth-splice ratio check rule
 
 - 2026-12-19: ConnectionManager keeps socket lifecycle/fanout while flow-control thresholds and replay durability classification live in connectionFlow/connectionJournal; wire-policy extraction is preferred over letting one file accumulate unrelated networking contracts
 - 2026-12-19: view-model orchestration and authored pose tuning are separate ownership lanes; pose constants may live beside vmEnvelopes-style timing data, while extraction should stop at coherent ownership rather than line-count shuffling
+- 2026-12-19: vfxRuntime owns quarks system lifetime/pooling while vfxTrailDriver owns emitter-motion continuity and ribbon-driver lifetime; keep the public re-export seam stable so call sites do not care which runtime contract module they use
