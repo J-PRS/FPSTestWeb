@@ -146,7 +146,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // Jump pad: a throw-down launch plate. Lands, ~1s to arm, then ANY
   // body stepping in the ring rides the surface normal out - friendly
   // route boost or an enemy's free trip to orbit, no allegiance check.
-  pad:     { label: 'Jump Pad', cap: 2, hp: 30, ttlS: 150, cost: 3, armS: 1, triggerDist: 2.6, launchSpeed: 30, bodyR: 0.9, bodyH: 0.3 },
+  pad:     { label: 'Jump Pad', cap: 2, hp: 30, ttlS: 150, cost: 3, armS: 1, triggerDist: 2.6, launchSpeed: 45, bodyR: 0.9, bodyH: 0.3 },
   // Loiter munition: pops to a hover above the plant spot, circles until
   // a hostile enters the dive ring (LOS-gated like a sentry), then dives
   // and detonates where the dive ends. A mine waits - this CHASES; the
