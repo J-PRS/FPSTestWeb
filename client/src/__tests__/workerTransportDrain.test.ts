@@ -65,6 +65,7 @@ beforeEach(async (): Promise<void> => {
 });
 
 afterEach((): void => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -167,13 +168,14 @@ describe('WorkerTransport drain', (): void => {
     // A ~1024-event reclaim replay used to dispatch in one macrotask at
     // exactly the rejoin moment. The drain now breaks past an 8ms budget
     // (checked per event) and continues on a new timer turn.
-    // Fake timers freeze performance.now, so this needs the real clock:
-    // the handler spins ~1ms/event to make the budget honestly expire.
+    // Fake timers freeze performance.now, so this needs real timers for
+    // the drain chain plus a manual clock for the budget: each handler
+    // advances the logical clock exactly 1ms, making the 8ms slice
+    // deterministic instead of dependent on host CPU scheduling.
     vi.useRealTimers();
-    const spin = (ms: number): void => {
-      const t = performance.now();
-      while (performance.now() - t < ms) { /* busy */ }
-    };
+    let now = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation((): number => now);
+    const spin = (ms: number): void => { now += ms; };
     const config = makeConfig();
     const seen: number[] = [];
     config.onMessage = vi.fn((j) => { spin(1); seen.push((j as unknown as { n: number }).n); });

@@ -460,7 +460,9 @@ RibbonTrail.reapedStale += 1;
     this.followManaged = false;
     this.jumpHint = undefined; // pooled ribbons must not leak a prior owner's hint closure
     this.zombieHinted = false;
+    this._lx = Number.NaN;
     this._pushX = Number.NaN;
+    this.lastPushMs = 0;
     this.claimSlot(scene);
   }
 
