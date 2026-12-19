@@ -729,7 +729,6 @@ export function tickMotion(r: RoomDeployables, d: Deployed, dt: number): void {
     }
     if (targets.length === 0) {return;}
     r.room.intel.noteSensor(d.owner, dTeam, targets);
-    r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'sensorPing', 'id', d.id, { team: dTeam, targets }) as ServerMessage);
 }
 
 /** Jammer emitter - no scan of its own; the aura is read by tickSensor's

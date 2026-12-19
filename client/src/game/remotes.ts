@@ -176,6 +176,14 @@ function tickRemoteCosmetics(deps: RemotesDeps, playerId: string, remotePlayer: 
 /** HUD name-marker pass: dead/undetected ids get the indicator pulled;
  *  live contacts mark the rendered eye (or the last-known spot when the
  *  intel contact went stale). */
+function positionIndicator(remotePlayer: RemotePlayer, contact: ReturnType<typeof intelContact>): void {
+  // Anchor at the rendered eye; logical feet sink the chevron into lifted
+  // bodies. Cloaked enemies lack a live position replica, so use intel.
+  _markPos.copy(remotePlayer.position); _markPos.y += remotePlayer.renderLift;
+  if (contact && remotePlayer.cloakHidden) {_markPos.set(contact.x, contact.y, contact.z);}
+  else if (contact && !contact.fresh && !remotePlayer.onScreen) {_markPos.set(contact.x, contact.y, contact.z);}
+}
+
 function markIndicator(deps: RemotesDeps, hud: HUD, playerId: string, remotePlayer: RemotePlayer, playerState: WirePlayerState): void {
   if (playerState.isDead) {
     hud.removePlayerIndicator(playerId);
@@ -195,17 +203,13 @@ function markIndicator(deps: RemotesDeps, hud: HUD, playerId: string, remotePlay
     hud.removePlayerIndicator(playerId);
     return;
   }
-  // Anchor at the RENDERED eye - the slope/lift pass can raise the
-  // mesh ~2.5m over the logical feet; marking raw position sinks the
-  // chevron into the body exactly when the lift is live.
-  _markPos.copy(remotePlayer.position); _markPos.y += remotePlayer.renderLift;
   // A lingering contact marks where he WAS (last-known), ghosted -
   // but only while his body isn't on screen. Pinning the marker to a
   // stale spot while the enemy is plainly rendered detaches it from
   // the body you can see (and pinning it to him leaks nothing: the
   // visible body is already detection).
+  positionIndicator(remotePlayer, contact);
   const mem = Boolean(contact && !contact.fresh);
-  if (mem && !remotePlayer.onScreen) {_markPos.set(contact!.x, contact!.y, contact!.z);}
   // Unnamed humans show their id minus the 'player_' prefix - still
   // marks them as a real person vs a bot's HP number.
   hud.updatePlayerIndicator(playerId, _markPos, deps.lazyCamera(), { friendly, mem, sheep: playerState.sheep, bot: isBotId(playerId), cls: remotePlayer.armorClass, hp: playerState.health, held: playerState.held, name: playerState.name ?? playerId.replace(/^player_/, '') });
