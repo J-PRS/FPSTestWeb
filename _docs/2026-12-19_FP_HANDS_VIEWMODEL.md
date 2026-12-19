@@ -144,6 +144,75 @@ Weapons float. Guns: tolerable. Melee: reads broken during swings.
 6. If it reads whack even with a forearm: stop, the answer is art
    direction (needs authored arm model), not more code.
 
+## Animating FP hands - specific techniques (deep dig 2026-12-19)
+
+Concrete, shipped-three.js precedents for the animation side, beyond the
+general viewmodel survey above:
+
+### Procedural hands with NO skinning exist and ship
+
+- **Saltline (meowsolo.com analysis of a shipped browser FPS)**: hands are
+  **lofted through rings of vertices** - no skeleton, no skinning. Finger
+  joints are slerped ring-segments cut along the bisecting plane so
+  segments never intersect; the trigger finger interpolates between two
+  baked poses. Weapon sway/recoil/tilt = **9 damped springs** kicked by
+  velocity impulses, integrator substeps at 8 ms when frames run long so
+  springs never blow up. Reloads = hand-written keyframes for the left
+  hand, smootherstep interpolation, magazine/chamber events at time
+  thresholds. This is the existence proof that rung 1 can go further than
+  "static gauntlet": articulated fingers procedurally, still no rig.
+  https://www.meowsolo.com/blog/saltline-threejs-fps-procedural-assets
+
+### Layered pose stack (the standard architecture)
+
+- **Claude-of-Duty viewmodel stack**: sway+lag (weapon trails camera
+  rotation on inertia), bob (sine by movement state), recoil impulse,
+  ADS lerp - all as independent procedural layers composited per frame.
+  Hands use a **two-bone IK solver** to hold grip points; bone axes are
+  standardized (X flexion / Y twist / Z lateral) so clips are readable
+  euler deltas on a bind pose.
+  https://deepwiki.com/mshumer/Claude-of-Duty/7.2-viewmodel-animation-and-ballistics
+- **MasterAllArts rig pipeline** generalizes the layering rule: per frame
+  = base pose (mixer) + facial + IK override + procedural spring-damper,
+  later layers own specific bones/channels and win conflicts. For FP
+  hands the relevant subset is: grip-contact IK (or fixed mount) +
+  procedural sway/recoil on top.
+  https://masterallarts.com/learn/threejs-from-zero/s3-10-full-character-rig/
+
+### Authored-clip alternative (when you outgrow procedural)
+
+- **cktang88/3d-fps**: gloved arms **skinned to each gun, built offline in
+  Blender**, with authored clips for idle/walk/equip/holster/reload; a
+  sprint tuck pose, footfall dip+sway, timed hand poses and IK keeping
+  the support hand on moving props during reloads. Publishes
+  `docs/FP_FRAMING.md` - worth reading before any Blender arm work.
+  https://github.com/cktang88/3d-fps
+
+### Practical three.js mechanics that bite
+
+- **Attaching props to bones**: a `Bone` is an `Object3D` - parent the
+  prop and it inherits the bone every frame with zero loop code. Three
+  traps (paprika3d guide, verified against Mixamo-style rigs):
+  1. Child inherits ancestor scale - a 0.01-scaled Armature turns a 1 m
+     sword into 1 cm. Fix: `bone.attach(prop)` after posing in world
+     space, which solves local transform under any scale/axes.
+  2. Child rotation is in the bone's own axes, not world axes.
+  3. Copying world transforms per-frame BEFORE `mixer.update()` makes the
+     prop trail the hand by one frame - parent, don't copy.
+  https://paprika3d.com/docs/guides/threejs-attach-object-to-bone.md
+- For Anabatic's rigid-arm path none of the bone traps apply (no mixer,
+  no armature scale) - but if rung 3+ ever adopts a skinned rig, the
+  attach() rule is the one that matters.
+
+### Agentic angle
+
+- The paprika3d `eval` tool can drive the spring/pose parameters live
+  (sway amount, grip offset, forearm angle) against the running game -
+  the spike's tuning loop without rebuilds. The 3d-fps and Saltline
+  repos are also directly readable as reference implementations an agent
+  can mine for constants (spring k/c values, loft ring counts, grip
+  offsets).
+
 ## Agentic workflow notes (researched 2026-12-19)
 
 The spike's hard part is verification, not code - the mount pose can only
