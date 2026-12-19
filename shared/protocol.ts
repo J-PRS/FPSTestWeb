@@ -370,6 +370,9 @@ export type ServerMessage =
        *  self-classify off this instead of reverse-engineering lanes
        *  from damage numbers. */
       lane?: string;
+      /** Authoritative weapon type that paid the hit - exact attribution
+       *  must not infer it from whichever weapon the shooter holds later. */
+      weapon?: number;
       /** Room tick-ms at emission - lets delayed copies order themselves
        *  against declared respawn/teleport floors. Binary-only today. */
       serverMs?: number }

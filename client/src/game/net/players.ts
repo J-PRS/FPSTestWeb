@@ -532,15 +532,17 @@ function terminalMissUnattributable(scan: ShellScan, hitShotId: string): boolean
   const stats = missWt === undefined ? undefined : getWeaponStats(missWt);
   // A burst fan shares one shotId across every pellet, so a missing
   // exact corpse proves nothing about the pellet that actually hit.
-  return victimhitUnreliableWt(missWt) || stats?.stick === true || stats?.pierce === true;
+  // Bodyless beams/melee never mint a shell corpse at all; the projectile
+  // census cannot measure their hitscan sweep either way.
+  return victimhitUnreliableWt(missWt) || stats?.stick === true || stats?.pierce === true || (stats !== undefined && stats.speed <= 0);
 }
 
 /** Census d-value for one scan. Negative tags are correct-by-design
  *  non-measurements the census drops: -2 blast-attributed noshell (mine
  *  trips), -3 no shotId on the hit edge (melee/hitscan mint no shell),
- *  -4 unattributable weapon (multi-stage carrier, or a burst fan whose
- *  pellets share one shotId - the exact match can marry any sibling
- *  corpse), -5 exact non-pierce shell still live because the hit edge
+ *  -4 unattributable weapon (multi-stage carrier, bodyless hitscan/melee,
+ *  or a burst fan whose pellets share one shotId - the exact match can
+ *  marry any sibling corpse), -5 exact non-pierce shell still live because the hit edge
  *  outran terminal lifecycle. Positive = server-terminal truth when the
  *  corpse carries it, otherwise shell-vs-victim render distance. */
 export function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
@@ -594,10 +596,14 @@ function refineScanAtContactEpoch(deps: NetCtx['deps'], epoch: ContactEpochScanC
   return { scan: { ...scan, best: truthD, truthD }, pos: out, exact: true };
 }
 
-function contactEpochRetryNeeded(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, hitLane: string | undefined, scan: ShellScan, exact: boolean): boolean {
+export function contactEpochRetryNeeded(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, hitLane: string | undefined, scan: ShellScan, epoch: { exact: boolean; covered: boolean | undefined }): boolean {
+  if (epoch.exact || victimId === undefined || serverMs === undefined || deps.world.remotePlayers.get(victimId) === undefined) {return false;}
   const directLane = hitLane === 'body' || hitLane === 'wake' || hitLane === 'topup';
-  if (exact || !directLane || victimId === undefined || serverMs === undefined || scan.contactT === undefined || scan.tx === undefined) {return false;}
-  return deps.world.remotePlayers.get(victimId) !== undefined;
+  if (directLane && scan.contactT !== undefined && scan.tx !== undefined) {return true;}
+  // Hit edges can outrun the victim snapshot for the tick-end frame they
+  // name. Splash lanes measure that endpoint rather than contactT, so an
+  // uncovered first scan is ordering-pending regardless of lane.
+  return epoch.covered === false;
 }
 
 function retryScanPos(deps: NetCtx['deps'], victimId: string | undefined, serverMs: number | undefined, fallback: THREE.Vector3): THREE.Vector3 {
@@ -638,7 +644,7 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
     const rfn = refineScanAtContactEpoch(deps, { victimId, serverMs, hitLane }, cap, scan, pos);
-    if (!contactEpochRetryNeeded(deps, victimId, serverMs, hitLane, scan, rfn.exact)) {
+    if (!contactEpochRetryNeeded(deps, victimId, serverMs, hitLane, scan, { exact: rfn.exact, covered: ep })) {
       noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, cb: rfn.scan.contactBackMs, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, vr, sc: rfn.scan.shell });
       afterScan?.(rfn.scan, rfn.pos);
       return;

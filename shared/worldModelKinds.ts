@@ -501,6 +501,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // Payment lane (body/wake/splash/topup) - hit-forensics rows
         // classify direct-contact truth separately from legitimate splash.
         { name: 'lane', wire: 'str', channel: 'echo', absent: null },
+        { name: 'weapon', wire: 'num', channel: 'edge', absent: null },
         { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       playerKill: [

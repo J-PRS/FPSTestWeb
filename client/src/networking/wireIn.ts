@@ -22,7 +22,7 @@ import { WeaponType } from '../../../shared/weapons.js';
 import { WORLD_MODEL, verbForType, checkPacket, rowPatch } from '../../../shared/worldModel.js';
 import type { RemotePlayerState,NetworkManager } from './NetworkManager.js';
 import { claim as netProbeClaim } from '../debug/netProbe.js';
-import { parityProbes, hasPendingEcho, noteVictimDeath, noteVictimRespawn, voidDamageEchoShot } from '../game/parity.js';
+import { parityProbes, hasPendingEcho, noteVictimDeath, noteVictimRespawn, noteShotWt, voidDamageEchoShot } from '../game/parity.js';
 import { recWireIn, recHit } from '../core/telemetry.js';
 import { markTruthSeated } from '../game/net/resync.js';
 
@@ -1152,6 +1152,7 @@ dropCensus.total += 1;
       return;
     }
     checkHit(data.shotId, data.targetId, data.seq, data.damage);
+    noteShotWt(data.shotId, data.weapon);
     recHit(data.shooterId, data.targetId, data.damage, wasPredicted, { lane: (data as { lane?: string }).lane, serverMs: (data as { serverMs?: number }).serverMs });
     if (data.targetId === this.h.getLocalPlayerId()) {this.h.lastHealthEventAt = Date.now();}
     // Update REMOTE player health in storage (local player health handled
@@ -1240,7 +1241,7 @@ dropCensus.total += 1;
       const shooterId = p.hit.shooterWid === 0 ? 'environment' : this.wireIds.get(p.hit.shooterWid);
       if (!targetId || !shooterId) {return null;}
       const h = p.hit;
-      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, serverMs: h.serverMs }); };
+      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, weapon: h.weapon, serverMs: h.serverMs }); };
     }
     const k = p.kill;
     if (k) {

@@ -611,8 +611,8 @@ const coneDivergedShots = new Map<string, number>();
 // the noPaint/phantom decomposition reads the wt off the shotId fired
 // here. Fan pulls share one nonce - fine, the wt is shared too.
 const shotWtMap = new Map<string, number>();
-export function noteShotWt(shotId: string, wt: number | undefined): void {
-  if (wt === undefined) {return;}
+export function noteShotWt(shotId: string | undefined, wt: number | undefined): void {
+  if (shotId === undefined || wt === undefined) {return;}
   shotWtMap.set(shotId, wt);
   if (shotWtMap.size > 256) {
     // FIFO-ish hygiene: drop the oldest quarter in one pass.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { exactHitEpochMs, hitEpochScanPos, scanCensusD, scanNearestShell } from '../game/net/players.js';
+import { contactEpochRetryNeeded, exactHitEpochMs, hitEpochScanPos, scanCensusD, scanNearestShell } from '../game/net/players.js';
 import { noteShellCorpse, noteShotWt, victimhitBlastExcess, victimhitJudgeable, victimhitShellExcess } from '../game/parity.js';
 import { classCapsule } from '../../../shared/botClasses.js';
 
@@ -73,6 +73,8 @@ describe('victimhit exact attribution', (): void => {
     expect(scanCensusD({ best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount: 0 }, 'piercing-miss', pos)).toBe(-4);
     noteShotWt('flak-miss', 6);
     expect(scanCensusD({ best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount: 0 }, 'flak-miss', pos)).toBe(-4);
+    noteShotWt('lightning-miss', 12);
+    expect(scanCensusD({ best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount: 0 }, 'lightning-miss', pos)).toBe(-4);
     expect(scanCensusD({ ...base, truthD: 9, pop: 'body-local' }, 'shot', pos)).toBe(-6);
     expect(scanCensusD({ ...base, truthD: 9, pop: 'wire' }, 'shot', pos)).toBe(9);
   });
@@ -99,6 +101,16 @@ describe('victimhit exact attribution', (): void => {
     expect(exactHitEpochMs(5050, 0)).toBe(5000);
     expect(exactHitEpochMs(5050, 0.375)).toBeCloseTo(5018.75);
     expect(exactHitEpochMs(5050, 0.375, 118)).toBe(4932);
+  });
+
+  it('uncovered tick-end victim epochs retry for splash lanes too', (): void => {
+    const deps = { world: { remotePlayers: new Map([['vic', {}]]) } } as unknown as Parameters<typeof contactEpochRetryNeeded>[0];
+    const scan = { best: 1, bestWt: 1, src: 'exact', shellCount: 1, contactT: 0.5, tx: 1 };
+    expect(contactEpochRetryNeeded(deps, 'vic', 5000, 'body', scan, { exact: false, covered: true })).toBe(true);
+    expect(contactEpochRetryNeeded(deps, 'vic', 5000, 'splash', scan, { exact: false, covered: false })).toBe(true);
+    expect(contactEpochRetryNeeded(deps, 'vic', 5000, 'splash', scan, { exact: false, covered: true })).toBe(false);
+    expect(contactEpochRetryNeeded(deps, 'vic', 5000, 'splash', scan, { exact: true, covered: false })).toBe(false);
+    expect(contactEpochRetryNeeded(deps, 'vic', undefined, 'splash', scan, { exact: false, covered: false })).toBe(false);
   });
 
   it('probe classification excludes artifacts and subtracts splash radius plus rewind gap', (): void => {

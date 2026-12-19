@@ -202,8 +202,8 @@ describe('wire lifecycle ordering', (): void => {
 
 describe('wire combat causal ordering', (): void => {
   it('hit server-tick metadata round-trips after the lane byte', (): void => {
-    const h = decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 }));
-    expect(h).toMatchObject({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050 });
+    const h = decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050, weapon: 12 }));
+    expect(h).toMatchObject({ targetWid: 9, shooterWid: 7, damage: 20, health: 80, seq: 3, lane: 'body', serverMs: 5050, weapon: 12 });
     expect(decodeHit(encodeHit({ targetWid: 9, shooterWid: 7, damage: 6, health: 74, shotId: 'shotT', lane: 'topup' }))).toMatchObject({ shotId: 'shotT', lane: 'topup' });
     const k = decodeKill(encodeKill({ shooterWid: 7, targetWid: 9, weapon: 1, at: { x: 1, y: 2, z: 3 }, serverMs: 5050 }));
     expect(k).toMatchObject({ shooterWid: 7, targetWid: 9, weapon: 1, serverMs: 5050 });
