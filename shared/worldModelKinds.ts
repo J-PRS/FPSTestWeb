@@ -502,6 +502,9 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // classify direct-contact truth separately from legitimate splash.
         { name: 'lane', wire: 'str', channel: 'echo', absent: null },
         { name: 'weapon', wire: 'num', channel: 'edge', absent: null },
+        // Final blast radius after perks/scaling - proof truth, not a
+        // client-side guess from the base weapon row.
+        { name: 'br', wire: 'num', channel: 'echo', absent: null },
         { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       playerKill: [

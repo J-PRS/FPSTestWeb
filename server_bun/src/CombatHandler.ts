@@ -189,7 +189,7 @@ export interface CombatDeps {
   /** Binary playerHit lane (wireIds resolve → encodeHit once per event).
    *  Returns false when either id lacks a wireId - caller falls back to
    *  the JSON broadcast so test harnesses and env shooters still land. */
-  wireHit?: (e: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; weapon?: number; serverMs?: number }) => boolean;
+  wireHit?: (e: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; weapon?: number; br?: number; serverMs?: number }) => boolean;
   /** Room wireId lookup for S→C binary relays (u16 on the wire). */
   widOf?: (playerId: string) => number | undefined;
   /** Broadcast one pre-encoded binary frame (broadcastBinaryReliable). */

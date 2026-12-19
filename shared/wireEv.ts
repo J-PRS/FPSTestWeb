@@ -12,17 +12,17 @@ import { MAGIC, ENC, DEC, evScratch, WIRE_BALLBATCH, WIRE_BALLSEG, WIRE_E_KNOCK,
 /** S→C playerHit - the hot combat event (~160B JSON → ~20B). Ids are
  *  room wireIds (u16); shooterWid 0 = 'environment'. Presence flags
  *  cover armor/shotId/gd - the same optional fields the JSON carries. */
-export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; serverMs?: number; weapon?: number }
+export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; serverMs?: number; weapon?: number; br?: number }
 /** lane byte enum - which validation lane paid the hit. 0 absent. */
 const LANE_ID: Record<string, number> = { body: 1, wake: 2, splash: 3, topup: 4 };
 const LANE_NAME = ['', 'body', 'wake', 'splash', 'topup'];
 
 function hitLen(h: WireHit, sid: Uint8Array | null, laneByte: number): number {
-  return 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0) + (h.serverMs === undefined ? 0 : 4) + (h.weapon === undefined ? 0 : 1);
+  return 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0) + (h.serverMs === undefined ? 0 : 4) + (h.weapon === undefined ? 0 : 1) + (h.br === undefined ? 0 : 4);
 }
 
 function hitFlags(h: WireHit, sid: Uint8Array | null, laneByte: number): number {
-  return (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8) | (laneByte ? 16 : 0) | (h.serverMs === undefined ? 0 : 32) | (h.weapon === undefined ? 0 : 64);
+  return (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8) | (laneByte ? 16 : 0) | (h.serverMs === undefined ? 0 : 32) | (h.weapon === undefined ? 0 : 64) | (h.br === undefined ? 0 : 128);
 }
 
 function writeHitTail(dv: DataView, u8: Uint8Array, h: WireHit, sid: Uint8Array | null, laneByte: number): void {
@@ -34,7 +34,8 @@ function writeHitTail(dv: DataView, u8: Uint8Array, h: WireHit, sid: Uint8Array 
   if (h.gd !== undefined) {dv.setFloat32(b + o, h.gd, true); o += 4;}
   if (laneByte) {u8[o] = laneByte; o += 1;}
   if (h.serverMs !== undefined) {dv.setUint32(b + o, h.serverMs >>> 0, true); o += 4;}
-  if (h.weapon !== undefined) {u8[o] = h.weapon & 0xFF;}
+  if (h.weapon !== undefined) {u8[o] = h.weapon & 0xFF; o += 1;}
+  if (h.br !== undefined) {dv.setFloat32(b + o, h.br, true);}
 }
 
 export function encodeHit(h: WireHit): Uint8Array {
@@ -100,9 +101,11 @@ export function decodeHit(u8: Uint8Array): WireHit | null {
   const lane = hitOptLane(u8, gd.o, (flags & 16) !== 0); if (!lane) {return null;}
   const serverMs = hitOptU32(d, u8, lane.o, (flags & 32) !== 0); if (!serverMs) {return null;}
   const weapon = hitOptU8(u8, serverMs.o, (flags & 64) !== 0); if (!weapon) {return null;}
+  const br = hitOptF32(d, u8, weapon.o, (flags & 128) !== 0); if (!br) {return null;}
   r.armor = armor.v; r.seq = seq.v; r.shotId = shotId.v;
   r.gd = gd.v; r.lane = lane.v; r.serverMs = serverMs.v;
   if (weapon.v !== undefined) {r.weapon = weapon.v;}
+  if (br.v !== undefined) {r.br = br.v;}
   return r;
 }
 

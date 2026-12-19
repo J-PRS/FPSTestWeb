@@ -4,7 +4,7 @@ import {
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
   noteShellFate, parityLines, parityProbes, hitvisRing, sweepDamageEchoes, voidPendingEchoes, voidDamageEchoShot,
-  noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx, bindVictimProbe,
+  noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx, bindVictimProbe, victimhitBlastExcess,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
@@ -438,6 +438,10 @@ describe('victimhit census truthfulness', (): void => {
     expect(line).toContain('sxAvg=4.00m');
     expect(line).toContain('blast: n=1 avg=14.00m');
     expect(line).toContain('bxAvg=4.00m');
+  });
+
+  it('uses the authoritative blast radius when the hit edge carries it', (): void => {
+    expect(victimhitBlastExcess({ d: 14, shooter: 'shooter-x', wt: 1, bd: 14, br: 14, gd: 0, src: 'exact', q: false } as never)).toBe(0);
   });
 });
 

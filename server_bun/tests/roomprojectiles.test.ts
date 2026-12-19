@@ -68,6 +68,22 @@ describe('RoomProjectiles', () => {
     expect(typeof hits[0]!.serverMs).toBe('number');
   });
 
+  it('splash hit edges carry the final perk-scaled blast radius', () => {
+    const { room, shooter, target } = arena();
+    shooter.perk = 'bombardier';
+    shooter.position = { x: 0, y: EYE, z: 0 };
+    target.position = { x: 4, y: EYE, z: 0 };
+    const hits: { br?: number; lane?: string }[] = [];
+    const {combat} = (room.messages as unknown as { combat: { broadcast: (msg: { type?: string; br?: number; lane?: string }) => void } });
+    const prevBroadcast = combat.broadcast.bind(combat);
+    combat.broadcast = (msg: { type?: string; br?: number; lane?: string }): void => {
+      if (msg.type === 'playerHit') {hits.push({ br: msg.br, lane: msg.lane });}
+      prevBroadcast(msg);
+    };
+    room.messages.serverBlast(shooter.id, { x: 0, y: EYE, z: 0 }, WeaponType.Disc, null);
+    expect(hits.some((h): boolean => h.lane === 'splash' && h.br === 14)).toBe(true);
+  });
+
   it('a moving victim crossing mid-step pays even when both endpoint capsules miss', () => {
     const { room, shooter, target } = arena();
     shooter.position = { x: -6.25, y: EYE, z: 0 };

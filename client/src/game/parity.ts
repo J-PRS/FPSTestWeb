@@ -265,10 +265,10 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }[] = [];
-export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }): void {
-  const { d, shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd, gd, src, q, lane, vc, vr, sc } = row;
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, vr, sc });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; br?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; br?: number; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }): void {
+  const { d, shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, br, bd, gd, src, q, lane, vc, vr, sc } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, br, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, vr, sc });
   // Bot-heavy rooms generate several hits/sec; 40 rows covered only the
   // last few seconds and evicted the sparse exact measurements a census
   // exists to capture. Rows are small - keep a minute-scale window.
@@ -307,11 +307,12 @@ export function victimhitJudgeable(v: VictimHitRow): boolean {
 /** Legitimate victim-vs-blast/shell separation the raw census must not
  *  count as divergence: splash-radius geometry plus the server's rewind
  *  gap. This uses the base weapon radius because the hit edge does not
- *  carry the shooter's perk-scaled radius; treat it as a classified
- *  measurement, not a server adjudication replay. */
-function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'sa' | 'gd' | 'hl'>): number {
+ *  carry the shooter's perk-scaled radius on older edges; `br` is the
+ *  authoritative final radius when the server stamped it. Treat missing
+ *  `br` as a classified approximation, not a server adjudication replay. */
+function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'sa' | 'gd' | 'hl' | 'br'>): number {
   const row = v.wt === undefined ? undefined : WEAPONS[v.wt];
-  const aoe = row?.aoeRadius ?? 0;
+  const aoe = v.br ?? row?.aoeRadius ?? 0;
   // d is shell-center-to-capsule-surface distance, so the direct-contact
   // budget is the wake/body envelope rather than raw eye meters. Missing
   // shell age uses the fully-grown hitMax rather than convicting unknowns.
@@ -1296,7 +1297,7 @@ function victimhitLines(): string[] {
   const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0);
   const split = victimhitSplitSummary(exactRows, fbRows);
   const wts = victimhitWtSummary(judgeable);
-  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''}${orderingArtifacts > 0 ? ` ord=${orderingArtifacts}` : ''}${lateGoneArtifacts > 0 ? ` late=${lateGoneArtifacts}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ord/late = lifecycle/network artifacts, not measurements; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
+  const lines = [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''}${orderingArtifacts > 0 ? ` ord=${orderingArtifacts}` : ''}${lateGoneArtifacts > 0 ? ` late=${lateGoneArtifacts}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over authoritative/base-radius+rewind - the conviction numbers; ord/late = lifecycle/network artifacts, not measurements; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
   const worstLine = victimhitWorstLine(exactRows);
   if (worstLine) {lines.push(worstLine);}
   return lines;

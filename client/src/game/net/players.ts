@@ -215,11 +215,8 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 
 
 /** Wire playerHit → health/death feedback + the demo's damage edge. */
-function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; gd?: number; lateHit?: boolean; serverMs?: number; hitLane?: string }): void {
-  const armor = opts?.armor;
-  const predicted = opts?.predicted;
-  const shotId = opts?.shotId;
-  const gd = opts?.gd;
+function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; gd?: number; lateHit?: boolean; serverMs?: number; hitLane?: string; br?: number }): void {
+  const { armor, predicted, shotId, gd, lateHit, serverMs, hitLane, br } = opts ?? {};
   const { deps, nm } = ctx;
   if (deps.world.playbackMode) {return;}
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
@@ -227,12 +224,12 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   const rd0 = performance.now();
   recordWireHitDemo(ctx, shooterId, targetId, damage);
   fxJobSample('whDemo', performance.now() - rd0);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, { armor, shotId, gd, lateHit: opts?.lateHit, serverMs: opts?.serverMs, hitLane: opts?.hitLane }); return;}
-  remoteWireHitPresentation(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd, serverMs: opts?.serverMs, hitLane: opts?.hitLane });
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, { armor, shotId, gd, lateHit, serverMs, hitLane, br }); return;}
+  remoteWireHitPresentation(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd, serverMs, hitLane, br });
 }
 
 /** Remote-victim hit presentation and shooter-local confirmation side effects. */
-function remoteWireHitPresentation(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts: { armor?: number; predicted?: boolean; shotId?: string; gd?: number; serverMs?: number; hitLane?: string }): void {
+function remoteWireHitPresentation(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts: { armor?: number; predicted?: boolean; shotId?: string; gd?: number; serverMs?: number; hitLane?: string; br?: number }): void {
   const { deps, nm } = ctx;
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
@@ -242,7 +239,7 @@ function remoteWireHitPresentation(ctx: NetCtx, shooterId: string, targetId: str
   const scanVic = deps.world.remotePlayers.get(targetId);
   const vs0 = performance.now();
   const scanPos = scanVic ? hitEpochScanPos(scanVic, opts.serverMs, _hitEpochPos) : undefined;
-  if (scanVic && scanPos && targetId !== shooterId) {victimProxScan(deps, shooterId, scanPos, { hitShotId: opts.shotId, gd: opts.gd, victimId: targetId, lane: 'remote', serverMs: opts.serverMs, sm: opts.serverMs !== undefined, ep: scanPos === _hitEpochPos, hitLane: opts.hitLane });}
+  if (scanVic && scanPos && targetId !== shooterId) {victimProxScan(deps, shooterId, scanPos, { hitShotId: opts.shotId, gd: opts.gd, victimId: targetId, lane: 'remote', serverMs: opts.serverMs, sm: opts.serverMs !== undefined, ep: scanPos === _hitEpochPos, hitLane: opts.hitLane, br: opts.br });}
   fxJobSample('whScan', performance.now() - vs0);
 
   const hb0 = performance.now();
@@ -464,7 +461,7 @@ function victimContext(deps: NetCtx['deps'], victimId: string | undefined): stri
 }
 
 type ScanCapsule = ReturnType<typeof classCapsule>;
-type VictimScanOpts = { localId?: string; hitShotId?: string; gd?: number; victimId?: string; lane?: 'self' | 'remote'; serverMs?: number; sm?: boolean; ep?: boolean; hitLane?: string; cap?: ScanCapsule };
+type VictimScanOpts = { localId?: string; hitShotId?: string; gd?: number; victimId?: string; lane?: 'self' | 'remote'; serverMs?: number; sm?: boolean; ep?: boolean; hitLane?: string; br?: number; cap?: ScanCapsule };
 
 function victimScanCapsule(deps: NetCtx['deps'], opts: VictimScanOpts): ScanCapsule {
   const vic = opts.victimId === undefined ? undefined : deps.world.remotePlayers.get(opts.victimId);
@@ -630,7 +627,7 @@ function epochSpanNow(deps: NetCtx['deps'], victimId: string | undefined, server
 }
 
 function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string; vr?: number }, afterScan?: (scan: ShellScan, pos: THREE.Vector3) => void): void {
-  const { hitShotId, gd, vc, vr, lane, cap, sm, ep, hitLane, victimId, serverMs } = opts;
+  const { hitShotId, gd, vc, vr, lane, cap, sm, ep, hitLane, victimId, serverMs, br } = opts;
   // lastKb/lastRespawn are LOCAL-body lifecycle clocks (wireKnockback is
   // victim-only). Suppressing remote-victim scans with them starves the
   // census exactly when a crowded room produces useful bot-vs-bot volume.
@@ -645,7 +642,7 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
     const rfn = refineScanAtContactEpoch(deps, { victimId, serverMs, hitLane }, cap, scan, pos);
     if (!contactEpochRetryNeeded(deps, victimId, serverMs, hitLane, scan, { exact: rfn.exact, covered: ep })) {
-      noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, cb: rfn.scan.contactBackMs, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, vr, sc: rfn.scan.shell });
+      noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, cb: rfn.scan.contactBackMs, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, br, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, vr, sc: rfn.scan.shell });
       afterScan?.(rfn.scan, rfn.pos);
       return;
     }
@@ -655,7 +652,7 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
     const retryPos = validationScanPos(retryScanPos(deps, victimId, serverMs, victimNow), cap);
     const retry0 = scanNearestShell(deps, shooterId, retryPos, hitShotId, cap);
     const rfn = refineScanAtContactEpoch(deps, { victimId, serverMs, hitLane }, cap, retry0, retryPos);
-    noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, cb: rfn.scan.contactBackMs, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, vr, sc: rfn.scan.shell });
+    noteVictimHitProx({ d: scanCensusD(rfn.scan, hitShotId, rfn.pos), shooter: shooterId, wt: rfn.scan.bestWt, sa: rfn.scan.bestAge, sm, es: epochSpanNow(deps, victimId, serverMs, scan, hitLane), ep: epochCoverageNow(deps, victimId, serverMs, ep), eh: rfn.exact, ct: rfn.scan.contactT, cb: rfn.scan.contactBackMs, td: rfn.scan.truthD, ro: rfn.scan.renderOff, hl: hitLane, br, bd: deps.explosionTracker.nearestBlast(rfn.pos.x, rfn.pos.y, rfn.pos.z, 500, shooterId), gd, src: rfn.scan.src, q: stalledRecently(), lane, iwt: rfn.scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, vr, sc: rfn.scan.shell });
     afterScan?.(rfn.scan, rfn.pos);
   }, 150);
 }
@@ -838,11 +835,11 @@ function shieldedWireHit(ctx: NetCtx, player: SelfHitPlayer, shooterId: string, 
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, opts?: { armor?: number; shotId?: string; gd?: number; lateHit?: boolean; serverMs?: number; hitLane?: string }): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, opts?: { armor?: number; shotId?: string; gd?: number; lateHit?: boolean; serverMs?: number; hitLane?: string; br?: number }): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, { localId: ctx.nm().getLocalPlayerId(), hitShotId: opts?.shotId, gd: opts?.gd, lane: 'self', serverMs: opts?.serverMs, hitLane: opts?.hitLane });
+  victimProxScan(deps, shooterId, player.pos, { localId: ctx.nm().getLocalPlayerId(), hitShotId: opts?.shotId, gd: opts?.gd, lane: 'self', serverMs: opts?.serverMs, hitLane: opts?.hitLane, br: opts?.br });
   if (player.isDead && opts?.lateHit !== true) {deadSeatHit(ctx, shooterId, damage, health);}
   // Late (reordered) hits are feedback-only: their stamped vitals predate
   // newer damage already adopted, so adopting health/armor would resurrect
@@ -1091,8 +1088,8 @@ function wirePlayerCombat(ctx: NetCtx): void {
   const {logger} = deps;
 
   // oxlint-disable-next-line max-params -- wire handler arity is the sender's contract
-  networkManager.onPlayerHit = ((shooterId: string, targetId: string, damage: number, health: number, armor: number | undefined, predicted: boolean | undefined, shotId: string | undefined, gd: number | undefined, lateHit: boolean | undefined, serverMs?: number, hitLane?: string): void =>
-    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd, lateHit, serverMs, hitLane })) as typeof networkManager.onPlayerHit;
+  networkManager.onPlayerHit = ((shooterId: string, targetId: string, damage: number, health: number, armor: number | undefined, predicted: boolean | undefined, shotId: string | undefined, gd: number | undefined, lateHit: boolean | undefined, serverMs?: number, hitLane?: string, weapon?: number, br?: number): void =>
+    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd, lateHit, serverMs, hitLane, br })) as typeof networkManager.onPlayerHit;
 
   networkManager.onShotRejected = makeShotRejectedHandler(ctx, networkManager);
 

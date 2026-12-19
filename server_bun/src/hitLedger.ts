@@ -68,7 +68,7 @@ export class HitLedger {
   private duelStart = new Map<string, number>();
   private hitSeq = 0; // per-room monotonic - reconnect replays carry stale seqs
 
-  applyHit(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string }): void {
+  applyHit(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string; br?: number }): void {
     // Corpse hits are pure noise: applyDamage already no-ops them
     // (killed=false), so every ungated path still emitted a wire
     // playerHit + poisoned noteHit/charge bookkeeping - the blast lane
@@ -93,7 +93,7 @@ export class HitLedger {
     // live on this echo (authority-simmed shells paint nothing predicted)
     // and kill shots showed nothing. Ordering is safe: the hit precedes
     // the kill wire on every client.
-    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd, lane: opts.lane, weapon: opts.weapon, serverMs: (c.deps as { tickMsOf?: () => number }).tickMsOf?.() };
+    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd, lane: opts.lane, weapon: opts.weapon, br: opts.br, serverMs: (c.deps as { tickMsOf?: () => number }).tickMsOf?.() };
     this.emitHit(c, targetId, hitMsg);
     if (!result.killed) {
       this.noteSurvivor(c, shooterId, targetId, damage, result, opts);
@@ -115,7 +115,7 @@ export class HitLedger {
 
   /** Emit one hit edge on the binary lane when possible; JSON remains
    *  the compatibility fallback for harnesses and unresolved wire ids. */
-  private emitHit(c: LedgerHost, targetId: string, hitMsg: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; weapon?: number; serverMs?: number }): void {
+  private emitHit(c: LedgerHost, targetId: string, hitMsg: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string; weapon?: number; br?: number; serverMs?: number }): void {
     if (c.deps.wireHit?.(hitMsg) !== true) {
       c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
     }

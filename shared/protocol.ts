@@ -373,6 +373,10 @@ export type ServerMessage =
       /** Authoritative weapon type that paid the hit - exact attribution
        *  must not infer it from whichever weapon the shooter holds later. */
       weapon?: number;
+      /** Final authoritative blast radius for splash payments, after perk
+       *  and special-blast scaling. Hitproof uses this instead of guessing
+       *  the base weapon row. */
+      br?: number;
       /** Room tick-ms at emission - lets delayed copies order themselves
        *  against declared respawn/teleport floors. Binary-only today. */
       serverMs?: number }

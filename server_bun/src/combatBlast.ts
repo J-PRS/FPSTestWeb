@@ -111,7 +111,7 @@ export interface BlastHost {
   reject(playerId: string, kind: string, reason: string, targetId?: string, weaponType?: number): void;
   applyHit(shooterId: string, targetId: string, damage: number,
            result: { killed: boolean; newHealth: number; newArmor: number },
-           opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; lane?: string }): void;
+           opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; lane?: string; br?: number }): void;
   ddMult(shooter: PlayerState): number;
   /** Splash payments ledger - every victim a blast pays, so a late
    *  drawn-ghost report can retro-upgrade the tier (WYSIWYG top-up).
@@ -559,7 +559,7 @@ export class BlastRunner {
         hh.set('shot.aoePayHum', (hh.get('shot.aoePayHum') ?? 0) + 1);
       }
     }
-    this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd, lane: 'splash' });
+    this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd, lane: 'splash', br: ctx.radius });
     // WYSIWYG top-up ledger: a painted-direct report typically lands
     // ~90ms after the shell already popped as splash - the entry lets
     // the late report prove the shell died inside the direct envelope
@@ -674,7 +674,7 @@ export class BlastRunner {
     const selfDmg = Math.min(damage + SELF_SPLASH_MAX * (1 - dist / ctx.radius), SELF_SPLASH_MAX) * near * perkMods(target.perk, target.perk2).selfDamage;
     if (selfDmg > 0) {
       const result = this.h.playerManager.applyDamage(targetId, selfDmg);
-      this.h.applyHit(ctx.shooterId, targetId, selfDmg, result, { label: `Player ${ctx.label} self-blast`, extra: { dist: Number(dist.toFixed(2)), pos: ctx.pos }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air });
+      this.h.applyHit(ctx.shooterId, targetId, selfDmg, result, { label: `Player ${ctx.label} self-blast`, extra: { dist: Number(dist.toFixed(2)), pos: ctx.pos }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, br: ctx.radius });
     }
   }
 
@@ -830,7 +830,7 @@ export class BlastRunner {
       if (!this.h.friendly(ownerId, targetId) && damage > 0) {
         const result = this.h.playerManager.applyDamage(targetId, damage);
         target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-        this.h.applyHit(ownerId, targetId, damage, result, { label: 'Mine hit', extra: { dist: Number(dist.toFixed(2)) }, weapon: WeaponType.Mine });
+        this.h.applyHit(ownerId, targetId, damage, result, { label: 'Mine hit', extra: { dist: Number(dist.toFixed(2)) }, weapon: WeaponType.Mine, br: radius });
       }
     }
   }

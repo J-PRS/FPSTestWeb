@@ -35,7 +35,7 @@ type PlayerHitCallback = NonNullable<NetworkManager['onPlayerHit']>;
 // serverMs/payment lane are part of the hit-edge runtime contract;
 // NetworkManager's legacy callback type is being edited in another lane,
 // so this seam widens locally instead of colliding with that file.
-type PlayerHitWithEpoch = (...args: [...Parameters<PlayerHitCallback>, serverMs?: number, hitLane?: string]) => void;
+type PlayerHitWithEpoch = (...args: [...Parameters<PlayerHitCallback>, serverMs?: number, hitLane?: string, weapon?: number, br?: number]) => void;
 type ProjectileDestroyedCallback = NonNullable<NetworkManager['onProjectileDestroyed']>;
 // contactT rides terminal shell truth; same legacy-callback seam as hit epochs.
 type ProjectileDestroyedWithContact = (...args: [...Parameters<ProjectileDestroyedCallback>, contactT?: number, contactBackMs?: number]) => void;
@@ -402,7 +402,7 @@ this.handlerThrows += 1;
     const targetId = this.wireIds.get(h.targetWid);
     const shooterId = this.resolveShooterId(h.shooterWid);
     if (!targetId || !shooterId) {this.pendingWidEvents.push({ at: Date.now(), hit: h }); this.drainPendingWidEvents(); return;}
-    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, serverMs: h.serverMs } as never); }
+    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, weapon: h.weapon, br: h.br, serverMs: h.serverMs } as never); }
     catch (error) {this.handlerThrows += 1; logger.warn(`wire-hit subframe failed: ${error instanceof Error ? error.message : String(error)}`);}
   }
 
@@ -1163,7 +1163,7 @@ dropCensus.total += 1;
     // proof: they happened, but death/newer damage may already have landed.
     if (!lateHit) {this.h.patchRemotePlayer(data.targetId, { health: data.health, isDead: false });}
     noteVictimRespawn(data.targetId);
-    (this.h.onPlayerHit as PlayerHitWithEpoch | null)?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd, lateHit, (data as { serverMs?: number }).serverMs, (data as { lane?: string }).lane);
+    (this.h.onPlayerHit as PlayerHitWithEpoch | null)?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, data.gd, lateHit, (data as { serverMs?: number }).serverMs, (data as { lane?: string }).lane, data.weapon, data.br);
   }
 
   private handlePlayerKill(data: Extract<ServerMessage, { type: 'playerKill' }>): void {
@@ -1241,7 +1241,7 @@ dropCensus.total += 1;
       const shooterId = p.hit.shooterWid === 0 ? 'environment' : this.wireIds.get(p.hit.shooterWid);
       if (!targetId || !shooterId) {return null;}
       const h = p.hit;
-      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, weapon: h.weapon, serverMs: h.serverMs }); };
+      return (): void => { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane, weapon: h.weapon, br: h.br, serverMs: h.serverMs }); };
     }
     const k = p.kill;
     if (k) {
