@@ -520,6 +520,7 @@ export class Deployables {
   private attach(pod: Pod, n: THREE.Vector3, rest?: number): void {
     const terrain = this.deps.lazyTerrain();
     const impact = Math.abs(pod.vel.y);
+    const flight = POD_TTL - pod.ttl;
     pod.landed = true;
     pod.ttl = 0; // consumed - the item lives in this.items now
     const seat = rest ?? terrain.getRenderedHeight(pod.pos.x, pod.pos.z);
@@ -563,7 +564,7 @@ export class Deployables {
     }
     this.deps.lazyEffects().spawnMoveDust(pod.pos, this._zeroVel, 10, 0.6);
     sfx.land(impact);
-    noteDeploy(`${pod.kind} seated @${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} after ${(POD_TTL - pod.ttl).toFixed(1)}s flight`);
+    noteDeploy(`${pod.kind} seated @${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} after ${flight.toFixed(1)}s flight`);
     // Charge was spent at release (throwPod); this claim is the server's
     // copy of the same spend, not a second one. The nugget already claimed
     // at release - the server sims its flight; don't double-charge.
@@ -648,6 +649,22 @@ export class Deployables {
    *  remote replica so the item isn't a ghost. */
   ackLocal(id: number): boolean {
     return this.remotes.ackLocal(id, this.items);
+  }
+
+  /** Instant verdict-refuse path: the claimAck said no (died mid-flight,
+   *  dry belt race) - kill the unacked local item and un-spend the charge
+   *  now instead of waiting out the ghost-cull grace. The server never
+   *  deducted its copy of the cost, so the refund is client-only. */
+  refuseLocal(): void {
+    // Oldest unacked own plant - verdicts return in claim (seat) order,
+    // so the refusal belongs to the longest-waiting item.
+    const i = this.items.find((it): boolean => !it.dead && it.owner === undefined && it.serverId === undefined);
+    if (!i) {return;}
+    const p = this.deps.lazyPlayer();
+    p.beltCharges = Math.min(BELT_MAX, p.beltCharges + packCost(i.kind));
+    this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[i.kind].label} plant refused`, 'me');
+    noteDeploy(`${i.kind} claim REFUSED - belt refunded`);
+    i.dead = true;
   }
 
   remoteSpawn(id: number, spec: { owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; hp?: number; armor?: number; team?: string }): void {
@@ -1445,16 +1462,13 @@ export class Deployables {
 
   // A server-acked local item also sits in byId - drop it or
   // applyDeployHp/remoteWeld keep resolving a corpse until deployGone.
-  /** Ghost-plant cull: the server refuses out-of-range plants SILENTLY
-   *  (toofar) - no spawn edge ever comes back, and cullOwn only sweeps
-   *  items that carry a serverId, so the visual used to linger forever:
-   *  a perfect-looking station the server doesn't know exists (the
-   *  2026-12-16 'invstation does nothing' report - downhill rimrock
-   *  throws sail well past the 40m plant radius). Server is authority:
-   *  no ack within the grace window means the plant doesn't exist. The
-   *  belt charge is refunded - the server never deducted its copy, so
-   *  the client must un-spend its own. Offline matches have no server
-   *  at all, so the scan only runs connected. */
+  /** Ghost-plant cull backstop: the claimAck eid is the plant's real
+   *  confirmation, so this only fires when the VERDICT itself never
+   *  arrives (lane death without a reclaim). Server is authority: no ack
+   *  within the grace window means the plant doesn't exist. The belt
+   *  charge is refunded - the server never deducted its copy, so the
+   *  client must un-spend its own. Offline matches have no server at
+   *  all, so the scan only runs connected. */
   private cullGhostPlants(): void {
     if (!this.deps.lazyNetworkManager().isConnected()) {return;}
     const now = performance.now() / 1000;
@@ -1464,7 +1478,7 @@ export class Deployables {
       if (now - i.unackedSince < GHOST_GRACE_S) {continue;}
       const p = this.deps.lazyPlayer();
       p.beltCharges = Math.min(BELT_MAX, p.beltCharges + packCost(i.kind));
-      this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[i.kind].label} plant refused (out of range)`, 'me');
+      this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[i.kind].label} plant lost (no server verdict)`, 'me');
       noteDeploy(`${i.kind} ghost-culled after ${(now - i.unackedSince).toFixed(1)}s unacked - belt refunded`);
       i.dead = true;
     }

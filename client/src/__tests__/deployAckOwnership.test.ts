@@ -24,4 +24,28 @@ describe('deploy spawn ownership echo', () => {
     expect(item.team).toBe('bravo');
     expect(deployables.remoteSpawn).not.toHaveBeenCalled();
   });
+
+  it('the verdict eid acks the plant without waiting for the spawn echo', () => {
+    const deployables = { ackLocal: vi.fn(() => true) };
+    const nm = {} as NetCtx['networkManager'];
+    const deps = {
+      lazyNetworkManager: () => ({ getLocalPlayerId: () => 'player_1' }),
+      entities: () => ({ deployables }),
+    };
+    wireDeployables({ deps, networkManager: nm } as unknown as NetCtx);
+    nm.onDeployAck?.(91);
+    expect(deployables.ackLocal).toHaveBeenCalledWith(91);
+  });
+
+  it('a refused verdict kills and refunds the local plant immediately', () => {
+    const deployables = { refuseLocal: vi.fn() };
+    const nm = {} as NetCtx['networkManager'];
+    const deps = {
+      lazyNetworkManager: () => ({ getLocalPlayerId: () => 'player_1' }),
+      entities: () => ({ deployables }),
+    };
+    wireDeployables({ deps, networkManager: nm } as unknown as NetCtx);
+    nm.onDeployRefuse?.();
+    expect(deployables.refuseLocal).toHaveBeenCalled();
+  });
 });
