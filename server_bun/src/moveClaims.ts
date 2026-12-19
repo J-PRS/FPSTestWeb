@@ -78,7 +78,10 @@ export class MoveClaims {
     // wins, and a shooter trading death before the report arrives does not
     // erase what their screen already painted. Unlabeled crosshair aim stays
     // behind the seq gate because it is state-like presence evidence.
-    if (msg.aim?.shot !== undefined) {this.noteGhost(playerId, player, msg.aim, now);}
+    if (msg.aim?.shot !== undefined) {
+      this.h.hb('shot.exactPaintRx');
+      this.noteGhost(playerId, player, msg.aim, now);
+    }
     if (player.isDead) {return;} // corpse movement/input is noise; only the causal evidence above survives
     // Seq-stale stragglers die here, before they can measure. The
     // echo-loop primer: a position frame emitted just before death
@@ -143,7 +146,10 @@ export class MoveClaims {
    *  out at read time in projContact. */
   private noteGhost(playerId: string, player: PlayerState, aim: NonNullable<Extract<ClientMessage, { type: 'position' }>['aim']>, now: WallMs): void {
     const aimId = this.h.idOfWid?.(aim.wid);
-    if (aimId === undefined || aimId === playerId) {return;}
+    if (aimId === undefined || aimId === playerId) {
+      this.noteExactWidMiss(aim);
+      return;
+    }
     // Binary-lane paint stamps arrive truncated to u32 ms (the wire tail
     // is 4 bytes, epoch ms needs more) - re-expand against the receive
     // time: the stamp is always within seconds of now, so the modular
@@ -172,8 +178,13 @@ export class MoveClaims {
     else {this.h.hb('shot.viewLagSumMs', aim.viewLagMs); this.h.hb('shot.viewLagN');}
   }
 
+  private noteExactWidMiss(aim: NonNullable<Extract<ClientMessage, { type: 'position' }>['aim']>): void {
+    if (aim.shot !== undefined) {this.h.hb('shot.exactPaintWidMiss');}
+  }
+
   private noteShotGhost(player: PlayerState, victimId: string, row: AimGhostReport, now: WallMs): void {
     if (row.shot === undefined) {return;}
+    this.h.hb('shot.exactPaintSweep');
     let sg = player.aimGhostShots;
     if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
     const key = `${victimId}|${row.shot}`;

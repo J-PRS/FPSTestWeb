@@ -812,6 +812,23 @@ export class RoomProjectiles {
    *  arrived - retroactively test the reporter's live shells whose
    *  recent flight may have already swept past the body (close-range
    *  pops beat the ~20Hz report + uplink transit to the read window). */
+  private ghostLiveSweep(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined,
+      unusableEvidence: (proj: LiveProj) => boolean): boolean {
+    for (const proj of this.projs.values()) {
+      if (proj.ownerId !== shooterId || proj.stuck) {continue;}
+      if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
+      this.exactBump(namedShot, 'shot.exactLiveCandidate');
+      if (unusableEvidence(proj)) {continue;}
+      if (ghostLateTry(this, proj, victimId, victim, pt)) {return true;}
+    }
+    return false;
+  }
+
+  private exactBump(namedShot: string | undefined, key: string): void {
+    if (namedShot === undefined) {return;}
+    this.room.health?.set(key, (this.room.health.get(key) ?? 0) + 1);
+  }
+
   ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
     const victim = this.room.players.getPlayer(victimId);
     if (victim === undefined || victim === null || victim.isDead) {return;}
@@ -822,6 +839,7 @@ export class RoomProjectiles {
     // live shell happens to thread the slack, and multi-shell flights
     // stop cross-paying (a bolt in the air never absorbs the disc's hit).
     const namedShot = (pt as { shot?: string }).shot;
+    this.exactBump(namedShot, 'shot.exactSweepReport');
     // Exact-only shells cannot use an unlabeled report at all. Skip them
     // before the per-shell/corpse loops: at Chaingun rates the old inner
     // refusal turned one crosshair frame into dozens of pointless tests
@@ -832,12 +850,7 @@ export class RoomProjectiles {
       evidenceWithheld = true;
       return true;
     };
-    for (const proj of this.projs.values()) {
-      if (proj.ownerId !== shooterId || proj.stuck) {continue;}
-      if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
-      if (unusableEvidence(proj)) {continue;}
-      if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
-    }
+    if (this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
     if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
     if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
     // No live shell threaded it - the common case at real ping is the
@@ -877,6 +890,7 @@ export class RoomProjectiles {
     while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > PAINT_CORPSE_MS) {this.graveyard.shift();}
     for (const c of this.graveyard) {
       if (!this.corpseCandidate(c, shooterId, victimId, namedShot, unusableEvidence)) {continue;}
+      this.exactBump(namedShot, 'shot.exactCorpseCandidate');
       if (this.corpseSplashPaid(shooterId, victimId, namedShot, nowW)) {continue;}
       if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
         (c.paid ??= new Set()).add(victimId);

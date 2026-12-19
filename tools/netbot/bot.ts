@@ -21,7 +21,9 @@ import type { NetClient, RemoteEntry } from './netClient.ts';
 import { encodePosition, encodeInputMove, encodePosClaim, WIRE_JUMP, WIRE_JETPACK } from '../../shared/wire.ts';
 
 const THINK_S = 0.3;
-const POS_HZ = 10;
+// Match a moving browser client's wire cadence: 10Hz made the harness
+// itself visibly choppy even when replication was healthy.
+const POS_HZ = 20;
 /** Client-side cruise speed - roughly a medium on skis. */
 const CRUISE = 32;
 

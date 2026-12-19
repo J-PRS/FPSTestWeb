@@ -73,6 +73,8 @@ describe('scenario: drawn-ghost aim report', () => {
       seq: 1, aim: { wid: 7, x: 0, y: 31, z: 4, shot: 'shotTrade' },
     });
     expect(room.players.getPlayer('sh')?.aimGhostShots?.get('vic|shotTrade')?.z).toBe(4);
+    expect(room.health.get('shot.exactPaintRx')).toBe(1);
+    expect(room.health.get('shot.exactPaintSweep')).toBe(1);
   });
 
   it('exact paint evidence survives a seq-stale position carrier', () => {
