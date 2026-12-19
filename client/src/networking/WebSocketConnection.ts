@@ -93,6 +93,12 @@ export class WebSocketConnection {
       logger.warn('WebSocket already connected or connecting');
       return;
     }
+    // Per-attempt zeroing: without it a stale openedAt from the last
+    // live session either measures uptime across disconnected minutes
+    // (damper never fires on real flaps) or, on a fresh instance, reads
+    // a refused connect as a 0ms flap - a server that's simply DOWN
+    // never opened anything, so it earns base cadence, not the damper.
+    this.openedAt = 0;
 
     try {
       this.ws = new WebSocket(url || this.config.url);
@@ -146,7 +152,15 @@ export class WebSocketConnection {
         // ?? not || - an explicit 0 means "never reconnect", not "five tries"
         if (this.reconnectAttempts < (this.config.maxReconnectAttempts ?? 5)) {
 this.reconnectAttempts += 1;
-          const uptime = this.openedAt ? Date.now() - this.openedAt : 0;
+          // openedAt is zeroed per attempt in connect() - zero here means
+          // the connect never opened at all: the server is DOWN, not
+          // flapping. A refused connect consumed nothing server-side, so
+          // the flap damper's premise (a young session looping connect ->
+          // die -> connect) doesn't hold - a booting server is found
+          // fastest at the base cadence. The damper stays for sessions
+          // that genuinely opened then died young.
+          const neverOpened = this.openedAt === 0;
+          const uptime = neverOpened ? 0 : Date.now() - this.openedAt;
           // A session that proved itself stable for minutes earns a fast
           // first retry - the 3s base cadence is pure dead time when the
           // blip was transient (the industry-standard reconnect under a
@@ -154,9 +168,9 @@ this.reconnectAttempts += 1;
           // later attempts fall back to the base cadence so a booting
           // server isn't hammered.
           let delay = this.config.reconnectInterval;
-          if (uptime < WebSocketConnection.MIN_UPTIME_MS) {delay = (this.config.reconnectInterval ?? 1000) * 4;}
+          if (!neverOpened && uptime < WebSocketConnection.MIN_UPTIME_MS) {delay = (this.config.reconnectInterval ?? 1000) * 4;}
           else if (this.reconnectAttempts === 1) {delay = 250;}
-          if (uptime < WebSocketConnection.MIN_UPTIME_MS) {
+          if (!neverOpened && uptime < WebSocketConnection.MIN_UPTIME_MS) {
             logger.warn(`session died at ${Math.round(uptime)}ms uptime (${event.code}) - backoff ${delay}ms (flap damper)`);
           } else {
             logger.info(`Reconnection attempt ${this.reconnectAttempts} in ${delay}ms`);

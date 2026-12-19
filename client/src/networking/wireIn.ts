@@ -150,6 +150,14 @@ export class WireIn {
   /** A disconnect starts fresh per-room seq spaces - a retained high
    *  watermark would silently drop every hit/tick of the next session. */
   resetForReconnect(): void {
+    // Liveness stamps are per-connection facts: carrying the dead lane's
+    // final traffic into the next session poisons both laneStall cases -
+    // (a) can measure a corpse's stamp instead of the live lane's silence,
+    // and (b) laneNeverOpened can never fire at all (lastLiveRxAt nonzero
+    // forever after the first session). A fresh connection must prove
+    // itself from zero.
+    this.lastLiveRxAt = 0;
+    this.lastJsonRxAt = 0;
     this.lastTickSeq = -1;
     this.lastTickQuiet = -1;
     this.lastTickRxAt = 0;

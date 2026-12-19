@@ -182,6 +182,24 @@ try {
   // path PUTs the handoff blob before exit - the holder makes the
   // ordering directly observable.
   console.log('  killing server A via /dev/shutdown - handoff PUT expected');
+  const killAt = Date.now();
+  // Recovery timeline: poll live-inbound freshness at 500ms cadence from the
+  // kill until it first goes fresh again - THE end-to-end seat-continuity
+  // latency, decomposed by the console timestamps around it. This is the
+  // number the WT birth-death blip costs and any detection-speedup must move.
+  const timeline = { killAt, liveAgainAt: 0, redialTiers: [] as string[] };
+  const pollDone = (async (): Promise<void> => {
+    let wentStale = false;
+    for (let i = 0; i < 120; i++) {
+      await sleep(500);
+      try {
+        const st = JSON.parse(await c.test<string>(`(() => { const nm = t.networkManager; const wi = nm.wireIn; return JSON.stringify({ live: wi?.lastLiveRxAt > 0 ? Date.now() - wi.lastLiveRxAt : -1, tier: nm.ws?.tier ?? 'none', conn: nm.isConnected() });})()`)) as { live: number; tier: string; conn: boolean };
+        if (st.conn && timeline.redialTiers[timeline.redialTiers.length - 1] !== st.tier) {timeline.redialTiers.push(st.tier);}
+        if (st.live < 0 || st.live > 2000) {wentStale = true;}
+        if (wentStale && st.live >= 0 && st.live < 1000) { timeline.liveAgainAt = Date.now(); return; }
+      } catch { /* page mid-churn */ }
+    }
+  })();
   try { await fetch(`http://localhost:${serverPort}/dev/shutdown?key=testadmin`); } catch { /* dying mid-reply is fine */ }
   for (let i = 0; i < 40 && serverA.exitCode === null; i++) {await sleep(250);}
   check(serverA.exitCode !== null, `server A exited (code=${serverA.exitCode})`);
@@ -273,7 +291,10 @@ try {
   check(st2.tickSeq > st1.tickSeq, `inbound tick flow live post-restart (tickSeq ${st1.tickSeq} -> ${st2.tickSeq}, tier=${st2.tier})`);
   check(st2.liveAge >= 0 && st2.liveAge < 2000, `live inbound freshness post-restart (liveAge=${st2.liveAge}ms)`);
   const laneDeaths = cap.filter((l) => /inbound lane dead/.test(l));
+  await Promise.race([pollDone, sleep(8000)]);
+  const recoveryMs = timeline.liveAgainAt > 0 ? timeline.liveAgainAt - killAt : -1;
   console.log(`    epilogue: final tier=${st2.tier}, lane-death rebuilds=${laneDeaths.length}${st2.tier === 'ws' && laneDeaths.length > 0 ? ' (WT first-dial died at birth - designed rebuild path carried the seat)' : ''}`);
+  console.log(`    TIMELINE: kill -> live-inbound again = ${recoveryMs}ms, tier path: ${timeline.redialTiers.join(' -> ') || 'none-seen'}`);
   const swaps = noise.filter((l) => /Terrain swapped/.test(l));
   const compiles = noise.filter((l) => /joinCompile/.test(l));
   check(swaps.length === 0, `zero Terrain swapped post-restart (${swaps.length})`);
