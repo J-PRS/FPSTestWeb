@@ -243,3 +243,31 @@ Open (interop, not netcode): the WT birth-death across restart. The designed mit
 - 2026-12-19: explosion blast/implode layer ownership is separate from the general vfx compatibility surface, while shared quarks materials/function-value adapters stay in one module because material object identity is the batching key; preserve the vfx.js re-export seam instead of touching every effect caller during extraction
 - 2026-12-19: victimhit probes must consume the parity module's judgeable/excess contract rather than reclassifying raw rows, because frame-stall, lifecycle, splash-radius, rewind-gap, self-victim, and remote-victim populations have different meanings; a census that counts raw meters manufactures hitreg convictions
 - 2026-12-19: e2e browser module probes must import the exact served module key (parity.ts, not the source-authored .js alias) or Vite evaluates a duplicate empty module; likewise shared worktree node_modules require checkout-keyed vite dep caches and port probes must connect rather than bind on Windows wildcard listeners
+
+2026-12-19 - cross-restart latency campaign closed: recovery halved to the server-boot floor, WT tier survives restarts
+Two convictions, one structural acquittal, all proven live by restartheal TIMELINE instrumentation:
+
+1. FLAP-DAMPER CATEGORY ERROR (fixed): WebSocketConnection measured uptime=0 for connects that never opened
+   (server down) and applied the 4x young-session damper - 12s dead time per retry across a restart. The
+   damper's premise (a young session flapping connect->die->connect) never holds for a refused connect:
+   nothing was consumed server-side. Fix: openedAt zeroed per attempt in connect(); never-opened retries at
+   base cadence. Pins in wsReconnect.test.ts incl. the inverse guard (real young flaps still damped).
+   Effect: 11.3s -> 4.1s.
+2. TIER-VERDICT CATEGORY ERROR (fixed, the bigger fish): every epilogue showed wt -> ws even with zero
+   lane-deaths. Two layers: (a) down-window probe failures (wthash fetch refused) refreshed the 30s miss
+   cache though they carry zero information about the WT tier; (b) deeper - the first down-window retry
+   falling to the WS floor handed the generation to WebSocketConnection's private retry loop, so the probe
+   NEVER re-ran and the client settled WS permanently. Fix: unreachable probes never cache and now fail the
+   connect attempt outright (nothing can connect while the server is down anyway); TieredTransport's catch
+   cycles the outer loop, so every retry re-probes. Effect: 5/5 reps stay on WT, kill -> live-inbound
+   2036-2054ms (halved again). Pins in tierProbeVerdict.test.ts. The residual is server B boot+restore time,
+   outside netcode scope - the netcode's own share of recovery is now a few hundred ms.
+3. Liveness stamps are per-connection facts: wireIn.resetForReconnect() now resets lastLiveRxAt/lastJsonRxAt,
+   which persisted across rebuilds and corrupted both lane-stall detector cases.
+
+Notable: the WT birth-death ('reliable write rejected' age 0) has not reproduced in 10+ runs since the
+redial-path rebuild. Cannot prove a negative - the lane-death detector + rebuild mitigation stays - but the
+birth-death may have been timing-correlated with the old convoluted redial cadence. Known residual, deferred
+as rare+small: the boot bind-pending window (HTTP up, WT bind still retrying -> wthash reads enabled:false,
+a false negative verdict) can still settle a client on WS until its next natural reconnect. A bootId-triggered
+single re-probe cycle would close it; cost-benefit poor while the common path lands WT 100%.
