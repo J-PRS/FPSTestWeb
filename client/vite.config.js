@@ -309,6 +309,20 @@ export default defineConfig(({ mode }) => ({
           .then((r) => {res.statusCode = r.ok ? 200 : 502; res.end(String(r.status));})
           .catch(() => {res.statusCode = 503; res.end('no local server');});
       });
+      // Alt+R is the user's explicit "only this preview matters" gesture:
+      // reap orphaned probe/vite/test trees through the same ownership
+      // rules as _tools/procs.mjs. The reaper itself protects whatever
+      // owns :5500 and :8000 (plus this caller chain), so the preview and
+      // the game server the player is actually on cannot kill themselves.
+      server.middlewares.use('/dev/reap-procs', (req, res) => {
+        if (!isLoopback(req)) {res.statusCode = 403; res.end('loopback only'); return;}
+        if (req.method !== 'POST') {res.statusCode = 404; res.end(); return;}
+        execFile(process.execPath, [join(root, '_tools/procs.mjs'), '--kill'], { cwd: root, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+          res.statusCode = err ? 500 : 200;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ ok: !err, out: `${stdout ?? ''}\n${stderr ?? ''}`.trim() }));
+        });
+      });
       let cache = { at: 0, body: '{}' };
       server.middlewares.use('/dev/stale', (_req, res) => {
         if (Date.now() - cache.at > 2000) {cache = { at: Date.now(), body: JSON.stringify(scanStale()) };}

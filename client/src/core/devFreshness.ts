@@ -43,7 +43,18 @@ function restartServerIfStale(files: string[]): void {
 
 let rebuildDiv: HTMLDivElement | null = null;
 
+function reapRepoProcesses(): void {
+  fetch('/dev/reap-procs', { method: 'POST', keepalive: true })
+    .then(async (r): Promise<void> => {
+      let out = '';
+      try { out = ((await r.json()) as { out?: string }).out ?? ''; } catch { /* old preview */ }
+      Logger.warn(`reap-procs: ${r.ok ? 'done' : `failed ${r.status}`}${out ? ` ${out.replace(/\n/g, ' | ').slice(-500)}` : ''}`);
+    })
+    .catch((): void => { Logger.warn('reap-procs: endpoint missing or preview dead'); });
+}
+
 function rebuildPreview(reason: string): void {
+  if (reason === 'alt-r') {reapRepoProcesses();}
   if (!rebuildDiv) {
     rebuildDiv = document.createElement('div');
     rebuildDiv.style.cssText =

@@ -271,3 +271,4 @@ birth-death may have been timing-correlated with the old convoluted redial caden
 as rare+small: the boot bind-pending window (HTTP up, WT bind still retrying -> wthash reads enabled:false,
 a false negative verdict) can still settle a client on WS until its next natural reconnect. A bootId-triggered
 single re-probe cycle would close it; cost-benefit poor while the common path lands WT 100%.
+- 2026-12-19 - Alt+R on 5500 is an explicit locality gesture: it may reap orphaned/stale repo probe processes, but must preserve the 5500 preview and the 8000 server the player is using. Preview process-control endpoints stay loopback-only.
