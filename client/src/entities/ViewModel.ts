@@ -17,7 +17,7 @@ import { GAME_ASPECT } from '../core/renderer.js';
 import { BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 // Timing constants live with the envelopes - re-export so Player/fire.ts
 // keep importing them from the file they already know.
-export { THROW_RELEASE, THROW_TOTAL, SIDEARM_DRAW_TIME, SWING_CONTACT_T, SWING_STRIKE_T } from './vmEnvelopes.js';
+export { THROW_RELEASE, THROW_TOTAL, SIDEARM_DRAW_TIME, SWING_CONTACT_T, SWING_STRIKE_T, meleeSwingTimes } from './vmEnvelopes.js';
 
 // Port of Assets/Scripts/WeaponSway.cs (Unity FPS_Test) - mouse-lag sway,
 // velocity offset, perlin-ish bob, and landing dip.
@@ -484,8 +484,8 @@ export class ViewModel {
 
   /** Hammer swing - the melee prop chops down-left through the crosshair
    *  while the gun is holstered. */
-  swing(landed = false): void {
-    this.env.swing(landed);
+  swing(landed = false, flavor = 'mace'): void {
+    this.env.swing(landed, flavor);
   }
 
   /** True while the live swing is the mirrored backswing - fire.ts reads

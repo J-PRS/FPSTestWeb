@@ -131,6 +131,46 @@ describe('scenario: melee flavors', () => {
     expect(hp2).toBeGreaterThan(0);
   });
 
+  it('maul reach and damage rows sit above the mace at the same geometry', () => {
+    const room = mkRoom({ bots: 2 });
+    const [a, b] = twoPlayers(room);
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    // 3.3m: outside the mace's 3.2m reach, inside the maul's 3.4m.
+    pin(room, b.id, { x: 3.3, y: 31, z: 0 });
+    const pa = room.players.getPlayer(a.id)!;
+    pa.meleeFlavor = 'mace';
+    const hp = b.health;
+    swing(room, a.id);
+    const macePay = hp - b.health;
+    pa.meleeFlavor = 'maul';
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 3.3, y: 31, z: 0 });
+    step(room, 2); // pin propagation into the rewind journals (harness rule)
+    swing(room, a.id);
+    const maulPay = hp - b.health;
+    expect(maulPay).toBeGreaterThan(0);
+    expect(maulPay).toBeGreaterThan(macePay);
+    // Damage row: at brawl range the maul's 150 pays clearly more than
+    // the mace's 100 at identical geometry.
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2);
+    b.health = hp;
+    pa.meleeFlavor = 'mace';
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2);
+    swing(room, a.id);
+    const maceClose = hp - b.health;
+    pa.meleeFlavor = 'maul';
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    pin(room, b.id, { x: 1.5, y: 31, z: 0 });
+    step(room, 2);
+    b.health = hp;
+    swing(room, a.id);
+    const maulClose = hp - b.health;
+    expect(maulClose).toBeGreaterThan(maceClose);
+  });
+
   it('tighter dagger arc whiffs off-axis where the mace cone connects', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);

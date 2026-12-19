@@ -145,6 +145,20 @@ export const HAMMER_ROT_COCK = new THREE.Euler(0.81, -0.55, 0.1);
 export const HAMMER_ROT_CONTACT = new THREE.Euler(0.21, -0.18, -0.35);
 export const HAMMER_ROT_EXIT = new THREE.Euler(-0.25, 0.43, -0.55);
 
+// Maul swing - the two-hand overhead chop. The grip cocks HIGH right
+// (~1-2 o'clock), the head stays loaded overhead through the sweep,
+// then drives down through centre to a low-left follow-through
+// (~11-10 o'clock). Vertical where the mace sweeps horizontal; the
+// longer phase times in vmEnvelopes sell the commitment.
+export const MAUL_ENTER = new THREE.Vector3(-0.02, 0.16, 0.15);
+export const MAUL_COCK = new THREE.Vector3(0.1, 0.34, 0.12);
+export const MAUL_CONTACT = new THREE.Vector3(-0.26, -0.1, 0.12);
+export const MAUL_EXIT = new THREE.Vector3(-0.4, -0.32, 0.1);
+export const MAUL_ROT_ENTER = new THREE.Euler(0.4, -0.6, 0.1);
+export const MAUL_ROT_COCK = new THREE.Euler(1.25, -0.7, 0.2);
+export const MAUL_ROT_CONTACT = new THREE.Euler(-0.45, 0.15, -0.3);
+export const MAUL_ROT_EXIT = new THREE.Euler(-0.85, 0.35, -0.5);
+
 /** The flavor the next swing should show - written by syncMeleeProp's
  *  callers (the swing site in fire.ts), read by the async prop loaders
  *  so a prop that arrives mid-game lands with the right visibility. */
@@ -245,6 +259,13 @@ void new OBJLoader().loadAsync(assetUrl('/assets/models/dagger.obj')).then(async
   await adoptMeleeProp(obj, 'dagger');
 }).catch((error): void => {
   Logger.warn('dagger viewmodel load failed', error);
+});
+// The maul - heavy flavor (spec 2026-12-16). Same grip-forward -Z
+// contract baked at export; ~1.24m so it reads a head longer than the mace.
+void new OBJLoader().loadAsync(assetUrl('/assets/models/maul.obj')).then(async (obj): Promise<void> => {
+  await adoptMeleeProp(obj, 'maul');
+}).catch((error): void => {
+  Logger.warn('maul viewmodel load failed', error);
 });
 
 hammerGroup.position.copy(HAMMER_ENTER);

@@ -4,7 +4,7 @@
  *  every number here at adjudication time, so client rows are prediction,
  *  never authority. */
 
-export type MeleeFlavor = 'mace' | 'dagger';
+export type MeleeFlavor = 'mace' | 'dagger' | 'maul';
 
 export interface MeleeFlavorRow {
   label: string;
@@ -32,9 +32,14 @@ export const MELEE_FLAVORS: Record<MeleeFlavor, MeleeFlavorRow> = {
   // 50 base (melee is single-connect moments, not dps races); x3 backstab
   // because the setup is genuinely hard to reach AND capitalize.
   dagger: { label: 'Dagger', damage: 50, interval: 0.25, reach: 2.2, arcDot: 0.7, knockback: 15, backstabMult: 3 },
+  // The commitment piece: slowest chain, biggest hit, longest reach,
+  // widest arc, hardest shove. The overhead chop commits you - whiff
+  // recovery is the real cost, not the windup (that stays cosmetic
+  // until a flavor gets a server-side delay).
+  maul: { label: 'Maul', damage: 150, interval: 1, reach: 3.4, arcDot: 0.5, knockback: 60, backstabMult: 1 },
 };
 
-export const MELEE_FLAVOR_ORDER: readonly MeleeFlavor[] = ['mace', 'dagger'];
+export const MELEE_FLAVOR_ORDER: readonly MeleeFlavor[] = ['mace', 'dagger', 'maul'];
 
 export function isMeleeFlavor(v: unknown): v is MeleeFlavor {
   return typeof v === 'string' && v in MELEE_FLAVORS;

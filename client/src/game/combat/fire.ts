@@ -15,7 +15,7 @@ import { weaponDef, type WeaponDef } from '../../weapons.js';
 import { MELEE_REVEAL_S, SHOOT_REVEAL_S } from '../../../../shared/status.js';
 import { BELT_THROW_TIME, type BeltItem } from '../../entities/Player.js';
 import type { ProjectileConfig } from '../../projectiles/types.js';
-import { THROW_RELEASE, SWING_CONTACT_T, SWING_STRIKE_T } from '../../entities/ViewModel.js';
+import { THROW_RELEASE, meleeSwingTimes } from '../../entities/ViewModel.js';
 import { MELEE_FLAVORS } from '../../../../shared/meleeFlavors.js';
 import { syncMeleeProp } from '../../entities/viewmodel/weaponsGeo.js';
 import { spawnDrift } from '../../debug/netProbe.js';
@@ -584,8 +584,9 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   // The flavor prop swap syncs here - the props render only during
   // swings, so swing-time is the whole sync surface (weaponsGeo).
   if (vm) {syncMeleeProp(vm.hammerGroup, player.appliedMeleeFlavor);}
-  vm?.swing(landed); // landed = connect dwell - the hammer stops on them
+  vm?.swing(landed, player.appliedMeleeFlavor); // landed = connect dwell - the head stops on them
   const mirrored = vm?.swingMirrored ?? false;
+  const swingTimes = meleeSwingTimes(player.appliedMeleeFlavor);
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
   // the smear appearing a frame after the keypress read as a white flash
   // that landed before the hammer did.
@@ -596,7 +597,7 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     // behind at speed. It peaks with the contact and fades after it.
     // The smear leans with the chop - mirrored backswing, mirrored tilt.
     swingArcView(deps.lazyScene(), deps.lazyCamera(), 0x9F_D8_FF, mirrored ? -0.65 : 0.65);
-  }, SWING_STRIKE_T * 1000);
+  }, swingTimes.strike * 1000);
   window.setTimeout((): void => {
     const at = landed ? hitAt[0]! : (groundHit ?? fxPos);
     deps.world.explosions.push(new Explosion(
@@ -634,7 +635,7 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     }
     deps.lazySpeedLines?.().surge(player.pos, at, 0xAA_DD_FF, 8);
     screenShake.swingKick(1, landed);
-  }, SWING_CONTACT_T * 1000);
+  }, swingTimes.contact * 1000);
 }
 
 /** The victim sweep - split out of melee() so the swing orchestration
