@@ -267,6 +267,13 @@ void new OBJLoader().loadAsync(assetUrl('/assets/models/maul.obj')).then(async (
 }).catch((error): void => {
   Logger.warn('maul viewmodel load failed', error);
 });
+// The sword - grip at origin, blade toward -Z (sword-export). No flavor
+// row yet, so it stays hidden until a 'sword' pick exists.
+void new OBJLoader().loadAsync(assetUrl('/assets/models/sword.obj')).then(async (obj): Promise<void> => {
+  await adoptMeleeProp(obj, 'sword');
+}).catch((error): void => {
+  Logger.warn('sword viewmodel load failed', error);
+});
 
 hammerGroup.position.copy(HAMMER_ENTER);
 hammerGroup.rotation.copy(HAMMER_ROT_ENTER);
