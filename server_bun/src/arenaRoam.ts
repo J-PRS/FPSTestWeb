@@ -222,11 +222,15 @@ export interface Roamable {
  *  - target terrain unchanged from the room's live field - metrics are
  *    only valid against the terrain they're sampled on
  */
+const ROAM_TERRAINS: ReadonlySet<string> = new Set(['rimrock.bin']);
+
 export function roamSpec(
   room: Roamable,
   target: Roamable['spec'],
 ): { spawns?: SpawnPoint[]; teamSpawns?: unknown; structures?: unknown[]; terrain?: string } | null {
   if (!process.env.FPS_ARENA_ROAM || process.env.FPS_ARENA_ROAM === '0') {return null;}
+  // Opt-in per terrain: only the rimrock rooms roam until the rest are validated.
+  if (!ROAM_TERRAINS.has(room.spec.terrain ?? '')) {return null;}
   if (!room.field) {return null;}
   const { spawns } = target;
   if (!spawns || spawns.length < 4) {return null;}

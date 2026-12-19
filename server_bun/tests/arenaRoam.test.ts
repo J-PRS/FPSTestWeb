@@ -125,6 +125,11 @@ describe('roamSpec gates', () => {
     expect(roamSpec(mkRoom(), Object.assign({}, baseTarget, { terrain: 'other.bin' }))).toBeNull();
   });
 
+  it('only rimrock rooms roam - other terrains keep their authored ring', () => {
+    const other = { spec: Object.assign({}, baseTarget, { terrain: 'escalade.bin' }), field: rimrock, rng: lcg(13) };
+    expect(roamSpec(other, Object.assign({}, baseTarget, { terrain: 'escalade.bin' }))).toBeNull();
+  });
+
   it('no heightfield = no roam', () => {
     const room = mkRoom();
     expect(roamSpec(Object.assign({}, room, { field: null }), baseTarget)).toBeNull();
