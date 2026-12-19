@@ -59,6 +59,37 @@ try {
   // seat vanishing witness-side.
   await b.test(`(() => {
     window.__peerSamples = [];
+    // Deletion-path conviction: capture exactly who retires the victim's
+    // row - playerLeft wire, mirror-heal, or anything else.
+    window.__peerDeletes = [];
+    const nm = t.networkManager;
+    const origDelete = nm.remoteDelete.bind(nm);
+    nm.remoteDelete = (id) => {
+      window.__peerDeletes.push({ id, ms: performance.now(), stack: (new Error()).stack?.split('\\n').slice(1, 6).join(' | ') });
+      return origDelete(id);
+    };
+    // remoteReset (gameState roster reseed) is the third deletion path -
+    // capture when it fires and whether the victim survived the reseed.
+    window.__peerResets = [];
+    const origReset = nm.remoteReset.bind(nm);
+    nm.remoteReset = (players) => {
+      window.__peerResets.push({ ms: performance.now(), rows: (players ?? []).length, victimIn: (players ?? []).some((p) => p.id === '${idA}') });
+      return origReset(players);
+    };
+    // Definitive conviction: patch the roster Map instance itself - every
+    // delete/clear is captured with a stack no matter which path fires it.
+    window.__peerMapOps = [];
+    const rosterMap = nm.getPlayers();
+    const origMapDelete = rosterMap.delete.bind(rosterMap);
+    const origMapClear = rosterMap.clear.bind(rosterMap);
+    rosterMap.delete = (id) => {
+      window.__peerMapOps.push({ op: 'delete', id, ms: performance.now(), stack: (new Error()).stack?.split('\\n').slice(1, 8).join(' | ') });
+      return origMapDelete(id);
+    };
+    rosterMap.clear = () => {
+      window.__peerMapOps.push({ op: 'clear', ms: performance.now(), stack: (new Error()).stack?.split('\\n').slice(1, 8).join(' | ') });
+      return origMapClear();
+    };
     const rows = () => t.networkManager.getPlayers();
     window.__peerTimer = setInterval(() => {
       const r = rows().get('${idA}');
@@ -114,18 +145,37 @@ try {
   }
   if (cur) {windows.push(`${fmt(cur.start)}..end`);}
   console.log(`  roster-missing windows: ${windows.length ? windows.join(' | ') : 'none'}`);
+  // Who retired the row - the deletion-path conviction evidence.
+  const deletes = await b.test<{ id: string; ms: number; stack?: string }[]>(`window.__peerDeletes ?? []`);
+  for (const d of deletes) {
+    console.log(`  remoteDelete ${d.id.slice(0, 12)} at ${fmt(d.ms)}: ${d.stack ?? '<no stack>'}`);
+  }
+  const resets = await b.test<{ ms: number; rows: number; victimIn: boolean }[]>(`window.__peerResets ?? []`);
+  for (const r of resets) {
+    console.log(`  remoteReset at ${fmt(r.ms)}: rows=${r.rows} victimIn=${r.victimIn}`);
+  }
+  const mapOps = await b.test<{ op: string; id?: string; ms: number; stack?: string }[]>(`window.__peerMapOps ?? []`);
+  for (const op of mapOps) {
+    console.log(`  map.${op.op} ${op.id?.slice(0, 14) ?? ''} at ${fmt(op.ms)}: ${op.stack ?? '<no stack>'}`);
+  }
+  if (windows.length > 0 && mapOps.length === 0) {
+    console.log('  NOTE: row vanished with zero map mutations - the measurement itself is suspect');
+  }
   const deadTrue = samples.filter((s) => s.roster && s.dead === true).length;
   const deadFalse = samples.filter((s) => s.roster && s.dead === false).length;
   console.log(`  roster dead-state distribution: dead=${deadTrue} alive=${deadFalse}`);
-  // The roster vanish window is the re-veil: holdSpawn on reclaim forces
-  // isDead + excludes the seat from the hash until 'ready' re-admits it,
-  // and the witness mirror-heal treats the omission as departure. That is
-  // admission-system semantics, not transport correctness - the netcode
-  // invariant is that the row RETURNS on the same id with no phantom and
-  // no desync, which the other checks pin.
+  // Convicted mechanism (2026-12-19, map-level instrumentation below):
+  // the vanish was never the mirror-heal - zero remoteDelete/remoteReset
+  // calls fire. The client phantom sweep (remotes.ts) read deliberate
+  // silence as abandonment: grace seats were excluded from tick records
+  // entirely, so 4s after the records paused the witness reaped the row.
+  // The fix is wire honesty, not a bigger leash: grace seats now ride the
+  // stale-heartbeat cadence (posAt/health keep converging) and declare
+  // the stale bit at grace entry; the sweep honors declared silence with
+  // a leash past the reclaim grace. Zero windows is the correct state.
   const finalRoster = samples[samples.length - 1];
   check(finalRoster?.roster === true, `victim roster row restored post-readmission (final state roster=${finalRoster?.roster})`);
-  check(windows.length <= 1 && !windows.some((w) => w.endsWith('..end')), `roster gap is one closed window, never terminal (${windows.length} windows)`);
+  check(windows.length === 0, `roster never vanishes witness-side - continuity is total (${windows.length} windows)`);
   check(entitylessLive.length === 0, `live victim always held an entity on witness (${entitylessLive.length}/${samples.length} violations)`);
 
   const lineA = await statehashLine(a);
