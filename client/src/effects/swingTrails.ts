@@ -137,7 +137,12 @@ const _tt = new THREE.Vector3();
 
 /** Start a blade trail on a melee prop - call at swing press so the
  *  whole arc (windup through follow-through) is captured. */
-export function swordTrailStart(scene: THREE.Scene, prop: THREE.Object3D): boolean {
+export function swordTrailStart(prop: THREE.Object3D): boolean {
+  // Attach to the prop's own root: the viewmodel renders in its own pass
+  // with its own camera, so a world-scene trail projects against the
+  // wrong camera and never lines up with the blade.
+  let root: THREE.Object3D = prop;
+  while (root.parent) {root = root.parent;}
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(TRAIL_MAX * 2 * 3);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -158,7 +163,7 @@ export function swordTrailStart(scene: THREE.Scene, prop: THREE.Object3D): boole
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 999;
-  scene.add(mesh);
+  root.add(mesh);
   swordTrails.push({ prop, mesh, geo, mat, samples: [], age: 0, fade: -1 });
   return true;
 }

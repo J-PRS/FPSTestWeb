@@ -594,7 +594,7 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   let swordTrailed = false;
   if (flavor === 'sword' && vm) {
     const prop = vm.hammerGroup.children.find((c): boolean => c.name === 'melee-sword' && c.visible);
-    if (prop) {swordTrailed = swordTrailStart(deps.lazyScene(), prop);}
+    if (prop) {swordTrailed = swordTrailStart(prop);}
   }
   const swingTimes = meleeSwingTimes(player.appliedMeleeFlavor);
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
