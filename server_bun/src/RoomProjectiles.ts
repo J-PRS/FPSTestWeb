@@ -362,6 +362,12 @@ function spawnGate(room: { mods?: { instagib?: boolean; gungame?: boolean }; gun
 const PAINT_CORPSE_MS = AIM_GHOST_SHOT_MS + 3500;
 type GraveyardCorpse = { proj: LiveProj; diedAt: number; paid?: Set<string> };
 
+function exactVerdictName(verdict: number): string {
+  if (verdict === 2) {return 'splash';}
+  if (verdict === 1) {return 'direct';}
+  return 'unlabeled';
+}
+
 export class RoomProjectiles {
   readonly room: ProjHost;
   field: Heightfield | null;
@@ -384,7 +390,7 @@ export class RoomProjectiles {
   /** Reused start-of-step position - feeds swept collision + detonate;
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
-  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; splash: boolean }>();
+  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; verdict: number }>();
   /** Spawn truth by pull id: exact terminal forensics distinguishes a
    *  shell authority never spawned (refused or lost fire - the causal
    *  split class) from one that flew but never threaded the paint
@@ -855,7 +861,7 @@ export class RoomProjectiles {
     for (const [key, row] of this.exactOutcomes) {
       if (!row.unresolved || now - row.at <= 4000) {continue;}
       const [shooterId = '', victimId = '', shot] = key.split('|');
-      const fulfilled = row.splash
+      const fulfilled = row.verdict === 2
         ? this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot)
         : this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot);
       if (fulfilled) {
@@ -869,7 +875,7 @@ export class RoomProjectiles {
       }
       this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
       this.exactOutcomes.delete(key);
-      this.exactTerminalForensics(key, now);
+      this.exactTerminalForensics(key, now, row.verdict);
     }
     // Outlive the full proof chain: retransmission window (~2.5s) plus
     // the terminal outcome window (4s) plus margin - a spawn row that
@@ -885,13 +891,13 @@ export class RoomProjectiles {
    *  window is over. Log everything needed to convict the class -
    *  victim state, team admission, whether the shell's corpse still
    *  sits in the graveyard, and which payment ledgers fired. */
-  private exactTerminalForensics(key: string, now: number): void {
+  private exactTerminalForensics(key: string, now: number, verdict = 0): void {
     const [shooterId = '', victimId = '', shot] = key.split('|');
     const victim = this.room.players.getPlayer(victimId);
     const shooter = this.room.players.getPlayer(shooterId);
     const corpse = this.graveyard.find((c): boolean => c.proj.pull === shot && c.proj.ownerId === shooterId);
     logger.warn('exact paint terminal-unresolved', {
-      shooter: shooterId, victim: victimId, shot,
+      shooter: shooterId, victim: victimId, shot, verdict: exactVerdictName(verdict),
       victimDead: victim?.isDead, victimGone: victim == null,
       teamVictim: victim?.team, teamShooter: shooter?.team,
       corpse: corpse === undefined ? null : this.exactCorpseSummary(corpse, now),
@@ -940,10 +946,10 @@ export class RoomProjectiles {
     this.exactPruneOutcomes();
   }
 
-  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined, splash = false): void {
+  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined, verdict = 0): void {
     const key = this.exactKey(shooterId, victimId, namedShot);
     if (key === undefined) {return;}
-    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, splash });}
+    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict });}
   }
 
   private exactResolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
@@ -1038,7 +1044,7 @@ export class RoomProjectiles {
       this.exactResolved(shooterId, victimId, namedShot);
     } else {
       this.exactBump(namedShot, 'shot.exactUnresolved');
-      this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d === 2);
+      this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
     }
   }
 
