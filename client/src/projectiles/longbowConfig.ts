@@ -39,7 +39,6 @@ export const LONGBOW_CONFIG: ProjectileConfig = {
   ribbonCoreColor: 0x66_AA_FF, // ice-blue heart inside the white-cold body band
   ribbonWidth: 0.35,
   ribbonNoLod: true, // same class as autocannon: at 160m/s the streak IS the read - lod compression fades it to nothing within a second of flight
-  ribbonKeepWidth: true, // the killer: billboard ribbons crush width by sin(view angle) and your own arrow flies straight down your sightline - sin 0 zeroed every width bump. Kinetic tracers keep full width at any angle. // full-draw streak - the width scale-by-draw means only committed shots pay this presence
   ribbonLife: 0.5,
   ribbonColor: 0x8A_94_9E,
   trailColors: [

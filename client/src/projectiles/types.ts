@@ -118,9 +118,6 @@ export interface ProjectileConfig {
   ribbonLife?: number;
   ribbonRampIn?: number; // emitter ramp-in seconds: the streak's effective life grows 0->full over this window, so the trail extends in length behind the shell; width is not ramped
   ribbonColor?: number;
-  /** Keep full streak width even flying straight down the firer's view
-   *  axis (billboard view-angle suppression opt-out) - fat tracers. */
-  ribbonKeepWidth?: boolean;
   ribbonCoreColor?: number;
   /** Distance-LOD opt-out: the streak keeps full length+width at any
    *  range. For shells fast enough that the 150m lod compression kicks
