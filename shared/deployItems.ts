@@ -136,7 +136,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // ENEMY wading through it (the sea's drag law + a speed cap) while the
   // planter and their team walk through dry. It has no damage - it is a
   // control tool, not a bomb. Short ttl: it is a roadblock, not a base.
-  watersphere: { label: 'Water Sphere', cap: 2, hp: 30, ttlS: 45, cost: 2, armS: 0.6, waterRadius: 7, bodyR: 0.6, bodyH: 0.9 },
+  watersphere: { label: 'Hydro Sphere', cap: 2, hp: 30, ttlS: 45, cost: 2, armS: 0.6, waterRadius: 7, bodyR: 0.6, bodyH: 0.9 },
   beacon:  { label: 'Targeting Beacon', cap: 1, hp: 10,  ttlS: 300, cost: 2, bodyR: 0.6, bodyH: 2.4 },
   // Tether: a snare of black tendrils on the ground. Enemies walk into it
   // freely; on the way OUT their outward speed is bled by the speed curve
