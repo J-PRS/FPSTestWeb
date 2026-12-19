@@ -481,6 +481,13 @@ this.structEpoch += 1;
       // fireAt path whenever the stamp exists.
       const clamped = Math.min(Math.max(ageMs, 0), sh.transitEma * 2 + sh.transitVar * 4 + 50);
       est = wallNow() - sh.transitEma - clamped;
+    } else if (seq === undefined) {
+      // Held-state copies carry no fire instant, but unstamped they
+      // poison the whole batch's slicing in replayEdges. Arrival is the
+      // honest floor: the input became true no later than now, so the
+      // pre-edge span correctly runs preIn and the copy applies over the
+      // shortest defensible span rather than a uniform slice.
+      est = wallNow();
     }
     sh.pending.push({ input, status, seq, est });
     // Bounded - a flood can't queue unbounded replay work; the oldest

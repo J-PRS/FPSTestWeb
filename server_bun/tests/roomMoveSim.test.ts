@@ -28,6 +28,9 @@ describe('RoomMoveSim', () => {
     expect(sh.pending.length).toBe(0);
     m.queueInput('p1', { forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: false }, 0);
     expect(sh.pending.length).toBe(1);
+    // Healing entries still stamp arrival so they never poison the
+    // batch's stamped slicing.
+    expect((sh.pending[0] as { est?: number }).est).toBeDefined();
   });
 
   test('dead uplink trips onUplinkStall once per window, never for never-reported seats', () => {
