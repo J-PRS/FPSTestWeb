@@ -19,9 +19,11 @@ export class ExplosionTracker {
 
   // Wire shove echoes systematically land ~1-3s after their stamped
   // blast (kb-echo ageMs 1014-3016 observed live) - a 600ms grace
-  // expired every honest park into a kb-unpredicted row. 2s covers the
-  // observed lag ceiling; an expiry past it is a real unseen blast.
-  static readonly SHOVE_GRACE_MS = 2000;
+  // expired every honest park into a kb-unpredicted row. The ceiling is
+  // 3016ms, so the grace sits just above it; an expiry past this is a
+  // real unseen blast. Every blast-matching window reads this constant
+  // so they can't drift apart again.
+  static readonly SHOVE_GRACE_MS = 3200;
 
   addExplosion(pos: THREE.Vector3, force: number, shooterId: string): void {
     // A poisoned entry leaks NaN into gib impulse math at kill time.

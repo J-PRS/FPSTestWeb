@@ -16,6 +16,7 @@ import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline, kbMissFields, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, wtForShot } from '../parity.js';
 import { stalledRecently } from '../../core/frameHealth.js';
+import { ExplosionTracker } from '../../utils/ExplosionTracker.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
@@ -492,14 +493,14 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
+    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, ExplosionTracker.SHOVE_GRACE_MS, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: scan.shell });
     afterScan?.(scan, pos);
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
+    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, ExplosionTracker.SHOVE_GRACE_MS, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc, sc: retry.shell });
     afterScan?.(retry, victimNow);
   }, 150);
 }
@@ -641,7 +642,7 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   lastWarnKey = key;
   lastWarnAt = performance.now();
   const inferWt = bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined;
-  const blastD = deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId);
+  const blastD = deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, ExplosionTracker.SHOVE_GRACE_MS, shooterId);
   const line = `victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt}${inferWt === undefined ? '' : ` iwt=${inferWt}`} shot=${hitShotId ? 1 : 0} blastD=${Number.isFinite(blastD) ? blastD.toFixed(1) : '-'}m myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`;
   // Every victimhit row is census decomposition for Alt+Q; even a finite
   // exact/corpse excess is one sample of a hitreg aggregate, not a console
@@ -802,7 +803,7 @@ function applyUnpredictedKb(ctx: NetCtx, position: { x: number; y: number; z: nu
     // after the stamped blast (kb-echo ageMs ~1014-3016 observed), so a
     // legit remote blast expired out of the window and every shove read
     // as an orphan - warn + phantom boom on top of the real one.
-    .some((e): boolean => Date.now() - e.timestamp < 1500 && e.position.distanceTo(from) < 12)
+    .some((e): boolean => Date.now() - e.timestamp < ExplosionTracker.SHOVE_GRACE_MS && e.position.distanceTo(from) < 12)
     // A triggered mine's blast has no projectile replica and its
     // deployDown races the echo - a live mine nearby IS the blast.
     || deps.entities().deployables.mineNear(from, 12);
