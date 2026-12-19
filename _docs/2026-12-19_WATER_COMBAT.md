@@ -3,7 +3,7 @@
 The watersphere deployable is a combat-volume modifier, grounded in real
 UNDEX / bullet-in-water physics but simplified to flat membership rules -
 no submersion gradient, you are either wet or dry. Physics research dump:
-`_docs/20261219115905-water-sphere.md`.
+`_docs/2026-12-19_20261219115905_WATER_SPHERE.md`.
 
 ## The rules
 
