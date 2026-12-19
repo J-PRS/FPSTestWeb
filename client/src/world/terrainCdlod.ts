@@ -57,7 +57,13 @@ interface NodeEntry {
   surf: ClipmapSurfaceLevel;
 }
 
-const keyOf = (level: number, ix: number, iz: number): string => `${level}:${ix}:${iz}`;
+// Numeric leaf key, not a string: probeLevel runs tens of thousands of
+// times per selection and string allocation was the top CDLOD CPU cost.
+// level < 8 and |ix|,|iz| < 2^19 keep the packed value under 2^53.
+const KEY_STRIDE = 1 << 20;
+const KEY_BIAS = 1 << 19;
+const keyOf = (level: number, ix: number, iz: number): number =>
+  (level * KEY_STRIDE + (ix + KEY_BIAS)) * KEY_STRIDE + (iz + KEY_BIAS);
 
 /** 32x32 flat grid plus a skirt ring: the boundary loop duplicated with
  *  skirt=1, displaced straight DOWN in the vertex shader, so a T-junction
@@ -161,7 +167,7 @@ export class TerrainCdlod {
   private entries: NodeEntry[] = [];
   readonly surfaceNodes: ClipmapSurfaceLevel[] = [];
   private leaves: Leaf[] = [];
-  private leafMap = new Map<string, Leaf>();
+  private leafMap = new Map<number, Leaf>();
   private lastSelectX = Number.NaN;
   private lastSelectZ = Number.NaN;
   private selTau = TAU;
@@ -253,10 +259,11 @@ export class TerrainCdlod {
 
   // Level of the leaf covering world point p (first map hit = finest).
   private probeLevel(x: number, z: number): number {
+    const ox = this.nodeOrigin();
     for (let l = 0; l < LEVEL_COUNT; l += 1) {
       const ns = EXTENTS[l]!;
-      const ix = Math.floor((x - this.nodeOrigin()) / ns);
-      const iz = Math.floor((z - this.nodeOrigin()) / ns);
+      const ix = Math.floor((x - ox) / ns);
+      const iz = Math.floor((z - ox) / ns);
       if (this.leafMap.has(keyOf(l, ix, iz))) {return l;}
     }
     return LEVEL_COUNT - 1;
@@ -267,6 +274,9 @@ export class TerrainCdlod {
   // Splits the too-coarse leaf; rechecks until stable.
   private relaxNeighbours(): void {
     const eps = 0.5;
+    // Probes are shared between adjacent leaves and repeat across the
+    // 8-probe ring; a split is the only mutation, so clear on split.
+    const probeCache = new Map<number, number>();
     for (let pass = 0; pass < 6; pass += 1) {
       let changed = false;
       for (const leaf of this.leaves.slice()) {
@@ -281,7 +291,10 @@ export class TerrainCdlod {
         ];
         let tooCoarse = false;
         for (const [qx, qz] of probes) {
-          if (this.probeLevel(qx, qz) + 1 < leaf.level) {tooCoarse = true; break;}
+          const ck = Math.round(qx * 2) * 0x1_00_00_00_00 + Math.round(qz * 2);
+          let lv = probeCache.get(ck);
+          if (lv === undefined) { lv = this.probeLevel(qx, qz); probeCache.set(ck, lv); }
+          if (lv + 1 < leaf.level) {tooCoarse = true; break;}
         }
         if (!tooCoarse || leaf.level <= 0) {continue;}
         this.leafMap.delete(keyOf(leaf.level, leaf.ix, leaf.iz));
@@ -298,6 +311,7 @@ export class TerrainCdlod {
           this.leaves.push(child);
           this.leafMap.set(keyOf(c, nix, niz), child);
         }
+        probeCache.clear(); // leaf map changed - cached probes are stale
         changed = true;
       }
       if (!changed) {return;}
