@@ -16,7 +16,9 @@ const require = createRequire(import.meta.url);
 const puppeteer = require('puppeteer-core');
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const PORT = Number(process.env.WEAPONDUMP_PORT ?? 5457);
-const OUT = join(import.meta.dir, '..', 'client', 'public', 'weapons');
+// superseded by bake_weapon_ao_headless.mjs (pure node, no browser) - use that.
+// Output home is the vite asset graph so bins build content-hashed.
+const OUT = join(import.meta.dir, '..', 'client', 'src', 'assets', 'weapons');
 
 const vite = spawn([process.platform === 'win32' ? 'npx.cmd' : 'npx', 'vite', '--port', String(PORT), '--strictPort'],
   { cwd: join(import.meta.dir, '..', 'client'), stdout: 'ignore', stderr: 'ignore' });
