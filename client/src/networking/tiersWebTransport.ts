@@ -429,7 +429,34 @@ export class WebTransportGameTransport implements GameTransport {
 // here - the worker process hosts exactly one game connection.
 let noRotatePin = false;
 
+/** Failure class of the most recent probe: true when the /wthash fetch
+ *  itself never completed - the SERVER is unreachable, so the probe
+ *  learned nothing about the WT tier. tiers.ts reads this to keep the
+ *  miss cache for real WT verdicts only: without the distinction, every
+ *  retry across a server restart re-caches the miss and the reconnect
+ *  that finally lands skips the probe entirely - a permanent silent
+ *  downgrade to WS despite a healthy WT tier. */
+let lastProbeUnreachable = false;
+export function wtProbeUnreachable(): boolean { return lastProbeUnreachable; }
+
 function fmtErr(err: unknown): string { return err instanceof Error ? err.message : String(err); }
+
+/** The /wthash ask, classified: a fetch that never completes means the
+ *  SERVER is down (nothing learned about WT - the flag tiers.ts reads);
+ *  any answer at all is a real verdict, even a negative one. Bounded - a
+ *  flapping tunnel left this fetch hanging forever, which stalled the
+ *  whole re-probe and the session never recovered. */
+async function fetchWtHash(httpBase: string): Promise<{ enabled?: boolean; port?: number; sha256?: string } | null> {
+  try {
+    return await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json();
+  } catch (error) {
+    // The retry loop will be back in a second, and caching this as a WT
+    // miss would blind the probe for 30s past the server's return.
+    lastProbeUnreachable = true;
+    logger.warn('wt wthash unreachable - server down, not a tier verdict', { err: fmtErr(error) });
+    return null;
+  }
+}
 
 export async function tryWebTransport(config: ConnectionConfig, opts?: { norotate?: boolean; handshakeMs?: number }): Promise<GameTransport | null> {
   if (opts?.norotate) {noRotatePin = true;}
@@ -437,12 +464,14 @@ export async function tryWebTransport(config: ConnectionConfig, opts?: { norotat
   // WT runs on its own QUIC port - ask /wthash (plain HTTP on the WS port)
   // for the port + the cert's DER SHA-256 so self-signed dev certs pin
   // without a CA install. Absent/disabled → no tier.
+  lastProbeUnreachable = false;
   try {
     const httpBase = config.url.replace(/^wss?:/, `http${  config.url.startsWith('wss') ? 's' : ''  }:`).replace(/\/ws$/, '');
-    // Bounded - a flapping tunnel left this fetch hanging forever, which
-    // stalled the whole re-probe and the session never recovered.
-    const info = await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json();
-    if (!info?.enabled || !info.port || !info.sha256) { logger.warn('wt wthash not enabled'); return null; }
+    const info = await fetchWtHash(httpBase);
+    // Null means unreachable (flag set inside, already logged) - fall out
+    // silently rather than double-logging as a negative verdict.
+    if (!info) {return null;}
+    if (!info.enabled || !info.port || !info.sha256) { logger.warn('wt wthash not enabled'); return null; }
     // WT needs a direct UDP path to host:port. Through any forward proxy
     // (quick tunnel, CDN) HTTPS rides :443 but the QUIC port is never
     // forwarded - probing it burns the 3s timeout AND churns the WS lane
