@@ -481,7 +481,13 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (dvel !== undefined && !dvel.success) {return { success: false, error: `vel: ${dvel.error}` };}
       return { success: true, data: { type: 'deploy', kind: kind as DeployKind, position: dpos.data, vel: dvel?.data, claimSeq: optClaimSeq(obj.claimSeq) } };
     },
-    handle: (h, id, m): void => h.claimAck(id, 'deploy', m.claimSeq, h.roomInfo.onDeploy?.(id, m.kind, m.position, m.vel) ?? 'gone'),
+    handle: (h, id, m): void => {
+      const v = h.roomInfo.onDeploy?.(id, m.kind, m.position, m.vel) ?? 'gone';
+      // A numeric verdict is the minted deploy id - the accept ack carries
+      // it so the planter never depends on the broadcast echo to confirm.
+      const eid = typeof v === 'number' ? v : undefined;
+      h.claimAck(id, 'deploy', m.claimSeq, eid !== undefined || v === true ? true : v as string, eid);
+    },
   },
 
   repair: {
