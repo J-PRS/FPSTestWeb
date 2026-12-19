@@ -41,7 +41,7 @@ import { BotGreedy } from './botGreedy.ts';
 import { simNow } from './simClock.ts';
 import { wallNow, wallMs, type WallMs } from './wallClock.ts';
 import { botRand } from '../../shared/botRand.ts';
-import { WeaponType, HEALBEAM_ENERGY, HEALBEAM_RANGE, BELT_MAX, BELT_THROW_COST, idSeed } from '../../shared/weapons.ts';
+import { WeaponType, HEALBEAM_ENERGY, HEALBEAM_RANGE, BELT_MAX, BELT_THROW_COST, beltThrowCost, idSeed } from '../../shared/weapons.ts';
 import { ENERGY, type MoveState } from '../../shared/movement.ts';
 
 /** Tribes-flavored squad roles - the type and the objective rules live in
@@ -448,6 +448,12 @@ export class ServerBots {
     return c - cost >= reserve;
   }
 
+  /** Nugget price of this bot's belt throw - satchel and smoke pay two,
+   *  not the flat one. */
+  private beltThrowCostFor(id: string): number {
+    return beltThrowCost(this.loadouts.get(id)?.belt ?? WeaponType.Grenade);
+  }
+
   /** Everything the brain asked to shoot or plant this tick - primary
    *  trigger, belt throw, sentry-clearing lob on its slow cadence, and
    *  deploy claims re-validated through the human message path. */
@@ -552,8 +558,10 @@ export class ServerBots {
     // 14g/8c + 9g/2c - eHp rose, caps fell; suppression that doesn't
     // threaten costs the shooter more than the target).
     else if (goal?.runner) {this.suppressStand(id, p, goal, now, ctx);}
-    // The generic hunt lob is the definition of a low-value toss.
-    if (out.belt && this.spendOk(id, BELT_THROW_COST, false, nuggetNear)) {this.arsenal.throwBelt(p);}
+    // The generic hunt lob is the definition of a low-value toss. The
+    // charge gate reads the loadout's real throw cost - satchel and
+    // smoke pay two, not the flat one.
+    if (out.belt && this.spendOk(id, this.beltThrowCostFor(id), false, nuggetNear)) {this.arsenal.throwBelt(p);}
     if (out.skill) {this.applySkill(id, p, out);}
     // Grapple transit: lobAt already aims belt weapons at explicit
     // points - the rope is gravity-free so the anchor lands where aimed.

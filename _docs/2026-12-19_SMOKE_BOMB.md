@@ -39,6 +39,27 @@ Fuse-thrown; no damage, splash, or knockback.
   (`bits()` still reads `cloaked` only, so no energy drain). The shell and
   mend-bubble visibility sync reads the same combined state.
 
+## Bots
+
+Bots can roll SmokeBomb: it sits in `WILDCARD_SLOTS.belt` and in the
+featherjets/overcharge kit belt alts (`shared/botLoadouts.ts`), and
+`KNOWN_GAPS.weapons` no longer lists it. Doctrine lives in
+`BotBrain.pickSmoke` (`shared/botBrain.ts`):
+
+- **Hurt:** health under 40% or hit within the last 3s pops cover
+  immediately, hunt or not.
+- **Infiltrating:** pops while closing on the objective inside 50m, so the
+  grant is already up at contact range.
+- **Hunt approach:** pops when the last-seen target is 20m to beltMax away;
+  inside knife range the fight is already on and firing would break the
+  grant the same tick.
+
+`BotArsenal.throwBelt` aims smoke at `smokeAim` - a point ~6m ahead along
+the bot's velocity (or facing when nearly still) - instead of the hunt
+position, so the cloud always lands inside the bot's own 10m cloak radius.
+The ServerBots charge gate reads `beltThrowCost(beltWt)` so smoke's 2-charge
+cost is honored.
+
 ## Verified
 
 - In-game: thrower goes invisibly cloaked (HUD + third-person blue shell,
@@ -49,4 +70,3 @@ Fuse-thrown; no damage, splash, or knockback.
 ## Known gaps
 
 - Offline mode has no smoke grant; it exists only on the server.
-- Bots are excluded from belt pools (`KNOWN_GAPS.weapons`).

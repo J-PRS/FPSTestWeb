@@ -51,9 +51,7 @@ const BOT_SKILLS = new Set(['blink', 'dash', 'slam', 'warp', 'bounce', 'cloak', 
 // Every human-only item, documented. A CI failure on this list means either
 // a new human item shipped bots can't reach (add it) or a gap closed (drop it).
 const KNOWN_GAPS = {
-  // SmokeBomb is human-only for now: its cloak payload is friendly-only
-  // and bots have no smoke doctrine, so wildcard/alt draws skip it.
-  weapons: ['SmokeBomb'] as string[],
+  weapons: [] as string[],
 
   deployKinds: ['nugget', 'generator', 'sensor', 'baseturret', 'invstation'], // invstation: bots never bank class/perk picks - no customer
   perks: [] as string[],

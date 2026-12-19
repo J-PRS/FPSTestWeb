@@ -60,7 +60,7 @@ export function botClassForLoadout(lo: BotLoadout): ArmorClass {
 
 export const BOT_LOADOUTS: BotLoadout[] = [
   { perk: 'featherjets', near: WeaponType.Chaingun, mid: WeaponType.Disc,      far: WeaponType.BoltLauncher,        belt: WeaponType.Grenade,       side: WeaponType.Pistol,
-    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Railgun, WeaponType.FastDiscLauncher, WeaponType.Longbow], belt: [WeaponType.ImpactGrenade, WeaponType.Concussion], side: [WeaponType.Revolver] },
+    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Railgun, WeaponType.FastDiscLauncher, WeaponType.Longbow], belt: [WeaponType.ImpactGrenade, WeaponType.Concussion, WeaponType.SmokeBomb], side: [WeaponType.Revolver] },
   },  // chaser - light frame, so no medium-locked PlasmaGun
   { perk: 'bombardier',  near: WeaponType.Chaingun, mid: WeaponType.Disc,      far: WeaponType.BoltLauncher,        belt: WeaponType.RemoteRailgun, side: WeaponType.Pistol,
     alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Basilisk, WeaponType.GrenadeLauncher], far: [WeaponType.Mortar, WeaponType.Howitzer, WeaponType.GrenadeLauncher], belt: [WeaponType.ClusterBomb, WeaponType.EMP], side: [WeaponType.Revolver] },
@@ -69,7 +69,7 @@ export const BOT_LOADOUTS: BotLoadout[] = [
     alts: { near: [WeaponType.Shotgun, WeaponType.Autocannon], mid: [WeaponType.PlasmaCannon], far: [WeaponType.Mortar, WeaponType.Howitzer, WeaponType.MissileLauncher, WeaponType.MRVLauncher], belt: [WeaponType.ClusterBomb, WeaponType.EMP], side: [WeaponType.Pistol, WeaponType.Shotgun] },
   },  // anchor - heavies can't shoulder medium-only Cannon either
   { perk: 'overcharge',  near: WeaponType.Chaingun, mid: WeaponType.Disc,      far: WeaponType.BoltLauncher,        belt: WeaponType.RemoteRailgun, side: WeaponType.Pistol,
-    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.PlasmaGun, WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Disc, WeaponType.GrenadeLauncher], belt: [WeaponType.Implodisc, WeaponType.Javelin, WeaponType.Hook, WeaponType.ProxyGrenade], side: [WeaponType.Revolver, WeaponType.Shocklance] },
+    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.PlasmaGun, WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Disc, WeaponType.GrenadeLauncher], belt: [WeaponType.Implodisc, WeaponType.Javelin, WeaponType.Hook, WeaponType.ProxyGrenade, WeaponType.SmokeBomb], side: [WeaponType.Revolver, WeaponType.Shocklance] },
   },  // skirmisher
   { perk: 'lifesteal',    near: WeaponType.Sprinkler, mid: WeaponType.Chaingun, far: WeaponType.Disc,          belt: WeaponType.Grenade,       side: WeaponType.Pistol,
     alts: { near: [WeaponType.Flak], mid: [WeaponType.PlasmaGun, WeaponType.GrenadeLauncher], far: [WeaponType.BoltLauncher], belt: [WeaponType.ImpactGrenade, WeaponType.ClusterBomb, WeaponType.SatchelCharge], side: [WeaponType.Revolver] },
@@ -135,11 +135,7 @@ export const WILDCARD_SLOTS: Record<LoadoutSlot, WeaponType[]> = {
   far: [WeaponType.BoltLauncher, WeaponType.Disc, WeaponType.Mortar, WeaponType.Howitzer, WeaponType.Railgun, WeaponType.GrenadeLauncher, WeaponType.Longbow],
   // Every player belt throw (derived from beltThrow markers) + MRV -
   //  the carrier isn't a throw type but fields through this slot.
-  //  SmokeBomb stays out: the cloak payload is friendly-only and bots
-  //  have no smoke doctrine, so a wildcard draw would be a dead belt.
-  belt: [...BELT_THROW_WEAPONS, WeaponType.MRVLauncher]
-    .filter((w): boolean => w !== WeaponType.SmokeBomb)
-    .map((w): WeaponType => w as WeaponType),
+  belt: [...BELT_THROW_WEAPONS, WeaponType.MRVLauncher].map((w): WeaponType => w as WeaponType),
   // Shocklance rides the speed-0 beam lane (fireSpeedless/botFire) - the
   // same honest-ray path Lightning already takes, no projectile needed.
   side: [...SIDEARM_WEAPONS],

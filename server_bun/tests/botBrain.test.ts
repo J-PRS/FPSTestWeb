@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 import { BotBrain, type BrainCtx, type BotEnemy, type BrainOut } from '../../shared/botBrain.ts';
+import { WeaponType } from '../../shared/weapons.ts';
 import { botRng, botRngRelease } from '../../shared/botRand.ts';
 import { losMemoReset } from '../../shared/botLos.ts';
 
@@ -133,6 +134,30 @@ describe('botBrain', () => {
     const far = new BotBrain(origin);
     const c2 = ctx({ enemies: [foe({ pos: { x: 60, y: 0, z: 0 } })] });
     const o2 = untilOut(far, c2, (o) => o.belt === true, 30);
+    expect(o2.belt ?? false).toBeFalsy();
+  });
+
+  it('a smoke-belt bot pops cover when hurt, no hunt needed', () => {
+    botRng(() => 0.9);
+    const b = new BotBrain(origin);
+    const c = ctx({ beltItem: WeaponType.SmokeBomb, healthFrac: 0.3 });
+    const o = untilOut(b, c, (o2) => o2.belt === true, 40);
+    expect(o.belt).toBe(true);
+    c.now += 350;
+    expect(b.think(0.35, c).belt).toBeFalsy(); // beltCd holds the second pop
+  });
+
+  it('a smoke-belt infiltrator pops cover on approach, not mid-fight', () => {
+    botRng(() => 0.9);
+    const b = new BotBrain(origin);
+    const c = ctx({ beltItem: WeaponType.SmokeBomb, infiltrating: true, objective: { x: 30, y: 0, z: 0 } });
+    const o = untilOut(b, c, (o2) => o2.belt === true, 40);
+    expect(o.belt).toBe(true);
+    // Same kit, healthy and already brawling at knife range: no smoke -
+    // firing would break the grant the same tick anyway.
+    const b2 = new BotBrain(origin);
+    const c2 = ctx({ beltItem: WeaponType.SmokeBomb, enemies: [foe({ pos: { x: 10, y: 0, z: 0 } })] });
+    const o2 = untilOut(b2, c2, (o3) => o3.belt === true, 40);
     expect(o2.belt ?? false).toBeFalsy();
   });
 

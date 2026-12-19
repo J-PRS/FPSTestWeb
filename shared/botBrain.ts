@@ -738,14 +738,22 @@ export class BotBrain {
     return { kind: 'bored' };
   }
 
-  /** Belt lob: a live target in mid range on a 9s cooldown - grenades
-   *  into a brawl, not at ghosts (stale seen-times don't qualify).
-   *  The infiltrator plays it as an ambush: the belt flies at knife
-   *  range in the same tick the cloak drops - belt+primary combo is
-   *  the whole point of sneaking up. */
+  /** Belt pick on a shared cooldown: smoke has its own doctrine
+   *  (pickSmoke), everything else is the ordnance lob. */
   private pickBelt(dt: number, pos: BotVec, now: number, ctx: BrainCtx): boolean {
     this.beltT -= dt;
-    if (!this.h.hunt || this.beltT > 0) {return false;}
+    if (this.beltT > 0) {return false;}
+    if (ctx.beltItem === WeaponType.SmokeBomb) {return this.pickSmoke(pos, ctx, now);}
+    return this.pickBeltHunt(pos, now, ctx);
+  }
+
+  /** The ordnance lob: a live target in mid range on a 9s cooldown -
+   *  grenades into a brawl, not at ghosts (stale seen-times don't
+   *  qualify). The infiltrator plays it as an ambush: the belt flies at
+   *  knife range in the same tick the cloak drops - belt+primary combo
+   *  is the whole point of sneaking up. */
+  private pickBeltHunt(pos: BotVec, now: number, ctx: BrainCtx): boolean {
+    if (!this.h.hunt) {return false;}
     // A live sight is the normal window; a ghost that went dark inside
     // ~4s still earns the AoE - the human "he went cloak, spam the
     // corner" lob. Beyond that the target is genuinely elsewhere and
@@ -764,6 +772,29 @@ export class BotBrain {
     if (d <= this.beltMin || d >= this.beltMax) {return false;}
     this.beltT = this.beltCd;
     return true;
+  }
+
+  /** Smoke bomb: the payload is the 5s friendly cloak, so the throw is
+   *  about where the cloud lands, not the fight - firing breaks the
+   *  grant the same tick, so a smoke carrier only pops it while it is
+   *  not shooting: hurt and falling back, or closing on a target it has
+   *  not opened fire on yet. */
+  private pickSmoke(pos: BotVec, ctx: BrainCtx, now: number): boolean {
+    const hurt = (ctx.healthFrac ?? 1) < 0.4 || now - this.h.lastHitAt < 3000;
+    if (hurt) {this.beltT = this.beltCd; return true;}
+    if (ctx.infiltrating) {
+      // Approach cloak: pop it while still outside contact range so the
+      // grant is already up when the bot closes to knife distance.
+      if (ctx.objective && dist3(pos, ctx.objective) < 50) {this.beltT = this.beltCd; return true;}
+      return false;
+    }
+    // Long approach on a live hunt - the cloak covers the close-in before
+    // the first shot breaks it. Inside knife range the fight is already on.
+    if (this.h.hunt) {
+      const d = dist3(pos, this.h.lastSeen);
+      if (d > 20 && d < this.beltMax) {this.beltT = this.beltCd; return true;}
+    }
+    return false;
   }
 
   /** Instant Q-skill pick: the brain presses its own equipped skill on

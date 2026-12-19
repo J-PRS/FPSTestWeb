@@ -745,21 +745,37 @@ s[kind] += 1; this.propels.set(id, s);
     // Gungame: belt ordnance is off-ladder - the spawn gate would refuse
     // every shell, so don't spend the think on a guaranteed whiff.
     if (this.room.mods.gungame === true) {return;}
+    const beltWt = this.loadouts.get(p.id)?.belt ?? WeaponType.Grenade;
+    // Hook is a mobility tool, not ordnance - the enemy-throw path fired
+    // grapples at players because it's "a belt". Locomotion lobs go
+    // through pickHook -> lobAt directly and stay untouched.
+    if (beltWt === WeaponType.Hook) {return;}
+    // Smoke's payload is the cloak around the POP, not the fight - it
+    // needs no hunt target and no self-splash veto, just a cloud inside
+    // the bot's own 10m radius.
+    if (beltWt === WeaponType.SmokeBomb) {this.lobAt(p, this.smokeAim(p)); return;}
     if (!this.lastHunt(p.id)) {return;}
     // Same wounded-explosive gate as the primary pick: a bot under one
     // self-blast's price doesn't throw ordnance that can pop short.
     const s = this.skillOfCb(p.id);
     const nerve = s?.courage ?? 0.5;
     const hp = this.room.players.getAllPlayers().get(p.id)?.health ?? 100;
-    const beltWt = this.loadouts.get(p.id)?.belt ?? WeaponType.Grenade;
-    // Hook is a mobility tool, not ordnance - the enemy-throw path fired
-    // grapples at players because it's "a belt". Locomotion lobs go
-    // through pickHook -> lobAt directly and stay untouched.
-    if (beltWt === WeaponType.Hook) {return;}
     const beltSplash = getWeaponStats(beltWt)?.aoeDamage ?? SELF_SPLASH_MAX;
     if (hp <= beltSplash * (1.5 - nerve)) {return;}
     const seen = this.huntSeenCb(p.id);
     if (seen) {this.lobAt(p, seen);}
+  }
+
+  /** Smoke pops a few meters ahead of the bot - inside the 10m cloak
+   *  radius either way, and ahead keeps the cloud on the approach path
+   *  (or behind a retreating bot when it runs away from the threat). */
+  private smokeAim(p: BotBody): Vec3 {
+    const pos = p.position;
+    let dx = p.velocity.x, dz = p.velocity.z;
+    const vl = dhypot2(dx, dz);
+    if (vl < 3) {const f = faceDir(p); dx = f.x; dz = f.z;}
+    else {dx /= vl; dz /= vl;}
+    return { x: pos.x + dx * 6, y: pos.y, z: pos.z + dz * 6 };
   }
 
   /** Lob the belt weapon at an explicit point - used for hunt targets
