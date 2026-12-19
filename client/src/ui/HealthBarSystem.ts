@@ -241,6 +241,10 @@ export class HealthBarSystem {
     // visibly knits the bar shut (and the armor sliver grows past full).
     for (const [item, r] of this.repairBars) {
       if (item.dead) { this.removeRepair(item); continue; }
+      // The mirror diffs the drop itself - no wire event needed. Rises
+      // (welding) never write the ghost: the white cap in paintBar is
+      // missing-health-derived, so healing already collapses the trail.
+      if (item.v.health < r.bar.currentHealth) {this.noteDrop(r.bar, r.bar.currentHealth - item.v.health);}
       r.bar.currentHealth = item.v.health;
       r.bar.maxHealth = item.v.maxHealth;
       this.updateBar(r.bar, dt,
@@ -411,14 +415,24 @@ export class HealthBarSystem {
     };
   }
 
-  private resetBar(bar: HealthBar, damage: number, health: number, armor?: number): void {
+  /** The damage-ghost record, shared by every bar kind: a health drop of
+   *  `dropped` points arms the white trail (flash, then delayed shrink).
+   *  Drops landing inside an active ghost window accumulate - a burst
+   *  reads as one summed trail; after the window lapses the next drop
+   *  starts a fresh one. Paint and decay already live in the unified
+   *  updateBar/paintBar path - this is the write side. */
+  private noteDrop(bar: HealthBar, dropped: number): void {
     if (bar.delayTimer > 0) {
-      bar.damage += damage;
+      bar.damage += dropped;
     } else {
-      bar.damage = damage;
+      bar.damage = dropped;
     }
     bar.flashTimer = FLASH_DURATION;
     bar.delayTimer = DELAY_DURATION;
+  }
+
+  private resetBar(bar: HealthBar, damage: number, health: number, armor?: number): void {
+    this.noteDrop(bar, damage);
     bar.life = BAR_LIFETIME;
     bar.currentHealth = health;
     if (armor !== undefined) {bar.currentArmor = armor;}
