@@ -20,7 +20,12 @@ unlink_junction() {
   link=$1
   [ -e "$link" ] || return 0
   win=$(pspath "$link")
-  powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$win' -Force).Delete()" >/dev/null 2>&1 || true
+  # os.rmdir removes the junction object itself. PowerShell Delete() can
+  # fail while the artifact check is releasing file handles; a later
+  # worktree-remove then follows the surviving junction and deletes the
+  # SHARED node_modules target underneath the main checkout.
+  python -c 'import os,sys; os.rmdir(sys.argv[1])' "$win" >/dev/null 2>&1 || \
+    powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$win' -Force).Delete()" >/dev/null 2>&1 || true
 }
 
 cleanup_worktree() {
