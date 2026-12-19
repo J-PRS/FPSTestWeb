@@ -135,24 +135,54 @@ function pointCapsuleAxisDist(p: Vec3, c: Vec3, cap: BodyCapsule): number {
  *  the gone edge and blast center are stamped at end-of-step, meters past
  *  the body on fast shells. Victim center interpolates across the same
  *  fraction so a moving target is tested at the same instant as the shell. */
-export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radius: number): number | undefined {
-  const inside = (t: number): boolean => {
-    const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
-    const c = { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t, z: c0.z + (c1.z - c0.z) * t };
-    return pointCapsuleAxisDist(p, c, cap) <= radius;
-  };
-  if (inside(0)) {return 0;}
-  for (let i = 1; i <= 16; i += 1) {
-    let hi = i / 16;
-    if (!inside(hi)) {continue;}
-    let lo = (i - 1) / 16;
-    for (let n = 0; n < 8; n += 1) {
-      const mid = (lo + hi) / 2;
-      if (inside(mid)) {hi = mid;} else {lo = mid;}
-    }
-    return hi;
+function lerp3(a: Vec3, b: Vec3, t: number): Vec3 {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+
+function sweptDistAt(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, t: number): number {
+  return pointCapsuleAxisDist(lerp3(from, to, t), lerp3(c0, c1, t), cap);
+}
+
+/** Continuous minimum distance between a swept shell point and a victim
+ *  capsule whose center also moves linearly across the same step. Testing
+ *  only the victim's endpoint capsules both misses mid-step crossings and
+ *  pays positions the victim had not reached yet. */
+export function sweptCapsuleMinDist(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule): { d: number; t: number } {
+  const N = 16;
+  let bestT = 0;
+  let bestD = sweptDistAt(from, to, c0, c1, cap, 0);
+  for (let i = 1; i <= N; i += 1) {
+    const t = i / N;
+    const d = sweptDistAt(from, to, c0, c1, cap, t);
+    if (d < bestD) {bestD = d; bestT = t;}
   }
-  return undefined;
+  let lo = Math.max(0, bestT - 1 / N);
+  let hi = Math.min(1, bestT + 1 / N);
+  for (let i = 0; i < 24; i += 1) {
+    const m1 = lo + (hi - lo) / 3;
+    const m2 = hi - (hi - lo) / 3;
+    if (sweptDistAt(from, to, c0, c1, cap, m1) < sweptDistAt(from, to, c0, c1, cap, m2)) {hi = m2;}
+    else {lo = m1;}
+  }
+  const t = (lo + hi) / 2;
+  return { d: sweptDistAt(from, to, c0, c1, cap, t), t };
+}
+
+export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radius: number): number | undefined {
+  const inside = (t: number): boolean => sweptDistAt(from, to, c0, c1, cap, t) <= radius;
+  if (inside(0)) {return 0;}
+  const min = sweptCapsuleMinDist(from, to, c0, c1, cap);
+  if (min.d > radius) {return undefined;}
+  // The closest approach is inside the capsule, so the first entry lies
+  // on [0, min.t]. Bisect there rather than trusting a fixed substep grid:
+  // fast shells can cross a player capsule in under 3ms.
+  let lo = 0;
+  let hi = min.t;
+  for (let n = 0; n < 24; n += 1) {
+    const mid = (lo + hi) / 2;
+    if (inside(mid)) {hi = mid;} else {lo = mid;}
+  }
+  return hi;
 }
 
 function noteSweptContact(proj: LiveProj, fraction: number, dt: number, ffExtraBackMs = 0, epochBaseBackMs = 0): void {
@@ -351,8 +381,10 @@ function bodySweep(cx: Sweep): boolean {
       const mx = tp0.x - tp.x, my = tp0.y - tp.y, mz = tp0.z - tp.z;
       if (mx * mx + my * my + mz * mz > 0.0001) {
         pc0 = { x: pc.x + mx, y: pc.y + my, z: pc.z + mz };
-        const pd0 = segCapsuleDist(from, p.pos, pc0.x, pc0.y - cap.half, pc0.y + cap.half, pc0.z);
-        if (pd0 < pd) {pd = pd0;}
+        // Payment must use the moving capsule at the same instant as the
+        // moving shell. Endpoint-only capsules both miss mid-step crossings
+        // and manufacture hits against positions the victim reaches later.
+        pd = sweptCapsuleMinDist(from, p.pos, pc0, pc, cap).d;
       }
     }
     // Wake is a target-side promise: grounded players only take true

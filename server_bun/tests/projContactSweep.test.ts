@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { sweptBodyContactT } from '../src/projContact.ts';
+import { sweptBodyContactT, sweptCapsuleMinDist } from '../src/projContact.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 
 describe('sweptBodyContactT', (): void => {
@@ -16,5 +16,19 @@ describe('sweptBodyContactT', (): void => {
     const c = { x: 0, y: cap.centerOff, z: 0 };
     expect(sweptBodyContactT({ x: -5, y: cap.centerOff, z: 8 }, { x: 5, y: cap.centerOff, z: 8 }, c, c, cap, cap.radius)).toBeUndefined();
     expect(sweptBodyContactT({ x: 0, y: cap.centerOff, z: 0 }, { x: 5, y: cap.centerOff, z: 0 }, c, c, cap, cap.radius)).toBe(0);
+  });
+
+  it('detects a mid-step crossing that both endpoint capsules miss', (): void => {
+    const cap = classCapsule('medium');
+    const y = cap.centerOff;
+    const from = { x: -5, y, z: 0 };
+    const to = { x: 5, y, z: 0 };
+    const c0 = { x: 0, y, z: -5 };
+    const c1 = { x: 0, y, z: 5 };
+    const min = sweptCapsuleMinDist(from, to, c0, c1, cap);
+    expect(min.d).toBeCloseTo(0, 2);
+    expect(min.t).toBeCloseTo(0.5, 2);
+    const radius = cap.radius + 0.15;
+    expect(sweptBodyContactT(from, to, c0, c1, cap, radius)).toBeCloseTo(0.5 - radius / (10 * Math.SQRT2), 2);
   });
 });
