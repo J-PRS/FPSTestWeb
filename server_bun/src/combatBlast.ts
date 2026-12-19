@@ -514,57 +514,58 @@ export class BlastRunner {
     return (fx * rx + fz * rz) / rl < 0 ? mult : 1;
   }
 
+  /** Displacement owes a wire echo even outside the damage rim; protected
+   *  human targets get the refusal instead of phantom wind. */
+  private splashShove(ctx: BlastCtx, targetId: string, target: PlayerState, pay: { tpos: Vec3; dist: number; offset: Vec3; impulseMag: number; protectedTarget: boolean; shoveOnly: boolean }): void {
+    if ((!pay.shoveOnly || target.isBot) && !pay.protectedTarget) {
+      this.shove(targetId, target, pay.offset, pay.impulseMag, { pos: ctx.pos, pull: ctx.pull });
+    } else if (pay.protectedTarget && !target.isBot) {
+      this.refuse('shield', ctx, targetId, pay.dist, { isBot: target.isBot, tpos: pay.tpos, live: target.position });
+    }
+  }
+
+  private splashPaymentKind(ctx: BlastCtx, shoveOnly: boolean, damage: number): 'none' | 'self' | 'pay' {
+    if (damage <= 0) {return 'none';}
+    if (shoveOnly && ctx.weapon === WeaponType.Melee) {return 'none';}
+    return shoveOnly ? 'self' : 'pay';
+  }
+
+  /** Blast-payment profile: dist/pay shape separates legitimate rim chips
+   *  from wide-miss disease; human shooters split out of bot-room noise. */
+  private noteSplashPayment(ctx: BlastCtx, dist: number, damage: number): void {
+    const hh = this.h.deps.health;
+    if (!hh) {return;}
+    hh.set('shot.aoePay', (hh.get('shot.aoePay') ?? 0) + 1);
+    if (ctx.bot) {return;}
+    hh.set('shot.aoeDistSum', (hh.get('shot.aoeDistSum') ?? 0) + dist);
+    hh.set('shot.aoeDmgSum', (hh.get('shot.aoeDmgSum') ?? 0) + damage);
+    hh.set('shot.aoePayHum', (hh.get('shot.aoePayHum') ?? 0) + 1);
+  }
+
   /** The owed-payment tail of splashOne: displacement wire echo,
    *  self-blast blood, friendly gate, damage + concussion payload. */
   private splashPay(ctx: BlastCtx, targetId: string, target: PlayerState,
       pay: { tpos: Vec3; dist: number; offset: Vec3; impulseMag: number; gd: number | undefined; protectedTarget: boolean; shoveOnly: boolean; damage: number }): void {
-    const { tpos, dist, offset, impulseMag, gd, protectedTarget, shoveOnly, damage } = pay;
-    // Humans self-predict their own displacement - server only shoves
-    // the self-target when it's a bot (server velocity truth). The shove
-    // runs BEFORE the damage gate: the T1 impulse envelope reaches
-    // ~minbox past the damage rim, so a zero-damage annulus still owes
-    // the wire echo - skipping it strands the client's predicted stamp
-    // (the kb-echo warn).
-    if ((!shoveOnly || target.isBot) && !protectedTarget) {
-      this.shove(targetId, target, offset, impulseMag, { pos: ctx.pos, pull: ctx.pull });
-    } else if (protectedTarget && !target.isBot) {
-      this.refuse('shield', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
-    }
-    if (damage <= 0) {return;}
-    if (shoveOnly && ctx.weapon === WeaponType.Melee) {return;}
+    this.splashShove(ctx, targetId, target, pay);
+    const kind = this.splashPaymentKind(ctx, pay.shoveOnly, pay.damage);
     // A swing is not a feet-blast - the punch point sits inside its own
     // envelope by design, so the self-splash tax charged every punch.
     // Slam keeps paying: diving into the ground IS a self-blast.
-    if (shoveOnly) {
-      this.selfSplash(ctx, targetId, target, dist, damage);
+    if (kind === 'self') {
+      this.selfSplash(ctx, targetId, target, pay.dist, pay.damage);
       return;
     }
-
     // Splash still displaces teammates (jump-boost assists); it just
     // never deals damage to them in team rooms.
-    if (this.h.friendly(ctx.shooterId, targetId)) {return;}
-    const result = this.h.playerManager.applyDamage(targetId, damage);
-    const hh = this.h.deps.health;
-    if (hh) {
-      hh.set('shot.aoePay', (hh.get('shot.aoePay') ?? 0) + 1);
-      // Blast-payment profile: how close to the ghost-center the shell
-      // died (dist) and what it paid - flat-140 center tags vs banded
-      // rim chips decompose the phantom population into near-miss
-      // splash tags (legit geometry) vs wide misses (disease). Human
-      // shooters split out: bot-on-bot splash noise would swamp the
-      // means in a bot-heavy room.
-      if (!ctx.bot) {
-        hh.set('shot.aoeDistSum', (hh.get('shot.aoeDistSum') ?? 0) + dist);
-        hh.set('shot.aoeDmgSum', (hh.get('shot.aoeDmgSum') ?? 0) + damage);
-        hh.set('shot.aoePayHum', (hh.get('shot.aoePayHum') ?? 0) + 1);
-      }
-    }
-    this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd, lane: 'splash', br: ctx.radius });
+    if (kind === 'none' || this.h.friendly(ctx.shooterId, targetId)) {return;}
+    const result = this.h.playerManager.applyDamage(targetId, pay.damage);
+    this.noteSplashPayment(ctx, pay.dist, pay.damage);
+    this.h.applyHit(ctx.shooterId, targetId, pay.damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(pay.dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd: pay.gd, lane: 'splash', br: ctx.radius });
     // WYSIWYG top-up ledger: a painted-direct report typically lands
     // ~90ms after the shell already popped as splash - the entry lets
     // the late report prove the shell died inside the direct envelope
     // and pay the tier difference instead of stranding the partial.
-    if (ctx.weapon !== undefined && !result.killed) {this.ledgerSplash(ctx, targetId, damage);}
+    if (ctx.weapon !== undefined && !result.killed) {this.ledgerSplash(ctx, targetId, pay.damage);}
     if (ctx.weapon === WeaponType.Concussion) {this.concussionPayload(targetId);}
   }
 
