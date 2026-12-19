@@ -249,6 +249,27 @@ describe('RoomProjectiles', () => {
     expect(gone[0]!.age).toBeLessThan(0.14);
     expect(gone[0]!.contactT).toBeGreaterThan(0.2);
     expect(gone[0]!.contactT).toBeLessThan(0.7);
+    expect(gone[0]!.contactBackMs).toBeGreaterThan(10);
+    expect(gone[0]!.contactBackMs).toBeLessThan(50);
+  });
+
+  it('birth fast-forward contact epochs include the upcoming terminal tick', () => {
+    const { room, shooter, target } = arena();
+    shooter.position = { x: 0, y: EYE, z: 0 };
+    target.position = { x: 10, y: EYE, z: 0 };
+    const gone: NonNullable<ReturnType<typeof decodeProjGone>>[] = [];
+    const prevBin = room.connections.broadcastBinaryReliable.bind(room.connections);
+    room.connections.broadcastBinaryReliable = (data: Uint8Array) => {
+      const g = decodeProjGone(data);
+      if (g) {gone.push(g);}
+      prevBin(data);
+    };
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { lagS: 0.1 });
+    expect(target.health).toBeLessThan(target.maxHealth);
+    expect(gone.length).toBe(1);
+    expect(gone[0]!.contactBackMs).toBeGreaterThan(80);
+    expect(gone[0]!.contactBackMs).toBeLessThan(115);
   });
 
   it('a slow-moving player closing in still gets hit', () => {

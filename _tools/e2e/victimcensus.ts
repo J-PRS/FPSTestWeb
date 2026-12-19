@@ -46,7 +46,7 @@ try {
   try {
     await waitStep('connected', `t.networkManager && t.networkManager.isConnected()`, 60000); // cold isolated dep-optimize can legitimately eat the old 30s before gameplay even starts
     await waitStep('botpilot', `window.__botpilot`, 15000); // otherwise rows=0 is harness silence, not a clean hitreg census
-    await waitStep('remote victim population', `t.world.remotePlayers.entities.size >= 1`, 30000);
+    await waitStep('remote victim population', `t.world.remotePlayers.size >= 1`, 30000);
   } catch (e) {
     console.error(`  startup failure serverLogTail=${JSON.stringify(stack.serverLog().slice(-4000))}`);
     throw e;
@@ -72,7 +72,7 @@ try {
       return { hp: t.player.health, dead: t.player.isDead, wireHits, hitTail, onHit: typeof t.networkManager.onPlayerHit };
     })())`,
   );
-  let rows: { d: number; shooter: string; wt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; judgeable?: boolean; sx?: number; bx?: number }[] = [];
+  let rows: { d: number; shooter: string; wt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vr?: number; judgeable?: boolean; sx?: number; bx?: number }[] = [];
   let importErr = '';
   try {
     // .ts is the module key Vite actually serves internally; importing the

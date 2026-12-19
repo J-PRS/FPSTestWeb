@@ -306,6 +306,12 @@ this.metrics.tickErrors += 1;
     // per socket at flush instead of N (send-call count is the profile's
     // biggest slice).
     room.connections.beginCollect(now0);
+    // Compute this tick's measured integration step before command drain:
+    // spawn fast-forward needs the upcoming logical tick length to stamp
+    // contact epochs relative to the records built at its end.
+    const elapsed = room.lastStepAt > 0 ? (now0 - room.lastStepAt) / 1000 : TICK_DT;
+    const dt = Math.min(Math.max(elapsed, 0), 1);
+    room.tickDtMs = dt * 1000;
     room.drainCommands();
     this.mark('cmd');
     const tCmd = performance.now();
@@ -316,7 +322,6 @@ this.metrics.tickErrors += 1;
     // let sim clocks drift ~18% behind wall time -- client replays then
     // overshoot every resync (the ball-rubberband storm). Sims catch up
     // in whole cells inside step(); the cap prevents a hiccup spiral.
-    const elapsed = room.lastStepAt > 0 ? (now0 - room.lastStepAt) / 1000 : TICK_DT;
     // Measured elapsed EXACTLY - no floor. The floor clamped the short
     // half of every deadline-compensated pair up to TICK_DT while the
     // long half counted fully: systematic over-aging proportional to tick
@@ -325,7 +330,6 @@ this.metrics.tickErrors += 1;
     // its own arc: the unpainted-hit/phantom machine - hits credited
     // 50-170ms before the painted shell arrived). Without the floor the
     // jitter cancels exactly over every pair and aging tracks wall time.
-    const dt = Math.min(Math.max(elapsed, 0), 1);
     room.lastStepAt = now0;
     // Per-sim marks name the hot one -- 'sims' as a lump hid which of a
     // dozen systems grew when a tick went slow (bots vs moveSim vs

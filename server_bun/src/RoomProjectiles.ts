@@ -35,13 +35,13 @@ import type { RoomMods } from '../../shared/protocol.ts';
 import { WORLD_MODEL, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
-import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
+import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry, type ContactEpoch } from './projContact.ts';
 import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
 import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
 import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain, spawnClusterRain } from './projManualDet.ts';
 import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
-import { encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
+import { encodeProjGone, encodeProjBounce, SERVER_TICK_MS } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
 import { wallNow } from "./wallClock.js";
 
@@ -95,6 +95,11 @@ export interface LiveProj {
    *  contactAge. The terminal edge carries it so victim reconstruction
    *  can sample the exact intra-tick hit epoch instead of the tick end. */
   contactT?: number;
+  /** Milliseconds before the terminal tick/spawn batch end at which the
+   *  swept contact happened. contactT is only a fraction; measured tick dt
+   *  and birth fast-forward make this absolute back-offset necessary for
+   *  exact victim reconstruction. */
+  contactBackMs?: number;
   /** Owner's team at spawn - team-filtered solids (shield gates) let the
    *  shell through when it matches. undefined = teamless/owner gone. */
   ownerTeam?: string;
@@ -199,6 +204,9 @@ export interface ProjHost {
   wireIds?: Map<string, number>;
   rng(): number;
   tickSeq: number;
+  /** Measured length of the logical tick being integrated; absent on bare
+   *  scenario hosts, where the nominal 50ms record epoch is the model. */
+  tickDtMs?: number;
   mode: string;
   /** Room modifiers - instagib whitelists spawned weapons and pays
    *  the flat rail number; gungame gates spawns to the owner's rung
@@ -528,7 +536,7 @@ export class RoomProjectiles {
    *  the window, edges already emitted). */
   private birthFastForward(rec: LiveProj, lagS: number, g: number): boolean {
     rec.birthLagMs = lagS * 1000;
-    return this.fastForwardShell(rec, lagS, g);
+    return this.fastForwardShell(rec, lagS, g, this.room.tickDtMs ?? SERVER_TICK_MS);
   }
 
   /** Swept lag fast-forward: sub-stepped projStep + the tick's own
@@ -538,7 +546,7 @@ export class RoomProjectiles {
    *  rounding error over ≤200ms and rayDelay crossings inside a lag
    *  window are a corner of a corner; upgrade if either ever surfaces.
    *  Returns false when the shell died in the window. */
-  private fastForwardShell(proj: LiveProj, lagS: number, g: number): boolean {
+  private fastForwardShell(proj: LiveProj, lagS: number, g: number, epochBaseBackMs = 0): boolean {
     const from: Vec3 = { x: 0, y: 0, z: 0 };
     let acc = lagS;
     while (acc > 1e-9) {
@@ -553,7 +561,7 @@ export class RoomProjectiles {
       // that epoch - else a point-blank victim (inside speed x lag of the
       // muzzle) is measured against positions from the wrong moment and
       // the FF carries the shell untested straight through them.
-      if (this.stepContact(proj, proj.stats, from, dt, acc * 1000)) {return false;}
+      if (this.stepContact(proj, proj.stats, from, dt, { ffExtraBackMs: acc * 1000, terminalBaseBackMs: epochBaseBackMs })) {return false;}
     }
     return true;
   }
@@ -603,10 +611,10 @@ export class RoomProjectiles {
     const bin = this.room.connections;
     const n = proj.id.startsWith('sp-') ? Number(proj.id.slice(3)) : Number.NaN;
     if (bin && Number.isFinite(n)) {
-      bin.broadcastBinaryReliable(encodeProjGone({ projId: n, age: ageAt, position: at, shotId: proj.pull, fizzle, planted, hit, contactT: proj.contactT }));
+      bin.broadcastBinaryReliable(encodeProjGone({ projId: n, age: ageAt, position: at, shotId: proj.pull, fizzle, planted, hit, contactT: proj.contactT, contactBackMs: proj.contactBackMs }));
       return;
     }
-    this.room.broadcast(verbPayload(WORLD_MODEL.projectile!, 'gone', 'projectileId', proj.id, { position: at, shotId: proj.pull, age: ageAt, fizzle: fizzle || undefined, planted: planted || undefined, hit: hit || undefined, contactT: proj.contactT }) as ServerMessage);
+    this.room.broadcast(verbPayload(WORLD_MODEL.projectile!, 'gone', 'projectileId', proj.id, { position: at, shotId: proj.pull, age: ageAt, fizzle: fizzle || undefined, planted: planted || undefined, hit: hit || undefined, contactT: proj.contactT, contactBackMs: proj.contactBackMs }) as ServerMessage);
   }
 
   /** Planted spear corpses (stats.plants): the terrain/wall contact
@@ -795,8 +803,8 @@ export class RoomProjectiles {
 
   /** Swept terrain + player contact for one flight step; detonates on
    *  first touch and reports whether the shell is gone. */
-  private stepContact(proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, ffExtraBackMs = 0): boolean {
-    return stepContact(this, proj, stats, from, dt, ffExtraBackMs);
+  private stepContact(proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch?: ContactEpoch): boolean {
+    return stepContact(this, proj, stats, from, dt, epoch);
   }
 
   /** Late drawn-ghost report: a fresh aim spot naming `victimId` just
@@ -898,6 +906,7 @@ export class RoomProjectiles {
     // reads a garbage epoch: the wt18 traj-epoch class.
     proj.contactAge = undefined;
     proj.contactT = undefined;
+    proj.contactBackMs = undefined;
     // Victim-riding sticks must reach the wire: the ride is terminal and
     // the victim keeps moving, so a replica that missed the contact (or
     // glued at its own stale-capsule point) diverges without bound until

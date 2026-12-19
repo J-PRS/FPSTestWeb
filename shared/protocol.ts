@@ -429,7 +429,9 @@ export type ServerMessage =
       hit?: boolean;
       /** Swept contact fraction inside the server integration step -
        *  hit forensics reconstruct the exact intra-tick victim epoch. */
-      contactT?: number }
+      contactT?: number;
+      /** Absolute ms before the terminal batch end - exact victim epoch. */
+      contactBackMs?: number }
   | { type: 'snapshot'; players: SnapshotPlayer[]; timestamp: number }
   | { type: 'stateHash'; hash: string; tick: number; playerCount: number; timestamp: number;
       /** First wire-hash experiment (quantized health/liveness), kept for

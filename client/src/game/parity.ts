@@ -227,11 +227,28 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }[] = [];
-export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; sc?: string }): void {
-  const { d, shooter, wt, iwt, sa, sm, ep, eh, es, ct, td, ro, hl, bd, gd, src, q, lane, vc, sc } = row;
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, eh, es, ct, td, ro, hl, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, sc });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; sa?: number; sm?: boolean; ep?: boolean; eh?: boolean; es?: number; ct?: number; cb?: number; td?: number; ro?: number; hl?: string; bd?: number; gd?: number; src?: string; q?: boolean; lane?: 'self' | 'remote'; vc?: string; vr?: number; sc?: string }): void {
+  const { d, shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd, gd, src, q, lane, vc, vr, sc } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, sa, sm, ep, eh, es, ct, cb, td, ro, hl, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q, lane, vc, vr, sc });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
+}
+
+function victimEpochJudgeable(v: VictimHitRow): boolean {
+  // Splash damage is evaluated against the victim's tick-end state even
+  // though the shell's terrain contact has an intra-tick fraction; only
+  // direct-contact payment lanes may demand exact-epoch reconstruction.
+  if (v.ct !== undefined && v.hl === undefined) {return false;} // terminal kind ambiguous without the payment lane
+  const directLane = v.hl === 'body' || v.hl === 'wake' || v.hl === 'topup';
+  return v.ct === undefined || !directLane ? v.ep === true : v.eh === true;
+}
+
+function victimhitRemoteJudgeable(v: VictimHitRow): boolean {
+  if (v.sm !== true) {return false;}
+  // A massive render/wire split marks a teleport/correction discontinuity;
+  // interpolating across it is not victim truth even inside a 50ms bracket.
+  if ((v.vr ?? 0) > 25) {return false;}
+  return victimEpochJudgeable(v);
 }
 
 type VictimHitRow = typeof victimHitProx[number];
@@ -244,16 +261,7 @@ export function victimhitJudgeable(v: VictimHitRow): boolean {
   // extrapolation can manufacture meters of victim error under a wire gap;
   // swept-contact rows additionally require the exact intra-tick epoch,
   // not merely the tick endpoint.
-  if (v.lane === 'remote') {
-    if (v.sm !== true) {return false;}
-    // Splash damage is evaluated against the victim's tick-end state even
-    // though the shell's terrain contact has an intra-tick fraction; only
-    // direct-contact payment lanes may demand exact-epoch reconstruction.
-    if (v.ct !== undefined && v.hl === undefined) {return false;} // terminal kind ambiguous without the payment lane
-    const directLane = v.hl === 'body' || v.hl === 'wake' || v.hl === 'topup';
-    return v.ct === undefined || !directLane ? v.ep === true : v.eh === true;
-  }
-  return true;
+  return v.lane === 'remote' ? victimhitRemoteJudgeable(v) : true;
 }
 /** Legitimate victim-vs-blast/shell separation the raw census must not
  *  count as divergence: splash-radius geometry plus the server's rewind
@@ -285,7 +293,7 @@ export function victimhitBlastExcess(v: VictimHitRow): number | undefined {
 // shells measures nothing (the all-noshell victimhit population). The
 // corpse's rendered death position IS the shell's last on-screen spot,
 // which is exactly what the wide-hit probe wants.
-interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number; contactT?: number }
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number; contactT?: number; contactBackMs?: number }
 const shellCorpses: ShellCorpse[] = [];
 /** Long-retention death tombstones keyed by shotId (10s) - the phantom
  *  classifier asks 'did a replica of this shot EVER exist' at preconfirm
@@ -309,8 +317,8 @@ export function noteShellBirth(shotId: string | null | undefined, serverId?: str
     for (const [k, t] of shellBirths) {if (t < cutoff) {shellBirths.delete(k);}}
   }
 }
-type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number; contactT?: number };
-type ShellCorpseMeta = { shellAge?: number; renderOff?: number; pop?: string; truth?: { x: number; y: number; z: number }; contactT?: number };
+type ShellCorpseMatch = { d: number; wt?: number; x?: number; y?: number; z?: number; corpseAgeMs?: number; shellAge?: number; renderOff?: number; pop?: string; tx?: number; ty?: number; tz?: number; contactT?: number; contactBackMs?: number };
+type ShellCorpseMeta = { shellAge?: number; renderOff?: number; pop?: string; truth?: { x: number; y: number; z: number }; contactT?: number; contactBackMs?: number };
 function noteShellTombstone(shotId: string | null | undefined, serverId: string | null | undefined, meta: ShellCorpseMeta | undefined): void {
   if (!shotId) {return;}
   shellTombstones.set(shotId, { pop: meta?.pop, shellAge: meta?.shellAge, at: performance.now() });
@@ -322,7 +330,7 @@ function noteShellTombstone(shotId: string | null | undefined, serverId: string 
 
 export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null, meta?: ShellCorpseMeta): void {
   if (!shooter) {return;}
-  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId, shellAge: meta?.shellAge, renderOff: meta?.renderOff, pop: meta?.pop, tx: meta?.truth?.x, ty: meta?.truth?.y, tz: meta?.truth?.z, contactT: meta?.contactT });
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId, shellAge: meta?.shellAge, renderOff: meta?.renderOff, pop: meta?.pop, tx: meta?.truth?.x, ty: meta?.truth?.y, tz: meta?.truth?.z, contactT: meta?.contactT, contactBackMs: meta?.contactBackMs });
   // 128, not 48: the ring is global across ALL shooters while the exact-
   // match window is 400ms - under cluster spam (flak 9-pellet bursts,
   // chaingun streams, several bots) 48 slots cycle inside the window and
@@ -346,7 +354,7 @@ export function corpseByShotId(shooter: string, shotId: string, px: number, py: 
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz, contactT: c.contactT };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz, contactT: c.contactT, contactBackMs: c.contactBackMs };}
   }
   return best;
 }
@@ -369,7 +377,7 @@ export function nearestShellCorpse(shooter: string, px: number, py: number, pz: 
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz, contactT: c.contactT };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z, corpseAgeMs: now - c.at, shellAge: c.shellAge, renderOff: c.renderOff, pop: c.pop, tx: c.tx, ty: c.ty, tz: c.tz, contactT: c.contactT, contactBackMs: c.contactBackMs };}
   }
   return best;
 }

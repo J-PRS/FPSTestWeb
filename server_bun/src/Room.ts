@@ -306,6 +306,8 @@ export class Room {
   /** Wall ms of the last room tick  -  TickLoop turns the gap into the dt
    *  every sim sees, so interval lag can't drift sim clocks off wall time. */
   lastStepAt = 0;
+  /** Measured length of the logical tick currently being integrated. */
+  tickDtMs = SERVER_TICK_MS;
 
   /** Inbound client messages park here until the next tick drains them  -
    *  the Quake/Valve command-buffer pattern: all input lands at phase 0

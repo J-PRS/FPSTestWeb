@@ -229,6 +229,10 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         { name: 'nx', wire: 'num', channel: 'sim' },
         { name: 'ny', wire: 'num', channel: 'sim' },
         { name: 'nz', wire: 'num', channel: 'sim' },
+        { name: 'pid', wire: 'str', channel: 'edge' },
+        { name: 'dvx', wire: 'num', channel: 'sim' },
+        { name: 'dvy', wire: 'num', channel: 'sim' },
+        { name: 'dvz', wire: 'num', channel: 'sim' },
       ],
       // Loiter munition commits to a dive - the launch velocity rides the
       // wire so clients fly the replica on the identical line; the blast
@@ -427,6 +431,9 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // Swept contact fraction inside the integration step - victim
       // forensics reconstruct the exact hit epoch instead of tick-end.
       { name: 'contactT', wire: 'num', channel: 'edge', absent: null },
+      // Absolute ms before the terminal batch end - measured tick dt and
+      // birth fast-forward make the fraction insufficient for epoch proof.
+      { name: 'contactBackMs', wire: 'num', channel: 'edge', absent: null },
     ],
     // Belt-sticky combo: `projectileId` is the RIDER glued dead-center
     // onto `host` - replicas parent to the host's path the same tick.

@@ -17,6 +17,15 @@ import { GRAVITY } from '../../shared/movement.ts';
 import { logger } from './logger.ts';
 import { CONFIG } from './config.ts';
 
+export interface ContactEpoch {
+  /** Victim-rewind depth during spawn fast-forward. */
+  ffExtraBackMs?: number;
+  /** Logical time from the fast-forward endpoint to the terminal record. */
+  terminalBaseBackMs?: number;
+}
+
+type ContactEpochNormalized = { ffExtraBackMs: number; terminalBaseBackMs: number };
+
 type ContactHost = RoomProjectiles;
 
 /** Shell owner as the sweeps need it: ping for transit, isBot for
@@ -44,6 +53,11 @@ interface Sweep {
    *  rewound deeper by the same amount or point-blank victims are tested
    *  at the wrong epoch (the FF'd-past-the-victim refusal class). */
   ffExtraBackMs?: number;
+  /** Logical time from the fast-forward endpoint to the terminal record:
+   *  birth-FF ends at tick start, so exact hit epochs are one measured
+   *  tick further back than the FF remainder alone. Normal in-tick steps
+   *  leave this zero because their endpoint is already the record epoch. */
+  epochBaseBackMs?: number;
 }
 
 /** Rewind a body to where it sat on the shell-owner's screen: ghost =
@@ -139,6 +153,15 @@ export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap:
     return hi;
   }
   return undefined;
+}
+
+function noteSweptContact(proj: LiveProj, fraction: number, dt: number, ffExtraBackMs = 0, epochBaseBackMs = 0): void {
+  proj.contactAge = proj.p.age - dt * (1 - fraction);
+  proj.contactT = fraction;
+  // Fraction alone cannot name the hit epoch: tick dt is measured rather
+  //  than nominal 50ms, and birth fast-forward substeps sit further behind
+  //  the tick end by their remaining lag window.
+  proj.contactBackMs = epochBaseBackMs + ffExtraBackMs + dt * 1000 * (1 - fraction);
 }
 
 /** Creature sweep - server shells connect with the swarm the same way a
@@ -469,8 +492,7 @@ function bodySweep(cx: Sweep): boolean {
       y: from.y + (p.pos.y - from.y) * hitT,
       z: from.z + (p.pos.z - from.z) * hitT,
     };
-    proj.contactAge = p.age - cx.dt * (1 - hitT);
-    proj.contactT = hitT;
+    noteSweptContact(proj, hitT, cx.dt, cx.ffExtraBackMs ?? 0, cx.epochBaseBackMs ?? 0);
     if (stats.stick) { r.attach(proj, at, pid, { x: gx, y: gy, z: gz }); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
@@ -848,16 +870,17 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
   }
 
 
-export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, ffExtraBackMs = 0): boolean {
+export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpoch = {}): boolean {
+    const epochN = { ffExtraBackMs: epoch.ffExtraBackMs ?? 0, terminalBaseBackMs: epoch.terminalBaseBackMs ?? 0 };
     const {p} = proj;
     // Server shells pop on first contact; the client's own bounce arc
     // diverges cosmetically, never in damage outcome.
-    if (r.field && p.age >= proj.terrainAt && terrainContact(r, proj, stats, from, dt)) {return true;}
+    if (r.field && p.age >= proj.terrainAt && terrainContact(r, proj, stats, from, dt, epochN)) {return true;}
     // Wall sweep before the player check - a shell that clips a face
     // detonates there instead of phasing through to someone inside.
     // Deployable hulls contest the same lane: earliest contact wins, so
     // a generator body-blocks a shot meant for the vault wall behind it.
-    if (hardContact(r, proj, stats, from, dt)) {return true;}
+    if (hardContact(r, proj, stats, from, dt, epochN)) {return true;}
     // Fuse-only carriers (MRV, ClusterBomb) BOUNCE off bodies instead of
     // phasing: a thunk keeps cooking and pops wherever it lands. Contact
     // pops would make the timed airburst a strictly-better mortar - so
@@ -875,7 +898,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // body/wake radius at this airtime.
     const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, p.age));
     const owner = r.room.players.getPlayer(proj.ownerId);
-    return bodySweep({r, proj, stats, from, reach, dt, owner, ffExtraBackMs}) || creatureSweep(r, proj, stats, from, reach, owner);
+    return bodySweep({r, proj, stats, from, reach, dt, owner, ffExtraBackMs: epochN.ffExtraBackMs, epochBaseBackMs: epochN.terminalBaseBackMs}) || creatureSweep(r, proj, stats, from, reach, owner);
   }
 
   function bounceCountExhausted(stats: ReturnType<typeof getWeaponStats>, bounces: number): boolean {
@@ -884,7 +907,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
 
   /** Dirt contact: fuse bombs skip off the surface (bounce/lodge/cook-off
    *  bookkeeping lives here); everything else sticks, plants, or pops. */
-  function terrainContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
+  function terrainContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
     const {p} = proj;
     const hit = segFieldHit(from, p.pos, r.field!);
     if (!hit) {
@@ -937,8 +960,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // is dt*(1-t) older in flight - stamp it or replicas read the
     // contact ~speed*dt further along the arc than it is.
     const terrainT = segPointT(from, p.pos, hit);
-    proj.contactAge = p.age - dt * (1 - terrainT);
-    proj.contactT = terrainT;
+    noteSweptContact(proj, terrainT, dt, epoch.ffExtraBackMs, epoch.terminalBaseBackMs);
     if (stats.stick) { r.attach(proj, hit); return true; }
     // Tipped shells never plant: the impact nade on the bodkin is
     // contact-fused - ANY touch is the pop, a whiffed arrow burying
@@ -949,20 +971,20 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
 
   /** Static solids + deployable hulls + enemy domes: the hard-geometry
    *  lane, earliest contact wins. */
-  function hardContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
+  function hardContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
     const {p} = proj;
     const sh = r.solids.length > 0 ? segSolidHit(from, p.pos, r.solids, r.solidIndex ?? undefined, proj.ownerTeam) : null;
     const dyn = r.room.deployables?.hullCols;
     const dh = dyn?.length ? segSolidHit(from, p.pos, dyn, undefined, proj.ownerTeam) : null;
     const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
-    if (hit) { proj.contactAge = p.age - dt * (1 - hit.t); proj.contactT = hit.t; if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
-    return shieldContact(r, proj, stats, from, dt);
+    if (hit) { noteSweptContact(proj, hit.t, dt, epoch.ffExtraBackMs, epoch.terminalBaseBackMs); if (stats.stick) { r.attach(proj, hit); return true; } if (stats.plants && proj.variant !== PROJVAR_TIPPED) { r.plant(proj, hit); return true; } r.detonate(proj, hit); return true; }
+    return shieldContact(r, proj, stats, from, dt, epoch);
   }
 
   /** Shield sweep - an enemy dome eats the shell at the field's edge,
    *  before any body inside can be reached. Walls already won if they
    *  hit earlier in the frame (sequential order like everything else). */
-  function shieldContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
+  function shieldContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, epoch: ContactEpochNormalized): boolean {
     const {p} = proj;
     const st = r.room.deployables?.shieldBlock(from, p.pos, proj.ownerId) ?? null;
     if (st === null) {return false;}
@@ -971,8 +993,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
       y: from.y + (p.pos.y - from.y) * st,
       z: from.z + (p.pos.z - from.z) * st,
     };
-    proj.contactAge = p.age - dt * (1 - st);
-    proj.contactT = st;
+    noteSweptContact(proj, st, dt, epoch.ffExtraBackMs, epoch.terminalBaseBackMs);
     if (stats.stick) { r.attach(proj, at); return true; }
     r.detonate(proj, at);
     return true;

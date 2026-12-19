@@ -6,6 +6,7 @@ export interface WireGoneTombstone {
   planted?: boolean;
   hit?: boolean;
   contactT?: number;
+  contactBackMs?: number;
 }
 
 const tombs = new Map<string, WireGoneTombstone>();

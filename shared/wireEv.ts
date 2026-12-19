@@ -373,14 +373,18 @@ export interface WireProjGone {
    *  names where but not when contact happened. Positional trailing slots
    *  mean a contactT frame also carries the cause/flags bytes. */
   contactT?: number;
+  /** Absolute milliseconds before the terminal tick/spawn batch end at
+   *  which contact happened. contactT is a fraction of a variable-length
+   *  measured step, so exact victim epochs need this back-offset too. */
+  contactBackMs?: number;
 }
 
 function projGoneTailPlan(g: WireProjGone): { cause: number; needCause: boolean; needFlags: boolean; len: number } {
   let cause = 0;
   if (g.fizzle) {cause = 1;} else if (g.planted) {cause = 2;}
-  const needCause = cause !== 0 || g.hit !== undefined || g.contactT !== undefined;
-  const needFlags = g.hit !== undefined || g.contactT !== undefined;
-  return { cause, needCause, needFlags, len: (needCause ? 1 : 0) + (needFlags ? 1 : 0) + (g.contactT === undefined ? 0 : 4) };
+  const needCause = cause !== 0 || g.hit !== undefined || g.contactT !== undefined || g.contactBackMs !== undefined;
+  const needFlags = g.hit !== undefined || g.contactT !== undefined || g.contactBackMs !== undefined;
+  return { cause, needCause, needFlags, len: (needCause ? 1 : 0) + (needFlags ? 1 : 0) + (g.contactT === undefined ? 0 : 4) + (g.contactBackMs === undefined ? 0 : 4) };
 }
 
 export function encodeProjGone(g: WireProjGone): Uint8Array {
@@ -397,18 +401,26 @@ export function encodeProjGone(g: WireProjGone): Uint8Array {
   if (sid) { u8[o] = sid.length; o += 1; u8.set(sid, o); o += sid.length; }
   if (tail.needCause) { u8[o] = tail.cause; o += 1; }
   if (tail.needFlags) { u8[o] = g.hit ? 1 : 0; o += 1; }
-  if (g.contactT !== undefined) {dv.setFloat32(b + o, g.contactT, true);}
+  if (g.contactT !== undefined) {dv.setFloat32(b + o, g.contactT, true); o += 4;}
+  if (g.contactBackMs !== undefined) {dv.setFloat32(b + o, g.contactBackMs, true);}
   return u8.subarray(0, len);
 }
 
-function decodeProjGoneTail(d: DataView, u8: Uint8Array, start: number): { fizzle: boolean; planted: boolean; hit: true | undefined; contactT: number | undefined } {
+function tailByte(d: DataView, u8: Uint8Array, o: number): number {
+  return o < u8.length ? d.getUint8(o) : 0;
+}
+
+function decodeProjGoneTail(d: DataView, u8: Uint8Array, start: number): { fizzle: boolean; planted: boolean; hit: true | undefined; contactT: number | undefined; contactBackMs: number | undefined } {
   let o = start;
-  const cause = o < u8.length ? d.getUint8(o) : 0; if (o < u8.length) {o += 1;}
-  const flags = o < u8.length ? d.getUint8(o) : 0; if (o < u8.length) {o += 1;}
+  const cause = tailByte(d, u8, o); o += Number(o < u8.length);
+  const flags = tailByte(d, u8, o); o += Number(o < u8.length);
   let contactT: number | undefined;
-  if (o + 4 <= u8.length) {contactT = d.getFloat32(o, true);}
+  let contactBackMs: number | undefined;
+  if (o + 4 <= u8.length) {contactT = d.getFloat32(o, true); o += 4;}
+  if (o + 4 <= u8.length) {contactBackMs = d.getFloat32(o, true);}
   if (contactT !== undefined && (!Number.isFinite(contactT) || contactT < 0 || contactT > 1)) {contactT = undefined;}
-  return { fizzle: cause === 1, planted: cause === 2, hit: (flags & 1) !== 0 || undefined, contactT };
+  if (contactBackMs !== undefined && (!Number.isFinite(contactBackMs) || contactBackMs < 0 || contactBackMs > 5000)) {contactBackMs = undefined;}
+  return { fizzle: cause === 1, planted: cause === 2, hit: (flags & 1) !== 0 || undefined, contactT, contactBackMs };
 }
 
 export function decodeProjGone(u8: Uint8Array): WireProjGone | null {

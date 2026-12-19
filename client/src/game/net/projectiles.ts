@@ -150,6 +150,9 @@ function localDestroyed(deps: NetDeps, nm: NetCtx['nm'], a: DestroyArgs): void {
   // off the wire contact - that's the inherent lag-comp visibility
   // gap, not a spawn-epoch error, and it buried wt3 behind it.
   if (preSnap !== -1) {noteTrajOutcome(localProjectile, preSnap, position, srvAge, a.hit);}
+  if (a.contactT !== undefined) {wireContactTs.set(localProjectile, a.contactT);}
+  if (a.contactBackMs !== undefined) {wireContactBackMs.set(localProjectile, a.contactBackMs);}
+  localProjectile.popClass = 'wire';
   stashClipMeta(localProjectile);
   localProjectile.explode();
   if (localProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, localProjectile, position);}
@@ -177,7 +180,7 @@ function cosmeticShot(deps: NetDeps, ownerId: string, weaponType: number | undef
   return true;
 }
 
-interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; srvAge?: number; fizzle?: boolean; planted?: boolean; hit?: boolean; contactT?: number }
+interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; srvAge?: number; fizzle?: boolean; planted?: boolean; hit?: boolean; contactT?: number; contactBackMs?: number }
 
 /** Authority destroy for a wire projectileId: fizzle early-out, wire
  *  blast-point bookkeeping, remote replica teardown, then the
@@ -186,14 +189,16 @@ interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; 
  *  contact fraction is metadata about the authority death, not mutable
  *  projectile physics, so it does not belong in the shared Projectile class. */
 const wireContactTs = new WeakMap<Projectile, number>();
+const wireContactBackMs = new WeakMap<Projectile, number>();
 
-function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, _srvAge: number | undefined, contactT?: number): void {
+function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, _srvAge: number | undefined, contact?: { t?: number; backMs?: number }): void {
   if (!remoteProjectile) {return;}
   // Detonations are truth-first: the blast/impact flash already masks
   // the correction, while preserving a stale visual offset makes the
   // shell appear to explode meters from its own blast. Planted corpses
   // are the continuity exception - there is no flash to hide the reseat.
-  if (contactT !== undefined) {wireContactTs.set(remoteProjectile, contactT);}
+  if (contact?.t !== undefined) {wireContactTs.set(remoteProjectile, contact.t);}
+  if (contact?.backMs !== undefined) {wireContactBackMs.set(remoteProjectile, contact.backMs);}
   snapToContact(remoteProjectile, position, planted !== true);
   stampPlanted(remoteProjectile, planted);
   remoteProjectile.popClass = 'wire'; // the authority's detonation, not a painted contact
@@ -219,7 +224,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   parityProbes.destroysSeen += 1;
   if (deps.world.playbackMode) {return;}
   nm().noteShotEcho(shotId); // even a stillborn shell proves the fire claim reached authority and paid its cost
-  noteWireGone(projectileId, { shotId, position, srvAge: a.srvAge, fizzle, planted, hit: a.hit, contactT: a.contactT });
+  noteWireGone(projectileId, { shotId, position, srvAge: a.srvAge, fizzle, planted, hit: a.hit, contactT: a.contactT, contactBackMs: a.contactBackMs });
   // Chambered fizzle: the owner's refire faded this shell - both copies
   // shrink out via explode() (trail fade, no blast paint), and no
   // parity/shove bookkeeping: the shell's fate was never a detonation.
@@ -232,7 +237,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // can't live inside the `remoteProjectile` check below. Stamps that
   // miss are exactly the self-pops (wire-snap users got the point).
   if (position) {wireBlastPoint(deps, projectileId, position);}
-  killRemoteReplica(deps, remoteProjectiles.get(projectileId), position, planted, a.srvAge, a.contactT);
+  killRemoteReplica(deps, remoteProjectiles.get(projectileId), position, planted, a.srvAge, { t: a.contactT, backMs: a.contactBackMs });
   // Kill local projectile if server says it's gone - explode to let
   // trails fade. The shotId covers destroys for shells whose server-id
   // echo never landed.
@@ -623,7 +628,7 @@ function wireRemoteTail(deps: NetDeps, remoteProjectiles: Map<string, Projectile
     // the destroy edge reaps the replica before the hit edge scans -
     // the rendered death spot is the shell's last on-screen position.
     noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered, p.shotId, projectileId,
-      { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass, truth: p.pos, contactT: wireContactTs.get(p) });
+      { shellAge: p.age, renderOff: p.renderOffset.length(), pop: p.popClass, truth: p.pos, contactT: wireContactTs.get(p), contactBackMs: wireContactBackMs.get(p) });
     remoteProjectiles.delete(projectileId);
   };
   p.onDemoBounce = (pos, bounceVel, normal): void => {
@@ -857,8 +862,8 @@ export function wireProjectiles(ctx: NetCtx): void {
   // shove lands twice). Snap to the wire point before exploding.
 
   // oxlint-disable-next-line max-params - signature mandated by NetworkManager
-  networkManager.onProjectileDestroyed = (projectileId: string, shotId?: string, position?: { x: number; y: number; z: number }, srvAge?: number, fizzle?: boolean, planted?: boolean, hit?: boolean, contactT?: number): void => {
-    handleProjectileDestroyed(deps, nm, remoteProjectiles, { projectileId, shotId, position, srvAge, fizzle, planted, hit, contactT });
+  networkManager.onProjectileDestroyed = (projectileId: string, shotId?: string, position?: { x: number; y: number; z: number }, srvAge?: number, fizzle?: boolean, planted?: boolean, hit?: boolean, contactT?: number, contactBackMs?: number): void => {
+    handleProjectileDestroyed(deps, nm, remoteProjectiles, { projectileId, shotId, position, srvAge, fizzle, planted, hit, contactT, contactBackMs });
   };
 
   wireProjRoster(ctx, remoteProjectiles, killRemoteReplica);
