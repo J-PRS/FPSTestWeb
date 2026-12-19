@@ -275,6 +275,37 @@ describe('scenario: shot-exact drawn-ghost reports', () => {
     expect(hp(room, 'vic')).toBeLessThan(hp0);
   });
 
+  it('exact evidence after the same shot strict direct payment is classified fulfilled, not unresolved', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { shotId: 'shotPaid' });
+    step(room, 40);
+    const hpPaid = hp(room, 'vic');
+    expect(hpPaid).toBeLessThan(100);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, pt: wallNow() - 30, viewLagMs: 0, shot: 'shotPaid' },
+    });
+    expect(hp(room, 'vic')).toBe(hpPaid);
+    expect(room.health.get('shot.exactAlreadyPaid')).toBe(1);
+    expect(room.health.get('shot.exactUnresolved') ?? 0).toBe(0);
+  });
+
+  it('exact evidence with no live, corpse, paid, or top-up shell is explicitly unresolved', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, pt: wallNow() - 30, viewLagMs: 0, shot: 'shotMissing' },
+    });
+    expect(room.health.get('shot.exactUnresolved')).toBe(1);
+  });
+
   it('an unlabeled stale report still expires fast', () => {
     const { room, vic } = pair();
     const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };

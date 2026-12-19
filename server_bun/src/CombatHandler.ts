@@ -334,6 +334,14 @@ export class CombatHandler {
    *  rides a 20Hz position frame plus uplink transit, the shell pops
    *  first). Entries live ~1s; written in combatBlast.splashPay. */
   payLedger: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3; shot?: string }[] = [];
+  /** Direct-line payments by exact pull: a late paint report for a shell
+   *  that already strict-hit is fulfilled evidence, not a missing shell. */
+  private readonly exactDirectPaid = new Map<string, number>();
+
+  exactDirectPaidAt(shooterId: string, victimId: string, shot: string): number | undefined {
+    const at = this.exactDirectPaid.get(`${shooterId}|${victimId}|${shot}`);
+    return at !== undefined && wallNow() - at <= 2500 ? at : undefined;
+  }
 
   /** WYSIWYG retro top-up: a splash payment the shooter proves was a
    *  painted direct (the drawn spot + blast point both inside the direct
@@ -1883,7 +1891,16 @@ win.violations += 1;
     return shooter.ddUntil > simNow() ? POWERUP.ddMult : 1;
   }
 
-  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string }): void {
+  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string; br?: number }): void {
+    if (opts.shotId !== undefined && opts.direct === true && damage > 0) {
+      const now = wallNow();
+      this.exactDirectPaid.set(`${shooterId}|${targetId}|${opts.shotId}`, now);
+      while (this.exactDirectPaid.size > 200) {
+        const first = this.exactDirectPaid.entries().next().value as [string, number] | undefined;
+        if (first === undefined || now - first[1] <= 2500) {break;}
+        this.exactDirectPaid.delete(first[0]);
+      }
+    }
     this.hitLedger.applyHit(this, shooterId, targetId, damage, result, opts);
   }
 

@@ -859,11 +859,23 @@ export class RoomProjectiles {
     if (this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
     if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
     if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {return;}
+    this.exactLateOutcome(shooterId, victimId, victim, pt, namedShot);
+  }
+
+  private exactLateOutcome(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined): void {
+    // A strict direct payment can consume the shell before the proof
+    // arrives. That evidence is already fulfilled; counting it as a
+    // missing shell would manufacture a false hitreg tail.
+    if (namedShot !== undefined && this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) !== undefined) {
+      this.exactBump(namedShot, 'shot.exactAlreadyPaid');
+      return;
+    }
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
     // retroactively instead of stranding the partial.
-    ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot);
+    if (ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot)) {this.exactBump(namedShot, 'shot.exactTopUp');}
+    else {this.exactBump(namedShot, 'shot.exactUnresolved');}
   }
 
   private corpseCandidate(c: GraveyardCorpse, shooterId: string, victimId: string, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
