@@ -250,9 +250,14 @@ export const WATER_KINETIC_TAKEN = 0.5;
 
 /** The lightning gun is the exception to the kinetic tax: water conducts,
  *  so a submerged victim takes bonus beam damage - the electrocution
- *  trope. 2x on a weapon whose ticks are small and constant reads as a
- *  hard zone denial without making dry beams irrelevant. */
-export const WATER_SHOCK_TAKEN = 2;
+ *  trope. Budget math at 20 ticks/s (medium ~125hp, light ~75, heavy
+ *  ~200): the ramp pays 4/3/2 base, so x3 reads 12/9/6 per tick - the
+ *  opening half-second inside the bubble costs ~100hp and sustained
+ *  shock kills a medium in about a second, a heavy in under two. That
+ *  is sizeable without being instakill, and the setup cost justifies
+ *  it: the victim has to be IN the dome, which is the hard part. x2
+ *  played too weak because real submersion windows run under a second. */
+export const WATER_SHOCK_TAKEN = 3;
 
 /** Any dome holds this point under its surface? The blast rule tests
  *  membership, not depth - the flat-shock simplification deliberately

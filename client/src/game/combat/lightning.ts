@@ -83,21 +83,27 @@ function zapSurf(dome: { x: number; y: number; z: number; r: number }, out: THRE
  *  displacement perpendicular to the chord, amplitude scaled by chord
  *  length - the Niagara burst-loop crawl translated onto the pooled
  *  spawnBeam flash. Reseeded every beam tick, so the arcs dance. */
-function zapArc(fx: { spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex?: number, lifeS?: number): void }, a: THREE.Vector3, b: THREE.Vector3): void {
+type ZapFx = { spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex?: number, lifeS?: number, width?: number, opacity?: number): void };
+
+function zapArc(fx: ZapFx, a: THREE.Vector3, b: THREE.Vector3): void {
   _zapM.copy(a);
   // Segment count scales with chord: ~1.5m links read as crackle, a
   // fixed count stretched across the whole dome reads as straight lines.
   const segs = Math.min(6, Math.max(3, Math.ceil(a.distanceTo(b) / 1.5)));
+  const chord = a.distanceTo(b);
   for (let i = 1; i <= segs; i += 1) {
     const t = i / segs;
     _zapN.lerpVectors(a, b, t);
     if (i < segs) {
-      const chord = a.distanceTo(b);
       _zapN.x += (Math.random() * 2 - 1) * chord * 0.16;
       _zapN.y += (Math.random() * 2 - 1) * chord * 0.16;
       _zapN.z += (Math.random() * 2 - 1) * chord * 0.16;
     }
-    fx.spawnBeam(_zapM, _zapN, 0x9F_E8_FF, 0.1);
+    // The LG beam's own recipe: wide dim blue glow + narrow near-white
+    // core. The core is what bloom picks up - a single mid-cyan line
+    // never crosses the threshold, which is why the first pass read flat.
+    fx.spawnBeam(_zapM, _zapN, 0x22_66_FF, 0.1, 0.3, 0.4);
+    fx.spawnBeam(_zapM, _zapN, 0xEA_F6_FF, 0.1, 0.09, 0.95);
     _zapM.copy(_zapN);
   }
 }
@@ -107,7 +113,7 @@ function zapArc(fx: { spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex
  *  trigger holds. The standard procedural-arc recipe (reshaped many
  *  times a second, additive, never a flipbook) riding the pooled
  *  spawnBeam flash - no new VFX infrastructure. */
-export function zapBuzz(fx: { spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void; spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex?: number, lifeS?: number): void }, dome: { x: number; y: number; z: number; r: number }): void {
+export function zapBuzz(fx: { spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void } & ZapFx, dome: { x: number; y: number; z: number; r: number }): void {
   // Two surface-crawling arcs.
   for (let i = 0; i < 2; i += 1) {
     zapSurf(dome, _zapA);

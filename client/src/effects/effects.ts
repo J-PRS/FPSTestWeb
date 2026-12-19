@@ -136,6 +136,8 @@ interface BeamFx {
   life: number;
   maxLife: number;
   dieAtMs?: number;
+  width: number;
+  op: number;
 }
 
 export class EffectsManager {
@@ -352,7 +354,7 @@ export class EffectsManager {
 
   // Hitscan beam flash (remote railgun discharge): a transient additive
   // rod from→to that fades fast. Pooled like particles - mesh+mat reused.
-  spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF, lifeS = 0.35): void {
+  spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF, lifeS = 0.35, width = 0.14, opacity = 0.85): void {
     // Hidden tabs spawn but never drain (no rAF) - the regain pileup.
     if (document.hidden) {return;}
     _v.subVectors(to, from);
@@ -363,14 +365,16 @@ export class EffectsManager {
       const mat = new THREE.MeshBasicMaterial({
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       });
-      b = { mesh: new THREE.Mesh(this.beamGeo, mat), mat, life: 0, maxLife: 0 };
+      b = { mesh: new THREE.Mesh(this.beamGeo, mat), mat, life: 0, maxLife: 0, width: 0.14, op: 0.85 };
       markProbe(b.mesh, { kind: 'beam', label: 'hitscan flash' });
     }
     b.mesh.position.copy(from).addScaledVector(_v, 0.5);
     b.mesh.quaternion.setFromUnitVectors(_v3.set(0, 1, 0), _v.normalize());
-    b.mesh.scale.set(0.14, len, 0.14);
+    b.mesh.scale.set(width, len, width);
     b.mat.color.setHex(colorHex);
-    b.mat.opacity = 0.85;
+    b.mat.opacity = opacity;
+    b.width = width;
+    b.op = opacity;
     b.maxLife = lifeS;
     b.life = b.maxLife;
     b.dieAtMs = performance.now() + (lifeS + 2) * 1000; // wall-clock backstop - frozen-laser insurance
@@ -403,8 +407,8 @@ export class EffectsManager {
         continue;
       }
       const t = b.life / b.maxLife;
-      b.mat.opacity = t * 0.85;
-      b.mesh.scale.z = 0.14 * (0.4 + t); b.mesh.scale.x = b.mesh.scale.z; // the collapse sells the discharge
+      b.mat.opacity = t * b.op;
+      b.mesh.scale.z = b.width * (0.4 + t); b.mesh.scale.x = b.mesh.scale.z; // the collapse sells the discharge
     }
     const gravity = GRAVITY;
     const highOf = new Map<InstBucket, number>();
