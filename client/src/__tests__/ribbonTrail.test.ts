@@ -11,6 +11,10 @@ import { wallClockSweepAll } from '../effects/arena.js';
 const scene = new THREE.Scene();
 const pos = (x = 0): THREE.Vector3 => new THREE.Vector3(x, 0, 0);
 const vel = (): THREE.Vector3 => new THREE.Vector3(0, 0, 10);
+// Slow enough that dynamic spacing floors at SAMPLE_SPACING even with a
+// 10s test life: these geometry tests pin ring/fade behavior, not the
+// speed-dependent density adaptation.
+const slowVel = (): THREE.Vector3 => new THREE.Vector3(0, 0, 1);
 
 const slot = (r: RibbonTrail): number => (r as unknown as { slot: number }).slot;
 const batch = (r: RibbonTrail): { used: Set<number>; free: number[]; } =>
@@ -42,6 +46,18 @@ describe('RibbonTrail pooling + slots', (): void => {
     a.dispose();
     const b = RibbonTrail.acquire(scene, { color: 0x00_FF_00 });
     expect(b).toBe(a); // free-list reuse - samples are fixed-size, reuse is free
+    b.dispose();
+  });
+
+  it('pooled reuse resets the commit anchor and push clock', (): void => {
+    const a = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
+    a.push(pos(0.2), slowVel());
+    a.dispose();
+    const b = RibbonTrail.acquire(scene, { color: 0x00_FF_00, life: 10 });
+    expect(b).toBe(a);
+    b.push(pos(0), slowVel());
+    b.push(pos(1), slowVel());
+    expect((b as unknown as { count: number }).count).toBe(2);
     b.dispose();
   });
 
@@ -77,7 +93,7 @@ describe('RibbonTrail pooling + slots', (): void => {
     // Per-frame cadence like production: one push, one update - pushed=1
     // at rewrite time, so vert 0 only stays fresh if eviction forces a
     // full rewrite (the stale-vert bug hid behind freshFrom=count-1).
-    for (let i = 0; i < 60; i += 1) {r.push(pos(i), vel()); r.update(0.016);}
+    for (let i = 0; i < 60; i += 1) {r.push(pos(i), slowVel()); r.update(0.016);}
     const b = (r as unknown as { batch: { pos: Float32Array } }).batch;
     const s = slot(r);
     const o = s * 48 * 2 * 3; // slot * VERTS * 3
@@ -246,9 +262,9 @@ describe('RibbonTrail follow (no weld)', (): void => {
     const host = new THREE.Vector3(0, 0, 0);
     r.follow = host;
     r.followManaged = true;
-    r.push(pos(0), vel());
+    r.push(pos(0), slowVel());
     host.set(1, 0, 0);
-    r.push(pos(1), vel()); // 1m of travel -> one commit, head at 1.0
+    r.push(pos(1), slowVel()); // 1m of travel -> one commit, head at 1.0
     r.update(0.016);
     // Host walks 0.16m with no push: under SAMPLE_SPACING the tip must stay
     // on the last committed sample instead of chasing the host.
@@ -264,7 +280,7 @@ describe('RibbonTrail follow (no weld)', (): void => {
     expect(hi).toBeGreaterThan(1.2);
     expect(hi).toBeLessThan(1.3);
     // Travel past SAMPLE_SPACING commits again, so the lag stays bounded.
-    r.push(pos(1.6), vel());
+    r.push(pos(1.6), slowVel());
     expect(internals.px[internals.head]).toBeCloseTo(1.6, 5);
     r.dispose();
   });
@@ -347,7 +363,7 @@ describe('RibbonTrail movement fallback', (): void => {
 describe('smear sweep adjacency', (): void => {
   it('does not convict separated lit islands across a dark faded run', (): void => {
     const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
-    for (let i = 0; i <= 32; i += 1) {r.push(new THREE.Vector3(i * 2, 0, 0), vel());}
+    for (let i = 0; i <= 32; i += 1) {r.push(new THREE.Vector3(i * 2, 0, 0), slowVel());}
     r.update(0.016);
     const inner = r as unknown as { count: number; slot: number; batch: { pos: Float32Array; col: Float32Array } };
     expect(inner.count).toBe(33);
@@ -367,8 +383,8 @@ describe('smear sweep adjacency', (): void => {
 
   it('still cuts a real adjacent-position discontinuity', (): void => {
     const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
-    r.push(pos(0), vel());
-    r.push(pos(1), vel());
+    r.push(pos(0), slowVel());
+    r.push(pos(1), slowVel());
     r.update(0.016);
     const inner = r as unknown as { count: number; slot: number; batch: { pos: Float32Array; col: Float32Array } };
     expect(inner.count).toBe(2);
@@ -384,7 +400,7 @@ describe('smear sweep adjacency', (): void => {
 
   it('full-ring eviction rewrites even faded boundary vertex positions', (): void => {
     const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00, life: 10 });
-    for (let i = 0; i < 49; i += 1) {r.push(new THREE.Vector3(i, 0, 0), vel());}
+    for (let i = 0; i < 49; i += 1) {r.push(new THREE.Vector3(i, 0, 0), slowVel());}
     const inner = r as unknown as { count: number; slot: number; liveFrom: number; batch: { pos: Float32Array } };
     expect(inner.count).toBe(48);
     inner.liveFrom = 10; // faded prefix: the old scan skipped these positions entirely
