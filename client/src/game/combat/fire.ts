@@ -9,7 +9,7 @@ import {
   GRENADE_CONFIG, BELT_DISC_CONFIG, BELT_DISC_PUSH_CONFIG, BELT_STICKY_CONFIG,
   CLUSTER_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, REMOTE_RAILGUN_CONFIG,
   ARMORNADE_CONFIG, PROXY_CONFIG, SATCHEL_CONFIG, HEALNADE_CONFIG,
-  CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG,
+  CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG, SMOKE_CONFIG,
 } from '../../projectiles/index.js';
 import { weaponDef, type WeaponDef } from '../../weapons.js';
 import { MELEE_REVEAL_S, SHOOT_REVEAL_S } from '../../../../shared/status.js';
@@ -349,6 +349,7 @@ const BELT_THROWS: Record<BeltItem, ProjectileConfig> = {
   hook: HOOK_CONFIG,
   emp: EMP_CONFIG,
   stone: STONE_CONFIG,
+  smoke: SMOKE_CONFIG,
 };
 
 function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
@@ -596,7 +597,14 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     // (the hammer smacks sideways), pinned to the camera so it can't lag
     // behind at speed. It peaks with the contact and fades after it.
     // The smear leans with the chop - mirrored backswing, mirrored tilt.
-    swingArcView(deps.lazyScene(), deps.lazyCamera(), 0x9F_D8_FF, mirrored ? -0.65 : 0.65);
+    // The maul smashes down, not across: a steeper, wider, duller streak
+    // reads as a blunt impact instead of a blade's bright slash.
+    const flavor = player.appliedMeleeFlavor;
+    const maul = flavor === 'maul';
+    swingArcView(deps.lazyScene(), deps.lazyCamera(),
+      maul ? 0xC9_BB_9E : 0x9F_D8_FF,
+      (mirrored ? -1 : 1) * (maul ? 1.15 : 0.65),
+      maul ? 0.6 : 0.42);
   }, swingTimes.strike * 1000);
   window.setTimeout((): void => {
     const at = landed ? hitAt[0]! : (groundHit ?? fxPos);
