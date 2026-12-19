@@ -488,6 +488,9 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // sat off the victim's live truth - only sent when >1.5m so the
         // shooter sees the cheap-hit discrepancy live.
         { name: 'gd', wire: 'num', channel: 'echo', absent: null },
+        // Payment lane (body/wake/splash/topup) - hit-forensics rows
+        // classify direct-contact truth separately from legitimate splash.
+        { name: 'lane', wire: 'str', channel: 'echo', absent: null },
         { name: 'serverMs', wire: 'num', channel: 'edge', absent: null },
       ],
       playerKill: [

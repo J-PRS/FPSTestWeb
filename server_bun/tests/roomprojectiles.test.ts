@@ -6,7 +6,7 @@ import { WeaponType, getWeaponStats } from '../../shared/weapons.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { CLASS_STATS } from '../../shared/botClasses.ts';
-import { decodeProjGone } from '../../shared/wire.ts';
+import { decodeProjGone, decodeHit } from '../../shared/wire.ts';
 
 const flat: Heightfield = { size: 4, data: new Uint8Array(16).fill(60), stride: 1 };
 const FLOOR = hmHeight(flat, 0, 0);
@@ -38,10 +38,23 @@ describe('RoomProjectiles', () => {
     expect(byWeapon.get(WeaponType.RemoteRailgun)).toBe(0);
   });
 
-  it('a bolt fired at a still target damages it', () => {
+  it('a bolt fired at a still target damages it and names its payment lane', () => {
     const { room, shooter, target } = arena();
     shooter.position = { x: 0, y: EYE, z: 0 };
     target.position = { x: 20, y: EYE, z: 0 };
+    const hits: { lane?: string; serverMs?: number }[] = [];
+    const {combat} = (room.messages as unknown as { combat: { broadcast: (msg: { type?: string; lane?: string; serverMs?: number }) => void } });
+    const prevBroadcast = combat.broadcast.bind(combat);
+    combat.broadcast = (msg: { type?: string; lane?: string; serverMs?: number }): void => {
+      if (msg.type === 'playerHit') {hits.push({ lane: msg.lane, serverMs: msg.serverMs });}
+      prevBroadcast(msg);
+    };
+    const prevBinary = room.connections.broadcastBinaryReliable.bind(room.connections);
+    room.connections.broadcastBinaryReliable = (data: Uint8Array): void => {
+      const h = decodeHit(data);
+      if (h) {hits.push({ lane: h.lane, serverMs: h.serverMs });}
+      prevBinary(data);
+    };
     const dir = { x: 1, y: 0, z: 0 }; // level shot, chest height on target
     room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
       { x: 0, y: FLOOR + 1.4, z: 0 }, dir, { x: 0, y: 0, z: 0 });
@@ -49,6 +62,9 @@ describe('RoomProjectiles', () => {
       room.projectiles.tick(0.05);
     }
     expect(target.health).toBeLessThan(target.maxHealth);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]!.lane === 'body' || hits[0]!.lane === 'wake').toBe(true);
+    expect(typeof hits[0]!.serverMs).toBe('number');
   });
 
   it('a teammate between shooter and target does not eat the bolt', () => {

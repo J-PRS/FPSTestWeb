@@ -930,6 +930,30 @@ export class RoomProjectiles {
     }
   }
 
+  /** Chambered/direct ramp scale for the terminal shell age. */
+  private directFly(proj: LiveProj, rampAge: number | undefined): number {
+    const owner = this.room.players.getPlayer(proj.ownerId);
+    return flyRampMult(mergeChamber(perkMods(owner?.perk, owner?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+  }
+
+  /** Blast center ownership: merge absorb first, victim-riding charge
+   *  second, plain contact point last. */
+  private blastCenter(proj: LiveProj, at: Vec3, merge: { at?: Vec3 } | undefined): { blastAt: Vec3; stuckVictim?: PlayerState } {
+    const stuckVictim = proj.stuck?.playerId === undefined ? undefined : this.room.players.getPlayer(proj.stuck.playerId);
+    const stuckAt = stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined;
+    return { blastAt: merge?.at ?? stuckAt ?? at, stuckVictim };
+  }
+
+  /** Emit the player-facing blast and return the payload weapon row a
+   *  tipped shell substituted for its host. */
+  private emitServerBlast(proj: LiveProj, blastAt: Vec3, directHitId: string | null, radiusScale: number, dmgScale: number | undefined, stuckVictim: PlayerState | undefined): number | undefined {
+    const tipWt = proj.variant === PROJVAR_TIPPED ? tipSourceWeapon(proj.weaponType) : undefined;
+    const blastWt = tipWt ?? proj.weaponType;
+    const contactAge = proj.contactAge ?? proj.p.age;
+    this.room.messages.serverBlast(proj.ownerId, blastAt, blastWt, directHitId, { shotId: proj.pull, air: contactAge, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: stuckVictim?.id, attribWeaponType: tipWt === undefined ? undefined : proj.weaponType });
+    return tipWt;
+  }
+
   detonate(proj: LiveProj, at: Vec3, hit: { directHitId?: string | null; ballId?: number; bodyDirect?: boolean; crawlerId?: number; gd?: number } = {}): void {
     const { directHitId = null, ballId, bodyDirect, crawlerId } = hit;
     // Riders pop where the host died - collect before deleting, their
@@ -951,13 +975,15 @@ export class RoomProjectiles {
     // contact is ~a tick of flight further along than it is.
     this.edgeGone(proj, at, proj.contactAge ?? proj.p.age, false, false,
       directHitId != null || ballId !== undefined || crawlerId !== undefined);
-    // Skillshot ramp: sim shells carry their real flight age - a bot's
-    // 2s disc lead pays the same multiplier a player's claim would. Wake
-    // contacts still pay flat directDamage; only body hits earn it.
-    const rampAge = bodyDirect ? proj.p.age : undefined;
+    // Skillshot ramp: sim shells carry their real flight age AT the
+    // swept contact - a post-step age would overpay fast shells by up to
+    // a tick. Wake contacts still pay flat directDamage; only body hits
+    // earn it.
+    const contactAge = proj.contactAge ?? proj.p.age;
+    const rampAge = bodyDirect ? contactAge : undefined;
     // Chambered fly ramp on direct lines - player hits pay it inside
     // botAttack; creature hits multiply here off the owner's perk.
-    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = this.directFly(proj, rampAge);
 
     if (directHitId) {this.payDirectHit(proj, directHitId, hit, rampAge);}
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
@@ -990,16 +1016,8 @@ export class RoomProjectiles {
     // and a shaped charge glued to a body physically goes off on that
     // body. The merge path already centers victim-live for the same
     // reason - solo pops were the trailing-fringe-damage class.
-    const stuckVictim = proj.stuck?.playerId === undefined ? undefined : this.room.players.getPlayer(proj.stuck.playerId);
-    const blastAt = merge?.at
-      ?? (stuckVictim ? { x: stuckVictim.position.x, y: stuckVictim.position.y, z: stuckVictim.position.z } : undefined)
-      ?? at;
-    // Tipped shell (PROJVAR_TIPPED): the host row has no blast of its own
-    // - the payload is the tip source's (impact nade) flat aoe, attributed
-    //  to the host weapon so the killfeed reads arrow, not grenade.
-    const tipWt = proj.variant === PROJVAR_TIPPED ? tipSourceWeapon(proj.weaponType) : undefined;
-    const blastWt = tipWt ?? proj.weaponType;
-    this.room.messages.serverBlast(proj.ownerId, blastAt, blastWt, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z }, dmgScale, staticBlast: proj.stuck !== undefined, stuckVictim: proj.stuck?.playerId, attribWeaponType: tipWt === undefined ? undefined : proj.weaponType });
+    const { blastAt, stuckVictim } = this.blastCenter(proj, at, merge);
+    const tipWt = this.emitServerBlast(proj, blastAt, directHitId ?? null, radiusScale, dmgScale, stuckVictim);
     spawnClusterRain(this, proj, blastAt);
     const splashStats = tipWt === undefined ? proj.stats : getWeaponStats(tipWt);
     if ((splashStats?.aoeRadius ?? 0) > 0) {

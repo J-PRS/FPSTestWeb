@@ -15,7 +15,7 @@ export const telemetry = {
   wireOut: [] as { t: number; type: string }[],
   corr: [] as { t: number; err: number; gapMs: number; journal: number; snap: boolean }[],
   drift: [] as { t: number; id: string; dist: number; ageMs: number }[],
-  hits: [] as { t: number; shooter: string; target: string; dmg: number; predicted: boolean }[],
+  hits: [] as { t: number; shooter: string; target: string; dmg: number; predicted: boolean; lane?: string; serverMs?: number }[],
 };
 
 const RING = 4000;
@@ -37,9 +37,9 @@ export function recDrift(id: string, dist: number, ageMs: number): void {
   if (!telemetry.enabled) {return;}
   push(telemetry.drift, { t: performance.now(), id, dist: Math.round(dist * 10) / 10, ageMs: Math.round(ageMs) });
 }
-export function recHit(shooter: string, target: string, dmg: number, predicted: boolean): void {
+export function recHit(shooter: string, target: string, dmg: number, predicted: boolean, meta?: { lane?: string; serverMs?: number }): void {
   if (!telemetry.enabled) {return;}
-  push(telemetry.hits, { t: performance.now(), shooter, target, dmg, predicted });
+  push(telemetry.hits, { t: performance.now(), shooter, target, dmg, predicted, lane: meta?.lane, serverMs: meta?.serverMs });
 }
 
 /** Per-type census over the last `spanMs` of the inbound ring - wire
