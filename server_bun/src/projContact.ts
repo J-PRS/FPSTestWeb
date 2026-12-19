@@ -741,17 +741,25 @@ export function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightf
 }
 
 export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, shot?: string): boolean {
-  if (!paintedDirectAt(r, shooterId, victimId, shot)) {return false;}
+  // Per-gate funnel counters, exact evidence only: a terminal conviction
+  // becomes a counter diff instead of a mystery. Unlabeled crosshair
+  // frames would multiply the counters into noise at chaingun rates.
+  const gate = (name: string): boolean => {
+    if (shot !== undefined) {r.room.health?.set(`shot.topupGate.${name}`, (r.room.health?.get(`shot.topupGate.${name}`) ?? 0) + 1);}
+    return false;
+  };
+  if (!paintedDirectAt(r, shooterId, victimId, shot)) {return gate('notDirect');}
   const ledger = r.room.messages?.combat?.payLedger as LedgerEntry[] | undefined;
-  if (ledger === undefined) {return false;}
+  if (ledger === undefined) {return gate('noLedger');}
   const owner = r.room.players.getPlayer(shooterId);
-  if (!drawnSpotGate(r, owner, shooterId, victimId, victim, pt)) {return false;}
+  if (!drawnSpotGate(r, owner, shooterId, victimId, victim, pt)) {return gate('drawnSpot');}
   const best = latestSplashEntry(ledger, shooterId, victimId, shot);
-  if (best === undefined) {return false;}
+  if (best === undefined) {return gate('noSplashEntry');}
   const stats = getWeaponStats(best.wt!);
-  if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return false;}
-  if (!terminalChordThreads(best, pt, victim, stats)) {return false;}
-  return payTopUp(r, shooterId, victimId, best, stats, owner);
+  if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return gate('stats');}
+  if (!terminalChordThreads(best, pt, victim, stats)) {return gate('chord');}
+  if (!payTopUp(r, shooterId, victimId, best, stats, owner)) {return gate('diffZero');}
+  return true;
 }
 
 /** The upgrade payment itself: ramped direct line minus the splash
