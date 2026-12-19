@@ -80,9 +80,7 @@ const DEPLOY_DEFS: { kind: DeployKind; label: string; max: number }[] =
 
 // Sentry mini-rockets live in deployRockets.ts - a real flying body with
 // mild homing, smoke trail, and a blast on contact.
-const depLogger = new ChildLogger('Deployables'); // TEMP DEPTRACE
-let DEP_INST = 0; // TEMP DEPTRACE - two-instance suspicion: tag each construct
-function nextDeployInst(): number { DEP_INST += 1; return DEP_INST; }
+const depLogger = new ChildLogger('Deployables');
 const DEPLOY_SLOPE = 0.75; // normal.y floor - can't plant on cliffs
 const POD_SPEED = 30;      // throw velocity along the crosshair
 const POD_INHERIT = 0.6;   // fraction of player velocity carried into the toss
@@ -119,7 +117,6 @@ interface Pod {
   vel: THREE.Vector3;
   ttl: number;
   landed: boolean;
-  glances?: number; // TEMP DEPTRACE
 }
 
 type PodBody = DeployTurret | DeployMortar | DeployCg | DeployStation
@@ -279,9 +276,7 @@ export class Deployables {
   private readonly _enemies: Foe[] = [];
   private readonly _foePool: Foe[] = [];
 
-  private readonly instId = nextDeployInst(); // TEMP DEPTRACE
   constructor(private deps: DeployDeps) {
-    depLogger.info(`DEPTRACE construct inst=${this.instId}`);
     this.rockets = new DeployRockets(deps);
     this.remotes = new RemoteDeployables(deps, this.rockets, (): Foe[] => this._enemies);
     this.adopter = new DeployAdopter(deps, this.rockets, this.items, {
@@ -327,8 +322,7 @@ export class Deployables {
     // Aim captured at release, not at keypress - the wind-up is long
     // enough to swing the throw across the sky.
     setTimeout((): void => {
-      if (p.isDead) {depLogger.info(`DEPTRACE podrelease ${def.kind} BLOCKED dead`); return;} // corpse doesn't release the wind-up
-      depLogger.info(`DEPTRACE podrelease ${def.kind} fire`);
+      if (p.isDead) {return;} // corpse doesn't release the wind-up
       const dir = new THREE.Vector3(
         Math.cos(p.pitch) * Math.sin(p.yaw),
         Math.sin(p.pitch),
@@ -344,9 +338,8 @@ export class Deployables {
     // gate, but a shot/death in the window must not mint a free pod.
     const pl = this.deps.lazyPlayer();
     const cost = packCost(kind);
-    if (pl.beltCharges < cost) {depLogger.info(`DEPTRACE throwPod ${kind} BLOCKED drybelt-at-release`); return;}
+    if (pl.beltCharges < cost) {return;}
     pl.beltCharges -= cost;
-    depLogger.info(`DEPTRACE throwPod inst=${this.instId} ${kind} pos=${p.pos.x.toFixed(1)},${p.pos.y.toFixed(1)},${p.pos.z.toFixed(1)}`);
     const terrain = this.deps.lazyTerrain();
     const pos = p.pos.clone().addScaledVector(dir, 0.8);
     pos.y += 0.4; // release at chest, not feet
@@ -382,14 +375,6 @@ export class Deployables {
     else if (kind === 'mine') {pod.mine = new Mine(this.deps.scene, terrain, pos, false, DEPLOY_ITEMS.mine.ttlS);}
     else {pod.item = SEATED[kind]!.make(this.deps.scene, terrain, pos);}
     this.pods.push(pod);
-    // Independent watchdog: if the sim lane itself is starved or throwing,
-    // the fizzle log cannot fire. This timer is observability only - it
-    // proves wall age vs remaining ttl in the next dump instead of guessing.
-    const bornAt = performance.now();
-    setTimeout((): void => {
-      if (!this.pods.includes(pod) || pod.landed) {return;}
-      depLogger.error(`DEPTRACE podwatch ${kind} age=${((performance.now() - bornAt) / 1000).toFixed(1)} ttl=${pod.ttl.toFixed(2)} pos=${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} glances=${pod.glances ?? 0}`);
-    }, (POD_TTL + 0.5) * 1000);
     sfx.dash();
   }
 
@@ -397,15 +382,10 @@ export class Deployables {
    *  Lifecycle is must-run: one bad pod body or collision edge must fizzle
    *  that pod, never freeze it in the air or starve the pods behind it. */
   private tickPods(dt: number, wallDt = dt): void {
-    // TEMP DEPTRACE heartbeat: proves the ticking instance sees the pod.
-    if (this.pods.length > 0 && (((this as { _hb?: number })._hb = ((this as { _hb?: number })._hb ?? 0) + 1) % 60) === 1) {
-      depLogger.info(`DEPTRACE tickalive inst=${this.instId} pods=${this.pods.length} ttl0=${this.pods[0]!.ttl.toFixed(2)}`);
-    }
     for (let i = this.pods.length - 1; i >= 0; i -= 1) {
       const pod = this.pods[i]!;
       this.catchupPod(pod, dt, wallDt);
       if (pod.ttl <= 0) {
-        if (!pod.landed) {depLogger.info(`DEPTRACE podfizzle ${pod.kind} pos=${pod.pos.x.toFixed(1)},${pod.pos.y.toFixed(1)},${pod.pos.z.toFixed(1)} glances=${pod.glances ?? 0}`);} // TEMP DEPTRACE
         pod.item?.dispose(this.deps.scene);
         pod.mine?.dispose();
         if (pod.nugget) {this.disposeNuggetPod(pod.nugget);}
@@ -431,7 +411,7 @@ export class Deployables {
   private stepPod(pod: Pod, dt: number): void {
     try { this.updatePod(pod, dt); }
     catch (error) {
-      depLogger.error(`DEPTRACE podtick ${pod.kind} threw - fizzling`, error);
+      depLogger.error(`podtick ${pod.kind} threw - fizzling`, error);
       pod.ttl = 0;
     }
   }
@@ -486,7 +466,6 @@ export class Deployables {
         this.attach(pod, n, rest);
       } else {
         // Cliff face - glance off instead of sticking sideways.
-        pod.glances = (pod.glances ?? 0) + 1; // TEMP DEPTRACE
         pod.pos.y = rest + POD_RADIUS;
         const vn = pod.vel.dot(n);
         pod.vel.addScaledVector(n, -vn * 1.4); // reflect, lose energy

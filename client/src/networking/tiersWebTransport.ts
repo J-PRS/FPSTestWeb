@@ -2,7 +2,7 @@ import type { ConnectionConfig } from './WebSocketConnection.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { GameTransport } from './transport.js';
 import { netLogger } from './netLog.js';
-import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT, WIRE_JSON } from '../../../shared/wireCore.js';
+import { MAGIC, WIRE_INPUTMOVE, WIRE_JETPACK, WIRE_JUMP, WIRE_POSITION, WIRE_SHOT } from '../../../shared/wireCore.js';
 import { drainU16WireFrames } from '../../../shared/u16WireFrames.js';
 
 const logger = netLogger('NetWt');
@@ -341,13 +341,6 @@ export class WebTransportGameTransport implements GameTransport {
     if (wireType === WIRE_SHOT) {return this.sendShotBinary(data);}
     const volatileMove = wireType === WIRE_POSITION || wireType === WIRE_INPUTMOVE || wireType === WIRE_JUMP || wireType === WIRE_JETPACK;
     if (volatileMove) {return this.sendVolatileMoveBinary(data);}
-    // TEMP DEPTRACE 2026-12-17 - WIRE_JSON claims are sparse; delete with invdbg.
-    if (wireType === WIRE_JSON) {
-      const stream = this.writeBinStream(data);
-      const dg = stream ? false : this.writeDatagram(data);
-      logger.warn(`DEPTRACE wt sendBinary WIRE_JSON binWriter=${Boolean(this.binWriter)} stream=${stream} datagram=${dg}`);
-      return stream || dg;
-    }
     return this.writeBinStream(data) || this.writeDatagram(data);
   }
 

@@ -14,7 +14,7 @@ describe('empty object lanes still emit', () => {
   it('an empty roster emits a lane whose hash matches the client empty view', () => {
     for (const kind of [WORLD_MODEL.deploy!, WORLD_MODEL.pickup!, WORLD_MODEL.creature!, WORLD_MODEL.ball!]) {
       const lane = emitLane(kind, []);
-      expect(lane, `${kind.name ?? 'kind'}: empty roster must still emit`).toBeDefined();
+      expect(lane, 'empty roster must still emit').toBeDefined();
       expect(lane!.fields).toEqual([]);
       // The honest-empty case costs nothing: both ends hash the same
       // empty roster to the same constant, so no false desync.
