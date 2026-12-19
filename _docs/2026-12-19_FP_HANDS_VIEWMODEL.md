@@ -1,0 +1,185 @@
+# First-Person Hands / Viewmodel Arms - Reference Doc
+
+> Status: RESEARCH + PROPOSAL, no code yet.
+> Question it answers: what does it take for the local player's hands to be
+> visible in first person, and what is the cheapest path that does not look
+> like Rayman?
+
+## TL;DR
+
+- Floating gloves alone = Rayman. Minimum viable "hands" is **forearm +
+  hand**, parented to the weapon grip. The forearm does ~90% of the work.
+- **No skeletal skinning required** for the recommended path. A rigid
+  two-segment armored arm (forearm mesh + gauntlet hand, wrist hinge) reads
+  correctly at viewmodel scale and fits Anabatic's hard-surface art direction
+  better than realistic skin would.
+- Spike target: **dagger melee swing** - highest payoff (bare weapon looks
+  like it levitates), lowest risk, reuses the existing swing envelope
+  (`HAMMER_*` / flavor rows in `shared/meleeFlavors.ts`).
+- Estimated effort: spike ~1 day of mount-pose tuning; per-weapon grip
+  offsets are cheap individually, annoying in aggregate. True IK two-hand
+  rigs, finger articulation, and reload hand-off animations stay deferred.
+
+## The problem
+
+Today the viewmodel renders procedural weapons (`weaponsGeo*` family) with
+no hands. Guns read acceptably because a floating gun is a genre convention
+everyone tolerates; melee reads badly because a floating mace/dagger during
+a swing looks like the prop is levitating - there is no grip contact, no
+follow-through mass, nothing for the eye to anchor "this is being wielded."
+The off-hand `fistGroup` (box-built glove in `weaponsGeo.ts`) is the only
+hand-like thing in the game and it is melee-swing decor, not a held weapon.
+
+## What the research says
+
+Sourced 2026-12-19 from public writeups of shipped FPS viewmodel systems:
+
+1. **The dominant technique is not arms - it is hands-on-grip-socket.**
+   Hands (or gloves) are modeled in a neutral gripping pose and parented to
+   each weapon's grip point, inheriting recoil, bob, sway, and reload tilts
+   with zero drift. Reference: "Eliminating the Floating Gun" writeup
+   (dev.to arena FPS) mounts sculpted hands inside each weapon's normalized
+   pivot group; the weapon carries the hands.
+   https://dev.to/chaodong_wen_43e1a29635c8/how-i-built-an-83-mb-60-fps-3d-arena-fps-in-threejs-without-looking-like-a-toy-demo-2od1
+
+2. **True arms are a second tier, and they are a rig problem.** Skinned
+   shoulder/elbow/wrist rigs with IK reaching to weapon grip sockets
+   ("grip_r"/"grip_l") is how Parallax Engine, Unreal mannequin setups, and
+   CRYENGINE procedural weapon animation all do it. This buys organic skin
+   deformation and per-frame hand-to-weapon contact solving. Cost: rigging,
+   skin weights, per-weapon hold poses, animation clips for draw/holster/
+   reload/inspect/throw.
+   https://parallaxpro.ai/docs/engine/reference/parallax.viewmodel/
+   https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/1605638
+   https://www.devunallocated.com/projects/project-killhouse/first-person-character-setup
+
+3. **Procedural beats baked for responsiveness.** The state of the art for
+   feel is procedural layering on top of a small set of baked base poses:
+   hip pose eased to aim pose, sprint pose, figure-eight bob, smoothed-noise
+   sway, spring-damper recoil, landing dip, and named keyframed moves
+   (draw/holster/reload/inspect/throw/swing). Anabatic's `HAMMER_*`
+   envelope system is already this shape - the swing IS a named keyframed
+   move. Hands parented inside the envelope inherit all of it free.
+   https://www.devunallocated.com/projects/project-killhouse/procedural-weapon-animations
+
+4. **The viewmodel render pass matters more than the hands themselves.**
+   Standard recipe: dedicated mini-scene or overlay pass, narrower FOV
+   (55-70 deg vs world ~75-90), `renderer.clearDepth()` so the weapon never
+   clips walls, dedicated key/fill/rim lighting (the viewmodel scene does
+   not inherit world lighting), and muzzle world-position projection so
+   tracers align with the barrel. If Anabatic does not already isolate the
+   viewmodel pass, that is a prerequisite worth doing BEFORE hands, because
+   hands make clipping artifacts (forearm through a wall) much more visible.
+   Sources: Claude-of-Duty render architecture writeup, Fallout Ember
+   deepwiki, same dev.to article above.
+   https://deepwiki.com/mshumer/Claude-of-Duty/3.1-render-system-architecture
+   https://deepwiki.com/chrisfirsttt/fallout-ember/5.3-weapons-system
+
+5. **Failure modes are documented.** The opengame-weapons skill notes the
+   recurring sins: showing a cheap/empty hand while the real model loads,
+   judging motion from stills instead of at speed in the player's own
+   picture, fixing one gun when sixty share the defect. Translated: if we
+   build hands, build the mount convention ONCE (grip socket convention)
+   and every weapon inherits it; verify in-motion, not in screenshots.
+   https://www.skills.sh/opengamehq/opengame/opengame-weapons
+
+## Options ladder (cost vs payoff)
+
+### Rung 0 - nothing (status quo)
+
+Weapons float. Guns: tolerable. Melee: reads broken during swings.
+
+### Rung 1 - rigid armored forearm + gauntlet (RECOMMENDED SPIKE)
+
+- Two rigid meshes: forearm (enters from bottom of frame) + hand/gauntlet
+  wrapped on the grip. One wrist hinge; no skinning, no bones.
+- Modeled procedurally in `weaponsGeo.ts` style (box + chamfer +
+  MeshLambertMaterial palette already in use) OR authored in Blender and
+  exported GLB like `dagger.obj` was.
+- Mount convention: a `grip` Object3D per weapon family; hand mesh
+  parented to it at a tuned offset/rotation. Same pattern the mace/dagger
+  props already use (`syncMeleeProp`, `hammerGroup` siblings).
+- Why armored gauntlet over skin: (a) fits the hard-surface weapon art,
+  (b) rigid construction is honest - no fake skin deformation to expose,
+  (c) "energy gauntlet" reads intentional where " Mitten hand" reads Rayman.
+- Art-direction note: this is Master Chief / Destiny-vibes, not human.
+  If the IP wants human hands eventually, the mount convention carries
+  over - only the mesh changes.
+
+### Rung 2 - per-weapon hold poses + draw/holster
+
+- Each weapon gets a tuned grip offset (mace bottom-heavy, dagger forward
+  pinch, gun two-hand-ish suggestion via forearm angle).
+- Optional: a short draw animation on weapon switch (arms raise into
+  frame). Cheap because it is just another envelope on the existing group.
+
+### Rung 3 - second hand / two-hand IK (DEFER)
+
+- Left forearm finding the forend on two-hand weapons, real IK solving.
+  This is where skeletal rigs start paying rent. Do not build until rung 1-2
+  prove the style lands.
+
+### Rung 4 - full skinned arms + finger poses + reload hand-offs (DEFER)
+
+- Real animation project: rig, weights, per-weapon hold clips, reload
+  choreography. Only justified if the game commits to a realism tier it
+  does not currently have. Every reference above treats this as the
+  expensive end-state, not the starting point.
+
+## Concrete spike plan (dagger)
+
+1. Check whether viewmodel already renders in an isolated pass
+   (`clearDepth`, own FOV). If not, that isolation is step zero - hands
+   through walls is the most visible artifact class.
+2. Build `gauntletHand` + `forearm` meshes procedurally in weaponsGeo
+   style: dark armor material matching `gloveMat` palette, segmented
+   plates, wrist hinge at grip point.
+3. Mount on the dagger prop group at the grip (dagger OBJ has grip at
+   origin by the mace contract - same anchor the mace uses).
+4. Tune the mount pose until the blade sits correctly in the fist
+   through the full swing envelope - verify IN MOTION via the
+   `window.__test` headless hook + slow-mo swing, not stills.
+5. If the silhouette lands: extract the mount convention
+   (`gripMount` Object3D + offset table) so guns/melee all inherit it.
+6. If it reads whack even with a forearm: stop, the answer is art
+   direction (needs authored arm model), not more code.
+
+## Open questions for the user
+
+- Art direction: armored gauntlet (recommended, cheap, fits) vs human
+  skin (needs authored model + probably skinning)?
+- Scope of first pass: melee-only hands, or all weapons at once?
+- Does the viewmodel already render in a depth-isolated pass? (Needs a
+  code check - determines whether step zero exists.)
+- Should hands be a `fps-hands` style toggle like other view settings?
+
+## Codebase anchors
+
+- `client/src/entities/viewmodel/weaponsGeo.ts` - procedural weapon
+  meshes, `hammerGroup`, `fistGroup` (existing box glove), `syncMeleeProp`
+- `client/src/game/combat/fire.ts` - swing fire path, melee() +
+  meleeVictimSweep(), prop sync at swing time (~line 586)
+- `shared/meleeFlavors.ts` - flavor rows (mace/dagger stats)
+- `client/public/assets/models/dagger.obj` - proof asset, grip-at-origin
+  contract
+- `_docs/2026-12-16_MELEE_FLAVORS_SPEC.md` - parent feature spec
+- `_docs/2026-12-18_CLOAK_SYSTEM.md` - adjacent system (cloak+dagger
+  backstab identity is the fantasy hands would sell)
+
+## References
+
+- dev.to: "How I Built an 8.3 MB 60 FPS 3D Arena FPS in Three.js" -
+  hands-on-grip-socket technique, dedicated viewmodel pass, muzzle
+  projection. https://dev.to/chaodong_wen_43e1a29635c8/how-i-built-an-83-mb-60-fps-3d-arena-fps-in-threejs-without-looking-like-a-toy-demo-2od1
+- Parallax Engine viewmodel docs - procedural arm layers, IK-to-grip
+  sockets. https://parallaxpro.ai/docs/engine/reference/parallax.viewmodel/
+- CRYENGINE procedural weapon animations - weapon-target bone + 6DOF
+  offsets. https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/1605638
+- Claude-of-Duty render architecture - viewmodel separation, own FOV,
+  depth isolation. https://deepwiki.com/mshumer/Claude-of-Duty/3.1-render-system-architecture
+- Fallout Ember weapons system - WeaponMeshFactory grip-origin
+  convention, 4-point viewmodel lighting. https://deepwiki.com/chrisfirsttt/fallout-ember/5.3-weapons-system
+- opengame-weapons skill - documented failure modes (empty-hand flash,
+  stills-vs-motion judging). https://www.skills.sh/opengamehq/opengame/opengame-weapons
+- Dev Unallocated FPS character/animation series - item bone + IK
+  targets pattern. https://www.devunallocated.com/projects/project-killhouse/first-person-character-setup
