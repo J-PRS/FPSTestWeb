@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { setTreeFrozen } from './viewmodel/vmMerge.js';
 import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT, MAUL_ENTER, MAUL_COCK, MAUL_CONTACT, MAUL_EXIT, MAUL_ROT_ENTER, MAUL_ROT_COCK, MAUL_ROT_CONTACT, MAUL_ROT_EXIT } from './viewmodel/weaponsGeo.js';
 import { MELEE_COOLDOWN } from '../core/config.js';
+import { MELEE_FLAVORS, isMeleeFlavor } from '../../../shared/meleeFlavors.js';
 
 // Animation envelopes - the three dip cycles (belt throw, weapon switch,
 // melee punch) plus their trigger calls. Split out of ViewModel so that
@@ -214,8 +215,14 @@ export class VmEnvelopes {
     // opener always comes from the right. Window per the user's rule:
     // 30% grace past the melee cycle - perfect spam (one swing per
     // cooldown) always chains, a deliberate re-poke after a beat resets.
+    // The cycle is the FLAVOR's cadence (Player.meleeCooldown scales
+    // MELEE_COOLDOWN by interval/mace.interval the same way) - a fixed
+    // mace window can never chain the maul's 1.8s refire, which left
+    // every maul swing playing the same side instead of the X.
     const now = performance.now();
-    const chained = now - this.lastSwingStartMs < MELEE_COOLDOWN * 1.3 * 1000;
+    const flavorInterval = isMeleeFlavor(flavor) ? MELEE_FLAVORS[flavor].interval : MELEE_FLAVORS.mace.interval;
+    const cycleS = MELEE_COOLDOWN * (flavorInterval / MELEE_FLAVORS.mace.interval);
+    const chained = now - this.lastSwingStartMs < cycleS * 1.3 * 1000;
     this.swingMirrored = chained ? !this.prevSwingMirrored : false;
     this.prevSwingMirrored = this.swingMirrored;
     this.lastSwingStartMs = now;
