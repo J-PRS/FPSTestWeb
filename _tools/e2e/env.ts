@@ -30,7 +30,7 @@ async function waitHttp(url: string, timeoutMs = 30000): Promise<void> {
   const t0 = Date.now();
   for (;;) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: AbortSignal.timeout(1000) });
       if (res.ok) return;
     } catch { /* not up yet */ }
     if (Date.now() - t0 > timeoutMs) throw new Error(`timeout waiting for ${url}`);
@@ -92,6 +92,7 @@ function killByPort(port: number): void {
 async function spawnGameServer(procs: Subprocess[], from: number): Promise<number> {
   for (let port = from; port < from + 60; port++) {
     if (!await udpFree(port) || !await tcpFree(port)) {continue;}
+    console.error(`game server probe: trying ${port}`);
     // E2E_CPU_PROF=1 → bun CPU-profiles the game server and writes a
     // grep-friendly markdown report on exit (_tools/e2e/profout/).
     const prof = process.env.E2E_CPU_PROF ? ['--cpu-prof', '--cpu-prof-md', '--cpu-prof-dir', `${REPO}_tools/e2e/profout`] : [];
@@ -126,23 +127,24 @@ async function spawnGameServer(procs: Subprocess[], from: number): Promise<numbe
     // AND a full stderr pipe eventually stalls the child.
     void drain(proc.stderr as ReadableStream<Uint8Array>);
     try {
-      await waitHttp(`http://localhost:${port}/health`, 4000);
+      await waitHttp(`http://127.0.0.1:${port}/health`, 4000);
       // waitHttp answers on ANY listener - a stale server from an earlier
       // run (killed npx wrapper orphans the real process on Windows) would
       // pass the check while our spawn dies on EADDRINUSE. If our child
       // already exited, the port belongs to a ghost - move on.
       await sleep(300);
       if (proc.exitCode !== null) { continue; }
-      // WT's bind verdict lands a few seconds in - wait for either outcome
-      // before trusting the port ('WebTransport listening' or a failure).
+      // WT's bind verdict can land seconds in, but udpFree already proved
+      // the contended half; wait only long enough to catch an immediate race.
       // 'disabled'/'unavailable' are intentional (no certs) - valid port;
       // 'failed to start' is fine now that udpFree pre-checks the UDP side.
       const verdict = /WebTransport (listening|server failed to start|disabled|addon unavailable)|EADDRINUSE/;
       const t0 = Date.now();
-      while (!verdict.test(earlyLog) && Date.now() - t0 < 10000) await sleep(200);
+      while (!verdict.test(earlyLog) && Date.now() - t0 < 1200) await sleep(100);
       if (/EADDRINUSE/.test(earlyLog)) { procs.pop()?.kill(); continue; }
       return port;
-    } catch {
+    } catch (e) {
+      console.error(`game server port ${port} failed health wait: ${String(e).slice(0, 120)} log=${JSON.stringify(earlyLog.slice(-500))}`);
       procs.pop()?.kill();
     }
   }
