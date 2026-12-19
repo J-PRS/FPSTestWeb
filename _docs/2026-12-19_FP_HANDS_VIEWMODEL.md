@@ -144,6 +144,41 @@ Weapons float. Guns: tolerable. Melee: reads broken during swings.
 6. If it reads whack even with a forearm: stop, the answer is art
    direction (needs authored arm model), not more code.
 
+## Agentic workflow notes (researched 2026-12-19)
+
+The spike's hard part is verification, not code - the mount pose can only
+be judged in motion, and screenshot round-trips are slow. The emerging
+agentic Three.js tooling fills exactly this gap:
+
+- **Scene-inspection MCP servers** let an agent read the live scene graph
+  instead of guessing from code or one screenshot:
+  - `paprika3d` (`npx paprika3d serve`): opens the page in headless Chrome,
+    exposes `look`/`observe`/`interact`/`perf`/`eval` (try tweaks live,
+    undo without touching source) / `model_audit` for GLBs. Vanilla
+    Three.js, no page changes required.
+    https://paprika3d.com/docs
+  - `threejs-devtools-mcp`: 69 tools in 5 modes; live-preview edits stay
+    in-browser until `pending_changes` emits paste-ready code - a
+    try-before-commit pattern.
+    https://github.com/DmitriyGolub/threejs-devtools-mcp
+- **Rules files**: version-pinned AGENTS.md blocks are the universal
+  baseline (stale `examples/jsm` imports, removed lighting/color-space
+  APIs, missing pixelRatio caps are the canonical agent mistakes).
+  https://threejsresources.com/ai/rules
+- **Converged verification doctrine**: "a scene compiling is not runtime
+  proof" - observable stages, judge the frame not the code, iterate one
+  variable at a time. This repo already enforces it via check.sh +
+  headless e2e + `window.__test` + screenshot gate; the MCP tools would
+  add live pose/measure/tune to that loop.
+  https://docs.agentkit.best/en/stable/kits/engineer/skills/threejs
+
+**Application to the spike**: step 4 (tune the mount pose) is where an
+`eval`-style tool pays - pose the dagger mid-envelope, read the grip
+world transform, nudge offsets, re-measure, all without a rebuild or
+screenshot. The existing `window.__test` hook already exposes player/
+scene state headlessly, so the marginal cost of trying paprika3d (or
+threejs-devtools-mcp) against :5400/:5500 is one `npx` install.
+
 ## Open questions for the user
 
 - Art direction: armored gauntlet (recommended, cheap, fits) vs human
