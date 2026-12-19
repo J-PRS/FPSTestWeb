@@ -6,6 +6,7 @@ Keep entries one line; the fix lives in git, the *lesson* lives here.
 When the same class recurs, promote it to AGENTS.md/a skill/an oxlint
 rule and delete the lines - memory is a staging area, not an archive.
 
+- 2026-12-19 - hit envelopes that grow with projectile age cannot use tick-end radius across the whole sweep → evaluate radius at the same swept fraction as shell/victim position, and treat non-finite numerical geometry as an explicit miss.
 - 2026-12-19 - endpoint-only victim capsules are not continuous collision: they miss mid-step crossings and can pay positions the victim reaches later → moving victim and projectile positions must be interpolated at the same fraction for both payment and terminal truth.
 - 2026-12-19 - contactT alone cannot name exact hit epochs because tick dt is measured and birth fast-forward ends before the terminal tick → terminal truth must carry an absolute contact-back offset, and victimhit proof must ignore client-predicted pops while mirroring server validation ghosts.
 - 2026-12-19 - exact hit-epoch rows carried contactT but still emitted eh=false because victimId/serverMs were dropped again at the final noteScanCensus call, while sampleAt extrapolation and wide loss-gap brackets masqueraded as covered truth → forensic fields need end-to-end row assertions, and epoch reads must prove tight straddling interpolation before they may convict hitreg.

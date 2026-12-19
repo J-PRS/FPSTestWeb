@@ -31,4 +31,33 @@ describe('sweptBodyContactT', (): void => {
     const radius = cap.radius + 0.15;
     expect(sweptBodyContactT(from, to, c0, c1, cap, radius)).toBeCloseTo(0.5 - radius / (10 * Math.SQRT2), 2);
   });
+
+  it('does not pay a growing hit envelope before that radius exists', (): void => {
+    const cap = classCapsule('medium');
+    const y = cap.centerOff;
+    const c = { x: 0, y, z: 0 };
+    const shell = { x: 1, y, z: 0 };
+    const contact = sweptBodyContactT(shell, shell, c, c, cap, (t) => 1.1 * t);
+    expect(contact).toBeCloseTo(1 / 1.1, 2);
+    expect(contact).toBeGreaterThan(0.8);
+  });
+
+  it('treats non-finite swept geometry as a miss, never a hit', (): void => {
+    const cap = classCapsule('medium');
+    const y = cap.centerOff;
+    const c = { x: 0, y, z: 0 };
+    expect(sweptBodyContactT({ x: Number.NaN, y, z: 0 }, { x: 1, y, z: 0 }, c, c, cap, 99)).toBeUndefined();
+  });
+
+  it('refuses a victim endpoint the shell passed before the victim arrived', (): void => {
+    const cap = classCapsule('medium');
+    const y = cap.centerOff;
+    const from = { x: -5, y, z: 0 };
+    const to = { x: 5, y, z: 0 };
+    const c0 = { x: 0, y, z: -5 };
+    const c1 = { x: 0, y, z: 0 };
+    const min = sweptCapsuleMinDist(from, to, c0, c1, cap);
+    expect(min.d).toBeGreaterThan(2);
+    expect(sweptBodyContactT(from, to, c0, c1, cap, cap.radius + 0.15)).toBeUndefined();
+  });
 });

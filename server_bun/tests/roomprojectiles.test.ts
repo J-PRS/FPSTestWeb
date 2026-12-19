@@ -7,7 +7,7 @@ import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { CLASS_STATS } from '../../shared/botClasses.ts';
 import { decodeProjGone, decodeHit } from '../../shared/wire.ts';
-import { wallNow, setWallNow } from '../src/wallClock.ts';
+import { wallNow, setWallNow, wallMs } from '../src/wallClock.ts';
 
 const flat: Heightfield = { size: 4, data: new Uint8Array(16).fill(60), stride: 1 };
 const FLOOR = hmHeight(flat, 0, 0);
@@ -74,15 +74,15 @@ describe('RoomProjectiles', () => {
     target.position = { x: 0, y: EYE, z: 5 };
     target.velocity = { x: 0, y: 0, z: 200 };
     // Bot shooters rewind zero ms, so back=0 reads live z=+5 while
-    // back+dt clamps to this first journal sample z=-5: the victim crosses
+    // back+dt interpolates this journal to z=-5: the victim crosses
     // the shell path halfway through the integration step even though the
     // shell ends 8m from either endpoint capsule.
     const frozenNow = wallNow();
     setWallNow(() => frozenNow);
     try {
       target.history.push(
-        { t: frozenNow - 100, x: 0, y: EYE, z: -15, vx: 0, vy: 0, vz: 200 },
-        { t: frozenNow, x: 0, y: EYE, z: 5, vx: 0, vy: 0, vz: 200 },
+        { t: wallMs(frozenNow - 100), x: 0, y: EYE, z: -15, vx: 0, vy: 0, vz: 200 },
+        { t: wallMs(frozenNow), x: 0, y: EYE, z: 5, vx: 0, vy: 0, vz: 200 },
       );
       const shot = room.projectiles.spawn(shooter.id, WeaponType.Chaingun,
         { x: -6.25, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
@@ -92,6 +92,16 @@ describe('RoomProjectiles', () => {
     } finally {
       setWallNow();
     }
+  });
+
+  it('a growing wake envelope does not pay a crossing before that radius exists', () => {
+    const { room, shooter, target } = arena();
+    shooter.position = { x: -6.25, y: EYE, z: 0 };
+    target.position = { x: 0, y: EYE, z: 1.1 };
+    room.projectiles.spawn(shooter.id, WeaponType.Chaingun,
+      { x: -6.25, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    room.projectiles.tick(0.05);
+    expect(target.health).toBe(target.maxHealth);
   });
 
   it('a teammate between shooter and target does not eat the bolt', () => {

@@ -147,32 +147,35 @@ function sweptDistAt(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule,
  *  capsule whose center also moves linearly across the same step. Testing
  *  only the victim's endpoint capsules both misses mid-step crossings and
  *  pays positions the victim had not reached yet. */
-export function sweptCapsuleMinDist(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule): { d: number; t: number } {
+export function sweptCapsuleMinDist(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radiusAt: (t: number) => number = () => 0): { d: number; t: number; gap: number } {
+  const score = (t: number): number => sweptDistAt(from, to, c0, c1, cap, t) - radiusAt(t);
   const N = 16;
   let bestT = 0;
-  let bestD = sweptDistAt(from, to, c0, c1, cap, 0);
+  let bestScore = score(0);
   for (let i = 1; i <= N; i += 1) {
     const t = i / N;
-    const d = sweptDistAt(from, to, c0, c1, cap, t);
-    if (d < bestD) {bestD = d; bestT = t;}
+    const s = score(t);
+    if (s < bestScore) {bestScore = s; bestT = t;}
   }
   let lo = Math.max(0, bestT - 1 / N);
   let hi = Math.min(1, bestT + 1 / N);
   for (let i = 0; i < 24; i += 1) {
     const m1 = lo + (hi - lo) / 3;
     const m2 = hi - (hi - lo) / 3;
-    if (sweptDistAt(from, to, c0, c1, cap, m1) < sweptDistAt(from, to, c0, c1, cap, m2)) {hi = m2;}
+    if (score(m1) < score(m2)) {hi = m2;}
     else {lo = m1;}
   }
   const t = (lo + hi) / 2;
-  return { d: sweptDistAt(from, to, c0, c1, cap, t), t };
+  const d = sweptDistAt(from, to, c0, c1, cap, t);
+  return { d, t, gap: d - radiusAt(t) };
 }
 
-export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radius: number): number | undefined {
-  const inside = (t: number): boolean => sweptDistAt(from, to, c0, c1, cap, t) <= radius;
+export function sweptBodyContactT(from: Vec3, to: Vec3, c0: Vec3, c1: Vec3, cap: BodyCapsule, radius: number | ((t: number) => number)): number | undefined {
+  const radiusAt = typeof radius === 'number' ? (): number => radius : radius;
+  const inside = (t: number): boolean => sweptDistAt(from, to, c0, c1, cap, t) <= radiusAt(t);
   if (inside(0)) {return 0;}
-  const min = sweptCapsuleMinDist(from, to, c0, c1, cap);
-  if (min.d > radius) {return undefined;}
+  const min = sweptCapsuleMinDist(from, to, c0, c1, cap, radiusAt);
+  if (!Number.isFinite(min.gap) || min.gap > 0) {return undefined;}
   // The closest approach is inside the capsule, so the first entry lies
   // on [0, min.t]. Bisect there rather than trusting a fixed substep grid:
   // fast shells can cross a player capsule in under 3ms.
@@ -394,6 +397,15 @@ function bodySweep(cx: Sweep): boolean {
     // the legacy full wake.
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
+    // The wake envelope grows with shell age, so a tick-end constant radius
+    // pays contacts before that radius existed. Evaluate the same growing
+    // envelope at the swept fraction used for victim and shell positions.
+    const radiusAt = (t: number): number => {
+      const age = p.age - cx.dt * (1 - t);
+      const raw = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, age));
+      return stats.bodyRadius + Math.max(0, raw - stats.bodyRadius) * scale + cap.radius;
+    };
+    const strictHitT = sweptBodyContactT(from, p.pos, pc0, pc, cap, radiusAt);
     // wt49 live-play census: the hornet victim-stick drought. bodyTry
     // is the only door to attach() - count how close hornet shells ever
     // GET, so a zero attachV reads as 'shells never near victims' (birth
@@ -409,7 +421,7 @@ function bodySweep(cx: Sweep): boolean {
     }
     // `<=` not `>`: a NaN distance must MISS like the old positive test.
     let lanePay: string | null = null;
-    if (!(pd <= treach + cap.radius)) {
+    if (strictHitT === undefined) {
       // STRICT-ONLY validation (JP 2026-12-09): strict geometry is the
       // default - but the slack lanes are DISABLED, never deleted (JP:
       // "always turn stuff off, don't delete"). FPS_LANE_PAINTED_CORRIDOR
@@ -451,8 +463,8 @@ function bodySweep(cx: Sweep): boolean {
         }
       }
     }
-    if (paintedOnlyWithhold(r, proj, pid, gs, pd <= treach + cap.radius || lanePay !== null)) {return false;}
-    if (!(pd <= treach + cap.radius) && !lanePay) {
+    if (paintedOnlyWithhold(r, proj, pid, gs, strictHitT !== undefined || lanePay !== null)) {return false;}
+    if (strictHitT === undefined && !lanePay) {
       if (gs.rep) {
         // Legit-rejection census: only near-envelope refusals count. A
         // stale report re-tested by unrelated shells 5-30m wide is report
@@ -518,7 +530,7 @@ function bodySweep(cx: Sweep): boolean {
     if (ghostDrawn) {r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);}
     // Wake contact counts as a hit but earns no airtime ramp - the
     // skillshot bonus is body-contact only, like the claim path.
-    const hitT = sweptBodyContactT(from, p.pos, pc0, pc, cap, treach + cap.radius) ?? 1;
+    const hitT = strictHitT ?? sweptBodyContactT(from, p.pos, pc0, pc, cap, treach + cap.radius) ?? 1;
     const at = {
       x: from.x + (p.pos.x - from.x) * hitT,
       y: from.y + (p.pos.y - from.y) * hitT,
