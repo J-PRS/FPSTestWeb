@@ -766,6 +766,31 @@ s[kind] += 1; this.propels.set(id, s);
     if (seen) {this.lobAt(p, seen);}
   }
 
+  /** Smoke can't ride the hunt lob: at 35m/s the flat-ground pitch solve
+   *  overshoots a 6m self-aim ~3x - the muzzle sits ~2.4m over the dirt,
+   *  so the shell lands 15-20m out, outside the 10m cloak radius. Dive
+   *  it instead: a steep downward shot tags terrain a few meters ahead,
+   *  which is exactly where the cloud has to pop. */
+  private smokeDir(p: BotBody, aim: Vec3): Vec3 {
+    return normalize3(aim.x - p.position.x, (p.position.y - 2) - (p.position.y + 1.4), aim.z - p.position.z);
+  }
+
+  /** Launch dir pick: smoke dives (smokeDir), everything else takes the
+   *  ballistic hunt lob. */
+  private lobDirFor(p: BotBody, aim: Vec3 & { vel?: BotVec }, stats: NonNullable<ReturnType<typeof getWeaponStats>>, wt: number): Vec3 {
+    return wt === WeaponType.SmokeBomb ? this.smokeDir(p, aim) : this.lobDir(p, aim, stats);
+  }
+
+  /** The self-frag gate: skipped for risk-tolerant shots and for
+   *  zero-payload throws - smoke can't hurt the shooter, and its 10m
+   *  cloak radius always trips the march on a self-aimed pop. */
+  private lobVetoed(p: BotBody, dirN: Vec3, wt: number, stats: NonNullable<ReturnType<typeof getWeaponStats>>, body: PlayerState | undefined, riskSelf: boolean): boolean {
+    if (riskSelf) {return false;}
+    if ((stats.aoeDamage ?? 0) <= 0 && (stats.directDamage ?? 0) <= 0 && stats.knockbackForce <= 0) {return false;}
+    const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
+    return this.selfBlast.selfBlastBlocked(muzzle, dirN, wt, p.velocity, p.id, body?.team ?? undefined);
+  }
+
   /** Smoke pops a few meters ahead of the bot - inside the 10m cloak
    *  radius either way, and ahead keeps the cloud on the approach path
    *  (or behind a retreating bot when it runs away from the threat). */
@@ -801,9 +826,16 @@ s[kind] += 1; this.propels.set(id, s);
     const cost = beltThrowCost(wt);
     if (body && body.beltCharges < cost) {return false;}
     const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
-    const dirN = this.lobDir(p, aim, stats);
-    if (!riskSelf && this.selfBlast.selfBlastBlocked(muzzle, dirN, wt, p.velocity, p.id, body?.team ?? undefined)) {return false;}
-    if (body) {body.beltCharges -= cost;}
+    const dirN = this.lobDirFor(p, aim, stats, wt);
+    if (this.lobVetoed(p, dirN, wt, stats, body, riskSelf)) {return false;}
+    if (body) {
+      body.beltCharges -= cost;
+      // Belt throws are shots: stamp the same decloak clocks the human
+      // fire claim lands (Room 'fire' event) so a cloaked bot can't keep
+      // lobbing underneath the grant.
+      body.lastFireSim = simNow();
+      body.smokeUntil = simMs(0);
+    }
     faceLaunch(p, dirN); // the throwing flick - model faces where it lobs
     this.room.projectiles.spawn(p.id, wt, muzzle, dirN, p.velocity);
     return true;

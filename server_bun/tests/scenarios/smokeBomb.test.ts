@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'bun:test';
-import { SMOKE_CLOAK_S, WeaponType } from '../../../shared/weapons.ts';
+import { SMOKE_CLOAK_S, WeaponType, beltThrowCost } from '../../../shared/weapons.ts';
+import { BOT_LOADOUTS, type BotLoadout } from '../../../shared/botLoadouts.ts';
 import { simMs } from '../../src/simClock.ts';
-import { mkRoom, step, pin } from './harness.ts';
+import { BotArsenal, type BotBody } from '../../src/botArsenal.ts';
+import { mkRoom, step, pin, freeze } from './harness.ts';
 import type { Room } from '../../src/Room.ts';
 
 function staged(): Room {
@@ -83,5 +85,43 @@ describe('scenario: smoke bomb cloak', () => {
     expect(room.players.getPlayer('carrier')!.smokeUntil ?? 0).toBe(0);
     expect(room.players.getPlayer('foe')!.smokeUntil ?? 0).toBe(0);
     expect(room.cloakHiddenOf('carrier')).toBe(false);
+  });
+
+  it('a smoke-belt bot throws on itself, cloaks, and a later lob breaks it', () => {
+    const room = mkRoom({}, 'tdm');
+    room.players.addPlayer('bot', 'alpha', 'none', 'medium', true);
+    room.players.addPlayer('mate', 'alpha', 'none', 'medium');
+    room.players.addPlayer('foe', 'bravo', 'none', 'medium');
+    freeze(room, 'bot', { x: -8, y: 31, z: 0 });
+    pin(room, 'mate', { x: -8, y: 31, z: 4 });
+    pin(room, 'foe', { x: 0, y: 31, z: -2 });
+    const lo: BotLoadout = { ...BOT_LOADOUTS[0]!, belt: WeaponType.SmokeBomb };
+    const loadouts = new Map([['bot', lo]]);
+    const arsenal = new BotArsenal(room, loadouts, () => null);
+    const body: BotBody = {
+      id: 'bot', position: { x: -8, y: 31, z: 0 },
+      velocity: { x: 0, y: 0, z: 0 }, armorClass: 'medium', rotation: { yaw: 0 },
+    };
+    const bot = room.players.getPlayer('bot')!;
+    const charges = bot.beltCharges;
+
+    // The self-aimed pop lands ~6m out - inside the bot's own 10m cloak
+    // radius, but inside the self-blast veto's envelope too. A
+    // zero-payload throw must not be refused for "self-fragging".
+    arsenal.throwBelt(body);
+    expect(bot.beltCharges).toBe(charges - beltThrowCost(WeaponType.SmokeBomb));
+    step(room, 20);
+    expect(bot.smokeUntil ?? 0).toBeGreaterThan(0);
+    expect(room.cloakHiddenOf('bot')).toBe(true);
+    expect(room.cloakHiddenOf('mate')).toBe(true);
+    expect(room.cloakHiddenOf('foe')).toBe(false);
+
+    // Parity with the human fire claim: a later belt throw is a shot and
+    // kills the grant outright. The grenade lobs long - a close pop would
+    // (correctly) die to the self-frag veto before reaching the stamp.
+    loadouts.set('bot', { ...lo, belt: WeaponType.Grenade });
+    expect(arsenal.lobAt(body, { x: -8, y: 31, z: 45 })).toBe(true);
+    expect(bot.smokeUntil).toBe(simMs(0));
+    expect(bot.lastFireSim).toBeGreaterThan(0);
   });
 });
