@@ -16,10 +16,14 @@ import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, hmChord, type Heightfield } from '../../shared/heightfield.ts';
 import { botRand } from '../../shared/botRand.ts';
 
-/** Payloads that can't hurt the shooter - no damage, no knockback, no
- *  pull - have no self-frag to veto no matter where they pop. */
+/** Payloads that can't hurt the shooter - no splash pay, no knockback -
+ *  have no self-frag to veto no matter where they pop. directDamage
+ *  stays in the check: the blast's banded self-pay is
+ *  `directDamage || aoeDamage` (combatBlast buildCtx), so a
+ *  direct-only payload still splashes the thrower. Pull needs no term:
+ *  its strength rides knockbackForce and only flips direction. */
 function selfHarmless(stats: NonNullable<ReturnType<typeof getWeaponStats>>): boolean {
-  return stats.aoeDamage <= 0 && stats.directDamage <= 0 && stats.knockbackForce <= 0 && stats.forceMode !== 'pull';
+  return stats.aoeDamage <= 0 && stats.directDamage <= 0 && stats.knockbackForce <= 0;
 }
 
 export class BotSelfBlast {
