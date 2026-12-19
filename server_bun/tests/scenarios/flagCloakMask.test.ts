@@ -27,7 +27,8 @@ describe('scenario: flag carriers cannot cloak', () => {
   const sendCloakInput = (room: ReturnType<typeof mkRoom>, pid: string): void => {
     const info = buildRoomInfo(room, room.name);
     const h = { playerManager: room.players, roomInfo: info } as never;
-    const entry = WIRE.inputMove!;
+    const entry = WIRE.inputMove;
+    if (!entry?.handle) {throw new Error('inputMove wire handler missing');}
     entry.handle(h, pid, {
       type: 'inputMove',
       input: { forward: 0, right: 0, jump: 0, ski: 0, status: STATUS.CLOAK },
