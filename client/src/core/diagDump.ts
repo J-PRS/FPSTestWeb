@@ -17,6 +17,7 @@ import { indicatorsDiag } from '../ui/hud/indicators.js';
 import { healthBarDiag } from '../ui/HealthBarSystem.js';
 import { dmgPaintLog } from '../effects/damageNumbers.js';
 
+import { deployLive, deployLog } from './deployLog.js';
 import { longestGaps } from '../effects/RibbonTrail.js';
 import { topChains, topSpans } from '../effects/trailBatch.js';
 import { depGaps } from '../effects/vfxRuntime.js';
@@ -37,21 +38,6 @@ export function noteKill(shooterId: string, targetId: string, weapon?: number): 
   const w = weapon !== undefined && WeaponType[weapon] ? ` with ${WeaponType[weapon]}` : '';
   battleLog.push(`${killName(shooterId)} killed ${killName(targetId)}${w}`);
   if (battleLog.length > BATTLE_LOG_MAX) {battleLog.splice(0, battleLog.length - BATTLE_LOG_MAX);}
-}
-
-// Rolling deploy log - every X-press pack-throw attempt with the gate
-// verdicts that decided it (user 2026-12-16: 'i cant drop second one'
-// needs the WHY in the dump, not a silent keypress). Same ring shape
-// as the battle log.
-const deployLog: string[] = [];
-const DEPLOY_LOG_MAX = 20;
-
-/** Called by deployables.deploy at every gate - one line per press,
- *  with belt/seated/airborne/lock state and the outcome. */
-export function noteDeploy(line: string): void {
-  const t = (performance.now() / 1000).toFixed(1);
-  deployLog.push(`${t}s ${line}`);
-  if (deployLog.length > DEPLOY_LOG_MAX) {deployLog.splice(0, deployLog.length - DEPLOY_LOG_MAX);}
 }
 
 export const fmt = (v: { x: number; y: number; z: number }): string =>
@@ -353,6 +339,46 @@ function pushClientStats(lines: string[], ctx: StateDebugContext): void {
   if (td) {lines.push(td);}
 }
 
+function pushBattleLog(lines: string[]): void {
+  if (battleLog.length === 0) {return;}
+  lines.push('battleLog:');
+  for (const k of battleLog.slice(-15)) {lines.push(`  ${k}`);}
+}
+
+function pushDeployDiagnostics(lines: string[]): void {
+  if (deployLog.length === 0 && deployLive.length === 0) {return;}
+  lines.push('', '--- deploy attempts (X presses) ---');
+  for (const line of deployLog) {lines.push(`  ${  line}`);}
+  for (const line of deployLive) {lines.push(`  live ${  line}`);}
+}
+
+function pushGateCensus(lines: string[]): void {
+  // Always rendered: row-absent here means the loop module itself never
+  // evaluated a frame, which is its own answer.
+  const sg = (globalThis as { __simGates?: Record<string, number> }).__simGates;
+  if (!sg) {
+    lines.push('gates: NO-SIMGATES-OBJECT (loop never ran)');
+    return;
+  }
+  lines.push(`gates: loop=${sg.loop ?? 0} sim=${sg.sim ?? 0} tickEnt=${sg.tickEnt ?? 0} lcFacade=${sg.lcFacade ?? 0} xDemo=${sg.xDemo ?? 0} xBoot=${sg.xBoot ?? 0} xHidOff=${sg.xHidOff ?? 0} classic=${sg.classicMode ?? 0} dtZero=${sg.dtZero ?? 0} hidFrame=${sg.hidFrame ?? 0} hidden=${document.hidden ? 1 : 0}`);
+}
+
+function pushLabDiagnostics(lines: string[]): void {
+  // The scenario's own rows (hp/fires/lanes) - registered by labView only
+  // while the lab is actually open.
+  const ld = (window as { __labDump?: () => [string, [string, string][]] | undefined }).__labDump?.();
+  if (!ld) {return;}
+  lines.push(`lab: ${ld[0]}`);
+  for (const [k, v] of ld[1]) {lines.push(`  ${k}: ${v}`);}
+}
+
+function pushAswDiagnostics(lines: string[]): void {
+  // Locomotion split per remote (HA/A/S/W/ST/I) - registered by
+  // game/remotes.ts; absent until the first remote accrues a bucket.
+  const ad = (window as { __aswDump?: () => string[] }).__aswDump?.();
+  if (ad?.length) {lines.push('asw (HA/A/S/W/ST/I % of life):', ...ad);}
+}
+
 function pushVerboseTail(lines: string[], ctx: StateDebugContext, verbose: boolean): void {
   // Verbose census - trail/ball/proj/shell row dumps, pool inventories,
   // GPU-slot audits. Actionable when hunting a specific render bug, pure
@@ -363,25 +389,11 @@ function pushVerboseTail(lines: string[], ctx: StateDebugContext, verbose: boole
   } else {
     lines.push('verbose: Ctrl+Alt+Q for the full census (trails/pools/projectiles/bots)');
   }
-  if (battleLog.length > 0) {
-    lines.push('battleLog:');
-    for (const k of battleLog.slice(-15)) {lines.push(`  ${k}`);}
-  }
-  if (deployLog.length > 0) {
-    lines.push('', '--- deploy attempts (X presses) ---');
-    for (const line of deployLog) {lines.push(`  ${  line}`);}
-  }
-  // Sim lab: the scenario's own rows (hp/fires/lanes) - registered by
-  // labView only while the lab is actually open.
-  const ld = (window as { __labDump?: () => [string, [string, string][]] | undefined }).__labDump?.();
-  if (ld) {
-    lines.push(`lab: ${ld[0]}`);
-    for (const [k, v] of ld[1]) {lines.push(`  ${k}: ${v}`);}
-  }
-  // Locomotion split per remote (HA/A/S/W/ST/I) - registered by
-  // game/remotes.ts; absent until the first remote accrues a bucket.
-  const ad = (window as { __aswDump?: () => string[] }).__aswDump?.();
-  if (ad?.length) {lines.push('asw (HA/A/S/W/ST/I % of life):', ...ad);}
+  pushBattleLog(lines);
+  pushDeployDiagnostics(lines);
+  pushGateCensus(lines);
+  pushLabDiagnostics(lines);
+  pushAswDiagnostics(lines);
 }
 
 /** Near-me scene scan - "what am I standing on". Walks the scene for

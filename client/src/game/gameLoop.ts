@@ -369,7 +369,7 @@ function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>
   const {entities} = deps;
   // Player-authored lifecycle before ambient sims: a ball/creature tick
   // fault may be loud, but it must never freeze thrown deployable pods.
-  if (!urlParams.isClassic) {entities.updateDeployableLifecycle(dt, rawDt);}
+  if (urlParams.isClassic) {bumpGate('classicMode');} else {bumpGate('lcFacade'); entities.updateDeployableLifecycle(dt, rawDt);}
   entities.updateBalls(dt);
   perf.mark('balls');
   // ?mode=classic - balls are the whole roster, every other species'
@@ -498,13 +498,19 @@ function tickDummy(deps: GameLoopDeps, dt: number): void {
   deps.world.remotePlayers.get('dummy')?.tick(dt);
 }
 
+// Sim-gate census: the Alt+Q answer to 'which early-exit starves
+// tickEntities' - counters read by diagDump as the gates row.
+const simGates: Record<string, number> = ((globalThis as { __simGates?: Record<string, number> }).__simGates ??= {});
+const bumpGate = (k: string): void => { simGates[k] = (simGates[k] ?? 0) + 1; };
+
 function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: TickFrame, terrain: Terrain): boolean {
+  bumpGate('sim');
   const {bootReleased} = f;
   const { dt, player, demoManager, networkManager } = f;
   // Offline pause: a hidden tab rAFs ~1/s, so the local match would crawl
   // at 5% speed and bots keep slowly fighting - a real pause matches user
   // intent. Online rooms must keep simulating: the server doesn't stop.
-  if (document.hidden && !networkManager.isConnected()) {return false;}
+  if (document.hidden && !networkManager.isConnected()) {bumpGate('xHidOff'); return false;}
   fillContactBodies(deps);
   player.movement.bodies = _contactBodies;
   sweepKbStamps(deps);
@@ -548,9 +554,10 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
   perf.mark('player');
 
   const demoPaused = tickDemo(deps, dt);
-  if (demoPaused) {return true;}
+  if (demoPaused) {bumpGate('xDemo'); return true;}
 
-  if (bootHoldActive(f)) {return false;}
+  if (bootHoldActive(f)) {bumpGate('xBoot'); return false;}
+  bumpGate('tickEnt');
   tickEntities(deps, perf, dt, demoManager?.isPlaying ?? false, bootReleased, f.rawDt);
   return false;
 }
@@ -1429,29 +1436,30 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
   const budget = createFrameBudget();
   wireDebugKeys(deps, perf, budget, statsPanels);
 
-  let gpuSeeded = false;
-  let lastFrameAt = 0;
-  function loop(time: number): void {
-    requestAnimationFrame(loop);
-    lastFrameAt = performance.now();
-    const rawElapsed = (time - lastTime) / 1000;
-    noteFrame(rawElapsed * 1000);
-    const dt = Math.min(Number.isFinite(rawElapsed) ? Math.max(rawElapsed, 0) : 0, MAX_DELTA_TIME);
-    if (Number.isFinite(time)) {lastTime = time;}
+  let gpuSeeded = false, lastFrameAt = 0;
+  const bootGates = (rawElapsed: number, time: number): boolean => {
     // One-shot: iGPU/software renderer strings start mid-ladder instead
     // of grinding ~10s of <40fps per watchdog step to reach the floor.
     if (!gpuSeeded) {gpuSeeded = true; seedGpuTier(deps, st); performance.mark('load:loopFirst');}
     fpsWatchdog(deps, st, budget, perf, rawElapsed, time);
-    // Veiled = waiting on gameState - don't sim or take input, but DO
-    // render: shader/pipeline warmup needs real draws or it fires on
-    // the player's first interactive frame. The veil drops once state
-    // landed AND ~45 stable frames ran (180-frame cap = safety valve).
-    // Boot warmup counter runs even while veiled - the veil block counts
-    // its own renders separately; here we meter real frames.
+    // Veiled = no sim/input, but still render so shader warmup does not
+    // fire on the first interactive frame; warmup counts real frames here.
     ensureFxArena(deps); // before every gate - the wedge shape is fxTick never running
     const gpuInfo = deps.rendererSetup.renderer.info;
     st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined }, perf.snapshot(), deps.lazyNetworkManager().netProbe ?? undefined, isSessionVeiled());
-    if (!tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d))) {return;}
+    return tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d));
+  };
+  function loop(time: number): void {
+    requestAnimationFrame(loop);
+    bumpGate('loop');
+    if (document.hidden) {bumpGate('hidFrame');}
+    lastFrameAt = performance.now();
+    const rawElapsed = (time - lastTime) / 1000;
+    noteFrame(rawElapsed * 1000);
+    const dt = Math.min(Number.isFinite(rawElapsed) ? Math.max(rawElapsed, 0) : 0, MAX_DELTA_TIME);
+    if (dt === 0) {bumpGate('dtZero');}
+    if (Number.isFinite(time)) {lastTime = time;}
+    if (!bootGates(rawElapsed, time)) {return;}
     perf.begin(deps.rendererSetup.renderer);
 
     // Hidden tabs get ~1 rAF/sec - dt clamps to 0.05 so game logic runs in
