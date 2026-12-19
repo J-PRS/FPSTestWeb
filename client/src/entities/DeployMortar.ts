@@ -128,7 +128,7 @@ export class DeployMortar {
   private idleSpin = Math.random() * Math.PI * 2;
   unfoldT = 0;
 
-  constructor(scene: THREE.Scene, private terrain: Terrain, pos: THREE.Vector3) {
+  constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3) {
     this.id = nextTargetId();
     this.candId = `dep:${this.id}`;
     this.pos.copy(pos);
