@@ -88,9 +88,59 @@ describe('WebSocketConnection reconnect contract', (): void => {
     const ws = FakeWS.instances[0]!;
     vi.advanceTimersByTime(10_000);
     expect(ws.readyState).toBe(FakeWS.CLOSED);           // force-closed
-    // Never opened → uptime 0 < MIN_UPTIME_MS → flap damper backs off 4x.
-    vi.advanceTimersByTime(4000);
+    // Never opened → not a flap: redial at the base interval, not 4x.
+    vi.advanceTimersByTime(1000);
     expect(FakeWS.instances).toHaveLength(2);            // re-dialed, not starved
+  });
+
+  it('a connect that never opened is not a flap - retries at base cadence, not 4x', (): void => {
+    // The cross-restart shape: server down, every connect refused. The
+    // damper exists for sessions that opened then died young (a real
+    // flap loop); a refused connect consumed nothing server-side, so
+    // damping it just adds 3x dead time to finding a booting server.
+    const c = conn(1000);
+    c.connect();
+    FakeWS.instances[0]!.fire('close', { code: 1006, reason: '' });  // refused, never opened
+    vi.advanceTimersByTime(1000);            // base interval → redial
+    expect(FakeWS.instances).toHaveLength(2);
+    // And the retry is also refused: base cadence again, no escalation.
+    FakeWS.instances[1]!.fire('close', { code: 1006, reason: '' });
+    vi.advanceTimersByTime(1000);
+    expect(FakeWS.instances).toHaveLength(3);
+  });
+
+  it('openedAt resets per attempt - a stale open cannot measure uptime across the gap', (): void => {
+    const c = conn(1000);
+    c.connect();
+    const ws = FakeWS.instances[0]!;
+    ws.fire('open');
+    vi.advanceTimersByTime(10_000);          // long stable session
+    ws.fire('close', { code: 1006, reason: '' });
+    vi.advanceTimersByTime(1000);            // redial (base cadence)
+    expect(FakeWS.instances).toHaveLength(2);
+    // The retry never opens, then closes: without per-attempt zeroing the
+    // stale openedAt would read uptime as huge and skip... the damper is
+    // already skipped - the pin is the OTHER direction: the retry dies
+    // never-opened and must not inherit anything.
+    vi.advanceTimersByTime(500);
+    FakeWS.instances[1]!.fire('close', { code: 1006, reason: '' });
+    vi.advanceTimersByTime(1000);            // base cadence, not 4x
+    expect(FakeWS.instances).toHaveLength(3);
+  });
+
+  it('a young-session flap still earns the 4x damper after the fix', (): void => {
+    // Guard against the never-opened exemption swallowing real flaps:
+    // a session that DID open then died at 500ms keeps the damper.
+    const c = conn(1000);
+    c.connect();
+    const ws = FakeWS.instances[0]!;
+    ws.fire('open');
+    vi.advanceTimersByTime(500);
+    ws.fire('close', { code: 1006, reason: '' });
+    vi.advanceTimersByTime(3999);
+    expect(FakeWS.instances).toHaveLength(1);   // damped - no early redial
+    vi.advanceTimersByTime(1);
+    expect(FakeWS.instances).toHaveLength(2);   // 4x reached
   });
 
   it('an opened socket is left alone by the handshake watchdog', (): void => {
