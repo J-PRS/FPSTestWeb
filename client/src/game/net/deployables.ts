@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { NetCtx } from './ctx.js';
 import { noteDeploy } from '../../core/deployLog.js';
+import { padPredict } from '../deployAdopt.js';
 import { reconcileReplicas } from '../replicas.js';
 import type { DeployKind } from '../../../../shared/deployables.js';
 import type { ArmorClass } from '../../../../shared/botClasses.js';
@@ -87,7 +88,8 @@ export function wireDeployables(ctx: NetCtx): void {
     // is move-authoritative, so the victim self-applies the wire-carried
     // dv here - same contract as blast knockback riding hit edges.
     // Without this the pad never launched a connected human at all.
-    if (pid === localId() && dv && Number.isFinite(dv.x + dv.y + dv.z)) {
+    if (pid === localId() && dv && Number.isFinite(dv.x + dv.y + dv.z)
+      && performance.now() - padPredict.at > 600) { // already flying off the local scan's prediction - this edge is its confirmation
       deps.lazyPlayer().movement.impulse(_padDv.set(dv.x, dv.y, dv.z));
     }
   };

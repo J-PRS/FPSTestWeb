@@ -46,6 +46,12 @@ type Foe = { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; playerId?: 
 const _zeroVel = new THREE.Vector3();
 const _shotDir = new THREE.Vector3();
 const _padDv = new THREE.Vector3();
+/** Wall-clock of the local client's last self-launched pad discharge.
+ *  The wire padBoing for the local player is the confirmation of a
+ *  launch already predicted by the scan below - the net handler reads
+ *  this to apply the dv only when the prediction missed. */
+export const padPredict = { at: -1e9 };
+
 const _padN = new THREE.Vector3();
 
 export interface AdoptHost {
@@ -388,7 +394,8 @@ export class DeployAdopter {
     const lastHits = new Map<string, number>();
     this.mkItem('pad', s, owner, (dt): void => {
       s.update(dt);
-      if (this.deps.lazyNetworkManager().isConnected() || !s.armed) {return;}
+      if (!s.armed) {return;}
+      const connected = this.deps.lazyNetworkManager().isConnected();
       // The surface the pad sits on keys the launch - structure normal
       // (dome cap / flat top) before terrain, same rule the server runs.
       const n = structureNormalAt(s.pos.x, s.pos.y, s.pos.z, _padN)
@@ -398,6 +405,22 @@ export class DeployAdopter {
       const tr2 = def.triggerDist! * def.triggerDist!;
       const p = this.deps.lazyPlayer();
       const now = performance.now();
+      // The local body scans connected too: the step-in-ring launch is
+      // fully deterministic (same heightfield, same normal rule both
+      // sides), so the client predicts it for LAN feel and the wire's
+      // padBoing dv becomes confirmation, deduped through padPredict.
+      // Launches through the real sim impulse (same channel the howitzer
+      // recoil uses) - not a raw vel write, so the ungrounded/fall-damage
+      // contracts still hold.
+      if (!p.isDead && p.pos.distanceToSquared(s.pos) < tr2 && now - (lastHits.get('local') ?? -1e9) >= 1500) {
+        lastHits.set('local', now);
+        padPredict.at = now;
+        p.movement.impulse(_padDv);
+        s.boing();
+        this.deps.lazyEffects().spawnBounce(p.pos, _padDv);
+        sfx.bounce();
+      }
+      if (connected) {return;} // bots are the server's problem online
       const launch = (id: string, pos: THREE.Vector3, vel: THREE.Vector3): void => {
         const dx = pos.x - s.pos.x, dy = pos.y - s.pos.y, dz = pos.z - s.pos.z;
         if (dx * dx + dy * dy + dz * dz >= tr2 || now - (lastHits.get(id) ?? -1e9) < 1500) {return;}
@@ -407,16 +430,6 @@ export class DeployAdopter {
         this.deps.lazyEffects().spawnBounce(pos, _padDv);
         sfx.bounce();
       };
-      // The local body launches through the real sim impulse (same
-      // channel the howitzer recoil uses) - not a raw vel write, so
-      // the ungrounded/fall-damage contracts still hold.
-      if (!p.isDead && p.pos.distanceToSquared(s.pos) < tr2 && now - (lastHits.get('local') ?? -1e9) >= 1500) {
-        lastHits.set('local', now);
-        p.movement.impulse(_padDv);
-        s.boing();
-        this.deps.lazyEffects().spawnBounce(p.pos, _padDv);
-        sfx.bounce();
-      }
       for (const team of ['alpha', 'bravo']) {
         for (const f of this.deps.botFoes?.(team) ?? []) {
           if (f.alive && f.playerId) {launch(f.playerId, f.pos, f.vel);}
