@@ -16,6 +16,12 @@ import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, hmChord, type Heightfield } from '../../shared/heightfield.ts';
 import { botRand } from '../../shared/botRand.ts';
 
+/** Payloads that can't hurt the shooter - no damage, no knockback, no
+ *  pull - have no self-frag to veto no matter where they pop. */
+function selfHarmless(stats: NonNullable<ReturnType<typeof getWeaponStats>>): boolean {
+  return stats.aoeDamage <= 0 && stats.directDamage <= 0 && stats.knockbackForce <= 0 && stats.forceMode !== 'pull';
+}
+
 export class BotSelfBlast {
   constructor(private ar: BotArsenal) {}
   private get room(): BotArsenal['room'] { return this.ar.room; }
@@ -107,6 +113,8 @@ export class BotSelfBlast {
     const stats = getWeaponStats(wt);
     const aoer = stats?.aoeRadius ?? 0;
     if (!this.room.field || !stats || aoer <= 0) {return false;}
+    // The march prices blast SELF-HARM only - see selfHarmless.
+    if (selfHarmless(stats)) {return false;}
     const { field } = this.room;
     // March the REAL ballistic path, not the aim ray: the shell inherits
     // half the shooter's velocity, so a bot skiing downhill bends every

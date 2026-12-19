@@ -781,16 +781,6 @@ s[kind] += 1; this.propels.set(id, s);
     return wt === WeaponType.SmokeBomb ? this.smokeDir(p, aim) : this.lobDir(p, aim, stats);
   }
 
-  /** The self-frag gate: skipped for risk-tolerant shots and for
-   *  zero-payload throws - smoke can't hurt the shooter, and its 10m
-   *  cloak radius always trips the march on a self-aimed pop. */
-  private lobVetoed(p: BotBody, dirN: Vec3, wt: number, stats: NonNullable<ReturnType<typeof getWeaponStats>>, body: PlayerState | undefined, riskSelf: boolean): boolean {
-    if (riskSelf) {return false;}
-    if ((stats.aoeDamage ?? 0) <= 0 && (stats.directDamage ?? 0) <= 0 && stats.knockbackForce <= 0) {return false;}
-    const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
-    return this.selfBlast.selfBlastBlocked(muzzle, dirN, wt, p.velocity, p.id, body?.team ?? undefined);
-  }
-
   /** Smoke pops a few meters ahead of the bot - inside the 10m cloak
    *  radius either way, and ahead keeps the cloud on the approach path
    *  (or behind a retreating bot when it runs away from the threat). */
@@ -827,7 +817,7 @@ s[kind] += 1; this.propels.set(id, s);
     if (body && body.beltCharges < cost) {return false;}
     const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
     const dirN = this.lobDirFor(p, aim, stats, wt);
-    if (this.lobVetoed(p, dirN, wt, stats, body, riskSelf)) {return false;}
+    if (!riskSelf && this.selfBlast.selfBlastBlocked(muzzle, dirN, wt, p.velocity, p.id, body?.team ?? undefined)) {return false;}
     if (body) {
       body.beltCharges -= cost;
       // Belt throws are shots: stamp the same decloak clocks the human
