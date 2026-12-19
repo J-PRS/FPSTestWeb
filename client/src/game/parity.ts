@@ -828,10 +828,27 @@ function nearestFate(e: DmgEcho): { fate?: { x: number; y: number; z: number; hi
   };
 }
 
+type EchoFate = { x: number; y: number; z: number; hit?: boolean };
+
+function writeFateMissDetail(detail: Record<string, unknown>, e: DmgEcho, fate: EchoFate | undefined, fates: number): void {
+  if (fate) {
+    detail.srvAt = `${fate.x.toFixed(0)},${fate.y.toFixed(0)},${fate.z.toFixed(0)}`;
+    // Whether the server shell died on the body or flew on (terrain/ttl).
+    // A fly-on fate's position is far past the paint by construction, so
+    // offM only measures trajectory divergence on a body detonation.
+    if (fate.hit === undefined) {detail.srvHit = '?';}
+    else {detail.srvHit = fate.hit ? 1 : 0;}
+  } else {
+    detail.srvAt = 'none'; // server shell never detonated - intent died before it ran
+  }
+  if (fate && e.at) {detail.offM = Number(Math.hypot(fate.x - e.at.x, fate.y - e.at.y, fate.z - e.at.z).toFixed(1));}
+  if (fates > 1) {detail.fates = fates;}
+}
+
 /** Detail row for a dmg-echo ghost verdict: painted contact, aim
  *  staleness (wire pos vs painted point), trajectory divergence
  *  (server detonate point vs painted contact). */
-function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number; hit?: boolean } | undefined, fates: number): Record<string, unknown> {
+function echoMissDetail(e: DmgEcho, fate: EchoFate | undefined, fates: number): Record<string, unknown> {
   const detail: Record<string, unknown> = Object.assign({}, {victim: e.victim,dmg: e.dmg}, (e.wt === undefined ? {} : { wt: e.wt }), { shot: e.shotId ?? '?' });
   if (e.at) {detail.at = `${e.at.x.toFixed(0)},${e.at.y.toFixed(0)},${e.at.z.toFixed(0)}`;}
   // Aim staleness: the wire pos of the victim at stamp time vs the
@@ -854,16 +871,7 @@ function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number; hit
   // Trajectory divergence: the server's detonate point vs the
   // predicted contact - if the shell itself flew differently, the
   // spawn claim/coalescing changed its arc.
-  if (fate) {
-    detail.srvAt = `${fate.x.toFixed(0)},${fate.y.toFixed(0)},${fate.z.toFixed(0)}`;
-    // Whether the server shell DIED ON THE BODY or flew on (terrain/ttl).
-    // A fly-on fate's position is far past the paint by construction, so
-    // offM only measures trajectory divergence on a body detonation.
-    detail.srvHit = fate.hit === undefined ? '?' : (fate.hit ? 1 : 0);
-  }
-  else {detail.srvAt = 'none';} // server shell never detonated - intent died before it ran
-  if (fate && e.at) {detail.offM = Number(Math.hypot(fate.x - e.at.x, fate.y - e.at.y, fate.z - e.at.z).toFixed(1));}
-  if (fates > 1) {detail.fates = fates;}
+  writeFateMissDetail(detail, e, fate, fates);
   return detail;
 }
 
