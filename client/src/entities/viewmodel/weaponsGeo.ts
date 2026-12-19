@@ -151,13 +151,13 @@ export const HAMMER_ROT_EXIT = new THREE.Euler(-0.25, 0.43, -0.55);
 // (~11-10 o'clock). Vertical where the mace sweeps horizontal; the
 // longer phase times in vmEnvelopes sell the commitment.
 export const MAUL_ENTER = new THREE.Vector3(-0.02, 0.16, 0.15);
-export const MAUL_COCK = new THREE.Vector3(0.1, 0.34, 0.12);
-export const MAUL_CONTACT = new THREE.Vector3(-0.26, -0.1, 0.12);
-export const MAUL_EXIT = new THREE.Vector3(-0.4, -0.32, 0.1);
+export const MAUL_COCK = new THREE.Vector3(0.06, 0.36, 0.12);
+export const MAUL_CONTACT = new THREE.Vector3(-0.06, -0.12, 0.12);
+export const MAUL_EXIT = new THREE.Vector3(-0.14, -0.3, 0.1);
 export const MAUL_ROT_ENTER = new THREE.Euler(0.4, -0.6, 0.1);
-export const MAUL_ROT_COCK = new THREE.Euler(1.25, -0.7, 0.2);
-export const MAUL_ROT_CONTACT = new THREE.Euler(-0.45, 0.15, -0.3);
-export const MAUL_ROT_EXIT = new THREE.Euler(-0.85, 0.35, -0.5);
+export const MAUL_ROT_COCK = new THREE.Euler(1.3, -0.5, 0.1);
+export const MAUL_ROT_CONTACT = new THREE.Euler(-0.5, 0.1, -0.15);
+export const MAUL_ROT_EXIT = new THREE.Euler(-0.9, 0.25, -0.3);
 
 /** The flavor the next swing should show - written by syncMeleeProp's
  *  callers (the swing site in fire.ts), read by the async prop loaders
