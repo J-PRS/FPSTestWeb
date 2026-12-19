@@ -238,11 +238,24 @@ describe('damage echo preconfirm ordering', (): void => {
     sweepDamageEchoes(performance.now() + 15_000, 0); // nothing left to expire
   });
 
+  it('a Longbow pre-confirm uses shell lifetime instead of the flat ordering grace', (): void => {
+    voidPendingEchoes();
+    const v = vid(), phantomBefore = parityProbes.hitvisPhantom ?? 0, baseNow = performance.now();
+    confirmDamageEcho(v, 'bow-pre', 'body', 50);
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => baseNow + 3100);
+    try {
+      parityLines();
+      expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore);
+      spy.mockImplementation(() => baseNow + 9100);
+      parityLines();
+      expect(parityProbes.hitvisPhantom ?? 0).toBe(phantomBefore + 1);
+    } finally { spy.mockRestore(); }
+    voidPendingEchoes();
+  });
+
   it('the dump itself expires an unmatched pre-confirm instead of hiding a phantom forever', (): void => {
     voidPendingEchoes(); // isolate exact phantom delta from prior ledger tests
-    const v = vid();
-    const phantomBefore = parityProbes.hitvisPhantom ?? 0;
-    const noPaintBefore = parityProbes.hitvisNoPaint ?? 0;
+    const v = vid(), phantomBefore = parityProbes.hitvisPhantom ?? 0, noPaintBefore = parityProbes.hitvisNoPaint ?? 0;
     confirmDamageEcho(v, 'orphan-dump');
     const baseNow = performance.now();
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => baseNow + 3100);

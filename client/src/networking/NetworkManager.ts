@@ -1233,14 +1233,14 @@ this.sendDrops += 1;
     // input consumption advancing (ackInputs).
   }
 
-  confirmClaimHit(targetId: string, shotId?: string, lane?: string, countAsHit = true): void {
+  confirmClaimHit(targetId: string, shotId?: string, lane?: string, countAsHit = true, wt?: number): void {
     this.ledger.confirmHit(targetId, shotId);
     // Self-splash is not a painted-enemy verdict: the shooter never
     // predicts their own body as a victim stamp, so counting it as a
     // phantom manufactures impossible noPaint debt. Reject/drop verdicts
     // pass countAsHit=false: they close the claim ledger without lying
     // that damage landed.
-    if (countAsHit && targetId !== this.getLocalPlayerId()) {confirmDamageEcho(targetId, shotId, lane);}
+    if (countAsHit && targetId !== this.getLocalPlayerId()) {confirmDamageEcho(targetId, shotId, lane, wt);}
   }
 
   ackClaim(msg: Parameters<ClaimLedger['ack']>[0]): void {

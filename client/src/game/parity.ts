@@ -98,11 +98,27 @@ const preConfirmed = new Map<string, number>();
 // starvation artifact and a true unpainted hit are indistinguishable.
 type PreConfirmProbe = VictimProbe & { lane?: string };
 const preConfirmProbe = new Map<string, PreConfirmProbe>();
+const preConfirmWt = new Map<string, number>();
 const PRECONFIRM_MS = 3000;
 
 function dropPreconfirm(key: string): void {
   preConfirmed.delete(key);
   preConfirmProbe.delete(key);
+  preConfirmWt.delete(key);
+}
+
+function preconfirmWindowMs(key: string): number {
+  const wt = preConfirmWt.get(key);
+  const ttlMs = wt === undefined ? 0 : (WEAPONS[wt]?.maxLifetime ?? 0) * 1000;
+  // The grace is causal shell lifetime, not a flat clock: a Longbow arrow
+  // can legally be in flight for 8s, so a 3s ordering grace manufactured
+  // noPaint phantoms before the painted contact could exist.
+  return Math.max(PRECONFIRM_MS, Math.min(ttlMs + 1000, 10_000));
+}
+
+function preconfirmFresh(key: string, now: number): boolean {
+  const t = preConfirmed.get(key);
+  return t !== undefined && now - t <= preconfirmWindowMs(key);
 }
 
 function noPaintClass(shotId: string | undefined): string {
@@ -156,7 +172,7 @@ function expirePreconfirm(key: string): void {
 
 function expirePreconfirms(now = performance.now()): void {
   for (const [k, t] of preConfirmed) {
-    if (now - t <= PRECONFIRM_MS) {continue;}
+    if (now - t <= preconfirmWindowMs(k)) {continue;}
     expirePreconfirm(k);
   }
 }
@@ -434,7 +450,7 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
   // before the stamp exists.
   const now0 = performance.now();
   const pk = `${victim}|${shotId ?? ''}`;
-  if ((preConfirmed.get(pk) ?? -Infinity) > now0 - PRECONFIRM_MS || (preConfirmed.get(`${victim}|`) ?? -Infinity) > now0 - PRECONFIRM_MS) {
+  if (preconfirmFresh(pk, now0) || preconfirmFresh(`${victim}|`, now0)) {
     // One confirm satisfies one stamp - drop both keys either way.
     dropPreconfirm(pk);
     dropPreconfirm(`${victim}|`);
@@ -548,21 +564,23 @@ export function voidDamageEchoShot(shotId: string, verdict: string): number {
   return n;
 }
 
-function rememberPreconfirm(victim: string, shotId: string | null | undefined, lane: string | undefined, now: number): void {
+function rememberPreconfirm(victim: string, shotId: string | null | undefined, lane: string | undefined, now: number, wt?: number): void {
   const key = `${victim}|${shotId ?? ''}`;
   preConfirmed.set(key, now);
+  if (wt === undefined) {preConfirmWt.delete(key);} else {preConfirmWt.set(key, wt);}
   const probe = victimProbeFn?.(victim);
   if (probe) {preConfirmProbe.set(key, { ...probe, lane });}
   // The victim-only key must not let shot B's confirm pre-satisfy shot
   // A's later stamp - only an unlabeled confirm is shot-agnostic.
   if (shotId == null) {
     preConfirmed.set(`${victim}|`, now);
+    if (wt === undefined) {preConfirmWt.delete(`${victim}|`);} else {preConfirmWt.set(`${victim}|`, wt);}
     if (probe) {preConfirmProbe.set(`${victim}|`, { ...probe, lane });}
   }
   expirePreconfirms(now);
 }
 
-export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
+export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string, wt?: number): void {
   emitConfirmProbe(victim, shotId, lane);
   ringHitvis({ kind: 'confirm', victim, shotId, lane, pending: dmgEchoes.filter((e): boolean => e.victim === victim).length });
   sampleVictimProbe(victim);
@@ -616,7 +634,7 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
     // inversion separately; only grace expiry convicts it as noPaint.
     parityProbes.hitvisOrd = (parityProbes.hitvisOrd ?? 0) + 1;
   }
-  rememberPreconfirm(victim, shotId, lane, now);
+  rememberPreconfirm(victim, shotId, lane, now, wt);
 }
 
 /** Telemetry audit: did a prediction stamp precede this wire hit? */
@@ -888,6 +906,7 @@ export function voidPendingEchoes(): void {
   shellFates.clear();
   preConfirmed.clear();
   preConfirmProbe.clear();
+  preConfirmWt.clear();
 }
 
 export function sweepDamageEchoes(now: number, stallMs = 0): void {

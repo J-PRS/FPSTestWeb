@@ -1146,7 +1146,7 @@ dropCensus.total += 1;
     // first - a 'predicted:false' row names the reverse class (server
     // damage the client never predicted).
     const wasPredicted = hasPendingEcho(data.targetId);
-    if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId, (data as { lane?: string }).lane);}
+    if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId, (data as { lane?: string }).lane, true, (data as { weapon?: number }).weapon);}
     if (this.eventPreReseat(data.targetId, (data as { serverMs?: number }).serverMs)) {
       dedupCensus.hitPreReseatDrops += 1;
       return;
