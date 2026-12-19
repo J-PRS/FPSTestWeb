@@ -105,7 +105,7 @@ const CREDIT_RAMP = 0.0045;  // extra credits/sec per elapsed second (~+27/min b
 const RANDOM_MODE = urlParams.randomSpawns;
 // ?mode=classic - the ball ambient timer is the whole population; the
 // director still ticks `elapsed` so the HUD timer works
-const CLASSIC_MODE = urlParams.isClassic;
+
 
 const RANDOM_POOL: { weight: number; label: string; spawn: (e: ReturnType<typeof createEntities>) => void }[] = [
   { weight: 6, label: 'scarab pack', spawn: (e): void => e.spawnScarab() },
@@ -189,7 +189,7 @@ export function createWaveDirector(deps: DirectorDeps): { update: (dt: number) =
   function update(dt: number): void {
     if (RANDOM_MODE) { updateRandom(dt); return; }
     elapsed += dt;
-    if (CLASSIC_MODE) {return;}
+    if (urlParams.isClassic) {return;}
     credits = Math.min(CREDIT_CAP, credits + (CREDIT_BASE + elapsed * CREDIT_RAMP) * dt);
 
     // Scripted beats - after the table runs out, loop the heavy ones
