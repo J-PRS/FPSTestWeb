@@ -21,7 +21,7 @@ import { FLAG_STAND_TOP } from '../structures/structures.js';
 import { settings } from '../core/settings.js';
 import { MAX_HEALTH } from '../core/config.js';
 import { isBotId, botRosterName } from '../../../shared/botNames.js';
-import { ghostClaims, type PaintedGhost } from './ghostClaim.js';
+import { ghostClaims, paintCensus, type PaintedGhost } from './ghostClaim.js';
 import * as sfxWorld from '../core/sfx/world.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { gibRemoteBody } from './net/playerKill.js';
@@ -647,7 +647,15 @@ export interface RemotesApi {
 type AimWire = { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string; viewLagMs?: number };
 type AimPick = { aim: AimWire; claim?: PaintedGhost };
 function nextGhostClaim(nm: NetworkManager, now: number): { row: PaintedGhost; wid: number } | undefined {
-  for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {if (now - ghostClaims[i]!.at >= 2500) {ghostClaims.splice(i, 1);}}
+  for (let i = ghostClaims.length - 1; i >= 0; i -= 1) {
+    const row = ghostClaims[i]!;
+    if (now - row.at < 2500) {continue;}
+    if ((row.sent ?? 0) === 0) {
+      paintCensus.evidenceUnsent += 1;
+      if (nm.widOf(row.id) === undefined) {paintCensus.evidenceWidMiss += 1;}
+    }
+    ghostClaims.splice(i, 1);
+  }
   let claim: PaintedGhost | undefined;
   let claimWid: number | undefined;
   let claimSent = Infinity;
@@ -778,13 +786,14 @@ export function createRemotes(deps: RemotesDeps): RemotesApi {
     }
     selfPosPreflight(nm, player);
     const aimPick = aimGhostFor(nm, player, deps.world.remotePlayers);
-    nm.sendPosition(
+    const posSent = nm.sendPosition(
       { x: player.pos.x, y: player.pos.y, z: player.pos.z },
       { yaw: player.yaw, pitch: player.pitch },
       { x: player.vel.x, y: player.vel.y, z: player.vel.z },
       aimPick?.aim,
       aimPick?.claim,
     );
+    if (posSent && aimPick?.claim?.shot !== undefined) {paintCensus.evidenceTx += 1;}
 
     // Connected → disconnected: the wire map is already cleared, so the
     // prune below reaps the entities - but indicator ids that aren't

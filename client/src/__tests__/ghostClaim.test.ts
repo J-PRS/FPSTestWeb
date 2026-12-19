@@ -1,11 +1,12 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { ghostClaim, ghostClaims, GHOST_CLAIM_CAP, noteGhostClaim } from '../game/ghostClaim.js';
+import { ghostClaim, ghostClaims, GHOST_CLAIM_CAP, noteGhostClaim, paintCensus } from '../game/ghostClaim.js';
 import { notePaintVictimState } from '../game/paintVictimState.js';
 
 describe('painted ghost claim queue', () => {
   beforeEach(() => {
     ghostClaims.length = 0;
     ghostClaim.id = '';
+    paintCensus.evidenceUnsent = 0;
   });
 
   it('refreshes the same victim+shot instead of crowding out other shells', () => {
@@ -33,5 +34,6 @@ describe('painted ghost claim queue', () => {
     for (let i = 0; i < GHOST_CLAIM_CAP + 4; i += 1) {noteGhostClaim('vic', i, 2, 3, true, `shot${i}`);}
     expect(ghostClaims).toHaveLength(GHOST_CLAIM_CAP);
     expect(ghostClaims[0]?.shot).toBe('shot4');
+    expect(paintCensus.evidenceUnsent).toBe(4);
   });
 });

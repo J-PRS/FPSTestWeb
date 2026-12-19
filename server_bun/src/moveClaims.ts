@@ -188,6 +188,7 @@ export class MoveClaims {
     let sg = player.aimGhostShots;
     if (sg === undefined) {sg = new Map(); player.aimGhostShots = sg;}
     const key = `${victimId}|${row.shot}`;
+    if (sg?.has(key) !== true) {this.h.hb('shot.exactPaintUnique');}
     // Refresh insertion recency as well as the timestamp: Map#set keeps a
     // re-reported key in its original slot, so cap eviction otherwise drops
     // the freshest redundant evidence first under rapid volleys.

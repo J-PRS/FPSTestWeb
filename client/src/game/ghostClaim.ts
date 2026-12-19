@@ -25,7 +25,7 @@ export const paintedAt = new Map<string, number>();
 
 /** Paint census - hitvis prints paints vs stamps to split 'sweep never
  *  fired' from 'stamp never created' in the phantom chain. */
-export const paintCensus = { paints: 0, ownShellPaints: 0 };
+export const paintCensus = { paints: 0, ownShellPaints: 0, evidenceTx: 0, evidenceUnsent: 0, evidenceWidMiss: 0 };
 
 export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean, shot?: string): void {
   paintCensus.paints += 1;
@@ -37,7 +37,10 @@ export function noteGhostClaim(id: string, x: number, y: number, z: number, dire
   const prior = row.shot === undefined ? -1 : ghostClaims.findIndex((c): boolean => c.id === row.id && c.shot === row.shot);
   if (prior >= 0) {ghostClaims[prior] = row;}
   else {ghostClaims.push(row);}
-  if (ghostClaims.length > GHOST_CLAIM_CAP) {ghostClaims.shift();}
+  if (ghostClaims.length > GHOST_CLAIM_CAP) {
+    const evicted = ghostClaims.shift();
+    if ((evicted?.sent ?? 0) === 0) {paintCensus.evidenceUnsent += 1;}
+  }
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {
     const [oldest] = [...paintedAt.entries()].toSorted(([, atA], [, atB]) => atA - atB);
