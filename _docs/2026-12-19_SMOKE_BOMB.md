@@ -11,13 +11,18 @@ Fuse-thrown; no damage, splash, or knockback.
 - **Cloud (visual, everyone):** `Explosion` with `vfx === 'smoke'`. Up to 18
   billboard puffs from a CC0 Unity Labs `WispySmoke01` 8x8 flipbook
   (`client/public/assets/vfx/wispy_smoke_8x8.png`, source in
-  `client/public/ATTRIBUTION.txt`). Puffs spawn in a ground-flattened
-  ellipsoid (`spawnSmoke` in `client/src/effects/explosion.ts`) sized past
-  the 10m cloak radius - wispy alpha reads smaller than the quad, so the
-  visible edge overshoots the gameplay radius on purpose. Puffs may spawn
-  down to ~0.4m over the local terrain and their lower halves clip into
-  the dirt via depth test, so the cloud grounds instead of floating. Pop
-  out, lazy near-horizontal drift, staggered random lifetimes.
+  `client/public/ATTRIBUTION.txt`). Puffs spawn in a flattened ellipsoid
+  (`spawnSmoke` in `client/src/effects/explosion.ts`), 8.4m base and spread
+  so the visible edge sits outside the 10m cloak radius on purpose: wispy
+  alpha reads smaller than the quad. Each puff's centre is lifted to half
+  its footprint above the highest ground under it, sampled at eight points
+  once at spawn. The dense middle stays clear of the dirt, and the
+  transparent edges may dip into it. Pop out, lazy near-horizontal drift,
+  staggered random lifetimes.
+- **Cloud lifetime:** the cloud is one `Explosion` and dies when its last
+  puff fades. It sets its own 30s arena backstop and is exempt from the
+  48-live overdraw cap (`client/src/effects/arena.ts`), so neither the
+  blast clock nor cap eviction can cut it mid-fade.
 - **Cloak (server-authoritative):** `combatBlast.smokeAll` sets
   `PlayerState.smokeUntil` for the thrower and friendlies inside radius 10m.
   Skipped: dead players, enemies, flag carriers, and targets behind a wall.
