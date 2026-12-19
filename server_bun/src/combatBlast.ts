@@ -1,7 +1,7 @@
 import type { AimGhostReport, ServerMessage, Vec3, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
-import { MELEE_ARC_DOT,type WeaponStats, getWeaponStats, WeaponType, ARMORNADE_ARMOR, HEALNADE_HEAL, CONC_JET_DRAIN, IGUN_AOE_MULT} from '../../shared/weapons.ts';
+import { MELEE_ARC_DOT,type WeaponStats, getWeaponStats, WeaponType, ARMORNADE_ARMOR, HEALNADE_HEAL, CONC_JET_DRAIN, IGUN_AOE_MULT, SMOKE_CLOAK_S} from '../../shared/weapons.ts';
 import { healPool } from './healPool.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { classMass } from '../../shared/botClasses.ts';
@@ -93,6 +93,8 @@ export interface BlastHost {
     wireTo?: (playerId: string, data: Uint8Array, journaled?: boolean | 'volatile') => void;
     /** Room modifiers - igun scales the blast envelope's damage base. */
     mods?: () => { igun?: boolean };
+    /** Objective-item truth for stealth grants - flag carriers don't cloak. */
+    carriesFlag?: (playerId: string) => boolean;
   };
   sendToPlayer: (playerId: string, msg: ServerMessage) => void;
   solids: readonly StructureCollider[];
@@ -143,9 +145,13 @@ export class BlastRunner {
 
     const ctx = this.buildCtx(playerId, player, position, stats, opts);
 
-    this.splashTargets(ctx, playerId, excludeTargetId);
+    // Payload-free bursts (the smoke bomb) still owe their specials, but
+    // there is no envelope to splash or shove through.
+    if (ctx.impulse > 0 || ctx.baseDamage > 0) {
+      this.splashTargets(ctx, playerId, excludeTargetId);
 
-    this.emitFanout(playerId, player, position, stats, ctx);
+      this.emitFanout(playerId, player, position, stats, ctx);
+    }
 
     this.applySpecials(playerId, position, ctx);
   }
@@ -186,6 +192,7 @@ export class BlastRunner {
     if (ctx.weapon === WeaponType.ArmorGrenade) {this.plateAll(playerId, position, ctx.radius, ctx);}
     if (ctx.weapon === WeaponType.HealGrenade) {this.healAll(playerId, position, ctx.radius, ctx);}
     if (ctx.weapon === WeaponType.EMP) {this.empAll(playerId, position, ctx.radius, ctx);}
+    if (ctx.weapon === WeaponType.SmokeBomb) {this.smokeAll(playerId, position, ctx.radius, ctx);}
   }
 
   /** igun ruleset flag - splash pays table aoeDamage x5 under it. */
@@ -312,6 +319,23 @@ export class BlastRunner {
       target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
       this.h.hb('emp.blast');
       logger.info('EMP blast', { shooter: playerId, target: targetId, dist: Number(d.toFixed(2)) });
+    }
+  }
+
+  /** Smoke-bomb sweep: grants timed invisibility to self + allies only.
+   *  The grant is a server timestamp, not a claimable status toggle, and
+   *  any later shot zeroes it outright. */
+  private smokeAll(playerId: string, position: Vec3, radius: number, ctx: BlastCtx): void {
+    for (const [targetId, target] of this.h.playerManager.getAllPlayers()) {
+      if (target.isDead || (targetId !== playerId && !this.h.friendly(playerId, targetId)) || this.h.deps.carriesFlag?.(targetId) === true) {continue;}
+      const tpos = this.rewindTarget(target, targetId, ctx);
+      const d = dhypot3(tpos.x - position.x, tpos.y - position.y, tpos.z - position.z);
+      if (d > radius) {continue;}
+      if (this.h.solids.length > 0 && this.blastBlocked(position, tpos)) {continue;}
+      target.smokeUntil = simMs(simNow() + SMOKE_CLOAK_S * 1000);
+      target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
+      this.h.hb('smoke.cloak');
+      logger.debug('Smoke bomb cloak', { shooter: playerId, target: targetId, until: target.smokeUntil });
     }
   }
 

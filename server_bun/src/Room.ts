@@ -454,6 +454,7 @@ export class Room {
         // further in the past. One predicate, no per-field plumbing.
         const full = SHOOT_REVEAL_S * 1000;
         shooter.lastFireSim = simMs(simNow() - (full - (e.revealMs ?? full)));
+        shooter.smokeUntil = simMs(0);
       }
     },
     botSpoke: (e): void => {
@@ -1269,14 +1270,16 @@ export class Room {
   /** MessageHandler's room-facing surface  -  same lazy-callback pattern
    *  as matchHost: moveSim/matchClock/ballSim are built after `messages`,
    *  so every reference resolves at call time, not at construction. */
-  /** Wire-invisible cloak predicate - masked CLOAK claim, modeled tank
-   *  alive, shoot-reveal window closed (lastFireSim is sim-ms domain). */
+  /** Wire-invisible stealth predicate - smoke grant active, or masked
+   *  CLOAK claim with modeled tank alive and the shoot-reveal window
+   *  closed (lastFireSim is sim-ms domain). */
   cloakHiddenOf(pid: string): boolean {
     const tp = this.players.getPlayer(pid);
     return tp !== undefined
-      && (tp.status & STATUS.CLOAK) !== 0
-      && (this.moveSim.energyOf(pid) ?? 1) > 0
-      && simNow() - tp.lastFireSim >= SHOOT_REVEAL_S * 1000;
+      && (simNow() < (tp.smokeUntil ?? 0)
+        || ((tp.status & STATUS.CLOAK) !== 0
+          && (this.moveSim.energyOf(pid) ?? 1) > 0
+          && simNow() - tp.lastFireSim >= SHOOT_REVEAL_S * 1000));
   }
 
   /** Built in the constructor  -  field-initializer order would read

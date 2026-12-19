@@ -1,0 +1,52 @@
+# Smoke Bomb (2026-12-19)
+
+Belt item `WeaponType.SmokeBomb = 53`, cost 2 belt charges (`beltThrowCost`).
+Fuse-thrown; no damage, splash, or knockback.
+
+## Behaviour
+
+- **Projectile:** no `terrainBounce`. First terrain or wall contact pops it.
+  Player bodies do not detonate it (`armTime == maxLifetime`), so it can't be
+  blocked by bodies. Max fuse 1.5s.
+- **Cloud (visual, everyone):** `Explosion` with `vfx === 'smoke'`. Up to 14
+  billboard puffs from a CC0 Unity Labs `WispySmoke01` 8x8 flipbook
+  (`client/public/assets/vfx/wispy_smoke_8x8.png`, source in
+  `client/public/ATTRIBUTION.txt`). Puffs sit in free air above the hit point,
+  pop out, then drift and fade on staggered random lifetimes.
+- **Cloak (server-authoritative):** `combatBlast.smokeAll` sets
+  `PlayerState.smokeUntil` for the thrower and friendlies inside radius 10m.
+  Skipped: dead players, enemies, flag carriers, and targets behind a wall.
+- **Clearing:** any later `fire` event zeroes `smokeUntil` (Room fire handler,
+  `botArsenal` for bots). No reveal window, no energy drain.
+- **Reveal window:** `stealthHidden` (`shared/status.ts`) and the tick-record
+  hide check the smoke grant before the 2s shoot-reveal rule, so smoke works
+  right after another weapon fires. The client skips `shootReveal` and
+  `lastFireAt` for smoke throws.
+
+## Wire
+
+- `playerCloak` edge (`tickRecords.ts`) fires on every cloak flip and is
+  broadcast to the whole room, including the thrower.
+- Enemies get the remote hide (`remotes.ts` `applyStatusVisuals`); friendlies
+  get the ghost shimmer. The thrower gets `onCloak` (HUD `CLOAKED` plus self
+  ghost). Self edges were dropped by `wireIn` before, because the local id is
+  never in the remote roster; `wireIn` now passes self edges through and
+  `players.ts` routes them to `PlayerStatus.setSmokeCloaked`.
+- Self visuals ride the shared cloak paint path: `setSmokeCloaked` sets a
+  separate `smokeCloaked` flag that `paintCloak` ORs with the energy-cloak
+  toggle, so the smoke grant draws the same body ghost, HUD chip, viewmodel
+  ghost and third-person cloak shell without ever setting the claim bit
+  (`bits()` still reads `cloaked` only, so no energy drain). The shell and
+  mend-bubble visibility sync reads the same combined state.
+
+## Verified
+
+- In-game: thrower goes invisibly cloaked (HUD + third-person blue shell,
+  matching the energy cloak), enemies lose the player, firing breaks it.
+- `E2E_GPU=1 bun _tools/e2e/_smoketp.ts` captures third-person frames for
+  smoke vs energy cloak from the same spot.
+
+## Known gaps
+
+- Offline mode has no smoke grant; it exists only on the server.
+- Bots are excluded from belt pools (`KNOWN_GAPS.weapons`).

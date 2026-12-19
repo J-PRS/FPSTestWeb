@@ -185,6 +185,9 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
   // Cloak edge - position records stop by design, so the visual transition
   // cannot wait for ordinary tick status (which enemies never receive).
   networkManager.onPlayerCloak = (playerId: string, cloaked: boolean): void => {
+    // Own edge (smoke grant or cloak): visual only - the claim bit stays
+    // with the toggle, so a server-granted cloak can't start an energy drain.
+    if (playerId === nm().getLocalPlayerId()) {deps.lazyPlayer().status.setSmokeCloaked(cloaked); return;}
     const rp = deps.world.remotePlayers.get(playerId);
     if (!rp) {return;}
     const theirTeam = nm().getPlayers().get(playerId)?.team;

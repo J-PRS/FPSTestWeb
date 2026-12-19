@@ -144,6 +144,7 @@ export class PlayerManager {
       ddUntil: simMs(0),
       shieldUntil: simMs(0),
       empUntil: simMs(0),
+      smokeUntil: simMs(0),
       lastDamageAt: simMs(simNow()), // spawn counts as the ramp's t=0
       charge: 0,
       chargeT: 0,
@@ -425,7 +426,7 @@ target.deaths += 1;
       target.pendingRespawn = true;
       target.armor = 0;
       target.regenUntil = simMs(0);
-      target.ddUntil = simMs(0); target.shieldUntil = simMs(0); target.empUntil = simMs(0);
+      target.ddUntil = simMs(0); target.shieldUntil = simMs(0); target.empUntil = simMs(0); target.smokeUntil = simMs(0);
       // NOTE: `charge` survives the kill - applyHit pops the corpse's bank.
       return { killed: true, newHealth: 0, newArmor: 0, endedStreak };
     }
@@ -519,6 +520,7 @@ target.deaths += 1;
     player.armor = 0;
     player.regenUntil = simMs(0);
     player.ddUntil = simMs(0);
+    player.smokeUntil = simMs(0);
     player.lastDamageAt = simMs(simNow()); // a fresh life is a fresh ramp
     player.charge = 0;
     player.beltCharges = BELT_MAX;

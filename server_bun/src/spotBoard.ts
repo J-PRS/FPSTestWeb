@@ -3,7 +3,7 @@
 // 45m duel band: a bot reports whatever its target scan LOS-verified for
 // the whole squad, and the report decays in a few seconds.
 
-import { STATUS } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import type { BotEnemy } from '../../shared/botBrain.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 
@@ -22,7 +22,7 @@ export class SpotBoard {
   update(p: { team?: string }, seen: BotEnemy[], now: number): void {
     for (const [id, s] of this.spots) {
       const q = this.players.getPlayer(s.e.id.replace(/^p:/, ''));
-      if (q?.status && (q.status & STATUS.CLOAK)) {this.spots.delete(id);}
+      if (q && stealthHidden(q.status, q.lastFireSim, q.smokeUntil, now)) {this.spots.delete(id);}
     }
     for (const e of seen) {
       if (e.id.startsWith('b:') || e.id.startsWith('c:')) {continue;}

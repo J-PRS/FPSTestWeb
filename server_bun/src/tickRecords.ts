@@ -395,15 +395,18 @@ export class TickFanout {
     // Computed before suppression so a transition breaks the window.
     const tankDry = (room.moveSim.energyOf(playerId) ?? 1) <= 0;
     const claimed = tankDry ? p.status & ~(STATUS.CLOAK | STATUS.SHIELD | STATUS.MEND) : p.status;
+    const smoked = simT < (p.smokeUntil ?? 0);
     const wireStatus = claimed
+      | (smoked ? STATUS.CLOAK : 0)
       | (simT < p.regenUntil ? STATUS.REGEN : 0)
       | (simT < p.ddUntil ? STATUS.DD : 0)
       | (lgChargeAt(p.charge, p.chargeT, simT / 1000) > 0 ? STATUS.CHARGED : 0);
     // Wire-invisible cloak: the masked claim's CLOAK bit outside the
     // shoot-reveal window (lastFireSim is sim-ms domain, like simT)
     // means the record itself must not reach non-teammates - a hide
-    // done only client-side still ships the position on the wire.
-    const hidden = (claimed & STATUS.CLOAK) !== 0 && simT - p.lastFireSim >= SHOOT_REVEAL_S * 1000;
+    // done only client-side still ships the position on the wire. Smoke
+    // rides the same wire bit but has no energy drain or reveal window.
+    const hidden = smoked || ((claimed & STATUS.CLOAK) !== 0 && simT - p.lastFireSim >= SHOOT_REVEAL_S * 1000);
     // Cloak state is recipient-scoped on position records, but the visual
     // disappearance itself is public knowledge and must not wait for the
     // 4s phantom reap. Send one reliable non-positional transition edge;

@@ -110,6 +110,9 @@ export interface CombatDeps {
   /** Server-driven respawn is a declared discontinuity - reseat the
    *  shadow at the spawn or the corpse→spawn jump reads as divergence. */
   moveResync?: (playerId: string, pos: Vec3, yaw: number, fullEnergy?: boolean) => void;
+  /** Objective-item truth for stealth gates - a flag carrier never cloaks,
+   *  claimed or smoke-granted. */
+  carriesFlag?: (playerId: string) => boolean;
   /** Room mode tag for balance telemetry ('ctf', 'nuggets', ...). */
   mode?: string;
   /** Live room-modifier reader - instagib's weapon whitelist + rail

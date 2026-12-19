@@ -8,3 +8,9 @@ Audio - announcer voice pack
   Files: sfx/announce_*.ogg
   Generated artifact, no third-party redistribution terms.
   (Replaced the WARLORD/VoiceBosch CC BY-SA pack 2026-12-06.)
+
+Smoke flipbook (wispy_smoke_8x8.png)
+  Unity Labs (Thomas Iche), "WispySmoke01" flipbook, 8x8 grid of 128px frames,
+  converted from TGA to PNG. Licence: CC0 1.0 (no attribution required).
+  Source: https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks
+  Files: assets/vfx/wispy_smoke_8x8.png

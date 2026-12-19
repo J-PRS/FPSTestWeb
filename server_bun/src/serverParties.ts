@@ -11,7 +11,7 @@
 import type { Vec3 } from './types.ts';
 import type { Room } from './Room.ts';
 import type { BotEnemy } from '../../shared/botBrain.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { simNow } from './simClock.ts';
 import type { PickupKind } from '../../shared/pickups.ts';
@@ -56,7 +56,7 @@ export class ServerParties {
     this.players.length = 0; this.bodies.length = 0; this.roster.length = 0; this.pickups.length = 0;
     this.othersAll.length = 0; this.alliesByTeam.clear(); this.grid.clear();
     for (const q of this.room.players.getAllPlayers().values()) {
-      this.players.push({ id: q.id, pos: q.position, vel: q.velocity, team: q.team, dead: q.isDead, cloaked: Boolean(q.status & STATUS.CLOAK) && !shootRevealed(q.lastFireSim, this.seq), aimY: classCapsule(q.armorClass).centerOff,
+      this.players.push({ id: q.id, pos: q.position, vel: q.velocity, team: q.team, dead: q.isDead, cloaked: stealthHidden(q.status, q.lastFireSim, q.smokeUntil, this.seq), aimY: classCapsule(q.armorClass).centerOff,
         en: { id: q.id, pos: q.position, vel: q.velocity, alive: true, aimY: classCapsule(q.armorClass).centerOff,
               hpFrac: q.maxHealth > 0 ? q.health / q.maxHealth : undefined, held: q.heldTokens } });
       if (!q.isDead) {

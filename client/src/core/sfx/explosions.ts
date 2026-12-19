@@ -127,6 +127,10 @@ const BOOM_SAMPLES: Partial<Record<number, [string, number, number?, number?, nu
 
   [WeaponType.ProxyGrenade]: [['shot_energy', 0.6, 1.1], ['explosion_small', 0.55, 1.4], ['sparks', 0.4, 1.1, undefined, 0.3]],
 
+  // Smoke pop: a muffled release, not an ordnance boom - the cloud is the
+  // payload, so the voice stays lowpassed and short.
+  [WeaponType.SmokeBomb]: [['dash2', 0.55, 0.65, 550, 0.22], ['hg_tick', 0.25, 0.8, 1200, 0.12]],
+
 };
 
 

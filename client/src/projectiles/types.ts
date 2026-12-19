@@ -169,7 +169,7 @@ export interface ProjectileConfig {
    *  smoke + dirt debris (mortar/cannon/warhead); 'arc' = electric pop
    *  (lightning); 'splash' = droplets + mist (sprinkler hose);
    *  'punch' = melee puff. Unset = the shared powder recipe. */
-  vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'shellburst' | 'impact';
+  vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'shellburst' | 'impact' | 'smoke';
   /** Ground ring spawns AT the AOE edge and thins+fades out instead of
    *  expanding past the damage line (the honest-read blast variant). */
   staticRing?: boolean;

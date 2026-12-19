@@ -888,7 +888,7 @@ export class MessageHandler {
       // death is only their non-admission marker, and seeding them here
       // would mint phantom remote rows on every client.
       if (p.awaitingReady) {continue;}
-      if ((p.status & STATUS.CLOAK) !== 0 && (this.roomInfo.energyOf?.(p.id) ?? 1) > 0) {continue;}
+      if (simNow() < (p.smokeUntil ?? 0) || ((p.status & STATUS.CLOAK) !== 0 && (this.roomInfo.energyOf?.(p.id) ?? 1) > 0)) {continue;}
       players.push({
         id: p.id,
         internalId: p.internalId,

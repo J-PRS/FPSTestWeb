@@ -9,7 +9,7 @@ import { type SimBall, type SimVec, type BallVariant, makeSimBall } from '../../
 import type { BallPopulation } from '../../shared/mapSpec.ts';
 import { WORLD_MODEL } from '../../shared/worldModel.ts';
 import { type Heightfield, hmHeight } from '../../shared/heightfield.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import { simNow } from './simClock.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { ServerMessage } from './types.ts';
@@ -35,7 +35,7 @@ export function alivePlayers(players: PlayerManager, out: { id: string; pos: Sim
   for (const [id, p] of players.getAllPlayers()) {
     // Firing decloaks: a shot stamps the reveal window, so a cloaked
     // player who just shot is fodder again like everyone else.
-    if (!p.isDead && (!(p.status & STATUS.CLOAK) || shootRevealed(p.lastFireSim, simNow()))) {
+    if (!p.isDead && !stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {
       const e = out[n] ?? (out[n] = { id: '', pos: { x: 0, y: 0, z: 0 } });
       e.id = id; e.pos = p.position;
       n += 1;
@@ -198,7 +198,7 @@ export function snapTarget(players: PlayerManager, b: SimBall, zone?: { x: numbe
     return;
   }
   const p = b.targetId ? players.getPlayer(b.targetId) : null;
-  if (p && !p.isDead && (!(p.status & STATUS.CLOAK) || shootRevealed(p.lastFireSim, simNow()))) {
+  if (p && !p.isDead && !stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {
     b.tx = p.position.x; b.ty = p.position.y; b.tz = p.position.z;
     b.tgtValid = true;
   } else {

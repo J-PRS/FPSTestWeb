@@ -4,13 +4,13 @@ import { chargeFrac } from '../../../shared/weapons.ts';
 import { DISC_RATE } from '../core/config.js';
 import { THROW_TOTAL } from './ViewModel.js';
 import { CLASS_STATS } from '../../../shared/botClasses.js';
-import type { Player } from './Player.js';
+import type { Player, BeltItem } from './Player.js';
 import { PlayerLoadout } from './playerLoadout.js';
 import { ChildLogger } from '../core/Logger.js';
 import { inv } from '../../../shared/invariants.js';
 import { finiteVec } from '../../../shared/wire.js';
 import { IMPULSE_VY_SCALE } from '../../../shared/movementCore.js';
-import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, WeaponType, type AmmoPool } from '../../../shared/weapons.js';
+import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, WeaponType, beltThrowCost, BELT_THROW_COST, type AmmoPool } from '../../../shared/weapons.js';
 
 // Trigger + impulse family: weapon/belt fire intent and every
 // pos/vel writer that must sync back into the movement controller.
@@ -84,6 +84,19 @@ const LOADABLE_ITEM_WT: Record<string, number> = {
   javelin: WeaponType.Javelin,
   impact: WeaponType.ImpactGrenade,
 };
+
+/** Belt item -> weaponType for throws whose charge isn't the flat
+ *  BELT_THROW_COST (shared/weapons BELT_THROW_COSTS). Only multi-charge
+ *  rows need a line; every other belt item pays the default. */
+const BELT_ITEM_WT: Partial<Record<BeltItem, WeaponType>> = {
+  satchel: WeaponType.SatchelCharge,
+  smoke: WeaponType.SmokeBomb,
+};
+
+function beltItemCost(item: BeltItem): number {
+  const wt = BELT_ITEM_WT[item];
+  return wt === undefined ? BELT_THROW_COST : beltThrowCost(wt);
+}
 
 export function beltPressPaid(charges: number, cost: number, item: string, loadedShell: number | undefined): boolean {
     if (charges >= cost) {return true;}
@@ -223,9 +236,9 @@ export function fireWeapons(p: Player): void {
     // belt cadence, and pacing on beltTimer alone let a second throw start
     // inside the first's wind-up. Charges gate the wind-up too - onBelt
     // re-checks before release, but a dry press still played the full
-    // swing + lock. Satchel is the only multi-charge item
-    // (beltThrowCost, shared/weapons).
-    const beltCost = p.beltItem === 'satchel' ? 2 : 1;
+    // swing + lock. Multi-charge throws pay their row cost (shared/weapons
+    // BELT_THROW_COSTS via BELT_ITEM_WT).
+    const beltCost = beltItemCost(p.beltItem);
     if (!p.input.beltHeld) {p.input.beltLatch = false;} // key up - the next chamber toggle wants a fresh press
     if (p.input.beltHeld && !p.input.beltLatch && beltPressPaid(p.beltCharges, beltCost, p.beltItem, p.loadedShell) && beltThrowReady(p.beltTimer, p.throwLockT)) {
       // Chamber toggle or plain throw? The toggle edge-latches: hold-to-repeat

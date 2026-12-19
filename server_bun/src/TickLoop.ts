@@ -613,7 +613,7 @@ this.statusRepeatCount += 1;
       // scope is the publicly admitted roster: a live cloak claim leaves it
       // entirely until the claim drops. Dry-tank claims are already masked
       // off the wire copy, so they do not alter hash scope either.
-      if ((p.status & STATUS.CLOAK) !== 0 && (room.moveSim.energyOf(id) ?? 1) > 0) {continue;}
+      if (simNow() < (p.smokeUntil ?? 0) || ((p.status & STATUS.CLOAK) !== 0 && (room.moveSim.energyOf(id) ?? 1) > 0)) {continue;}
       flat.set(id, { x: p.position.x, y: p.position.y, z: p.position.z, health: p.health, isDead: p.isDead });
     }
     return flat;

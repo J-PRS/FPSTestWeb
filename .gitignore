@@ -13,6 +13,7 @@ build/
 
 *.png
 !client/public/assets/icons/icon_star.png
+!client/public/assets/vfx/wispy_smoke_8x8.png
 *.mp4
 
 # Rust

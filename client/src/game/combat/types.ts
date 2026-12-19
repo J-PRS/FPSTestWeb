@@ -74,7 +74,7 @@ export interface ExplosionArgs {
   /** Impact VFX override - resolved from weaponType when unset. Tipped
    *  arrows pass the tip source's recipe explicitly: their weaponType is
    *  the host's (attribution), so a config lookup would read the wrong row. */
-  vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'shellburst' | 'impact' | 'impactTipped';
+  vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'shellburst' | 'impact' | 'impactTipped' | 'smoke';
   /** Kill attribution - railgun refunds its cooldown. */
   weaponType?: number;
   /** Boom voice override - a tipped arrow attributes to the host weapon

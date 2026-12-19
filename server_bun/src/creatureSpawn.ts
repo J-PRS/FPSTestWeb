@@ -15,7 +15,7 @@ import { type SimBeing, type CreatureBrain } from './creatureBrain.ts';
 import type { SimVec } from '../../shared/ballSim.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { ServerMessage, Vec3 } from './types.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import { WORLD_MODEL, spawnPayload } from '../../shared/worldModel.ts';
 import { simNow } from './simClock.ts';
 
@@ -41,7 +41,7 @@ export function alivePlayers(h: SpawnHost, out: { id: string; pos: SimVec }[] = 
   for (const [id, p] of h.players.getAllPlayers()) {
     // Firing decloaks - a cloaked shooter is fodder for the reveal
     // window, same rule the ball sim and bot senses apply.
-    if (!p.isDead && (!(p.status & STATUS.CLOAK) || shootRevealed(p.lastFireSim, simNow()))) {
+    if (!p.isDead && !stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {
       const e = out[n] ?? (out[n] = { id: '', pos: { x: 0, y: 0, z: 0 } });
       e.id = id; e.pos = p.position;
       n += 1;
@@ -97,7 +97,7 @@ export function spawnCrawler(h: SpawnHost, near: SimVec, species: string): SimBe
  *  moving player. */
 export function snapTarget(h: SpawnHost, c: SimBeing): void {
   const p = c.targetId ? h.players.getPlayer(c.targetId) : null;
-  if (p && !p.isDead && (!(p.status & STATUS.CLOAK) || shootRevealed(p.lastFireSim, simNow()))) {
+  if (p && !p.isDead && !stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {
     commitTarget(c, c.targetId, p.position);
   } else if (c.targetId && h.targetPos) {
     const tp = h.targetPos(c.targetId);

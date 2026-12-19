@@ -26,7 +26,7 @@ import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { losClear } from '../../shared/botLos.ts';
 import type { BrainCtx } from '../../shared/botBrain.ts';
 import { perkMods } from '../../shared/perks.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import type { IntelContact } from '../../shared/protocol.ts';
 
 const SWEEP_S = 1;
@@ -49,7 +49,7 @@ interface Contact {
   freshUntil: number;
 }
 
-type Row = { id: string; team?: string; position: Vec3; isDead: boolean; isBot?: boolean; perk: string; perk2?: string; status: number; lastFireSim: number };
+type Row = { id: string; team?: string; position: Vec3; isDead: boolean; isBot?: boolean; perk: string; perk2?: string; status: number; lastFireSim: number; smokeUntil?: number };
 
 export class RoomIntel {
   /** viewerId -> targetId -> contact. Entries self-expire; maps are
@@ -167,7 +167,7 @@ export class RoomIntel {
     if (t.id === v.id || t.isDead) {return false;}
     // Cloaked hostiles stay dark to pulse sight too - only their own
     // gunfire (shootRevealed) re-opens them, same rule bots use.
-    if ((t.status & STATUS.CLOAK) !== 0 && !shootRevealed(t.lastFireSim, now)) {return false;}
+    if (stealthHidden(t.status, t.lastFireSim, t.smokeUntil, now)) {return false;}
     if (teams && t.team === v.team) {return false;}
     const dx = t.position.x - v.position.x, dy = t.position.y - v.position.y, dz = t.position.z - v.position.z;
     return dx * dx + dy * dy + dz * dz <= sight2 && losClear(this.ctx as BrainCtx, v.position, t.position);

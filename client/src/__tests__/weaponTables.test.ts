@@ -61,6 +61,19 @@ describe('weapon registry', (): void => {
     }
   });
 
+  it('smoke bomb is a non-damaging fuse throw with the persistent smoke recipe', (): void => {
+    const w = WEAPONS[WeaponType.SmokeBomb];
+    expect(w.beltThrow).toBe(true);
+    expect(w.directDamage).toBe(0);
+    expect(w.aoeDamage).toBe(0);
+    expect(w.maxLifetime).toBe(w.armTime);
+    expect(w.terrainBounce ?? false).toBe(false);
+    const cfg = WEAPON_CONFIGS.find((c): boolean => c.weaponType === WeaponType.SmokeBomb);
+    expect(cfg?.vfx).toBe('smoke');
+    expect(cfg?.bounces).toBe(false);
+    expect(cfg?.aoeRadius).toBe(w.aoeRadius);
+  });
+
 });
 
 describe('weapon registry - per-weapon stats', (): void => {

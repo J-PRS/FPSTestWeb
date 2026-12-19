@@ -299,6 +299,29 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     beltThrow: true,
     fireInterval: 1,
   },
+  [WeaponType.SmokeBomb]: {
+    // Smoke bomb: belt throw contact pop - no damage or shove, just the
+    // smoke cloud and the server-owned 5s friendly cloak payload. Bodies
+    // phase through for the whole flight (armTime == fuse), but terrain
+    // and walls end it on contact; maxLifetime is only the airburst
+    // backstop for a throw that never lands.
+    sfxKey: WeaponType.Grenade,
+    fireInterval: 1,
+    directDamage: 0,
+    aoeDamage: 0,
+    aoeRadius: 10,
+    knockbackForce: 0,
+    forceMode: 'push',
+    speed: 35,
+    gravity: true,
+    bodyRadius: 0.25,
+    hitMin: 0,
+    hitMax: 0.25,
+    hitGrow: 2,
+    maxLifetime: 1.5,
+    armTime: 1.5,
+    beltThrow: true,
+  },
   [WeaponType.Stone]: {
     // A literal rock, hand-thrown: the belt's pure skillshot. No explosive
     // payload at all - the 80 is the direct line only, so whiffing the body

@@ -245,6 +245,10 @@ export interface PlayerState {
    *  is stripped (server ignores the SHIELD bit in inputMove). Drained
    *  energy regens at the normal rate; the disable is the duration. */
   empUntil: SimMs;
+  /** Smoke-bomb invisibility expiry - server-owned like REGEN/DD, but
+   *  fired once permanently clears the current grant instead of paying
+   *  the cloak channel's timed reveal. */
+  smokeUntil?: SimMs;
   /** Last time this player took a hit (sim clock) - the regenerator
    *  perk's ramp counts unhurt seconds from here and resets on damage. */
   lastDamageAt: SimMs;

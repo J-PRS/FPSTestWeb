@@ -21,7 +21,7 @@ describe('weapons', () => {
   test('scaledDirectDamage ramps +20% per 0.1s on airtime-scaled weapons', () => {
     const base = WEAPONS[WeaponType.BoltLauncher]!.directDamage;
     expect(scaledDirectDamage(WeaponType.BoltLauncher, 0.5)).toBe(base * 2);
-    expect(scaledDirectDamage(WeaponType.BoltLauncher, 1.0)).toBe(base * 3);
+    expect(scaledDirectDamage(WeaponType.BoltLauncher, 1)).toBe(base * 3);
   });
 
   test('airtime ramp caps at AIRTIME_DMG_CAP', () => {
@@ -53,8 +53,9 @@ describe('weapons', () => {
     expect(directHitAoeBonus(WeaponType.Javelin)).toBe(1);
   });
 
-  test('beltThrowCost: SatchelCharge pays 2, every other throw pays flat cost', () => {
+  test('beltThrowCost: SatchelCharge and SmokeBomb pay 2, every other throw pays flat cost', () => {
     expect(beltThrowCost(WeaponType.SatchelCharge)).toBe(2);
+    expect(beltThrowCost(WeaponType.SmokeBomb)).toBe(2);
     expect(beltThrowCost(WeaponType.Grenade)).toBe(BELT_THROW_COST);
     expect(beltThrowCost(WeaponType.Javelin)).toBe(BELT_THROW_COST);
     expect(beltThrowCost(WeaponType.BoltLauncher)).toBe(BELT_THROW_COST);

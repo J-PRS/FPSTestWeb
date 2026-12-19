@@ -207,6 +207,7 @@ export const LANCE_CADENCE_S = 2;
 export const BELT_MAX = 5;        // spawn stock AND the pickup cap
 export const BELT_THROW_COST = 1; // per belt toss
 export const BELT_REGEN_S = 10;   // ambient drip - one charge back per N seconds
+export const SMOKE_CLOAK_S = 5;   // smoke bomb invisibility duration
 
 /** Power-class weapons: a kill on DIRECT contact bursts the body into
  *  its chunk gibs. Splash from the same gun (and all bullet/hitscan
@@ -234,6 +235,7 @@ export const BELT_THROW_WEAPONS = new Set<number>([
  *  nade. Server deducts this on the spawn claim; client gates on it. */
 const BELT_THROW_COSTS = new Map<number, number>([
   [WeaponType.SatchelCharge, 2],
+  [WeaponType.SmokeBomb, 2],
 ]);
 export function beltThrowCost(weaponType: number): number {
   return BELT_THROW_COSTS.get(weaponType) ?? BELT_THROW_COST;

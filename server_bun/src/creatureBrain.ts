@@ -14,8 +14,9 @@ import {
 } from '../../shared/creatureSim.ts';
 import type { SimVec, StructureCollider } from '../../shared/ballSim.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import { SIM_TICK_DT } from '../../shared/wire.ts';
+import { simNow } from './simClock.ts';
 
 const TICK_DT = SIM_TICK_DT;
 const RETARGET_INTERVAL = CRAWLER_SIM.RETARGET_S;
@@ -56,7 +57,7 @@ export interface BrainHost {
   /** Authoritative kill - detonate consumes the being. */
   kill(c: SimBeing): void;
   /** Live check for the committed target id. */
-  playerState(id: string): { isDead: boolean; status: number; lastFireSim: number; position: { x: number; y: number; z: number} } | null;
+  playerState(id: string): { isDead: boolean; status: number; lastFireSim: number; smokeUntil?: number; position: { x: number; y: number; z: number} } | null;
 }
 
 export class CreatureBrain {
@@ -156,7 +157,7 @@ export class CreatureBrain {
     const prev = c.targetId ? this.host.playerState(c.targetId) : null;
     // Firing decloaks: a shooter mid-reveal is a live target again, not
     // a ghost - mask the cloak bit by the same window senses use.
-    if (prev && !prev.isDead && (prev.status & STATUS.CLOAK) && !shootRevealed(prev.lastFireSim, simTime) && c.tgtValid) {
+    if (prev && !prev.isDead && stealthHidden(prev.status, prev.lastFireSim, prev.smokeUntil, simNow()) && c.tgtValid) {
       const g = this.confuseGhosts.get(c.id);
       this.confuseGhosts.set(c.id, g
         ? ((((((Object.assign({}, g, {until: simTime + CONFUSE_TTL})))))))

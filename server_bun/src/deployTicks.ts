@@ -19,7 +19,7 @@ import { tickHopperBrain, makeHopperState } from '../../shared/hopperBrain.ts';
 import { hmNormal, hmHeight } from '../../shared/heightfield.ts';
 import { simNow, simMs } from './simClock.ts';
 import { wallNow , wallMs} from './wallClock.ts';
-import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { stealthHidden } from '../../shared/status.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 
   /** Structure LOS for the gun scan - a sentry indoors shouldn't plink
@@ -512,7 +512,7 @@ function sentryFoe(d: Deployed, dTeam: string | undefined, pid: string, p: Playe
   // Without this a turret's tracers converging on thin air leak the
   // cloaked position the wire protocol works to hide. Proximity MINES
   // deliberately keep their dumb trigger - area denial isn't sensing.
-  if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {return false;}
+  if (stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {return false;}
   return true;
 }
 
@@ -675,7 +675,7 @@ export function tickSensor(r: RoomDeployables, d: Deployed, dt: number): void {
       if (p.isDead) {continue;}
       if (dTeam && p.team === dTeam) {continue;}
       // Pulse sensors can't see cloak - only his own shots re-open him.
-      if ((p.status & STATUS.CLOAK) !== 0 && !shootRevealed(p.lastFireSim, simNow())) {continue;}
+      if (stealthHidden(p.status, p.lastFireSim, p.smokeUntil, simNow())) {continue;}
       // A friendly jammer bubble hides its side from the pulse sweep -
       // visual sightings and motion sensors still read them.
       if (r.jammed(p, p.position)) {continue;}

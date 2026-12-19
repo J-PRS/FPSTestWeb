@@ -15,7 +15,7 @@ import { FLAG_PICKUP_R, FLAG_HOME_R, FLAG_RESET_S, flagTouchBonus, type TeamId,C
 import { logger } from './logger.ts';
 import { weaponStats } from './weaponStats.ts';
 import { perkModsReadonly } from '../../shared/perks.ts';
-import { simNow } from './simClock.ts';
+import { simNow, simMs } from './simClock.ts';
 import { aoeImpulse } from '../../shared/combat.ts';
 import { hmHeight, hmChord, hmSettleWalkable } from '../../shared/heightfield.ts';
 import { inv } from '../../shared/invariants.ts';
@@ -500,6 +500,8 @@ export class RoomFlags {
       this.room.bots?.notice('flaggrab', t.id, undefined, Object.assign({}, f.pos), 'other');
       f.state = 'carried';
       f.carrier = t.id;
+      const rabbitCarrier = this.room.players.getPlayer(t.id);
+      if (rabbitCarrier) {rabbitCarrier.smokeUntil = simMs(0);}
       f.carriedAt = simNow();
       f.holdAcc = 0;
       this.grabLog.push({ by: t.id, team: f.team, at: simNow() });
@@ -526,6 +528,8 @@ export class RoomFlags {
       this.room.bots?.notice('flaggrab', t.id, t.team, Object.assign({}, f.pos), 'other');
       f.state = 'carried';
       f.carrier = t.id;
+      const flagCarrier = this.room.players.getPlayer(t.id);
+      if (flagCarrier) {flagCarrier.smokeUntil = simMs(0);}
       f.airborneBy = null;
       f.carriedAt = simNow();
       this.grabLog.push({ by: t.id, team: f.team, at: simNow() });

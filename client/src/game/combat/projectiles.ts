@@ -75,13 +75,13 @@ function blastFx(c: CombatCtx, a: ExplosionArgs): void {
     deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, directHit, a.age ?? 0, deps.lazyTerrain(), vfx / EXPLOSION_VFX_RADIUS, a.explosionTint, vfxKind,
       getProjectileConfig(a.weaponType ?? -1)?.staticRing));
     sfx.explosionAt(pos, directHit, a.sfxWeaponType ?? a.weaponType);
-    screenShake.blast(pos, vfx, deps.lazyPlayer().pos);
+    screenShake.blast(pos, vfxKind === 'smoke' ? vfx * 0.35 : vfx, deps.lazyPlayer().pos);
   } else {
     deps.world.implosions.push(new Implosion(deps.lazyScene(), pos, a.age ?? 0, deps.lazyTerrain()));
     sfx.implosionAt(pos, directHit);
     screenShake.blast(pos, vfx * 0.5, deps.lazyPlayer().pos);
   }
-  scorchMark(deps, pos, vfx, vfxKind);
+  if (vfxKind !== 'smoke') {scorchMark(deps, pos, vfx, vfxKind);}
   if (aoeDebug()) {deps.world.aoeGizmos.push(new AoeGizmo(deps.lazyScene(), pos, radius));}
 }
 
@@ -109,7 +109,7 @@ export function processProjectileExplosion(c: CombatCtx, a: ExplosionArgs): void
 
   // Hook shells pull ONLY through hookConnect (contact-gated) - running
   // the generic pull here reels the thrower toward empty air on a whiff.
-  if (a.claimLegal !== false && a.weaponType !== WeaponType.Hook) {
+  if ((force > 0 || aoeDamage > 0) && a.claimLegal !== false && a.weaponType !== WeaponType.Hook) {
     c.applyExplosionForce({ pos, radius, force, forceMode, forceMultiplier: a.forceMultiplier, aoeDamage, directHitTargetId: a.directHitTargetId ?? null, weaponType: a.weaponType, shooterId: a.shooterId, air: a.air, shotId: a.shotId });
   }
 

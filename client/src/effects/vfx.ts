@@ -556,6 +556,9 @@ export interface PuffSpec {
   colB: [number, number, number];
   additive?: boolean;
   gravity?: boolean; // default true - matches the old update loop
+  /** Smoke-cloud puffs grow as they dissolve instead of shrinking like
+   *  dust - the difference between a lingering volume and falling grit. */
+  expand?: boolean;
 }
 
 interface PuffParticle extends BlastParticle { startSpeed: number; }
@@ -649,11 +652,14 @@ function buildPuffSystem(spec: PuffSpec, ss: number, count: number, continuous: 
       ...(spec.gravity === false ? [] : [new GravityForce(_upQ, GRAVITY)]),
       new ColorOverLife(new RandomColorBetweenGradient(
         new Gradient([[new QV3(...spec.colA), 0], [new QV3(...spec.colA), 1]],
-          [[0.6, 0], [0, 1]]),
+          spec.expand === true ? [[0, 0], [0.6, 0.12], [0, 1]] : [[0.6, 0], [0, 1]]),
         new Gradient([[new QV3(...spec.colB), 0], [new QV3(...spec.colB), 1]],
-          [[0.6, 0], [0, 1]]))),
-      // shrink 1.7→0.3 over life - the old s=(0.3+t·1.4) formula
-      new SizeOverLife(new FnValue((t): number => 0.3 + (1 - t) * 1.4)),
+          spec.expand === true ? [[0, 0], [0.6, 0.12], [0, 1]] : [[0.6, 0], [0, 1]]))),
+      // shrink 1.7→0.3 over life - the old s=(0.3+t·1.4) formula; smoke
+      // expands instead so the cloud keeps mass while it fades.
+      new SizeOverLife(new FnValue(spec.expand === true
+        ? (t): number => 0.45 + t * 1.4
+        : (t): number => 0.3 + (1 - t) * 1.4)),
       // same radial-glow rule as the blast/implode gates above
       ...(spec.additive ? [] : [new RotationOverLife(new IntervalValue(-2, 2))]),
     ],
@@ -674,7 +680,7 @@ export function fxPuff(pos: THREE.Vector3, spec: PuffSpec): void {
   // Structure-only pooling: every continuous spec field is reseeded on
   // checkout. pos/velMin/velMax/shed ride PuffEmitter.setSpec, while
   // life/size/color/count ride the live generator objects below.
-  const kind = `puff:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}`;
+  const kind = `puff:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}:${spec.expand === true ? 1 : 0}`;
   const ps = takeSystem(kind, (): ParticleSystem => buildPuffSystem(spec, ss, count, false));
   // Re-seed the runtime spec - the pooled system's emitter was built with
   // a different call's pos/velMin/velMax/shed, and its generators may carry
@@ -752,7 +758,7 @@ function notePuffRate(rec: PuffStreamRec, count: number, now: number, rateHz?: n
 export function fxPuffStream(owner: object, pos: THREE.Vector3, spec: PuffSpec, channel = 'fx', rateHz?: number): void {
   if (!vfxReady() || document.hidden) {return;}
   const ss = spec.sizeScale ?? 1;
-  const poolKey = `puffstream:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}`;
+  const poolKey = `puffstream:${spec.additive ? 1 : 0}:${spec.gravity === false ? 0 : 1}:${spec.expand === true ? 1 : 0}`;
   const rec = puffStreamRec(owner, `${channel}:${poolKey}`, poolKey, spec, ss, pos);
   const {ps} = rec;
   puffOf.get(ps)?.setSpec(spec);

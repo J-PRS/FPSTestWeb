@@ -661,8 +661,10 @@ export class RemotePlayer {
       else {this._model.fire(weaponType);}
     }
     // Firing decloaks: a cloaked shooter shimmers visible for a beat -
-    // the price of shooting from stealth.
-    shootReveal(this);
+    // the price of shooting from stealth. A smoke throw is exempt: its
+    // cloak is the grant itself, so the reveal window must not throttle it.
+    if (weaponType === WeaponType.SmokeBomb) {this.revealT = 0; this.ghostT = 0;} // a prior gun shot's window must not hold the smoke grant visible
+    else {shootReveal(this);}
   }
 
   /** Belt throws (projectile spawns) and remote deploy placements both

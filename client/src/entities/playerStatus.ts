@@ -27,6 +27,7 @@ export interface StatusHost {
 
 export class PlayerStatus {
   cloaked = false;
+  smokeCloaked = false;
   shielded = false;
   mending = false;
   spectating = false;
@@ -55,9 +56,22 @@ export class PlayerStatus {
   }
 
   setCloaked(on: boolean): void {
-    const {h} = this;
     if (this.cloaked === on) {return;}
     this.cloaked = on;
+    this.paintCloak();
+  }
+
+  /** Server-granted smoke cloak: same visuals as the toggle, but never the
+   *  claim bit, so it can't start an energy drain. */
+  setSmokeCloaked(on: boolean): void {
+    if (this.smokeCloaked === on) {return;}
+    this.smokeCloaked = on;
+    this.paintCloak();
+  }
+
+  private paintCloak(): void {
+    const {h} = this;
+    const on = this.cloaked || this.smokeCloaked;
     // Own body never vanishes for its owner - cloak ghosts it like the
     // FP viewmodel does; invisibility is only what ENEMIES get on the
     // wire (RemotePlayer cloakHidden path).
@@ -89,8 +103,9 @@ export class PlayerStatus {
 
   syncBubbleVisibility(): void {
     if (this.shieldBubble) {this.shieldBubble.mesh.visible = this.shielded && this.h.thirdPerson;}
-    if (this.mendBubble) {this.mendBubble.mesh.visible = this.mending && this.h.thirdPerson && !this.cloaked;}
-    if (this.cloakShell) {this.cloakShell.mesh.visible = this.cloaked && this.h.thirdPerson;}
+    const cloakOn = this.cloaked || this.smokeCloaked;
+    if (this.mendBubble) {this.mendBubble.mesh.visible = this.mending && this.h.thirdPerson && !cloakOn;}
+    if (this.cloakShell) {this.cloakShell.mesh.visible = cloakOn && this.h.thirdPerson;}
   }
 
   setMending(on: boolean): void {

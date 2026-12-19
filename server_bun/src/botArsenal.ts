@@ -8,7 +8,7 @@ import type { Vec3, PlayerState } from './types.ts';
 import type { Room } from './Room.ts';
 import { classCapsule, classCanFire } from '../../shared/botClasses.ts';
 import { logger } from './logger.ts';
-import { WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, BELT_THROW_COST, payShotCost, spendAmmo, startReload, jitter01, coneDir, bloomRadius, bloomGrow } from '../../shared/weapons.ts';
+import { WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, beltThrowCost, payShotCost, spendAmmo, startReload, jitter01, coneDir, bloomRadius, bloomGrow } from '../../shared/weapons.ts';
 import { gunGameWeapon } from '../../shared/gunGame.ts';
 import { pHitFactor } from '../../shared/botHitChance.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -23,7 +23,7 @@ import { BOT_TUNING as T } from '../../shared/botTuning.ts';
 import type { BotVec, BrainOut } from '../../shared/botBrain.ts';
 import { fireAtBall as beamAtBall, fireSpeedless, type BeamHost } from './botBeam.ts';
 import { isSuper } from './superBot.ts';
-import { simNow } from './simClock.ts';
+import { simNow, simMs } from './simClock.ts';
 import { weaponStats } from './weaponStats.ts';
 import { BotSelfBlast } from './botSelfBlast.ts';
 import { trackAim, deltaRide } from './botTrackAim.ts';
@@ -281,7 +281,7 @@ s[kind] += 1; this.propels.set(id, s);
     // emit no 'fire' event, so the human path's Room-handler stamp
     // can't cover them - rateOk is the one gate every shot clears.
     const p = this.room.players.getPlayer(id);
-    if (p) {p.lastFireSim = simNow();}
+    if (p) {p.lastFireSim = simNow(); p.smokeUntil = simMs(0);}
     return true;
   }
 
@@ -779,12 +779,15 @@ s[kind] += 1; this.propels.set(id, s);
     if (!stats || stats.speed <= 0) {return false;}
     // The belt pool pays for every toss - a dry bot's lob intents quietly
     // fizzle until a nugget restocks it (brains see ctx.pickup for that).
+    // Cost rides the same table the player's claim gate uses - satchel and
+    // smoke are two-charge throws, not one.
     const body = this.room.players.getPlayer(p.id);
-    if (body && body.beltCharges < BELT_THROW_COST) {return false;}
+    const cost = beltThrowCost(wt);
+    if (body && body.beltCharges < cost) {return false;}
     const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
     const dirN = this.lobDir(p, aim, stats);
     if (!riskSelf && this.selfBlast.selfBlastBlocked(muzzle, dirN, wt, p.velocity, p.id, body?.team ?? undefined)) {return false;}
-    if (body) {body.beltCharges -= BELT_THROW_COST;}
+    if (body) {body.beltCharges -= cost;}
     faceLaunch(p, dirN); // the throwing flick - model faces where it lobs
     this.room.projectiles.spawn(p.id, wt, muzzle, dirN, p.velocity);
     return true;

@@ -50,6 +50,13 @@ export function shootRevealed(lastFireSim: number, nowMs: number): boolean {
   return nowMs - lastFireSim <= SHOOT_REVEAL_S * 1000;
 }
 
+/** Server-side invisibility predicate for senses: the energy cloak masks
+ *  only outside its shoot-reveal window, while a smoke grant hides until
+ *  its expiry (fire clears the grant itself, so no reveal window here). */
+export function stealthHidden(status: number, lastFireSim: number, smokeUntil: number | undefined, nowMs: number): boolean {
+  return (smokeUntil ?? 0) > nowMs || ((status & STATUS.CLOAK) !== 0 && !shootRevealed(lastFireSim, nowMs));
+}
+
 /** Mask of every bit the status channel owns (bits ≥4). */
 export const STATUS_MASK = 0xFC;
 

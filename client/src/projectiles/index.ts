@@ -32,6 +32,7 @@ export { SATCHEL_CONFIG } from './satchelConfig.js';
 export { HEALNADE_CONFIG } from './healnadeConfig.js';
 export { CONC_CONFIG } from './concConfig.js';
 export { EMP_CONFIG } from './empConfig.js';
+export { SMOKE_CONFIG } from './smokeConfig.js';
 export { BOMBARD_CONFIG } from './bombardConfig.js';
 export { STONE_CONFIG } from './stoneConfig.js';
 export { GONNE_CONFIG } from './gonneConfig.js';

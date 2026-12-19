@@ -635,7 +635,10 @@ this.handlerThrows += 1;
     weaponUpdate: (data): void => { this.h.patchRemotePlayer(data.playerId, { weapon: data.weapon }); this.h.onWeaponUpdate?.(data.playerId, data.weapon); },
     playerStale: (data): void => { this.h.patchRemotePlayer(data.playerId, { stale: data.stale }); this.h.onPlayerStale?.(data.playerId, data.stale); },
     playerCloak: (data): void => {
-      if (this.h.patchRemotePlayer(data.playerId, { status: data.status })) {this.h.onPlayerCloak?.(data.playerId, data.cloaked);}
+      // Own id never sits in the remote roster, so the patch reports false
+      // for it - the self edge must still reach the local visual hook.
+      const isSelf = data.playerId === this.h.getLocalPlayerId();
+      if (this.h.patchRemotePlayer(data.playerId, { status: data.status }) || isSelf) {this.h.onPlayerCloak?.(data.playerId, data.cloaked);}
     },
     playerRespawn: (data): void => this.handlePlayerRespawn(data),
     playerHit: (data): void => this.handlePlayerHit(data),
