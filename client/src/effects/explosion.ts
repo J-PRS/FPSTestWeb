@@ -43,7 +43,9 @@ export class Explosion {
   private readonly tint = new THREE.Color();
   private hasTint = false;
   private smoke = false;
-  private smokeSprites: { sp: THREE.Sprite; tex: THREE.Texture; f: number; life: number; phase: number; origin: THREE.Vector3; drift: THREE.Vector3; floor: number }[] = [];
+  ttlMs?: number;
+  evictable?: boolean;
+  private smokeSprites: { sp: THREE.Sprite; tex: THREE.Texture; f: number; life: number; phase: number; origin: THREE.Vector3; drift: THREE.Vector3 }[] = [];
   private smokeBase = 0;
 
 
@@ -73,6 +75,10 @@ export class Explosion {
       // a fast staggered pop gives it birth weight, then the stream keeps
       // the low disk alive for roughly the cloak duration.
       this.smoke = true;
+      // Dies when its last puff fades (tickSmoke); the arena's blast-clock
+      // backstop and overdraw cap must not cut a cloud mid-fade.
+      this.ttlMs = 30_000;
+      this.evictable = false;
       this.spawnSmoke(scene, pos, terrain, sizeScale);
       return;
     }
@@ -89,24 +95,25 @@ export class Explosion {
    *  is. Spread is an ellipsoid flattened hard toward the dirt: the
    *  coverage that matters is the ground ring, not a sphere. */
   private spawnSmoke(scene: THREE.Scene, pos: THREE.Vector3, terrain: Terrain | undefined, sizeScale: number): void {
-    this.smokeBase = 6 * sizeScale;
-    const R = 6 * sizeScale;
+    this.smokeBase = 8.4 * sizeScale;
+    const R = 8.4 * sizeScale;
     const centerY = pos.y + 0.6 * sizeScale;
     const floorAt = (x: number, z: number): number => terrain ? terrain.getHeight(x, z) : -Infinity;
     // Many small puffs, not a few huge quads: each has its own size, frame
-    // phase and drift, so the cloud reads as a churning volume. Puffs may
-    // spawn almost on the dirt; tickSmoke fades them where the quad's lower
-    // edge meets the ground.
+    // phase and drift, so the cloud reads as a churning volume.
     for (let tries = 0; tries < 200 && this.smokeSprites.length < 18 && sheetReady(); tries += 1) {
       const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
       if (v.lengthSq() > 1) {continue;}
       const f = 0.45 + Math.random() * 0.55;
       const p = new THREE.Vector3(pos.x + v.x * R, centerY + v.y * R * 0.35, pos.z + v.z * R);
       // Footprint max, not the centre: the camera-facing quad's lower edge
-      // can cross a slope the centre sample misses. Five samples, once.
-      const r = this.smokeBase * f;
-      const floor = Math.max(floorAt(p.x, p.z), floorAt(p.x + r, p.z), floorAt(p.x - r, p.z), floorAt(p.x, p.z + r), floorAt(p.x, p.z - r));
-      if (p.y < floor + 0.4) {continue;}
+      // can cross a slope the centre sample misses. Eight samples, once.
+      // Lift the centre clear of it: the wispy edges are transparent, so
+      // the dense middle is what must stay above the dirt.
+      const r = this.smokeBase * f, d = r * Math.SQRT1_2;
+      const floor = Math.max(floorAt(p.x, p.z), floorAt(p.x + r, p.z), floorAt(p.x - r, p.z), floorAt(p.x, p.z + r), floorAt(p.x, p.z - r),
+        floorAt(p.x + d, p.z + d), floorAt(p.x + d, p.z - d), floorAt(p.x - d, p.z + d), floorAt(p.x - d, p.z - d));
+      p.y = Math.max(p.y, floor + r * 0.5);
       const tex = smokeTexture();
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, color: new THREE.Color(1.5, 1.5, 1.5) });
       const sp = new THREE.Sprite(mat);
@@ -119,7 +126,7 @@ export class Explosion {
       const drift = new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.1 + Math.random() * 0.25, (Math.random() - 0.5) * 1.2);
       // Staggered lifetimes: puffs dissolve one by one, never in a single frame.
       const life = SMOKE_CLOAK_S + 0.5 + Math.random() * 2.5;
-      this.smokeSprites.push({ sp, tex, f, life, phase: Math.floor(Math.random() * SMOKE_FRAMES), origin: p, drift, floor });
+      this.smokeSprites.push({ sp, tex, f, life, phase: Math.floor(Math.random() * SMOKE_FRAMES), origin: p, drift });
     }
   }
 
@@ -146,8 +153,7 @@ export class Explosion {
       s.tex.offset.set(col / SMOKE_GRID, 1 - (row + 1) / SMOKE_GRID);
       s.sp.position.copy(s.origin).addScaledVector(s.drift, t);
       s.sp.scale.setScalar(this.smokeBase * s.f * grow);
-      const ground = Math.min(1, Math.max(0, (s.sp.position.y - this.smokeBase * s.f * grow * 0.5 - s.floor) / 1.5));
-      (s.sp.material as THREE.SpriteMaterial).opacity = fadeIn * fadeOut * (0.5 + 0.4 * s.f) * ground;
+      (s.sp.material as THREE.SpriteMaterial).opacity = fadeIn * fadeOut * (0.5 + 0.4 * s.f);
     }
     if (!alive) {this.dead = true; this.removeSmoke();}
   }

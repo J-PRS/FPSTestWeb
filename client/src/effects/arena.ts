@@ -27,6 +27,10 @@ export interface TransientFx {
   update(dt: number): void;
   dead: boolean;
   dispose(): void;
+  /** Per-object backstop overriding the system's ttlMs (a cloud outlives a blast). */
+  ttlMs?: number;
+  /** False = exempt from the live cap (a cloud must not vanish mid-fade). */
+  evictable?: boolean;
 }
 
 export interface ArenaSystem {
@@ -65,7 +69,7 @@ export function registerFxSystem(sys: ArenaSystem): void {
 }
 
 function adopt(sys: ArenaSystem, obj: TransientFx, now: number): void {
-  meta.set(obj, { sys, deadline: now + sys.ttlMs, threw: false });
+  meta.set(obj, { sys, deadline: now + (obj.ttlMs ?? sys.ttlMs), threw: false });
   if (!adoptWarned.has(sys.name)) {
     // First contact is always adoption (registration happens after some
     // spawns in boot order) - only worth one line per system, ever.
@@ -80,9 +84,13 @@ export function arenaTick(dt: number, cam: { x: number; y: number; z: number }):
   const now = performance.now();
   for (const sys of systems) {
     const { arr } = sys;
-    if (sys.cap !== undefined && arr.length > sys.cap) {
-      const excess = arr.length - sys.cap;
-      for (let i = 0; i < excess; i += 1) { arr[i]!.dead = true; }
+    if (sys.cap !== undefined) {
+      let excess = arr.length - sys.cap;
+      for (let i = 0; i < arr.length && excess > 0; i += 1) {
+        if (arr[i]!.evictable === false) { continue; }
+        arr[i]!.dead = true;
+        excess -= 1;
+      }
     }
     const pass = { sys, arr, dt, cam, now, sysT0: performance.now() };
     for (let i = arr.length - 1; i >= 0; i -= 1) {
