@@ -169,6 +169,74 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     expect(r.max).toBeLessThan(20);
   });
 
+});
+
+describe('remote correction regressions', (): void => {
+  beforeEach((): void => { vi.useFakeTimers(); vi.setSystemTime(0); });
+  afterEach((): void => { vi.useRealTimers(); });
+
+  it('large longitudinal seams steer physically instead of exponential-stepping the render', (): void => {
+    const h = new Host();
+    const interp = new RemoteInterp(h);
+    const FRAME = 1000 / 60;
+    vi.setSystemTime(0);
+    interp.onUpdate({ x: 0, y: 4, z: 0 }, { yaw: 0, pitch: 0 }, 40, { x: 20, y: 0, z: 0 }, 0);
+    h.position.set(0, 4, 0);
+    vi.setSystemTime(50);
+    interp.onUpdate({ x: 1, y: 4, z: 0 }, { yaw: 0, pitch: 0 }, 40, { x: 20, y: 0, z: 0 }, 50);
+    // A post-gap render clock can leave the body far behind on the SAME
+    // line of travel. That offset is still a large correction, not a
+    // jitter seam: absorbing 20% of it per frame moves several metres in
+    // one frame, which is exactly the visible teleport this test pins.
+    vi.setSystemTime(200);
+    h.position.set(-31, 4, 0);
+    const before = h.position.clone();
+    h.previousPosition.copy(h.position);
+    interp.step(FRAME / 1000, false);
+    expect(interp.converging).toBe(true);
+    expect(h.position.distanceTo(before)).toBeLessThan(1.25);
+  });
+
+  it('sparse zero-velocity wire never turns correction velocity into predictive lead', (): void => {
+    const h = new Host();
+    h.terrain = { getHeight: (): number => 0, getRenderedHeight: (): number => 0 } as never;
+    const interp = new RemoteInterp(h);
+    const FRAME = 1000 / 60;
+    vi.setSystemTime(0);
+    interp.onUpdate({ x: 0, y: 4, z: 0 }, { yaw: 0, pitch: 0 }, 40, undefined, 0);
+    h.position.set(0, 4, 0);
+    vi.setSystemTime(50);
+    interp.onUpdate({ x: 0, y: 4, z: 0 }, { yaw: 0, pitch: 0 }, 40, undefined, 50);
+    vi.setSystemTime(120);
+    h.previousPosition.copy(h.position);
+    interp.step(FRAME / 1000, false);
+    // A correction/frame artifact can legitimately leave h.velocity huge for
+    // one frame, but that velocity is render truth, not victim wire truth.
+    // Using it as prediction input feeds the spike forward into metres of
+    // invented lead and produces the observed ping-pong snap pairs.
+    h.velocity.set(1000, 0, 0);
+    const before = h.position.clone();
+    h.previousPosition.copy(h.position);
+    interp.step(FRAME / 1000, false);
+    expect(h.position.distanceTo(before)).toBeLessThan(1);
+  });
+
+  it('an empty pre-seed sample cannot poison the server-timeline render clock', (): void => {
+    const FRAME = 1000 / 60;
+    vi.setSystemTime(1_700_000_000_000);
+    const h = new Host();
+    const interp = new RemoteInterp(h);
+    interp.reseat(h.position);
+    h.previousPosition.copy(h.position);
+    interp.step(FRAME / 1000, false); // remote exists before its first wire row
+    vi.setSystemTime(1_700_000_000_000 + FRAME);
+    interp.onUpdate({ x: 0, y: 4, z: 0 }, { yaw: 0, pitch: 0 }, 40, { x: 20, y: 0, z: 0 }, 0);
+    h.position.set(0, 4, 0);
+    h.previousPosition.copy(h.position);
+    interp.step(FRAME / 1000, false);
+    expect(h.position.distanceTo(new THREE.Vector3(0, 4, 0))).toBeLessThan(1);
+  });
+
   it('undeclared big jump snaps in one frame - never a multi-frame slide', (): void => {
     const h = new Host();
     const interp = new RemoteInterp(h);

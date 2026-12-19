@@ -240,16 +240,15 @@ export class SnapshotBuffer {
   /** Sample the render position/rotation for right now. */
   sample(outPos: THREE.Vector3, outRot: { yaw: number; pitch: number },
          fallbackPos: THREE.Vector3, fallbackYaw: number, fallbackPitch: number): void {
-    // renderTime rides the server timeline: re-anchored by each push,
-    // free-runs at wall rate between them. A jittered/late packet raises
-    // elapsed - bounded extrapolation - instead of shifting the window.
-    const now = Date.now();
-    const desired = this.latestT + (now - this.latestArrive) - this.interpDelay;
-    const renderTime = this.chaseRenderTime(now, desired);
     const snaps = this.snapshots;
-
     if (snaps.length === 0) {
       this.atExtCap = false;
+      // No truth means no render clock. Seeding one from wall time here
+      // poisons the first server-timestamped row into a capped 2s
+      // extrapolation before the rewind pin expires.
+      this.lastRenderTime = -Infinity;
+      this.lastSampleWall = 0;
+      this.rewindPinAt = 0;
       // freshSeed survives: an empty buffer means no truth has landed
       // yet - the FIRST real snapshot still counts as the re-seat.
       outPos.copy(fallbackPos);
@@ -257,6 +256,13 @@ export class SnapshotBuffer {
       outRot.pitch = fallbackPitch;
       return;
     }
+    // renderTime rides the server timeline: re-anchored by each push,
+    // free-runs at wall rate between them. A jittered/late packet raises
+    // elapsed - bounded extrapolation - instead of shifting the window.
+    const now = Date.now();
+    const desired = this.latestT + (now - this.latestArrive) - this.interpDelay;
+    const renderTime = this.chaseRenderTime(now, desired);
+
     this.freshSeed = false;
 
     const newest = snaps[snaps.length - 1]!;

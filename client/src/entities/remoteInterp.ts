@@ -93,6 +93,10 @@ export class RemoteInterp {
   /** Last raw server position - velocity estimation must not read the
    *  extrapolated path or it feeds its own error forward. */
   private lastServerPosition = new THREE.Vector3();
+  /** Latest velocity derived only from consecutive wire positions. Sparse
+   *  records may omit VEL; this is still wire truth, unlike h.velocity
+   *  which includes correction motion. */
+  private wirePathVelocity = new THREE.Vector3();
   /** Throttle for the render-drift monitor - a steering episode would
    *  otherwise log every frame. */
   private driftLogAt = 0;
@@ -274,6 +278,9 @@ export class RemoteInterp {
       this.lastServerPosition.set(targetPosition.x, targetPosition.y, targetPosition.z);
       if (serverVelocity) {
         this.simulatedVelocity.set(serverVelocity.x, serverVelocity.y, serverVelocity.z);
+        this.wirePathVelocity.copy(this.simulatedVelocity);
+      } else {
+        this.wirePathVelocity.set(0, 0, 0);
       }
     }
 
@@ -385,6 +392,7 @@ export class RemoteInterp {
     this.lastUpdateTime = Date.now();
     this._simulating = false;
     this.convergeTimer = 0;
+    this.wirePathVelocity.set(0, 0, 0);
     this.prevDrawValid = false; // legit re-seat - not impossible motion
   }
 
@@ -395,6 +403,7 @@ export class RemoteInterp {
     this._simulating = false;
     this.net.clear();
     this.convergeTimer = 0;
+    this.wirePathVelocity.set(0, 0, 0);
     this.targetPosition.copy(pos);
     this.lastServerPosition.copy(pos);
     // Wall clock here poisons the stamp gate: serverMs arrives as
@@ -475,7 +484,14 @@ export class RemoteInterp {
       const { eye } = classCapsule(this.h.armorClass);
       const feetAbove = (w.y - eye) - this.h.terrain.getHeight(w.x, w.z);
       const { serverVelocity: sv } = this.h;
-      const spd = sv.lengthSq() > 1 ? sv.length() : this.h.velocity.length();
+      // Prediction input must be wire truth. h.velocity is render truth
+      // and legitimately spikes during corrections; using it here feeds
+      // that spike forward as metres of invented lead, then the copy back
+      // out creates the ping-pong snap pairs seen in victimcensus. Sparse
+      // records may omit VEL, but consecutive wire positions still carry
+      // the victim's real path rate without that feedback loop.
+      const pv = sv.lengthSq() > 1 ? sv : this.wirePathVelocity;
+      const spd = pv.length();
       // STRICT candidacy - the loose gate rubberbanded: skiers cresting
       // terrain flickered across feetAbove=1 at 20Hz, and terrain-following
       // motion is not ballistic at all, so every snapshot corrected the
@@ -485,7 +501,7 @@ export class RemoteInterp {
       // victim stays a candidate until clearly landed/slowed - the
       // threshold never flickers mid-flight.
       const airborne = this.ballisticLead > 1 ? feetAbove > 0.8 : feetAbove > 2.5;
-      const vertish = Math.abs(sv.y) > 6 || feetAbove > 5;
+      const vertish = Math.abs(pv.y) > 6 || feetAbove > 5;
       const cand = leadCandidacy({ airborne, vertish, spd, viewLagMs: this.net.viewLagMs });
       targetLead = cand.ms;
       if (cand.ms > 0) {this.leadGravity = cand.gravity;}
@@ -503,9 +519,10 @@ export class RemoteInterp {
     // the wire catches up, but it physically cannot reverse. Up-slew is
     // fast - forward correction is invisible.
     this.ballisticLead = leadSlewStep(this.ballisticLead, targetLead, dt);
-    if (this.ballisticLead > 1) {
+    const leadVel = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.wirePathVelocity;
+    if (this.ballisticLead > 1 && leadVel.lengthSq() > 1) {
       const leadSec = this.ballisticLead / 1000;
-      const v = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.h.velocity;
+      const v = leadVel;
       outPos.x += v.x * leadSec;
       outPos.z += v.z * leadSec;
       outPos.y += v.y * leadSec + (this.leadGravity ? 0.5 * GRAVITY * leadSec * leadSec : 0);
@@ -519,12 +536,23 @@ export class RemoteInterp {
     const now = performance.now();
     if (now - this.driftLogAt <= 500) {return;}
     this.driftLogAt = now;
-    violation('render-drift', { id: this.h.playerId, gap: Number(gap.toFixed(2)), perp: Number(perp.toFixed(2)), serverSpeed: Number(svLen.toFixed(1)), delayMs: Math.round(this.net.interpDelay), underruns: this.net.underruns });
+    violation('render-drift', { id: this.h.playerId, gap: Number(gap.toFixed(2)), perp: Number(perp.toFixed(2)), serverSpeed: Number(svLen.toFixed(1)), delayMs: Math.round(this.net.interpDelay), arrIv: Math.round(this.net.arrivalInterval), underruns: this.net.underruns });
   }
 
-  private watchSnap(gap: number): void {
+  private watchSnap(gap: number, pos?: THREE.Vector3, sample?: THREE.Vector3): void {
     if (!monitorOn()) {return;}
-    violation('snap', { id: this.h.playerId, gap: Number(gap.toFixed(2)), speed: Number(this.h.velocity.length().toFixed(1)) });
+    const xyz = (v: THREE.Vector3 | undefined): number[] | undefined => v?.toArray().map((n): number => Number(n.toFixed(1)));
+    const sep = (a: THREE.Vector3 | undefined, b: THREE.Vector3 | undefined): { dy: number; xz: number } | undefined => a === undefined || b === undefined ? undefined : {
+      dy: Number((a.y - b.y).toFixed(1)),
+      xz: Number(Math.hypot(a.x - b.x, a.z - b.z).toFixed(1)),
+    };
+    violation('snap', {
+      id: this.h.playerId, gap: Number(gap.toFixed(2)), speed: Number(this.h.velocity.length().toFixed(1)),
+      wireSpeed: Number(this.h.serverVelocity.length().toFixed(1)), pos: xyz(pos), sample: xyz(sample), wire: xyz(this.lastServerPosition),
+      posSample: sep(pos, sample), sampleWire: sep(sample, this.lastServerPosition),
+      overshootMs: Math.round(this.net.renderOvershootMs), atCap: this.net.atExtCap, leadMs: Math.round(this.ballisticLead),
+      delayMs: Math.round(this.net.interpDelay), arrIv: Math.round(this.net.arrivalInterval), underruns: this.net.underruns,
+    });
   }
 
   /** Reachable-envelope check - monitor-only. The drawn body's per-frame
@@ -555,7 +583,12 @@ export class RemoteInterp {
       speed: Number(speed.toFixed(0)),
       dist: Number(dist.toFixed(2)),
       mode,
+      wireSpeed: Number(this.h.serverVelocity.length().toFixed(1)),
+      overshootMs: Math.round(this.net.renderOvershootMs),
+      atCap: this.net.atExtCap,
+      leadMs: Math.round(this.ballisticLead),
       delayMs: Math.round(this.net.interpDelay),
+      arrIv: Math.round(this.net.arrivalInterval),
       underruns: this.net.underruns,
     });
   }
@@ -584,7 +617,16 @@ export class RemoteInterp {
       gap: Number(gap.toFixed(2)),
       cap: Number(cap.toFixed(1)),
       mode,
+      wireSpeed: Number(this.h.serverVelocity.length().toFixed(1)),
+      overshootMs: Math.round(this.net.renderOvershootMs),
+      atCap: this.net.atExtCap,
+      leadMs: Math.round(this.ballisticLead),
+      pos: p.toArray().map((n): number => Number(n.toFixed(1))),
+      wire: w.toArray().map((n): number => Number(n.toFixed(1))),
+      dy: Number((p.y - w.y).toFixed(1)),
+      xz: Number(Math.hypot(p.x - w.x, p.z - w.z).toFixed(1)),
       delayMs: Math.round(this.net.interpDelay),
+      arrIv: Math.round(this.net.arrivalInterval),
       underruns: this.net.underruns,
     });
   }
@@ -684,7 +726,7 @@ export class RemoteInterp {
     // starved case fall through to the converge seam instead, which now
     // chases latestPos() (the newest received record) regardless of size.
     if (this.lastUpdateTime > 0 && !freshSeed && gap > 40 && !this.net.atExtCap) {
-      this.watchSnap(gap);
+      this.watchSnap(gap, p, sampledPos);
       p.copy(sampledPos);
       this.h.velocity.copy(this.h.serverVelocity);
       this.floorToGround(p);
@@ -702,7 +744,14 @@ export class RemoteInterp {
     // per frame instead: the ghost eases back onto its own timeline, no
     // mode switch, nothing to see.
     if (this.lastUpdateTime > 0 && !freshSeed && gap > stepBudget) {
-      if (perp > stepBudget) {
+      // Longitudinal absorption is only for jitter-sized seams. A large
+      // along-track offset is still a correction: exponential absorption
+      // moves a fraction of the whole gap every frame, so a 30m seam
+      // becomes a multi-metre teleport even when its perpendicular part
+      // is zero. Large offsets take the same physically capped steering
+      // path as lateral seams; small ones absorb below.
+      const largeSeam = Math.max(4, svLen * 0.2);
+      if (perp > stepBudget || gap > largeSeam) {
         this._simulating = true;
         this.convergeTimer = Math.max(this.convergeTimer, this.convergeBudget(gap));
         this.convergeTotal = 0; // fresh seam - new cumulative budget
@@ -797,12 +846,15 @@ export class RemoteInterp {
    *  produce near-zero pos deltas that would stomp it to ~1.4m/s and
    *  leave ghosts trailing the path for seconds. */
   private reseedSimVelocity(spanMs: number, targetPosition: { x: number; y: number; z: number }, wasConverging: boolean): void {
-    if (spanMs <= 0 || wasConverging || this.lastServerPosition.lengthSq() === 0) {return;}
-    this.simulatedVelocity.set(
-      (targetPosition.x - this.lastServerPosition.x) / (spanMs / 1000),
-      (targetPosition.y - this.lastServerPosition.y) / (spanMs / 1000),
-      (targetPosition.z - this.lastServerPosition.z) / (spanMs / 1000)
+    if (spanMs <= 0 || this.lastServerPosition.lengthSq() === 0) {return;}
+    const inv = 1 / (spanMs / 1000);
+    this.wirePathVelocity.set(
+      (targetPosition.x - this.lastServerPosition.x) * inv,
+      (targetPosition.y - this.lastServerPosition.y) * inv,
+      (targetPosition.z - this.lastServerPosition.z) * inv
     );
+    if (wasConverging) {return;}
+    this.simulatedVelocity.copy(this.wirePathVelocity);
   }
 
   /** Steering convergence - the fake-input answer to a drifted remote:
