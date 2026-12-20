@@ -1321,6 +1321,14 @@ function tickVeilDrop(deps: GameLoopDeps, st: LoopState, rawElapsed: number): vo
 
 function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   const { camera, rendererSetup, sceneSetup } = deps;
+  // window.__photoCam = {x,y,z,lx,ly,lz} - dev screenshot hook: an
+  //  arbitrary spectator camera wins over the player rig for the frame,
+  //  so headless probes frame map shots the player never sees. Debug-only.
+  const pc = (window as unknown as { __photoCam?: { x: number; y: number; z: number; lx: number; ly: number; lz: number } }).__photoCam;
+  if (pc) {
+    camera.position.set(pc.x, pc.y, pc.z);
+    camera.lookAt(pc.lx, pc.ly, pc.lz);
+  }
   // One vm-draw path for all three render chains. A stale lit program can
   // survive a lights/shadow-state change (setShadows only flags materials
   // mounted at flip time - an async bake swap or late mount lands after);

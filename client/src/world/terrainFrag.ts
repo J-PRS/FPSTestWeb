@@ -803,9 +803,9 @@ export const terrainFrag = /* glsl */`
       // Palette: dark root greens -> bright olive tips, dry straw regions,
       // warm dirt, grey strata rock. Wide value range is what keeps it
       // from reading as flat soup at distance.
-      vec3 cGrassDeep = vec3(0.22, 0.40, 0.08);
-      vec3 cGrassTip  = vec3(0.52, 0.62, 0.20);
-      vec3 cGrassDry  = vec3(0.45, 0.50, 0.12);
+      vec3 cGrassDeep = vec3(0.19, 0.38, 0.14);
+      vec3 cGrassTip  = vec3(0.42, 0.60, 0.28);
+      vec3 cGrassDry  = vec3(0.44, 0.52, 0.24);
       vec3 cStraw     = vec3(0.62, 0.52, 0.18);
       vec3 cDirtG     = vec3(0.44, 0.36, 0.22);
       vec3 cDirtDark  = vec3(0.32, 0.26, 0.17);

@@ -32,7 +32,7 @@ export interface BallPopulation {
 }
 
 /** Ambient particle kinds a map may dial - mirrors the client's AmbientKind. */
-export const WEATHER_KINDS = ['dust', 'embers', 'ash', 'snow'] as const;
+export const WEATHER_KINDS = ['dust', 'embers', 'ash', 'snow', 'rain'] as const;
 export type WeatherKind = (typeof WEATHER_KINDS)[number];
 /** Per-kind particle intensity: 0 = off, 1 = full, 2 = thick. A kind left
  *  out is off; an absent `weather` block means the engine's default trio. */

@@ -13,7 +13,7 @@ import type { Terrain } from '../world/terrain.js';
 // bias the spawn height - embers seed near the ground, ash falls from
 // above). Particles live in world space, so flying through them gives true
 // relative motion - they read as part of the world, not a screen overlay.
-export type AmbientKind = 'dust' | 'embers' | 'ash' | 'snow';
+export type AmbientKind = 'dust' | 'embers' | 'ash' | 'snow' | 'rain';
 
 interface KindConfig {
   count: number;
@@ -70,6 +70,15 @@ const KINDS: Record<AmbientKind, KindConfig> = {
   // Snow - pale flakes gusting out of a grey sky. Denser + larger than
   // ash with a whole-field wind wave so a blizzard reads as weather:
   // squall lines sweep through, not just lazy individual drift.
+  rain: {
+    // Light summer rain: sparse fast drops on a slight diagonal. Speed
+    //  does the streaking - slow rain reads as falling snow, 16m/s reads
+    //  as rain in peripheral vision without geometry stretched billboards.
+    count: 260, size: 0.09, opacity: 0.32,
+    vel: { x: 1.6, y: -16, z: 0.5 }, velSpread: 2.4,
+    wobble: 0.12, blink: false, spawnY: 'sky',
+    colors: (): THREE.Color => _c.setRGB(0.72, 0.8, 0.95),
+  },
   snow: {
     count: 380, size: 0.22, opacity: 0.55,
     vel: { x: 0.8, y: -1.1, z: 0.45 }, velSpread: 0.5,

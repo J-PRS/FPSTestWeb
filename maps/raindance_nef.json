@@ -709,5 +709,8 @@
     "rayleigh": 1.15,
     "mie": 2.2,
     "turbidity": 1.35
+  },
+  "weather": {
+    "rain": 0.8
   }
 }
