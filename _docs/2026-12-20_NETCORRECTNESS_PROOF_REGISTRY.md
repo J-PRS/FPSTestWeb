@@ -14,7 +14,7 @@ the row gets a postmortem link instead of being quietly deleted.
 | Painted hits pay 100% - a hit the shooter's screen painted can never strand unpaid | `shot.exactUnresolvedTerminal` census counter; client `hitvis unpaid` row; paint-evidence chain census (`exactPaintRx/Stored/Sweep`) | server health keys, client diag dump | zero new terminals across 5,077 paint events post-fixes (2 terminals predate the input-redundancy deploy, both victim-rewind class on netbot victims) |
 | The victim rewind truth matches what the shooter saw | `shot.backN/backSumMs` rewind-depth census; `rgAvg/rgMax` rendergap in victim probes | server health, client diag | shallow, unmonitored before this date |
 | Shot fire epochs are causally correct, never arrival-skewed | `shot.bowChargeDrawMs/Zero/EdgeFallback` census - causal vs fallback path split | server health | 61/61 bow looses on the causal path, zero fallbacks |
-| Victim rewind depth matches actual victim staleness, never flat-fallback | `shot.blastNoRep/blastBackN` ratio (rep coverage), `shot.viewLagN/Missing` paint-evidence split | server health | channel convicted structurally absent in netbots 2026-12-20 (100% no-rep); harness fix b55559ff7 reports honest staleness - ratio should collapse within hours |
+| Victim rewind depth matches actual victim staleness, never flat-fallback | `shot.blastNoRep/blastBackN` ratio (rep coverage), `shot.viewLagN/Missing` paint-evidence split | server health | VERIFIED 2026-12-20: zero fallbacks in 397 forward validations post-fix b55559ff7; ~100ms depths are honest WAN-netbot measurement (ping/2+tick floor), discriminated from the old flat fallback by blastNoRep=0 |
 
 ## The input lane
 
