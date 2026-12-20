@@ -81,6 +81,10 @@ export class ShotOrderGates {
       if (!held) {return;}
       st.pending.delete(st.next);
       st.next += 1;
+      // Recovery success: this shot adjudicated only because the gate
+      // held it through the disorder - the census separates these from
+      // first-try arrivals (audit gap 2026-12-20).
+      this.host.hb('shot.orderRecovered');
       this.host.processNow(playerId, held.msg);
     }
   }

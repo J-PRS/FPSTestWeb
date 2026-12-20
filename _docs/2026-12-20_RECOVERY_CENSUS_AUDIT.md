@@ -44,9 +44,10 @@ gaps.
 
 ## Remaining gaps (priority order)
 
-1. **Shot ledger recovery events server-side** - how often a shot arrives via
-   resend rather than first try; would have made the pre-fix order-timeout
-   class visible without a client dump.
+1. ~~Shot ledger recovery events server-side~~ CLOSED 2026-12-20:
+   `shot.orderHeld` counts holdbacks at queue time, `shot.orderRecovered`
+   now counts shots adjudicated only because the gate held them through
+   disorder. `drop.dup` covers resend-as-duplicate arrivals.
 2. **`phantom` splash events** - CORRECTED 2026-12-20 evening: not a
    measurement artifact. Self-hits never enter the confirm path at all
    (NetworkManager only confirms remote victims), so phantom events are
