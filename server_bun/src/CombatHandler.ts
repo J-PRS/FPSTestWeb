@@ -6,8 +6,10 @@ import { MELEE_FLAVORS, isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 import { logger } from './logger.ts';
 import { LagWindow } from './lagWindow.ts';
 import { ShotOrderGates, type ShotMsg } from './shotOrder.ts';
+import { ShotJournal } from './shotJournal.ts';
+import { BowDrawLedger } from './bowDraw.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
+import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN, type WaterDome } from '../../shared/deployItems.ts';
 import { MELEE_REVEAL_S } from '../../shared/status.ts';
@@ -285,7 +287,7 @@ export class CombatHandler {
    *  so comparing arrival times compresses honest draws by the lane skew.
    *  Consumed by the loose; cleared on death/swap so a banked draw never
    *  survives into a later tap. */
-  private draws = new Map<string, { wt: number; start: number }>();
+  private bowDraws = new BowDrawLedger({ uplinkBiasOf: (pid): number => this.deps.uplinkBiasOf?.(pid) ?? 0, setBowDrawing: (pid, dr): void => this.deps.setBowDrawing?.(pid, dr), hb: (k): void => this.hb(k) });
   /** Beam intents (LG/Repair) get their own window - they already pay in
    *  the beam branch and never own a shell, so they must not also
    *  consume the projectile-spawn flood/cadence budget below. */
@@ -296,7 +298,7 @@ export class CombatHandler {
   /** Post-reclaim intent replays: shotId → wall time the pull spawned.
    *  A resend inside the window is a no-op (the first verdict already
    *  flew); outside it the intent is simply new. */
-  private seenShots = new Map<string, Map<string, number>>();
+  private shotJournal = new ShotJournal();
   /** Per-player+weapon causal shot streams. Volatile delivery may reorder
    *  claims; a future claim waits briefly for its predecessor so pool ammo
    *  debits happen in trigger order instead of manufacturing dry rejects. */
@@ -306,7 +308,6 @@ export class CombatHandler {
     shotDup: (pid, shotId, now): boolean => this.shotDup(pid, shotId, now),
     processNow: (pid, m): void => this.handleShotFiredNow(pid, m),
   });
-  private static readonly SHOT_DEDUPE_MS = 10_000; // resync replays ride the whole journal - >5s hidden gaps are normal
   /** Future-stamp tolerance in bloomTick - clock-error scale, not transit
    *  scale: beyond this the stamp is garbage, not fast. */
   private static readonly BLOOM_STAMP_SLACK_MS = 250;
@@ -456,11 +457,7 @@ export class CombatHandler {
     // Record rejected shots too - a journal replay of a REFUSED pull
     // must no-op, not re-arrive, heat the cadence window, and reject the
     // next legal pump (the shotgun cascade: rejected→resent→rejected).
-    if (kind === 'Shot' && shotId) {
-      let seen = this.seenShots.get(playerId);
-      if (!seen) {seen = new Map(); this.seenShots.set(playerId, seen);}
-      if (!seen.has(shotId)) {seen.set(shotId, wallNow());}
-    }
+    if (kind === 'Shot' && shotId) {this.shotJournal.noteRejected(playerId, shotId, wallNow());}
     this.hb(`rej.${kind}`);
     // The verdict is expected traffic - a spray of out-of-reach claims
     // from one player is one signal, not N log lines (16-bot soak:
@@ -587,10 +584,11 @@ w.n += 1;
     this.simmedFireTimes.delete(playerId);
     this.deleteKeys(this.fireWindows, (key): boolean => key.startsWith(`${playerId}:`));
     this.orderGates.dropPlayer(playerId);
+    this.shotJournal.dropPlayer(playerId);
     this.lastHeal.delete(playerId);
     this.deleteKeys(this.lastEnvCredit, (key): boolean => key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`));
     this.chargeBank.delete(playerId);
-    this.draws.delete(playerId);
+    this.bowDraws.dropPlayer(playerId);
     this.deleteKeys(this.healTicks, (key): boolean => key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`));
     this.healLatch.delete(playerId);
     this.repairLatch.delete(playerId);
@@ -610,20 +608,14 @@ w.n += 1;
    *  ignored rather than rejected, since the loose validates again. */
   handleBowDraw(playerId: string, msg: { weaponType?: number; fireAt?: number }): void {
     const player = this.playerManager.getPlayer(playerId);
-    if (!player || player.isDead || msg.weaponType === undefined) {return;}
-    if (getWeaponStats(msg.weaponType)?.chargeDraw === undefined) {return;}
-    if (player.weapon !== msg.weaponType) {return;} // draws only bank for the held weapon - the held-edge clears on swap
-    const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
-    const stamped = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt) ? msg.fireAt + bias : undefined;
-    this.draws.set(playerId, { wt: msg.weaponType, start: stamped ?? simNow() });
-    this.deps.setBowDrawing?.(playerId, true); // ground-speed tax - cleared on the loose
+    if (!player) {return;}
+    this.bowDraws.begin(playerId, player.weapon, player.isDead, msg);
   }
 
   /** Weapon swap (held edge) or any lifecycle teardown: drop the draw so
    *  a banked full charge never survives into a later tap-loose. */
   clearDraw(playerId: string): void {
-    this.draws.delete(playerId);
-    this.deps.setBowDrawing?.(playerId, false);
+    this.bowDraws.clear(playerId);
   }
 
   /** The loose's charge fraction in [0,1]. New clients carry the causal
@@ -631,23 +623,7 @@ w.n += 1;
    *  different network lanes; older clients fall back to the stamped draw
    *  edge, then to the honest tap floor. Consumes the draw. */
   private consumeCharge(playerId: string, weaponType: number | undefined, drawMs?: number): number {
-    const st = weaponType === undefined ? undefined : getWeaponStats(weaponType);
-    const cd = st?.chargeDraw;
-    if (cd === undefined) {return 1;}
-    const d = this.draws.get(playerId);
-    this.draws.delete(playerId);
-    this.deps.setBowDrawing?.(playerId, false); // the loose frees the feet
-    if (drawMs !== undefined && Number.isFinite(drawMs)) {
-      this.hb('shot.bowChargeDrawMs');
-      return chargeFrac(cd, Math.max(0, Math.min(5000, drawMs)) / 1000);
-    }
-    // Fallback census: a bow loose WITHOUT the causal drawMs either rides
-    // the cross-lane edge stamp (disorder-prone) or nothing at all - frac 0,
-    // a minimum-speed arrow the shooter never predicted. Either path is a
-    // divergence suspect, so the census has to separate them.
-    if (d === undefined || d.wt !== weaponType) {this.hb('shot.bowChargeZero'); return 0;}
-    this.hb('shot.bowChargeEdgeFallback');
-    return chargeFrac(cd, (simNow() - d.start) / 1000);
+    return this.bowDraws.consume(playerId, weaponType, drawMs);
   }
 
   handleShotFired(playerId: string, msg: ShotMsg): void {
@@ -901,9 +877,7 @@ w.n += 1;
   /** shotId replay gate: true when this nonce already spawned inside
    *  the dedupe window (reclaim resend = no-op, not a second shell). */
   private shotDup(playerId: string, shotId: string | undefined, now: number): boolean {
-    if (!shotId) {return false;}
-    const seenAt = this.seenShots.get(playerId)?.get(shotId);
-    return seenAt !== undefined && now - seenAt < CombatHandler.SHOT_DEDUPE_MS;
+    return this.shotJournal.dup(playerId, shotId, now);
   }
 
   /** Melee intent: the blast anchors at the shooter origin itself, so a
@@ -1497,12 +1471,7 @@ win.violations += 1;
   /** shotId → spawn bookkeeping: dedupe record, stale-entry trim,
    *  64-entry cap. */
   private noteShot(playerId: string, shotId: string | undefined, now: number): void {
-    if (!shotId) {return;}
-    let seen = this.seenShots.get(playerId);
-    if (!seen) {seen = new Map(); this.seenShots.set(playerId, seen);}
-    for (const [k, t] of seen) {if (now - t >= CombatHandler.SHOT_DEDUPE_MS) {seen.delete(k);}}
-    seen.set(shotId, now);
-    if (seen.size > 64) {seen.delete(seen.keys().next().value!);}
+    this.shotJournal.note(playerId, shotId, now);
   }
 
   /** The cosmetic relay tail: one 50ms throttle per player shared by
