@@ -537,6 +537,12 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
   // server disagrees. The hold covers the whole pending window, not just
   // the swap body's execution - the seat lands before the swap starts.
   if (!isTerrainSwapPending()) {player.update(dt);}
+  // photoCam must win the WHOLE frame, not just the render call: the rig
+  //  write inside player.update otherwise re-seats the camera on the body
+  //  every tick, so terrain streaming/sky-follow read the corpse while the
+  //  draw reads the aerial - frames showed a terrain donut around the body.
+  const pcTick = (window as unknown as { __photoCam?: { x: number; y: number; z: number } }).__photoCam;
+  if (pcTick) {deps.camera.position.set(pcTick.x, pcTick.y, pcTick.z);}
   if (isPosPrimed()) {
     const jump = player.pos.distanceTo(_posPrev);
     if (jump > JUMP_FRAME_M && performance.now() - _posJumpLastAt > 1000) {
