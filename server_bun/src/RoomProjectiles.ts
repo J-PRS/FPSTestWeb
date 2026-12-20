@@ -1044,6 +1044,14 @@ export class RoomProjectiles {
     if (ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot)) {
       this.exactBump(namedShot, 'shot.exactTopUp');
       this.exactResolved(shooterId, victimId, namedShot);
+    } else if (this.corpseSplashPaid(shooterId, victimId, namedShot, wallNow(), 4000)) {
+      // Splash-covered shortfall: the blast already paid this pull and only
+      // the direct-upgrade diff stranded (victim died of the splash, or the
+      // chord gate refused the marginal tier bump). Zero-payment evidence is
+      // the WYSIWYG conviction class; a partial shortfall is a degradation
+      // of magnitude, not a painted hit that never landed - mixing them
+      // dilutes the proof signal with moots.
+      this.exactBump(namedShot, 'shot.exactSplashCovered');
     } else {
       this.exactBump(namedShot, 'shot.exactUnresolved');
       this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
@@ -1064,13 +1072,13 @@ export class RoomProjectiles {
   /** A splash payment for this same pull is not unpaid evidence: the
    *  top-up ledger owns its upgrade. Paying full corpse direct too would
    *  count splash once and direct once for one painted contact. */
-  private corpseSplashPaid(shooterId: string, victimId: string, namedShot: string | undefined, nowW: number): boolean {
+  private corpseSplashPaid(shooterId: string, victimId: string, namedShot: string | undefined, nowW: number, windowMs = 1000): boolean {
     const combat = this.room.messages?.combat as { exactSplashPaidAt?: (shooter: string, victim: string, shot: string) => number | undefined; payLedger?: { shooterId: string; victimId: string; shot?: string; at: number }[] } | undefined;
     if (namedShot !== undefined && combat?.exactSplashPaidAt?.(shooterId, victimId, namedShot) !== undefined) {return true;}
     return combat?.payLedger?.some((e): boolean =>
       e.shooterId === shooterId && e.victimId === victimId
       && (namedShot === undefined || e.shot === namedShot)
-      && nowW - e.at <= 1000) === true;
+      && nowW - e.at <= windowMs) === true;
   }
 
   private corpseSplashRescue(c: GraveyardCorpse, victimId: string, pt: Vec3, namedShot: string | undefined): boolean {
