@@ -13,8 +13,8 @@ import { CLASS_STATS,HEAVY_ONLY_WEAPONS, classCapsule } from '../../shared/botCl
 import { BOT_LOADOUTS, botClassForLoadout, pickBotWeapon, type BotLoadout } from '../../shared/botLoadouts.ts';
 import { aimSkillFor } from '../../shared/botSkill.ts';
 import { WEAPONS } from '../../shared/weaponRows.ts';
-import { WEAPON_FIRE_INTERVAL_S } from '../../shared/weapons.ts';
-import type { WeaponType } from '../../shared/weaponTable.ts';
+import { WEAPON_FIRE_INTERVAL_S, bloomRadius, bloomGrow, jitter01, coneDir } from '../../shared/weapons.ts';
+import { idSeed, type WeaponType } from '../../shared/weaponTable.ts';
 import type { ClientMessage, Vec3 } from '../../shared/protocol.ts';
 import { assignRole, roleObjective, WIRE_ROLES, type BotRole, type FlagSituation } from '../../shared/flagGoals.ts';
 import type { NetClient, RemoteEntry } from './netClient.ts';
@@ -441,12 +441,24 @@ export class NetBot {
     // evidence can mean anything. Burst fans stay unmodeled for now.
     if ((w.burst ?? 1) === 1) {
       const inh = w.inherit ?? 0.5;
+      // Same cone the server draws: seeded by player id ^ pull counter,
+      // radius from the lazy-decay/grow recurrence both sides mirror.
+      const fireS = (nc.serverNowMs() ?? Date.now()) / 1000;
+      const bs = bloomRadius(this.bloom, this.bloomAt, weaponType, fireS);
+      let jd = { x: dir.x / dl, y: dir.y / dl, z: dir.z / dl };
+      if (bs.radius > 0) {
+        const [u1, u2] = jitter01(idSeed(nc.id) ^ this.bloomSeq);
+        jd = coneDir(jd, u1 * Math.PI * 2, Math.sqrt(u2) * bs.radius);
+      }
+      this.bloomSeq += 1;
+      this.bloom = bloomGrow(bs.bloom, weaponType);
+      this.bloomAt = Math.max(this.bloomAt, fireS);
       this.shells.push({
         pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
         vel: {
-          x: (dir.x / dl) * w.speed + nc.self.vel.x * inh,
-          y: (dir.y / dl) * w.speed + nc.self.vel.y * inh,
-          z: (dir.z / dl) * w.speed + nc.self.vel.z * inh,
+          x: jd.x * w.speed + nc.self.vel.x * inh,
+          y: jd.y * w.speed + nc.self.vel.y * inh,
+          z: jd.z * w.speed + nc.self.vel.z * inh,
         },
         age: 0, shotId, weaponType, painted: new Set(),
       });
@@ -456,6 +468,13 @@ export class NetBot {
 
   private readonly shells: BotShell[] = [];
   private readonly paintClaims: BotPaintClaim[] = [];
+  // Browser-parity bloom prediction: the server owns the cone but seeds it
+  // deterministically per pull, so an honest witness must jitter its
+  // predicted shell the same way - a center-ray paint manufactures
+  // exact-unresolved convictions the game itself never produces.
+  private bloom = 0;
+  private bloomAt = 0;
+  private bloomSeq = 0;
   private inSeq = 0;
   private sim: MoveSim | null = null;
   private wantMove = { yaw: 0, forward: 0, right: 0, jet: false, jump: false };
