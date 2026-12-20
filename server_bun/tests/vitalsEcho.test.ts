@@ -21,5 +21,7 @@ test('continuous vitals echo carries explicit liveness and causal tick', () => {
   };
   tickVitalsEcho(room as never, 'p', p as never, 1000);
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ type: 'yourHealth', dead: false, inWorld: false, serverMs: 20 * SERVER_TICK_MS });
+  // serverMs is the OUTGOING frame epoch (tickSeq+1): the echo rides the tick
+  // currently being built, not the last completed one (tickHelpers outgoingTickMs).
+  expect(sent[0]).toMatchObject({ type: 'yourHealth', dead: false, inWorld: false, serverMs: 21 * SERVER_TICK_MS });
 });
