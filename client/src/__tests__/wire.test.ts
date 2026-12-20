@@ -435,6 +435,9 @@ describe('v4 delta-masked records', (): void => {
     const p = baseTickP();
     // First encode is always full (fresh slot).
     const full = encodeTickPlayerV4(7, p, enc, last, false);
+    // WIRE FORMAT GUARD: if this length assertion ever breaks, the record
+    //  layout changed - PROTOCOL_VERSION must bump in the SAME commit or
+    //  stale clients misalign every record instead of force-reloading.
     expect(full.length).toBe(32); // +1B armor (2026-12-16), +1B moveKeys (2026-12-20)
     const d1 = decodeTickFrame(encodeTickFrame(0, 1, 0, [full], WIRE_TICK_V4), r.pool)!;
     expect(d1.updates[0]!.velocity.x).toBeCloseTo(10);
