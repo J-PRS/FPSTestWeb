@@ -302,6 +302,11 @@ export class MoveJudge {
     // also the NORMAL convergence path now (way-1: honest frozen offsets
     // heal here instead of snapping), so the line is rate-limited per
     // shadow - a flood would hide the refusals it exists to contrast.
+    const h = this.host.health();
+    if (h) {
+      h.set('judge.reseat', (h.get('judge.reseat') ?? 0) + 1);
+      if (adoptDist > (h.get('judge.reseatMaxM') ?? 0)) {h.set('judge.reseatMaxM', Math.round(adoptDist * 10) / 10);}
+    }
     if (wallNow() - (sh.adoptLogAt ?? 0) > 5000) {
       sh.adoptLogAt = wallNow();
       logger.warn('reseat adopted', { dist: adoptDist.toFixed(1), repJump: repJump.toFixed(1) });
