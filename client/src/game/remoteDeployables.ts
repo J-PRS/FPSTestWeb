@@ -33,6 +33,7 @@ import { inv } from '../../../shared/invariants.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import {DEPLOY_HP, type DeployKind} from '../../../shared/deployables.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
+import { industrialMat } from '../structures/industrialTex.js';
 import { segSolidHit } from '../../../shared/solidWorld.js';
 import { Projectile } from '../projectiles/Projectile.js';
 import { MORTAR_CONFIG } from '../projectiles/mortarConfig.js';
@@ -341,8 +342,8 @@ export class RemoteDeployables {
   else if (team === 'bravo') {teamColor = 0xFF_88_55;}
     const group = new THREE.Group();
     const glowMat = new THREE.MeshBasicMaterial({ color: teamColor });
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x39_42_4E });
-    const hullMat = new THREE.MeshLambertMaterial({ color: 0x55_60_6E });
+    const darkMat = industrialMat(0x39_42_4E, 1.4);
+    const hullMat = industrialMat(0x55_60_6E, 1.8);
     // Mounting plinth - a low deck plate with team-lit trim that stays
     // intact when the asset dies, so the site reads as a socket even
     // while its hulk is dark. Sits below the slumped wreck.
@@ -652,6 +653,11 @@ export class RemoteDeployables {
     const item = this.remote.get(id);
     if (!item) {return;}
     this.remote.delete(id);
+    // dead=true is the healthbar system's only removal signal for
+    // vitals bars (showDamage/showRepair key off the item object) -
+    // without it a destroyed enemy deployable's bar hung in the air
+    // until its 5s life expired.
+    item.dead = true;
     // Named-cause deaths burst into hull shards (bombard read) BEFORE the
     // body vanishes - 'destroyed' (damage/detonation) and 'recycled' (cap
     // swap) both qualify; silent removals - ttl, owner cleanup, round
