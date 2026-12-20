@@ -506,7 +506,7 @@ function fetchHullTris(ctx: NetCtx, terrain: string | undefined): void {
       const tris = new TriSolid(new Float32Array(buf));
       setTriSolidLayer(tris);
       ctx.deps.lazyPlayer().movement.setTriSolid(tris);
-      import('../world/mapStructures.js').then((ms): void => { ms.buildTriGizmos(tris.data, ctx.deps.lazyScene()); }).catch((): void => { /* debug viz is optional */ });
+      import('../../world/mapStructures.js').then((ms): void => { ms.buildTriGizmos(tris.data, ctx.deps.lazyScene()); }).catch((): void => { /* debug viz is optional */ });
     })
     .catch((): void => { /* no bake - boxes or nothing */ });
 }
