@@ -436,8 +436,19 @@ export class RoomFlags {
     f.pos.x += (best.x - f.pos.x) / d * stepLen;
     f.pos.z += (best.z - f.pos.z) / d * stepLen;
     const {field} = this.room;
-    if (field) {f.pos.y = Math.max(hmHeight(field, f.pos.x, f.pos.z), hmChord(field, f.pos.x, f.pos.z)) + FLAG_REST_LIFT;}
+    if (field) {f.pos.y = this.restY(f.pos.x, f.pos.y + 2, f.pos.z);}
     this.dirty = true;
+  }
+
+  /** Rest height under a loose flag: the higher of the terrain surface
+   *  and any interior surface at or below the flag - the disc, roof or
+   *  floor it is actually falling onto, never the grass under a building. */
+  private restY(x: number, y: number, z: number): number {
+    const {field} = this.room;
+    let gy = field ? Math.max(hmHeight(field, x, z), hmChord(field, x, z)) : y;
+    const triTop = this.room.moveSim?.triData?.topAt(x, z, y + 0.1);
+    if (triTop !== undefined && triTop !== null && triTop > gy) {gy = triTop;}
+    return gy + FLAG_REST_LIFT;
   }
 
   /** Loose-flag physics: ballistic arc + terrain restitution, then a skid
@@ -454,7 +465,7 @@ export class RoomFlags {
     // Drawn-surface floor (same law as nuggets/bots): the chord dips
     // below the field on convex ground and bridges it on concave - a
     // flag resting on the smooth field floats or sinks on your screen.
-    const gy = field ? Math.max(hmHeight(field, f.pos.x, f.pos.z), hmChord(field, f.pos.x, f.pos.z)) + FLAG_REST_LIFT : f.pos.y;
+    const gy = this.restY(f.pos.x, f.pos.y + Math.max(0, -f.vel.y * dt) + 0.1, f.pos.z);
     if (f.pos.y <= gy) {
       f.pos.y = gy;
       if (f.vel.y < -2) {
@@ -479,7 +490,7 @@ export class RoomFlags {
         hmSettleWalkable(field, f.pos, FLAG_REST_LIFT);
         // Settled spot is a seed like spawn/teleport - resting under the
         // drawn surface names it instead of a floating/buried flag.
-        const dg = Math.max(hmHeight(field, f.pos.x, f.pos.z), hmChord(field, f.pos.x, f.pos.z));
+        const dg = this.restY(f.pos.x, f.pos.y, f.pos.z) - FLAG_REST_LIFT;
         inv('flag-above-ground', !Number.isFinite(dg) || f.pos.y >= dg - 0.5, { team: f.team, y: Number(f.pos.y.toFixed(1)), ground: Number(dg.toFixed(1)) });
       }
     }
