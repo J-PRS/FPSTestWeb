@@ -473,11 +473,29 @@
       "team": "alpha"
     },
     {
+      "kind": "turret",
+      "pos": {
+        "x": -37.96,
+        "y": 182.82,
+        "z": -190.63
+      },
+      "team": "alpha"
+    },
+    {
       "kind": "sensor",
       "pos": {
         "x": 173.37,
         "y": 212.72,
         "z": 304.06
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "turret",
+      "pos": {
+        "x": 111.04,
+        "y": 182.9,
+        "z": 444.65
       },
       "team": "bravo"
     }

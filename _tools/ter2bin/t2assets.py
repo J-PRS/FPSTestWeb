@@ -34,8 +34,10 @@ HEIGHT_SCALE_M = 125.0
 KINDS = {
     "TurretBaseLarge": "baseturret",
     "SensorLargePulse": "sensor",
+    "SensorMediumPulse": "sensor",
     "GeneratorLarge": "generator",
     "StationInventory": "invstation",
+    "SentryTurret": "turret",
 }
 SKIP = {"StationVehiclePad", "FLAG", "RepairPack", "StationVehiclePadInvStation"}
 
