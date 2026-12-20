@@ -227,6 +227,31 @@ describe('remoteInterp traction - replicated input keys power the gap', (): void
     expect(hz).toBeGreaterThan(cap);
   });
 
+  it('airborne keys redirect the arc without pumping speed past the cap', (): void => {
+    const host = groundedHost(0);
+    host.position.set(0, 50, 0); // high above the flat field - airborne
+    const ri = new RemoteInterp(host);
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1; // wish +z
+    vel(ri).set(8, 0, 0); // cruising +x
+    for (let i = 0; i < 30; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const v = vel(ri);
+    // Half a second of steering: measurable bend toward +z, and the
+    //  horizontal magnitude must not exceed the passive cap machinery.
+    expect(v.z).toBeGreaterThan(0.5);
+    expect(Math.hypot(v.x, v.z)).toBeLessThanOrEqual(Math.max(8, MOVEMENT_CONFIG.maxPassiveAirvel) + 0.01);
+  });
+
+  it('a held jump key launches the grounded ghost - auto-hop mirror', (): void => {
+    const ri = new RemoteInterp(groundedHost(0));
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveJump = true;
+    (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60);
+    // After the first clamped step the ghost must be rising at jump speed
+    //  minus one gravity step, not glued at zero.
+    expect(vel(ri).y).toBeGreaterThan(MOVEMENT_CONFIG.jumpSpeed * 0.5);
+  });
+
   it('released keys converge the runner to a stop', (): void => {
     const ri = new RemoteInterp(groundedHost(0));
     (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();

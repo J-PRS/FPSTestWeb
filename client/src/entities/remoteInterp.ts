@@ -45,6 +45,7 @@ export interface InterpHost {
   wireMoveF?: number;
   wireMoveR?: number;
   wireMoveSprint?: boolean;
+  wireMoveJump?: boolean;
   /** Server-declared stale feed (playerStale) - the victim's client
    *  stopped reporting, so wire truth is frozen and every further meter
    *  of dead reckoning is fiction the hit server will NOT validate:
@@ -1039,6 +1040,8 @@ export class RemoteInterp {
       }
     }
 
+    this.airControlXZ(p, dt);
+
     // Uncertainty brake: past ~0.6s of wire silence a cruising ghost is
     // fiction, not a guess - the victim likely turned or stopped and the
     // sim has no way to know (ghost ledgers showed ~19m runouts at ~1s,
@@ -1084,21 +1087,53 @@ export class RemoteInterp {
       const groundY = this.groundY(p.x, p.z);
       const {eye} = classCapsule(this.h.armorClass);
       if (p.y < groundY + eye) { // keep EYE at eye height above feet
-        p.y = groundY + eye;
-        this.simulatedVelocity.y = 0;
-        // Ski is frictionless past walk speed - a remote holding ski
-        // keeps the slide. Walkers get the shared sim's traction converge
-        // on the flat-plane assumption (no surface normal here): velocity
-        // seeks the replicated wish velocity at the same bounded accel, so
-        // a held key POWERS the body through the gap and a released key
-        // stops it - the flat 0.9 bleed this replaces was also framerate-
-        // dependent and parked every runner within a few hundred ms of
-        // wire silence. Jump keys ride the same byte but stay unconsumed:
-        // a mid-gap launch needs the edge, not the hold (upgrade when the
-        // jump-edge artifact shows in evidence).
-        this.groundTractionXZ(dt);
+        if (this.h.wireMoveJump === true && this.h.staleHidden !== true) {
+          // Auto-hop mirror: the sim's jump key is hold-to-jump, so a held
+          //  key launches off every contact - a wired jump hold mid-gap
+          //  must hop the ghost too, or ski-hoppers visibly glue to the
+          //  dirt through every loss burst. Flat-plane impulse: the slope
+          //  orientation kick needs the surface normal the DR lacks.
+          this.simulatedVelocity.y = MOVEMENT_CONFIG.jumpSpeed;
+        } else {
+          p.y = groundY + eye;
+          this.simulatedVelocity.y = 0;
+          // Ski is frictionless past walk speed - a remote holding ski
+          // keeps the slide. Walkers get the shared sim's traction converge
+          // on the flat-plane assumption (no surface normal here): velocity
+          // seeks the replicated wish velocity at the same bounded accel, so
+          // a held key POWERS the body through the gap and a released key
+          // stops it - the flat 0.9 bleed this replaces was also framerate-
+          // dependent and parked every runner within a few hundred ms of
+          // wire silence.
+          this.groundTractionXZ(dt);
+        }
       }
     }
+  }
+
+  /** Air control mirror: airborne, the replicated keys redirect horizontal
+   *  velocity at the shared sim's per-step rate (0.2 at 60Hz) without
+   *  pumping magnitude past the passive cap - steering, not thrust. A
+   *  jetting body mid-gap visibly curves toward where the pilot is
+   *  actually steering instead of ballisticating straight. */
+  private airControlXZ(p: THREE.Vector3, dt: number): void {
+    if (!this.h.terrain) {return;}
+    const { eye } = classCapsule(this.h.armorClass);
+    if (p.y <= this.groundY(p.x, p.z) + eye + 0.05) {return;}
+    const wish = this.wishDirXZ();
+    if (wish.len <= 0) {return;}
+    const shift = MOVEMENT_CONFIG.airControl * dt * 60 / wish.len;
+    const startY = this.simulatedVelocity.y;
+    this.simulatedVelocity.y = 0;
+    const startMag = Math.max(Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z), MOVEMENT_CONFIG.maxPassiveAirvel);
+    this.simulatedVelocity.x += wish.x * shift;
+    this.simulatedVelocity.z += wish.z * shift;
+    const mag = Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z);
+    if (mag > startMag && mag > 0) {
+      this.simulatedVelocity.x *= startMag / mag;
+      this.simulatedVelocity.z *= startMag / mag;
+    }
+    this.simulatedVelocity.y = startY;
   }
 
   /** The replicated keys rotated into world space by the wire yaw -
