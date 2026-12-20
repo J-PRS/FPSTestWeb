@@ -455,14 +455,17 @@ export function decodeWireJson(u8: Uint8Array): string | null {
 
 // ---- S→C tickUpdate ----
 
-// Position quantization for tick records: i32 × 0.04m at 4cm steps - 
+// Position quantization for tick records: i32 x POS_Q m steps - 
 // sub-pixel on screen and self is never in the record set, so nothing
 // reconciles against it. i16×0.04 saturated at ±1310m: skiers past that
 // edge CLAMPED on the wire and read as parked at 1310.7 while the sim
 // kept moving (the dunes z-freeze desync). i32 keeps the same precision
 // with ±85Mm of range the world can't outgrow - the clamp below is now
 // dead-capacity safety, not a reachable bound.
-const POS_Q = 0.04;
+// 1mm grid - the int32 wire cost is identical at any quantum, and a 4cm
+// grid vibrates straight-line motion at 20Hz: lateral noise folds into
+// every interp segment regardless of network quality (2026-12-20).
+const POS_Q = 0.001;
 const packPos = (d: DataView, o: number, x: number, y: number, z: number): number => {
   let off = o;
   d.setInt32(off, Math.max(-2_147_483_648, Math.min(2_147_483_647, Math.round(x / POS_Q))), true); off += 4;

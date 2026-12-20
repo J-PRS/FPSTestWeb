@@ -16,7 +16,7 @@ import type { DeployKind } from './deployables.js';
 import type { TeamId } from './teams.ts';
 import type { AtmosphereSpec, SpawnPoint, StructureSpec, WaterSpec, WeatherSpec } from './mapSpec.ts';
 import type { ResultToken } from './resultToken.ts';
-export const PROTOCOL_VERSION = 17; // +v4 MOVEKEYS input-replication group - stale clients misalign every record carrying the byte
+export const PROTOCOL_VERSION = 18; // POS_Q 4cm -> 1mm - mismatched quantization misreads every position by centimeters
 
 export interface Vec3 {
   x: number;
