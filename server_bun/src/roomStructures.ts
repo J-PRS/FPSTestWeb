@@ -7,6 +7,7 @@ import type { FlagPlacer } from './roomFlagPlacer.ts';
 import type { BallSim } from './BallSim.ts';
 import type { ServerMessage } from './types.ts';
 import { existsSync, readFileSync } from 'node:fs';
+import { TriSolid } from '../../shared/triSolid.ts';
 
 /** World-space AABBs baked per interior (tools/hullbox) - T2 maps ship
  *  interiors not structures, so without these the hulls were ghosts:
@@ -18,7 +19,29 @@ const HULLBOX_CACHE = new Map<string, StructureSpec[] | null>();
  *  reaches a running server otherwise, and /admin/reload is the dev
  *  iteration loop for exactly that. */
 export function dropHullBoxCache(): void { HULLBOX_CACHE.clear(); }
+
+const HULLTRI_CACHE = new Map<string, TriSolid | null>();
+/** Interior triangle layer for a t2 port, or null when no bake exists.
+ *  Cached per map - the bytes are immutable world geometry. */
+export function loadHullTris(mapSrc: string): TriSolid | null {
+  if (!HULLTRI_CACHE.has(mapSrc)) {
+    let tri: TriSolid | null = null;
+    try {
+      const p = `${import.meta.dir}/../../maps/t2/${mapSrc}/hulltris.bin`;
+      if (existsSync(p)) {
+        const buf = readFileSync(p);
+        tri = new TriSolid(new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)));
+      }
+    } catch { tri = null; }
+    HULLTRI_CACHE.set(mapSrc, tri);
+  }
+  return HULLTRI_CACHE.get(mapSrc) ?? null;
+}
+export function dropHullTriCache(): void { HULLTRI_CACHE.clear(); }
 function hullBoxes(mapSrc: string): StructureSpec[] {
+  // Triangle bake present -> boxes retire wholesale. They were the
+  //  approximation; keeping both double-walls every interior.
+  if (loadHullTris(mapSrc)) {return [];}
   if (!HULLBOX_CACHE.has(mapSrc)) {
     let boxes: StructureSpec[] | null = null;
     try {

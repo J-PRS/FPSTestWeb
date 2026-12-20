@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { buildStructures, buildArenaDome, clearArenaDome, buildSpawnGizmos } from '../../world/mapStructures.js';
 import type { SpawnPoint, StructureSpec, InteriorSpec, WeatherSpec, AtmosphereSpec, WaterSpec } from '../../../../shared/mapSpec.js';
 import { setAmbientCaps } from '../species/ambientCaps.js';
-import { applyStructureSpecs, clearExtraStructures } from '../structureSpecs.js';
+import { applyStructureSpecs, clearExtraStructures, setTriSolidLayer } from '../structureSpecs.js';
 import type { GameStatePlayer, LocalPlayerState } from '../../../../shared/protocol.js';
 import type { NetworkManager } from '../../networking/NetworkManager.js';
 import type { NetCtx } from './ctx.js';
@@ -349,6 +349,24 @@ export function wireWorld(ctx: NetCtx): void {
     // bridge re-feeds them on its next lattice sync.
     clearExtraStructures();
     applyStructureSpecs(map.structures, deps.lazyPlayer().movement);
+    // Interior triangle layer: the bake ships world-space triangles at
+    //  hulltris.bin beside the terrain. Fetched once per dir - a 404 is
+    //  cached too so box-only maps don't re-probe every apply.
+    if (map.terrain) {
+      const dir = map.terrain.slice(0, map.terrain.lastIndexOf('/'));
+      if (dir !== triDirLoaded) {
+        triDirLoaded = dir;
+        fetch(`/maps/${dir}/hulltris.bin`)
+          .then((r): Promise<ArrayBuffer> => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then(async (buf): Promise<void> => {
+            const { TriSolid } = await import('../../../shared/triSolid.js');
+            const tris = new TriSolid(new Float32Array(buf));
+            setTriSolidLayer(tris);
+            deps.lazyPlayer().movement.setTriSolid(tris);
+          })
+          .catch((): void => { /* no bake - boxes or nothing */ });
+      }
+    }
     if (map.arena) {
       buildArenaDome(map.arena, deps.lazyTerrain().getHeight(map.arena.x, map.arena.z), deps.lazyScene());
     } else {
@@ -385,6 +403,7 @@ export function wireWorld(ctx: NetCtx): void {
     if (!map.silent) {chat.add(null, 'map updated by admin');}
   };
 
+  let triDirLoaded = '';
   // Initial connection and reconnection - full roster + local restore.
   networkManager.onGameState = (players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number; vel?: { x: number; y: number; z: number } }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] } }): void => {
     logger.info(`gameState room=${roomInfo?.room} mapKeys=${roomInfo?.map ? Object.keys(roomInfo.map).join(',') : 'none'}`);

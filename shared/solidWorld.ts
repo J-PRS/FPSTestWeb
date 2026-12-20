@@ -1,4 +1,5 @@
 import { structureColliders, type StructureCollider } from './ballSim.ts';
+import type { TriSolid } from './triSolid.ts';
 import { dhypot2, dhypot3 } from './dmath.ts';
 import { MOVEMENT_CONFIG, type MoveState as MS } from './movement.ts';
 import type { StructureSpec } from './mapSpec.ts';
@@ -10,6 +11,9 @@ import type { StructureSpec } from './mapSpec.ts';
  *  box spanning several cells is tested once. Prunes only - every test
  *  the linear scan would run still runs. */
 export class ColliderIndex {
+  /** Interior triangle layer - when present, every sweep through this
+   *  index also tests real hull geometry. Set once per map load. */
+  tris?: TriSolid;
   private readonly cell: number;
   private readonly cells = new Map<number, number[]>();
   private readonly stamp: Int32Array;
@@ -149,6 +153,10 @@ export function segSolidHit(
     }
     bestT = segBoxT(c, from, dx, dy, dz, bestT);
   }
+  if (index?.tris) {
+    const tt = index.tris.segT(from.x, from.y, from.z, dx, dy, dz);
+    if (tt < bestT) {bestT = tt;}
+  }
   if (bestT === Infinity) {return null;}
   return { x: from.x + dx * bestT, y: from.y + dy * bestT, z: from.z + dz * bestT, t: bestT };
 }
@@ -204,10 +212,13 @@ export class SolidWorld {
    *  rebuild of the static index is ever needed. Scanned linearly; the
    *  deployable census is small enough that a grid buys nothing. */
   dyn?: readonly StructureCollider[];
-  constructor(readonly cols: readonly StructureCollider[], dyn?: readonly StructureCollider[]) {
+  constructor(readonly cols: readonly StructureCollider[], dyn?: readonly StructureCollider[], tris?: TriSolid) {
     this.index = new ColliderIndex(cols);
+    this.index.tris = tris;
+    this.tris = tris;
     this.dyn = dyn;
   }
+  readonly tris?: TriSolid;
   static fromSpecs(list: readonly StructureSpec[] | undefined, dyn?: readonly StructureCollider[]): SolidWorld {
     return new SolidWorld(structureColliders(list), dyn);
   }
@@ -231,6 +242,10 @@ export class SolidWorld {
       const t = c.cy + c.hy;
       if (t > top && t <= maxTop) {top = t;}
     }}
+    if (this.tris) {
+      const tt = this.tris.topAt(x, z, maxTop);
+      if (tt > top) {top = tt;}
+    }
     return top;
   }
 
@@ -255,6 +270,7 @@ export class SolidWorld {
       if (c.passTeam && c.passTeam === s.team) {continue;}
       this.resolveOne(s, c, r, feet, impact);
     }}
+    if (this.tris) {this.tris.resolveBody(s, height, r, impact);}
   }
 
   /** One collider vs the capsule: ceiling drop or least-penetration

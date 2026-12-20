@@ -10,6 +10,7 @@
  */
 import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { SolidWorld } from '../../shared/solidWorld.ts';
+import { TriSolid } from '../../shared/triSolid.ts';
 import { structureColliders } from '../../shared/ballCollide.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
@@ -28,7 +29,7 @@ w.onmessage = (e: MessageEvent): void => {
     // must predict the same ground the shadow stands on.
     surface = FieldSurface.fromFieldChord(field);
     surface.solid = m.solidSpecs?.length
-      ? new SolidWorld(structureColliders(m.solidSpecs as StructureSpec[]))
+      ? new SolidWorld(structureColliders(m.solidSpecs as StructureSpec[]), undefined, m.triData ? new TriSolid(new Float32Array(m.triData as ArrayBufferLike)) : undefined)
       : null;
     return;
   }

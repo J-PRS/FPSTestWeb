@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 
 import { MoveSim, MOVEMENT_CONFIG, type BodyCapsule, type MoveState, type MoveInput, type Vec3Like } from '../../../shared/movement.js';
 import { SolidWorld } from '../../../shared/solidWorld.js';
+import type { TriSolid } from '../../../shared/triSolid.js';
 import { structureColliders, type StructureCollider } from '../../../shared/ballCollide.js';
 import { FieldSurface } from '../../../shared/fieldSurface.js';
 import type { StructureSpec } from '../../../shared/mapSpec.js';
@@ -51,13 +52,22 @@ export class MovementController {
    *  so mid-match plants/removals reach prediction without a re-attach. */
   private dyn?: readonly StructureCollider[];
 
+  private tris: TriSolid | null = null;
+  /** Interior triangle layer - arrives async (the bin fetches after the
+   *  echo); re-attach preserves whatever specs the echo already gave. */
+  setTriSolid(tris: TriSolid): void {
+    this.tris = tris;
+    if (this.surface.solid) {
+      this.surface.solid = new SolidWorld(this.surface.solid.cols, this.dyn, tris);
+    }
+  }
   /** Map structures for collision - swap on gameState/mapUpdate. */
   setStructures(list: readonly StructureSpec[] | undefined): void {
     // Always build, even empty: a null solid world means zero deployable
     // collision, and dyn fills in LATER (the first plant lands long
     // after this swap) - gating creation on contents-at-swap-time is how
     // the invstation deck ended up walk-through on structureless maps.
-    this.surface.solid = new SolidWorld(structureColliders(list ?? []), this.dyn);
+    this.surface.solid = new SolidWorld(structureColliders(list ?? []), this.dyn, this.tris ?? undefined);
   }
 
   /** Server mirrors this through RoomMoveSim.setDynamic - the prediction
@@ -72,7 +82,7 @@ export class MovementController {
     // 2026-12-16 walk-through-station report. An empty static index is
     // a few bytes; the dyn scan is linear either way.
     if (this.surface.solid) {this.surface.solid.dyn = cols;}
-    else {this.surface.solid = new SolidWorld([], cols);}
+    else {this.surface.solid = new SolidWorld([], cols, this.tris ?? undefined);}
   }
 
   setInput(input: Partial<MovementInput>): void { this.sim.setInput(input); }

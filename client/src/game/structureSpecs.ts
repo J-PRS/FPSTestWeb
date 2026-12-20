@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { StructureSpec } from '../../../shared/mapSpec.js';
 import { structureColliders, type StructureCollider } from '../../../shared/ballCollide.js';
 import { ColliderIndex, SolidWorld, segSolidHit } from '../../../shared/solidWorld.js';
+import type { TriSolid } from '../../../shared/triSolid.js';
 import { Ball } from '../entities/balls.js';
 import { Projectile } from '../projectiles/Projectile.js';
 import { setBotStructureSpecs } from './bots/botBrain.js';
@@ -33,6 +34,14 @@ let live: SolidWorld | null = null;
  *  step reach), or standing under a deck reads it as a ceiling, not
  *  ground. The bodyGround lift folds this into terrain height so a body
  *  beside a deck lip/dome cap doesn't bury in it. */
+let triLayer: TriSolid | null = null;
+function withTris(idx: ColliderIndex): ColliderIndex { if (triLayer) {idx.tris = triLayer;} return idx; }
+/** Interior triangle bytes fetched once per map - re-applies the spec
+ *  list so every collision world picks the layer up atomically. */
+export function setTriSolidLayer(tris: TriSolid): void {
+  triLayer = tris;
+  applyStructureSpecs(specList, move);
+}
 export function structureTopAt(x: number, z: number, maxTop = Infinity): number {
   return live?.topAt(x, z, maxTop) ?? -Infinity;
 }
@@ -115,12 +124,12 @@ export function applyStructureSpecs(list: readonly StructureSpec[] | undefined, 
   // players, shots, bots and floor-probes keep the real solids.
   const solidSpecs = eff.filter((s): boolean => !s.ballOnly);
   const solidCols = cols.filter((c): boolean => !c.ballOnly);
-  live = solidCols.length > 0 ? new SolidWorld(solidCols) : null;
+  live = (solidCols.length > 0 || triLayer) ? new SolidWorld(solidCols, undefined, triLayer ?? undefined) : null;
   setStructureTopAt(live ? structureTopAt : undefined);
   Ball.colliders = cols;
   Ball.colliderIndex = cols.length > 0 ? new ColliderIndex(cols) : null;
   Projectile.solidColliders = solidCols;
-  Projectile.solidIndex = solidCols.length > 0 ? new ColliderIndex(solidCols) : null;
+  Projectile.solidIndex = (solidCols.length > 0 || triLayer) ? withTris(new ColliderIndex(solidCols)) : null;
   move?.setStructures(solidSpecs);
   setBotStructureSpecs(solidSpecs);
 }

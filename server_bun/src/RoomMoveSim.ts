@@ -202,10 +202,11 @@ export class RoomMoveSim {
    *  tops for every sim already tracking (the surface object is shared).
    *  ballOnly fences exist for balls alone - players/bots walk through
    *  them, matching the client's solidSpecs split. */
-  attachStructures(list: readonly StructureSpec[] | undefined): void {
+  attachStructures(list: readonly StructureSpec[] | undefined, tris?: import('../../shared/triSolid.ts').TriSolid | null): void {
     const solids = (list ?? []).filter((s): boolean => !s.ballOnly);
     this.solidSpecs = solids;
-    this.solid = (solids.length > 0 || (this.dyn?.length ?? 0) > 0) ? new SolidWorld(structureColliders(solids), this.dyn) : null;
+    this.triData = tris ?? null;
+    this.solid = (solids.length > 0 || (this.dyn?.length ?? 0) > 0 || tris) ? new SolidWorld(structureColliders(solids), this.dyn, tris ?? undefined) : null;
     if (this.surface) {this.surface.solid = this.solid;}
     if (this.botSurface) {this.botSurface.solid = this.solid;}
 this.structEpoch += 1;
@@ -230,6 +231,7 @@ this.structEpoch += 1;
   /** Raw specs for off-thread consumers (the MPC worker rebuilds the
    *  solid world from these - the colliders themselves aren't shippable). */
   private solidSpecs: readonly StructureSpec[] = [];
+  triData: import('../../shared/triSolid.ts').TriSolid | null = null;
   get structureSpecs(): readonly StructureSpec[] { return this.solidSpecs; }
 
   /** Structure top face under (x,z), -Infinity when none - bot brains

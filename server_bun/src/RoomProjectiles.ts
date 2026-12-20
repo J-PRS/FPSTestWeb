@@ -411,9 +411,10 @@ export class RoomProjectiles {
   /** Structures ride the same lifecycle as the field - spec load and
    *  admin reload both refresh them. ballOnly fences (invisible ball
    *  walls) must not eat shots - same split the client applies. */
-  attachStructures(list: readonly StructureSpec[] | undefined): void {
+  attachStructures(list: readonly StructureSpec[] | undefined, tris?: import('../../shared/triSolid.ts').TriSolid | null): void {
     this.solids = structureColliders(list?.filter((s): boolean => !s.ballOnly));
-    this.solidIndex = this.solids.length > 0 ? new ColliderIndex(this.solids) : null;
+    this.solidIndex = (this.solids.length > 0 || tris) ? new ColliderIndex(this.solids) : null;
+    if (this.solidIndex && tris) {this.solidIndex.tris = tris;}
   }
 
   /** Fire a real projectile. `dir` is normalized; muzzle velocity = dir*speed

@@ -126,7 +126,7 @@ export class BotMpc {
       (wk as unknown as { unref?: () => void }).unref?.();
       wk.onmessage = (e): void => this.onPlan(e.data);
       wk.onerror = (): void => { this.worker = null; };
-      wk.postMessage({ kind: 'init', field: this.field, solidSpecs: this.moveSim.structureSpecs });
+      wk.postMessage({ kind: 'init', field: this.field, solidSpecs: this.moveSim.structureSpecs, triData: this.moveSim.triData?.data ?? null });
       this.worker = wk;
     } catch { this.worker = null; }
     return this.worker;
