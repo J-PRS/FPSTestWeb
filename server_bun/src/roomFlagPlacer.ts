@@ -4,6 +4,7 @@ import type { MapSpec, SpawnPoint, Vec3like } from '../../shared/mapSpec.ts';
 import type { Vec3 } from './types.ts';
 import type { RoomFlags } from './RoomFlags.ts';
 import type { BallSim } from './BallSim.ts';
+import { loadHullTris } from './roomStructures.ts';
 
 /** Where flags and seeded deploys legally stand - the room's placement
  *  domain. Homes snap to walkable surfaces (kit stand decks, structure
@@ -17,6 +18,7 @@ export class FlagPlacer {
       flags: RoomFlags | null;
       ballSim: BallSim;
       mode: string;
+      mapSrc?: string;
     },
     /** Stands moved with the re-snap - collision hulls are spec entries,
      *  so the sims re-attach the merged list and (optionally) push the
@@ -64,7 +66,11 @@ export class FlagPlacer {
     //  highest floor at the point - roofs only win when the point is
     //  genuinely inside a shaft, where the authored spot was wrong for
     //  a ground flag anyway.
-    const triTop = this.host.moveSim?.triData?.topAt(x, z, Infinity);
+    // Read the bake directly, not moveSim.triData: the first snap
+    //  races the surface wiring in the room constructor and lost -
+    //  flags homed to terrain, then jumped up when a later refresh
+    //  ran after the attach. The cached load is order-independent.
+    const triTop = loadHullTris(this.host.mapSrc ?? '')?.topAt(x, z, Infinity);
     if (triTop !== undefined && triTop !== null && triTop > top) { top = triTop; }
     for (const s of this.host.spec.structures ?? []) {
       if (s.kind === 'kit') {
