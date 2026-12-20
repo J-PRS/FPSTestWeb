@@ -97,10 +97,11 @@ HARNESS ARTIFACTS (do not re-dig as product bugs):
 - Shadow reseat noise under 300ms jitter: judge absorbing honestly, volume
   expected in judge mode (invisible to players)
 
-OPEN: rttProbe end-to-end failure (serverTransitEma never populated in
-harness) - RoomMoveSim was foreign-dirty at dig time, needs a clean tree
-to convict. If the unforgeable channel is genuinely dead, the lag-window
-fraud floor is dead with it.
+CLOSED: rttProbe harness failure is artifact - prod evidence: pong.seen
+cycling (564 samples in hours), uplink.nopong just 3. The unforgeable
+server-transit channel is live end-to-end in production; the lag-window
+fraud floor stands. The harness test corrupts its own world with the
+degenerate flat field and never reaches a measurable state.
 
 ## Netbot-artifact terminal class (convicted 2026-12-20 evening)
 
@@ -116,3 +117,23 @@ the netbot fleet is in the room; the human proof signal is terminals
 with non-netbot shooter ids (zero to date). A browser-terminal firing
 is the only terminal that convicts the product; the vicAtDeathDist
 forensic now measures the design datum when one does.
+
+## Full census decomposition (2026-12-20 evening - every negative key explained)
+
+- inputgap / lagBiasMissing: join-window artifacts, zero growth in steady
+  state (proven: flat counts while volume grew 2859->4216 spawns)
+- aoeRefuse.env: geometric envelope adjudication, correct by design -
+  blast radii are 5-6m so most swept candidates legitimately miss;
+  near-edge disputes (within 15m of rim) self-log with forensics
+- pickup nearmisses: hygiene noise, not hitreg
+- uplink.stall: detection-and-nudge machinery working as designed -
+  each stall is answered with a client nudge, not a silent hole
+- drop.deadShotPreDeath: legal death races
+- Motion layer verified live: render delta p50 1.1m p90 2.1m across all
+  wire entities - replicas within one render-lag frame of truth
+- Terminal-class dig negative result: bloom desync and birth-epoch
+  corrections both geometrically too small to explain victim-swap
+  divergence; mechanism unknown, rate 0.036%, netbot-only. Netbot harness
+  found far more browser-faithful than first assumed (shell prediction,
+  bloom parity, evidence retransmit) - victim validation passes exactly
+  in every terminal case, divergence is shell-side only.
