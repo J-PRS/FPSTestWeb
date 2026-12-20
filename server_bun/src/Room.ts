@@ -27,7 +27,7 @@ import { MODES, pickTeam, makeScores, type ModeId, type ModeSpec, type TeamScore
 import { ServerBots } from './ServerBots.ts';
 import { RoomFlags } from './RoomFlags.ts';
 import { FlagPlacer } from './roomFlagPlacer.ts';
-import { RoomStructures } from './roomStructures.ts';
+import { RoomStructures, dropHullBoxCache } from './roomStructures.ts';
 import { RoomPickups } from './RoomPickups.ts';
 import { RoomArena } from './RoomArena.ts';
 import { RoomDeployables } from './RoomDeployables.ts';
@@ -1502,6 +1502,7 @@ export class Room {
    *  structures, arena, ball mix/population, bot fill. Clients get a
    *  mapUpdate broadcast to rebuild their geometry. */
   applySpec(spec: MapSpec): void {
+    dropHullBoxCache(); // a spec reload is a full re-read - rebaked hulls included
     const terrainChanged = spec.terrain !== this.spec.terrain || spec.heightScale !== this.spec.heightScale || spec.tileSize !== this.spec.tileSize;
     if (spec.tileSize !== this.spec.tileSize) {this.influence.resize(spec.tileSize ?? HM_WORLD_SCALE);}
     this.spec = spec;

@@ -89,9 +89,17 @@ def main(spec_path):
             for cx in (lo[0], hi[0]):
                 for cy in (lo[1], hi[1]):
                     for cz in (lo[2], hi[2]):
-                        p = [cx * sc['x'], cy * sc['y'], cz * sc['z']]
+                        # Match the client's interior matrix exactly
+                        #  (mapAssets applyInteriors): rotate with the
+                        #  NEGATED angle, swap Y/Z into the dif frame,
+                        #  then scale, then translate. The old order
+                        #  (scale-rot positive-no swap) put every hullbox
+                        #  somewhere the visual wasn't.
+                        p = [cx, cy, cz]
                         if rot[3] % 360:
-                            p = aa_rotate(p, rot[:3], rot[3])
+                            p = aa_rotate(p, rot[:3], -rot[3])
+                        p = [p[0], p[2], p[1]]  # SWAP_YZ
+                        p = [p[0] * sc['x'], p[1] * sc['y'], p[2] * sc['z']]
                         p = [p[0] + it['pos']['x'], p[1] + it['pos']['y'], p[2] + it['pos']['z']]
                         for i in range(3):
                             wlo[i] = min(wlo[i], p[i]); whi[i] = max(whi[i], p[i])

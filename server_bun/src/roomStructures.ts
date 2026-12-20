@@ -13,6 +13,11 @@ import { existsSync, readFileSync } from 'node:fs';
  *  bots pathed through them, projectiles flew through, bots bled charge
  *  grinding a wall they couldn't see (raindance_nef 2731 pts). */
 const HULLBOX_CACHE = new Map<string, StructureSpec[] | null>();
+
+/** Spec reloads must re-read the bake - a rebaked hullbox json never
+ *  reaches a running server otherwise, and /admin/reload is the dev
+ *  iteration loop for exactly that. */
+export function dropHullBoxCache(): void { HULLBOX_CACHE.clear(); }
 function hullBoxes(mapSrc: string): StructureSpec[] {
   if (!HULLBOX_CACHE.has(mapSrc)) {
     let boxes: StructureSpec[] | null = null;
