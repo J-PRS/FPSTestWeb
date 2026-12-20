@@ -612,14 +612,25 @@ export class NetBot {
         // an overpowered rescue harness.
         if (!victimId.startsWith('nb') || victim.isDead || shell.painted.has(victimId)) {continue;}
         if (nc.self.team && victim.team === nc.self.team) {continue;}
+        // Browser-parity victim positions: the wire copy freezes between
+        //  ticks while the real victim moves - testing the stepped copy
+        //  manufactures painted hits the smooth server truth never
+        //  intersected (the remaining false-terminal harness class). The
+        //  browser interpolates smoothly; the harness dead-reckons the
+        //  wire row forward by its own staleness, capped so a starved
+        //  feed can't extrapolate fiction either.
+        const staleS = victim.posAt === undefined ? 0 : Math.min((Date.now() - victim.posAt) / 1000, 0.15);
+        const vx = victim.pos.x + victim.vel.x * staleS;
+        const vy = victim.pos.y + victim.vel.y * staleS;
+        const vz = victim.pos.z + victim.vel.z * staleS;
         const cap = classCapsule(victim.cls);
-        const cy = victim.pos.y + cap.centerOff;
-        const dist = segCapsuleDist(from, shell.pos, victim.pos.x, cy - cap.half, cy + cap.half, victim.pos.z);
+        const cy = vy + cap.centerOff;
+        const dist = segCapsuleDist(from, shell.pos, vx, cy - cap.half, cy + cap.half, vz);
         const reach = Math.max(stats.bodyRadius, hitRadiusAt(shell.weaponType, shell.age));
         if (dist > reach + cap.radius) {continue;}
         shell.painted.add(victimId);
         this.nc.tel.paintPaints += 1;
-        this.paintClaims.push({ id: victimId, x: victim.pos.x, y: victim.pos.y, z: victim.pos.z, at: Date.now(), shot: shell.shotId, sent: 0 });
+        this.paintClaims.push({ id: victimId, x: vx, y: vy, z: vz, at: Date.now(), shot: shell.shotId, sent: 0 });
         if (this.paintClaims.length > 32) {this.paintClaims.shift();}
         if (stats.pierce !== true) {spent = true;}
         break;

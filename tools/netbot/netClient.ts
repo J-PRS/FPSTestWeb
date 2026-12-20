@@ -33,6 +33,10 @@ export interface RemoteEntry {
   team?: string;
   /** Armor tier - squad role weighting reads kit, not just ids. */
   cls?: string;
+  /** Wall time the wire last moved this row - paint extrapolation reads
+   *  the staleness so it can dead-reckon the victim instead of testing
+   *  the stepped wire copy (the false-terminal harness class). */
+  posAt?: number;
 }
 
 export interface NetTelemetry {
@@ -603,6 +607,7 @@ export class NetClient {
       e.vel = { ...u.velocity };
       e.health = u.health;
       e.isDead = u.isDead;
+      e.posAt = Date.now();
       this.roster.set(u.playerId, e);
     }
   }
