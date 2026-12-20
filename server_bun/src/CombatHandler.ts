@@ -526,7 +526,7 @@ export class CombatHandler {
     const bound = transit + 3 * tvar + 60;
     const upMs = typeof msg.arrivedAt === 'number' ? msg.arrivedAt - msg.fireAt : undefined;
     const queueMs = typeof msg.arrivedAt === 'number' ? Math.max(wallNow() - msg.arrivedAt, 0) : undefined;
-    this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, floor, bound, lagMs, upMs, queueMs });
+    this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, tvar, floor, bound, lagMs, upMs, queueMs });
     return lagMs;
   }
 
@@ -535,9 +535,17 @@ export class CombatHandler {
    *  wt46 phantom-age class), floor rescues, collapses. Extracted from
    *  lagWindowMs for the complexity ratchet; pure observability, no
    *  verdict logic. */
-  private noteLagForensics(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; floor: number; bound: number; lagMs: number; upMs?: number; queueMs?: number }): void {
+  private noteLagForensics(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; tvar?: number; floor: number; bound: number; lagMs: number; upMs?: number; queueMs?: number }): void {
     const { raw, bias, corrected, transit, floor, bound, lagMs, upMs, queueMs } = w;
-    if ((lagMs > 80 || corrected > 80) && this.lagLogThrottle(playerId, 3000)) {
+    const tvar = w.tvar ?? 0;
+    // Warn threshold scales with the link: flat 80ms fired constantly on
+    // benign batching (input-flush wait + transit honestly totals
+    // 90-200ms at 20Hz, and batching is REAL flight time the aging
+    // compensates exactly) - the noise buried every genuine anomaly in
+    // prod. The suspicious shape is age beyond what batching + transit
+    // + jitter can explain: the resend/reorder/clock-garbage classes.
+    const suspicious = Math.max(150, transit + 3 * tvar + 100);
+    if ((lagMs > suspicious || corrected > suspicious) && this.lagLogThrottle(playerId, 3000)) {
       this.warnInflated(playerId, msg, { raw, bias, corrected, transit, bound, lagMs, upMs, queueMs });
     }
     this.hb('shot.lagSumMs', lagMs);
