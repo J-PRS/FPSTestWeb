@@ -251,6 +251,8 @@ export class HudStats {
     // wide and converge on the dot as the draw pulls, Hanzo's power read
     // without copying his circle. Full draw = ticks kissing the dot.
     if (wid !== undefined && this.tickBloomCharge(player, wid)) {return;}
+    if (h.drawRing && h.drawRing.style.opacity !== '0') {h.drawRing.style.opacity = '0';}
+    this.lastDrawRingPx = -1;
     const bloomDef = wid === undefined ? undefined : weaponDef(wid).bloom;
     // Deadband: hidden for the first ~5% of the cone (the tight taps) -
     // sqrt then ramps the rest of the way to full at bloom.max.
@@ -289,8 +291,8 @@ export class HudStats {
     const {h} = this;
     const cd = getWeaponStats(weaponDef(wid).weaponType).chargeDraw;
     if (cd === undefined || !h.bloomRing) {return false;}
-    const frac = player.bowDrawWid === null ? -1
-      : Math.min((performance.now() / 1000 - player.bowDrawAt) / cd.time, 1);
+    const frac = player.bowDrawWid === wid
+      ? Math.min((performance.now() / 1000 - player.bowDrawAt) / cd.time, 1) : -1;
     if (h.bloomRing.style.opacity !== '0') {h.bloomRing.style.opacity = '0';}
     const px = frac < 0 ? 0 : Math.max(0, Math.round((1 - frac) * 40) & ~1);
     const ring = h.drawRing;

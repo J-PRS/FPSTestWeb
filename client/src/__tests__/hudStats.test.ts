@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import type { Player } from '../entities/Player.js';
 import { HudStats, type StatsHost } from '../ui/hud/hudStats.js';
+import { widOf } from '../weapons.js';
+import { WeaponType } from '../../../shared/weapons.js';
 
 function makeHost(): StatsHost {
   const names = [
@@ -72,5 +74,32 @@ describe('HUD health ghost', (): void => {
     stats.tick(0, player);
     expect(host.healthBar.style.transform).toBe('scaleX(0.8)');
     expect(host.ghostBar.style.transform).toBe('scaleX(0)');
+  });
+});
+
+describe('HUD draw ring', (): void => {
+  function ringHost(): StatsHost {
+    const host = makeHost();
+    host.bloomRing = document.createElement('div');
+    host.drawRing = document.createElement('div');
+    return host;
+  }
+
+  it('only paints for the slot that owns the banked draw', (): void => {
+    const host = ringHost();
+    const stats = new HudStats(host);
+    const lbWid = widOf(WeaponType.Longbow);
+    const player = makePlayer(100);
+    player.loadout = [lbWid];
+    player.weaponIndex = 0;
+    player.bowDrawWid = widOf(WeaponType.Pistol);
+    player.bowDrawAt = performance.now() / 1000;
+
+    stats.tick(0, player);
+    expect(host.drawRing!.style.opacity).toBe('0');
+
+    player.bowDrawWid = lbWid;
+    stats.tick(0, player);
+    expect(host.drawRing!.style.opacity).toBe('1');
   });
 });

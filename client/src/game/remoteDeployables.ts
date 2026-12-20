@@ -190,10 +190,18 @@ export class RemoteDeployables {
    *  false when no live local item exists (replayed intent, pod cleared):
    *  the caller must remoteSpawn instead or the item is a ghost. */
   ackLocal(id: number, items: Item[]): boolean {
-    const live = items.filter((i): boolean => !i.dead);
-    const newest = live[live.length - 1];
-    if (!newest) {return false;}
-    newest.serverId = id; this.byId.set(id, newest);
+    // Already stamped (the claimAck eid beat the broadcast echo, or the
+    // echo is a replay) - re-stamping another item would glue the id on
+    // twice.
+    if (this.byId.has(id)) {return true;}
+    // Oldest unacked own plant, not the newest: claims go out in seat
+    // order and verdicts return in the same FIFO order, so the next ack
+    // belongs to the longest-waiting item. Newest-first misstamps when
+    // two pods land inside one ping (the older plant then ghost-culls
+    // even though the server owns it).
+    const next = items.find((i): boolean => !i.dead && i.owner === undefined && i.serverId === undefined);
+    if (!next) {return false;}
+    next.serverId = id; this.byId.set(id, next);
     return true;
   }
 
@@ -226,6 +234,11 @@ export class RemoteDeployables {
     }
     item.serverId = id;
     item.team = team;
+    // Motion envelope is team-private intel: enemy sensors paint the mast
+    // only - their coverage ring would hand us their detection radius.
+    if (kind === 'motion') {
+      (item.v as unknown as DeployMotion).showRange = team !== undefined && team === this.deps.world.localTeam;
+    }
     this.remote.set(id, item);
     this.byId.set(id, item);
   }
@@ -639,11 +652,13 @@ export class RemoteDeployables {
     const item = this.remote.get(id);
     if (!item) {return;}
     this.remote.delete(id);
-    // Destruction deaths burst into hull shards (bombard read) BEFORE the
-    // body vanishes; silent removals - ttl, cap recycle, owner cleanup,
-    // round reset - just vanish. Mine/loiter detonations ride this too:
-    // their blast is the ordnance, the shards are the frame coming apart.
-    if (cause === 'destroyed') {
+    // Named-cause deaths burst into hull shards (bombard read) BEFORE the
+    // body vanishes - 'destroyed' (damage/detonation) and 'recycled' (cap
+    // swap) both qualify; silent removals - ttl, owner cleanup, round
+    // reset - carry no cause and just vanish. Mine/loiter detonations
+    // ride this too: their blast is the ordnance, the shards are the
+    // frame coming apart.
+    if (cause !== undefined && cause !== '') {
       spawnDeployCrumble(this.deps.scene, this.deps.lazyTerrain(), this.deps.world.debrisList, item.pos, item.kind);
     }
     item.dispose();

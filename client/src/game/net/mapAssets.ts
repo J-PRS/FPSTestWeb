@@ -1184,7 +1184,10 @@ async function loadMats(dirUrl: string): Promise<{
 
   atlas.width = 1024; atlas.height = 512;
 
-  const g = atlas.getContext('2d')!;
+  // willReadFrequently: this context reads back every tile with
+  // getImageData - without the hint Chrome keeps the surface GPU-side and
+  // each readback stalls (the 1.2s getImageData in the boot profile).
+  const g = atlas.getContext('2d', { willReadFrequently: true })!;
 
   const means = Array.from({ length: 8 }, (): number => 0.5);
 

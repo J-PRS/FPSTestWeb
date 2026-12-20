@@ -16,6 +16,8 @@ import type { AmbientWeather } from '../effects/ambientWeather.js';
 import type { GroundMist } from '../effects/groundMist.js';
 import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
+import { edgeFeel } from '../effects/edgeFeel.js';
+import { chainRopes } from '../effects/chainRope.js';
 import type { ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
 import { registerFxSystem, arenaTick, setReaperPlaybackGate, type TransientFx } from '../effects/arena.js';
@@ -809,6 +811,33 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
   sceneSetup.atmosphericSky.followCamera(camera.position);
   sceneSetup.updateCamera(camera);
 
+  // Screen-edge feel channel - sustain is speed-scaled (walk ~12 m/s
+  // reads 0, ~32+ reads full; sprint, ski runs and blast launches all
+  // read the same way), punches arrive from the skill hooks. Drives the
+  // grade-pass vignette only - camera.fov never moves (competitive).
+  const hSpeed = Math.hypot(player.vel.x, player.vel.z);
+  edgeFeel.setSustain(Math.max(0, Math.min(1, (hSpeed - 15) / 17)));
+  edgeFeel.update(dt);
+  deps.rendererSetup.setVignetteBoost(edgeFeel.boost);
+  // Swinging chain ropes - cosmetic lines off the wire 'chain' edges;
+  // self resolves to the predicted body, remotes to their rendered pos.
+  // The sim self-releases on the jump edge an RTT before the wire does -
+  // drop our own line the frame the constraint ends, not on the echo.
+  const localId = deps.lazyNetworkManager().getLocalPlayerId();
+  if (player.movement.rope === undefined) {chainRopes.release(localId);}
+  // In-flight chain darts - paid-out links shooter->dart until the
+  // 'chain' edge attaches the rope (or the dart retires).
+  const chainScene = deps.sceneSetup.scene;
+  for (const p of deps.world.projectiles) {
+    if (!p.config.chain || p.exploded) {continue;}
+    const sid = p.shooterId ?? localId;
+    const sp = sid === localId ? player.pos : deps.world.remotePlayers.get(sid)?.position;
+    if (sp) {chainRopes.flight(p, chainScene, sid, p.rendered);}
+  }
+  chainRopes.update((id): THREE.Vector3 | undefined => {
+    if (id === localId) {return player.pos;}
+    return deps.world.remotePlayers.get(id)?.position;
+  }, terrain);
   // Shake composes after player.update's camera write; the LG beam weld
   // is last - it needs the swayed viewmodel AND the post-shake camera or
   // fast moves leave the bolt a frame stale.

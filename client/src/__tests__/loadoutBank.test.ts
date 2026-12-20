@@ -141,6 +141,42 @@ describe('unshoulderLiveSlot', () => {
   });
 });
 
+describe('weapon-switch draw cancel', () => {
+  function drawnHost(loadout: number[]): { host: LoadoutHost; moveState: { bowDrawing: boolean } } {
+    const moveState = { bowDrawing: true };
+    const lbWid = widOf(WeaponType.Longbow);
+    const host = mkHost({
+      loadout,
+      weaponIndex: 0,
+      bowDrawWid: lbWid,
+      movement: { getState: (): typeof moveState => moveState } as unknown as MovementController,
+    });
+    return { host, moveState };
+  }
+
+  it('kills a banked draw at the switch edge', () => {
+    const lbWid = widOf(WeaponType.Longbow);
+    const { host, moveState } = drawnHost([lbWid, 2, 6, 7]);
+    const armory = new PlayerLoadout(host);
+
+    armory.selectSlot(1);
+
+    expect(host.bowDrawWid).toBeNull();
+    expect(moveState.bowDrawing).toBe(false);
+  });
+
+  it('clears even when the re-emit lands on the same charge wid', () => {
+    const lbWid = widOf(WeaponType.Longbow);
+    const { host, moveState } = drawnHost([lbWid, 2, 6, 7]);
+    const armory = new PlayerLoadout(host);
+
+    armory.emitWeaponSwitch(lbWid);
+
+    expect(host.bowDrawWid).toBeNull();
+    expect(moveState.bowDrawing).toBe(false);
+  });
+});
+
 describe('parseLoadout migration', () => {
   it('truncates legacy 4-wide saves to the 3-slot kit', () => {
     // Pre-shrink saves are exactly-4-wid strings - the tail slot drops,

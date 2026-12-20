@@ -411,13 +411,16 @@ export const VIBRANCE_GLSL = /* glsl */ `
 // reticle; deliberately weaker than #dmg-vignette's damage feedback
 // band so it never reads as a hit tell.
 export const VIGNETTE_GLSL = /* glsl */ `
+    uniform float vigBoost;
     void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
       float d = distance(uv, vec2(0.5));
-      // gentle 12% dim at corners, desaturating slightly with it
+      // gentle 12% dim at corners, desaturating slightly with it;
+      // vigBoost (edgeFeel channel level) deepens both for speed/teleport
       float k = smoothstep(0.42, 0.82, d);
-      vec3 c = inputColor.rgb * (1.0 - 0.12 * k);
+      float amt = 0.12 + vigBoost * 0.16;
+      vec3 c = inputColor.rgb * (1.0 - amt * k);
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(c, vec3(lum), 0.15 * k);
+      c = mix(c, vec3(lum), (0.15 + vigBoost * 0.25) * k);
       outputColor = vec4(c, inputColor.a);
     }
   `;

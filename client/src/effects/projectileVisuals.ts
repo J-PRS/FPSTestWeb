@@ -151,6 +151,23 @@ export function shellMesh(config: ProjectileConfig): THREE.Mesh {
   return new THREE.Mesh(geo, mat);
 }
 
+/** Chain dart: compact bolt, tip apex AT the origin, body trailing -Z
+ *  (same convention as javelin - pos is the head). Needle cone, slim
+ *  shaft, small rear point - reads as a thrown grapple bolt, not a ball. */
+function grapnelGeo(): THREE.BufferGeometry {
+  const tip = new THREE.ConeGeometry(0.035, 0.18, 6);
+  tip.rotateX(Math.PI / 2); tip.translate(0, 0, -0.09);
+  const shaft = new THREE.CylinderGeometry(0.02, 0.014, 0.42, 6);
+  shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -0.39);
+  const collar = new THREE.CylinderGeometry(0.032, 0.032, 0.05, 6);
+  collar.rotateX(Math.PI / 2); collar.translate(0, 0, -0.17);
+  const butt = new THREE.ConeGeometry(0.014, 0.08, 6);
+  butt.rotateX(-Math.PI / 2); butt.translate(0, 0, -0.62);
+  const geo = mergeGeometries([tip, shaft, collar, butt])!;
+  tip.dispose(); shaft.dispose(); collar.dispose(); butt.dispose();
+  return geo;
+}
+
 function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry {
   const key = `${meshType}:${bodyRadius}`;
   let geo = MESH_GEO_CACHE.get(key);
@@ -380,6 +397,8 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       butt.rotateX(-Math.PI / 2); butt.translate(0, 0, -4.35);
       geo = mergeGeometries([shaft, tip, flare, butt])!;
       shaft.dispose(); tip.dispose(); flare.dispose(); butt.dispose();
+    } else if (meshType === 'grapnel') {
+      geo = grapnelGeo();
     } else {
       geo = new THREE.CylinderGeometry(0.08, bodyRadius, 0.7, 6);
       geo.rotateX(Math.PI / 2);

@@ -525,7 +525,19 @@ export const terrainFrag = /* glsl */`
           // Detail repeats 4× per alpha cell (~1.5m on t2 maps): at the full
           // 5.86m cell each tile's luminance variance lands as giant dark
           // blobs; at grain scale it reads as close-range texture.
-          vec2 au = fract(vWorldPos.xz / (tileMeters * 0.25)) * vec2(0.25, 0.5);
+          // Per-cell rotation+offset: one global UV lattice tiles visibly on
+          // open ground. Each ~tileMeters cell rotates the sample grid by a
+          // hashed angle and shifts phase, so no repeat lattice survives -
+          // same density, broken wallpaper. Hash is cell-locked: no shimmer.
+          vec2 cellUV = vWorldPos.xz / tileMeters;
+          vec2 cell = floor(cellUV);
+          vec2 f = fract(cellUV) * 4.0 - 2.0;
+          float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+          float h2 = fract(sin(dot(cell, vec2(269.5, 183.3))) * 43758.5453);
+          float ca = cos(h1 * 6.2831853), sa = sin(h1 * 6.2831853);
+          f = vec2(f.x * ca - f.y * sa, f.x * sa + f.y * ca) + 2.0
+            + vec2(h2, fract(h1 * 7.31)) - 0.5;
+          vec2 au = fract(f) * vec2(0.25, 0.5);
           vec4 wA = texture2D(matAlphaA, hmUV);
           vec4 wB = texture2D(matAlphaB, hmUV);
           vec3 det =
@@ -562,7 +574,15 @@ export const terrainFrag = /* glsl */`
       // so ported maps take a linear diffuse + lifted ambient instead.
       float diff = max(dot(vNormal, sunDir), 0.0);
       float rim = pow(1.0 - max(dot(vNormal, vec3(0,1,0)), 0.0), 2.5) * 0.15;
-      col *= ambientColor * 1.35 + sunColor * diff * shadowMask + vec3(rim);
+      // Same knee/ceiling as the procedural path: compress the smooth lit
+      // term so the baked albedo's own grain survives on sun-facing slopes
+      // instead of display-clamping flat (and hue-shifting per channel).
+      vec3 litA = ambientColor * 1.35 + sunColor * diff * shadowMask + vec3(rim);
+      float litPeakA = max(litA.r, max(litA.g, litA.b));
+      litA *= litPeakA > litKnee ? (litKnee + (litPeakA - litKnee) * litKeep) / litPeakA : 1.0;
+      col *= litA;
+      float peakA = max(col.r, max(col.g, col.b));
+      col *= peakA > colCap ? colCap / peakA : 1.0;
       col += scorchEmberGlow(vWorldPos);
       col += fieldGlow(vWorldPos);
       col = seaTint(col, vWorldPos.y, vWorldPos.xz);

@@ -534,42 +534,39 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float ridged = 1.0 - abs(2.0 * fbm(uvMed * 1.9 + r) - 1.0); ridged *= ridged;
       float detail = macro * 0.45 + medium * 0.35 + micro * 0.10 + triDetail * 0.10;
 
-      vec3 cFaeDeep = vec3(0.20, 0.16, 0.44);   // indigo roots
-      vec3 cFaeTip  = vec3(0.52, 0.42, 0.80);   // violet canopy
-      vec3 cTeal    = vec3(0.10, 0.52, 0.56);   // teal meadow regions
-      vec3 cGold    = vec3(0.72, 0.55, 0.15);   // amber fae-fields
-      vec3 cGoldTip = vec3(0.95, 0.78, 0.30);
-      vec3 cGreen   = vec3(0.24, 0.42, 0.10);   // ordinary grass pockets
-      vec3 cGreenTip= vec3(0.50, 0.60, 0.20);
-      vec3 cStoneA  = vec3(0.52, 0.50, 0.66);   // lilac stone
-      vec3 cCliff   = vec3(0.18, 0.16, 0.26);
+      // Muted twilight palette: eerie through restraint, not neon. Hue
+      // stays inside one cold family (blue-violet stone, teal-grey moss,
+      // pale lichen) - the old saturated violet/cyan/amber clash was the
+      // eyefuck. Saturation is earned by the glow accents alone.
+      vec3 cMossDeep = vec3(0.14, 0.28, 0.30);   // deep teal valley moss
+      vec3 cMossTip  = vec3(0.24, 0.46, 0.48);   // luminous teal moss tips
+      vec3 cTurf     = vec3(0.34, 0.24, 0.52);   // vivid violet mid turf
+      vec3 cTurfTip  = vec3(0.56, 0.44, 0.74);   // pale pink-lavender tips
+      vec3 cLichen   = vec3(0.74, 0.64, 0.86);   // near-white lavender lichen
+      vec3 cStoneA   = vec3(0.58, 0.48, 0.72);   // pale lavender stone
+      vec3 cCliff    = vec3(0.14, 0.10, 0.26);   // deep indigo cliff shadow
 
-      // Landform-driven zones - every hue answers "what is this ground",
-      // not "what does the noise say": valleys pool teal wyrm-moss,
-      // mid slopes carry the violet canopy, high flats go amber, and
-      // stone only claims the steep. fbm wobbles boundaries so nothing
-      // reads as a contour ring; noise picks WITHIN a zone, never the zone.
+      // Landform-driven zones: valleys pool moss, mid slopes carry the
+      // turf, high flats go lichen, stone claims the steep. fbm wobbles
+      // boundaries so nothing reads as a contour ring.
       float valley  = (1.0 - smoothstep(0.10, 0.32, height)) * (1.0 - smoothstep(0.08, 0.30, slope));
       float midslope= smoothstep(0.12, 0.38, height) * (1.0 - smoothstep(0.42, 0.72, height));
       float upland  = smoothstep(0.52, 0.74, height) * (1.0 - smoothstep(0.10, 0.32, slope));
       float ridge   = smoothstep(0.30, 0.55, slope) + smoothstep(0.62, 0.85, height) * smoothstep(0.25, 0.5, slope);
-      vec3 grass = mix(cFaeDeep, cFaeTip, smoothstep(0.25, 0.75, medium));
-      grass = mix(grass, cTeal * (0.7 + 0.6 * medium), smoothstep(0.35, 0.75, valley));
-      grass = mix(grass, mix(cGold, cGoldTip, smoothstep(0.25, 0.75, medium)), smoothstep(0.45, 0.8, upland) * 0.9);
-      // mundane green pockets only where the canopy is thin
-      float greenMask = smoothstep(0.55, 0.7, fbm(uv * 0.9 + q * 0.5 + 2.7)) * midslope * 0.5;
-      grass = mix(grass, mix(cGreen, cGreenTip, smoothstep(0.25, 0.75, medium)), greenMask);
+      vec3 grass = mix(cTurf, cTurfTip, smoothstep(0.25, 0.75, medium));
+      grass = mix(grass, mix(cMossDeep, cMossTip, smoothstep(0.25, 0.75, medium)), smoothstep(0.30, 0.72, valley));
+      grass = mix(grass, cLichen * (0.85 + 0.3 * medium), smoothstep(0.45, 0.8, upland) * 0.85);
 
       vec3 col = grass;
       col = mix(col, cStoneA * (0.85 + 0.3 * triDetail), smoothstep(0.55, 0.78, height) * (0.4 + 0.6 * ridged));
       float slopeBlend = smoothstep(0.20, 0.48, slope);
       // Rock faces carry their own value range - wyrd is ~27% steep, so a
       // dark slopeCol turns half the map into a featureless night wall.
-      vec3 rockFace = mix(cFaeDeep * 0.9, cStoneA * (0.75 + 0.5 * triDetail), 0.35 + 0.5 * ridged);
+      vec3 rockFace = mix(cTurf * 0.9, cStoneA * (0.75 + 0.5 * triDetail), 0.35 + 0.5 * ridged);
       vec3 slopeCol = mix(rockFace, cCliff, smoothstep(0.34, 0.70, slope));
       col = mix(col, slopeCol, slopeBlend);
-      col *= mix(1.18, 0.72, smoothstep(0.0, 0.45, slope));
-      col *= mix(vec3(0.86, 0.94, 1.10), vec3(1.08, 0.90, 1.04), smoothstep(0.30, 0.70, fbm(uv * 0.045)));
+      col *= mix(1.18, 0.86, smoothstep(0.0, 0.45, slope));
+      col *= mix(vec3(0.92, 0.97, 1.06), vec3(1.05, 0.95, 1.02), smoothstep(0.30, 0.70, fbm(uv * 0.045)));
       col *= 0.85 + 0.30 * detail;
       col *= 1.0 + ((grain - 0.5) * 0.50 + (triGrain - 0.5) * 0.30) * grainFade;
       col *= 1.0 - scorchMask(vWorldPos);
@@ -579,28 +576,24 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float rim = pow(1.0 - max(dot(vNormal, vec3(0,1,0)), 0.0), 2.5) * 0.15;
       vec3 lit = ambientColor + sunColor * shadow * shadowMask + vec3(rim);
       col *= lit;
-      // Bioluminescence lives in the LANDFORM, not a wash: valley floors
-      // smoulder in their own hue, ridge spines barely shimmer. Flat
-      // additive glow everywhere just greys the palette.
-      col += grass * (0.34 + 0.22 * medium) * valley;
-      col += grass * 0.10 * midslope;
+      // Bioluminescence is a smoulder, not a wash: only the deepest
+      // pockets of the valley floor emit, in their own moss hue, and the
+      // amplitude stays low enough to read as moonlit ground at distance.
+      float deepPool = smoothstep(0.55, 0.9, valley) * smoothstep(0.4, 0.75, medium);
+      col += vec3(0.10, 0.06, 0.16) * deepPool * (0.5 + 0.5 * macro);
       // Faint cool ambient lift so shadowed faces never go black.
-      col += vec3(0.020, 0.018, 0.045) * (0.6 + 0.4 * medium);
+      col += vec3(0.03, 0.028, 0.055) * (0.6 + 0.4 * medium);
 
-      // Ley veins EMIT along terrain fault lines - ridged noise seams
-      // gated to ridge spines and valley seams, where a magical vein
-      // would actually outcrop. Violet cores on ridges, cyan in valleys.
+      // Ley veins: sparse dim seams along ridge spines and valley faults -
+      // an accent you notice crossing the ground, not a light show.
       float leyBase = 1.0 - abs(2.0 * fbm(uvMed * 0.9 + q * 0.6 + 4.1) - 1.0);
       float leyRidge = smoothstep(0.45, 0.75, ridge) ;
       float leyValley = smoothstep(0.45, 0.75, valley) * (1.0 - slopeBlend);
-      float ley = smoothstep(0.96, 0.995, leyBase)
+      float ley = smoothstep(0.975, 0.997, leyBase)
           * max(leyRidge, leyValley)
           * smoothstep(0.40, 0.68, fbm(uvMed * 0.5 + 1.3))
-          * (1.0 - smoothstep(200.0, 600.0, camDist) * 0.6);
-      col += ley * mix(vec3(0.45, 0.20, 0.95), vec3(0.20, 0.65, 1.0), leyValley) * 0.7;
-      // Spore motes drift off the glowing valleys - source matches cause.
-      float mote = noise(uvFin * 3.8 + q * 4.0) * noise(uvFin * 7.2 + r * 2.5 + 3.1);
-      col += vec3(0.55, 0.75, 0.95) * smoothstep(0.78, 0.92, mote) * valley * detFade * 0.45;
+          * (1.0 - smoothstep(150.0, 500.0, camDist) * 0.75);
+      col += ley * mix(vec3(0.30, 0.16, 0.55), vec3(0.14, 0.38, 0.50), leyValley) * 0.35;
       col += scorchEmberGlow(vWorldPos);
       col += fieldGlow(vWorldPos);
       col = seaTint(col, vWorldPos.y, vWorldPos.xz);
@@ -611,7 +604,11 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float heightFog = smoothstep(fogStart * 0.6, fogEnd * 0.7, fogDist) * smoothstep(0.3, 0.8, height);
       float mist = heightFogAmount(vCameraPos, fogDelta, length(fogDelta));
       fogFactor = clamp(fogFactor + heightFog + mist * (1.0 - fogFactor), 0.0, 1.0);
-      col = mix(col, fogColor, fogFactor);
+      // View-dependent fog ramp like the other presets - flat fogColor
+      // against a dusk sky was the hard black horizon band.
+      vec3 fogCol = fogRampColor(clamp((fogDist - fogStart) / max(fogEnd - fogStart, 1.0), 0.0, 1.0));
+      if (fogDir > 0.5) {fogCol = fogViewColor(fogCol, fogDelta / max(length(fogDelta), 1e-3), sunDir);}
+      col = mix(col, fogCol, fogFactor);
       gl_FragColor = vec4(bloomGuard(ungradeColor(col)), edgeA);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

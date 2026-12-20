@@ -732,7 +732,7 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
   st.warmed = true;
   // Pre-clone each armor-class rig so a mid-match join grabs one off the
   // shelf instead of paying SkeletonUtils.clone on the live frame.
-  for (const v of ['scout', 'brawler', 'brute'] as const) {warmRig(v, 4);}
+  for (const v of ['scout', 'brawler', 'brute'] as const) {warmRig(v, 1);}
   // One underground blast fills the burst-spec freelists - the first real
   // explosion restarts pooled systems instead of cold builds mid-fight.
   deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1));

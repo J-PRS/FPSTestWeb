@@ -56,6 +56,9 @@ export interface RendererSetup {
   setPixel: (scale: number, mode: number, persist?: boolean) => void;
   /** Retro post pass: color steps per channel; 0 = off. */
   applyRetro: (lv: number) => void;
+  /** Speed/teleport channel level 0..~0.85 - deepens the grade-pass
+   *  vignette so the screen edge agrees with the FOV feel. */
+  setVignetteBoost: (v: number) => void;
   /** Fractional resolution scale (auto-quality degrade) - softens the
    *  frame evenly via pixel-ratio scaling; only meaningful outside the
    *  hard-pixel modes, which need integer factors to keep the chunky
@@ -386,7 +389,9 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   // whole pass, which was already the intent for dirt+contrast; losing
   // aces there too is the same "raw output" story.
   const vibranceEffect = new Effect('Vibrance', VIBRANCE_GLSL);
-  const vignetteEffect = new Effect('Vignette', VIGNETTE_GLSL);
+  const vignetteEffect = new Effect('Vignette', VIGNETTE_GLSL, {
+    uniforms: new Map<string, THREE.Uniform>([['vigBoost', new THREE.Uniform(0)]]),
+  });
   const gradePass = new EffectPass(camera, postBloomSanitize, dirtEffect, acesGradeEffect, new BrightnessContrastEffect({ contrast: 0.06 }), vibranceEffect, vignetteEffect);
   gradePass.name = 'GradePass';
   composer.addPass(gradePass);
@@ -507,7 +512,7 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
     ['retro', retroPass], ['upscale', upscalePass], ['xbr', xbrPass], ['easu', easuPass],
   ] as [string, Pass][]).map(([n, p]): string => `${n}${p.enabled ? '' : ':off'}${p.renderToScreen ? '>SCR' : ''}`);
 
-  return { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses };
+  return { composer, scenePass, bloomMergePass, gradePass, dirtEffect, vignetteEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses };
 }
 
 // Canvas sizing for every pixel/res path - hard modes render into a
@@ -961,7 +966,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   document.body.append(fsCanvas); // after gl: DOM order = the z-order
 
   const cc = makeComposer(renderer, scene, camera, modes);
-  const { composer, scenePass, bloomMergePass, gradePass, dirtEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses } = cc;
+  const { composer, scenePass, bloomMergePass, gradePass, dirtEffect, vignetteEffect, upscalePass, upscaleEffect, xbrPass, xbrEffect, easuPass, easuEffect, syncRenderToScreen, applyAA, applyRetro, dumpPasses } = cc;
 
   // composer.setSize() also resizes the canvas - set buffers first, then
   // restore whichever canvas sizing the pixel mode wants (it never shrinks).
@@ -1087,6 +1092,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
     isBloomEnabled: (): boolean => pix.bloomEnabled,
     setBloomEnabled: (enabled: boolean): void => setBloomEnabled(pix, pd, enabled),
     applyRetro,
+    setVignetteBoost: (v: number): void => { vignetteEffect.uniforms.get('vigBoost')!.value = v; },
     updateRendererSize,
     warmup: compilePipeline.warmup,
     compileParallel: compilePipeline.compileParallel,

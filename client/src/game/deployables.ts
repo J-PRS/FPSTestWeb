@@ -291,7 +291,7 @@ export class Deployables {
     this.remotes = new RemoteDeployables(deps, this.rockets, (): Foe[] => this._enemies);
     this.adopter = new DeployAdopter(deps, this.rockets, this.items, {
       foesFor: (o): Foe[] => this.foesFor(o),
-      killItem: (i): void => this.killItem(i),
+      killItem: (i, c): void => this.killItem(i, c),
     });
   }
 
@@ -585,7 +585,10 @@ export class Deployables {
     if (cap <= 0) {return;}
     const sameLive = this.items.filter((i): boolean => i.kind === kind && !i.dead);
     // items push in adoption order - the first live one is the oldest.
-    for (let x = 0; x + cap <= sameLive.length; x += 1) {sameLive[x]!.dead = true;}
+    // killItem, not bare dead=true: the cap swap reads as a destruction
+    // (hull shards + the kind's death pop), same as the server's
+    // 'recycled' deployGone echo paints for every other observer.
+    for (let x = 0; x + cap <= sameLive.length; x += 1) {this.killItem(sameLive[x]!, true);}
   }
 
   /** Bot-authored plant - the brain already chose the landing spot, so
@@ -595,7 +598,7 @@ export class Deployables {
     const def = DEPLOY_DEFS.find((d): boolean => d.kind === kind);
     if (!def) {return;}
     const live = this.items.filter((i): boolean => i.kind === kind && !i.dead && i.owner === owner.id);
-    if (live.length >= def.max) {live[0]!.dead = true;}
+    if (live.length >= def.max) {this.killItem(live[0]!, true);}
     const terrain = this.deps.lazyTerrain();
     const at = new THREE.Vector3(pos.x, pos.y, pos.z);
     const spec = SEATED[kind];
@@ -813,7 +816,7 @@ export class Deployables {
     // blast kill) leaves the item alive in items forever: a ghost mesh
     // that also keeps hashing into netEntries against the server roster.
     for (const i of this.items) {
-      if (i.serverId === id) {this.killItem(i, cause === 'destroyed');}
+      if (i.serverId === id) {this.killItem(i, cause !== undefined && cause !== '');}
     }
   }
 
@@ -900,7 +903,8 @@ export class Deployables {
     if (item.dead) {return;}
     item.dead = true;
     // Destruction deaths burst into hull shards (bombard read); silent
-    // removals - ttl, cap recycle, owner cleanup - just vanish.
+    // removals - ttl, owner cleanup, round reset - just vanish. Cap
+    // recycle arrives as 'recycled' and crumbles the same way.
     if (crumble) {
       spawnDeployCrumble(this.deps.scene, this.deps.lazyTerrain(), this.deps.world.debrisList, item.pos, item.kind);
     }

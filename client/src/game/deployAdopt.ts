@@ -469,8 +469,10 @@ export class DeployAdopter {
 
   /** Motion sensor - same passive shape: detection is the server's
    *  tickMotion feeding the intel table; the replica just sweeps its
-   *  eye and marks the ring. */
+   *  eye and marks the ring. The ring is team-private like the wire
+   *  replica's - an enemy bot's envelope stays hidden. */
   adoptMotion(m: DeployMotion, owner?: DeployOwner): void {
+    m.showRange = owner === undefined || owner.team === this.deps.world.localTeam;
     this.mkItem('motion', m, owner, (dt): void => m.update(dt));
   }
 
