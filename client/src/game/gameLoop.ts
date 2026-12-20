@@ -1337,7 +1337,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   let vmCrashed = false;
   const drawViewmodel = (): void => {
     const vm = deps.lazyViewModel(), vmc = deps.vmCamera();
-    if (!vm.group.visible) {return;}
+    if (!vm.group.visible || pc) {return;} // photoCam frames are spectator shots - no first-person weapon
     vmc.aspect = camera.aspect;
     vmc.updateProjectionMatrix();
     vmc.quaternion.copy(camera.quaternion);
