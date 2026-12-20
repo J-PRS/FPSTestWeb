@@ -314,7 +314,7 @@ export class Projectile {
   private trail: QuarksTrail;
   // Rope dart: a unit cylinder stretched thrower→dart every frame -
   // taut by construction; sag would be a lie.
-  ropeMesh: THREE.Mesh | null = null; // public for projRope host extraction
+  ropeMesh: THREE.Mesh | null = null; // public for projRope host extraction (InstancedMesh)
   // F1 debug: hitbox (config.radius, red) + wake proxy (hitRadius, orange -
   // grows with age, rescaled every updateMesh). Scene-level, not mesh
   // children - the shell mesh is instanced and can't carry them.
@@ -1077,6 +1077,10 @@ export class Projectile {
   public readonly ropeFromPos = new THREE.Vector3();
   public ropeMax = 0;
   public ropeReelT = 0;
+  /** Rope wave clocks (projRope): seconds since launch, seconds since
+   *  attach (-1 = not attached). Pure decor - the sim never reads them. */
+  public ropeAge = 0;
+  public ropeAttachT = -1;
   /** True while the rope should draw: live flight OR inside the reel. */
   get ropeActive(): boolean { return !this.exploded || this.ropeHold || this.ropeRecall; }
 
@@ -1099,6 +1103,8 @@ export class Projectile {
 
   /** Reel window countdown - the rope outlives the dart by design. */
   private tickRope(dt: number): void {
+    this.ropeAge += dt;
+    if (this.ropeAttachT >= 0) {this.ropeAttachT += dt;}
     if (this.ropeHold) {
       this.ropeT -= dt;
       if (this.ropeT <= 0) {this.startRecall();}
@@ -1139,12 +1145,15 @@ export class Projectile {
     // A connect holds the line on its anchor for the yank window, then every
     // hook finishes the same way: the free end reels back to the thrower.
     if (this.config.hook) {
-      const hit = this.hitPlayerId || this.hitPointValid;
+      // hitBall is NOT an anchor: hookConnect refuses the reel on creature
+      // contacts, so letting the rope hold here showed a bite+attach with
+      // no yank - 'hit something on air'. Whiff-recall like a true miss.
+      const hit = !this.hitBall && (this.hitPlayerId || this.hitPointValid);
       // Whiff leaves hitPoint unwritten - anchoring there anyway reeled the
       // line back from the world origin instead of where the dart died.
       this.ropeTo = hit ? (this.hitPlayerId ? this.pos : this.hitPoint).clone() : null;
       this.ropeLen = -1; this.ropeMax = 0;
-      if (hit) {this.ropeHold = true; this.ropeT = 0.55;}
+      if (hit) {this.ropeHold = true; this.ropeT = 0.55; this.ropeAttachT = 0;}
       else {this.startRecall();}
     } else {this.hideRope();}
     const hook = this.onExploded;
@@ -1167,7 +1176,11 @@ export class Projectile {
 
   dispose(): void {
     if (this.disposed) {return;}
-    if (this.ropeMesh) { this.scene.remove(this.ropeMesh); this.ropeMesh = null; }
+    if (this.ropeMesh) {
+      this.scene.remove(this.ropeMesh);
+      if (this.ropeMesh instanceof THREE.InstancedMesh) {this.ropeMesh.dispose();}
+      this.ropeMesh = null;
+    }
     this.removeProjectileMesh();
     this.driver.release();
     for (const r of this.ribbons) {r.dispose();}

@@ -72,7 +72,7 @@ export const IMPACT_CONFIG: ProjectileConfig = beltBall(21, 0x2A_4A_4D, 0x44_FF_
 // mesh - the spear's silhouette read as a stray javelin on the igun
 // hook belt.
 export const HOOK_CONFIG: ProjectileConfig = Object.assign({}, beltBall(37, 0x16_15_13, 0xFF_CC_66, {
-  displayName: 'Grapple',
+  displayName: 'Hookshot',
   damageColor: '#ffcc88',
 }), {
   bodyMaterial: bodyMat, // same iron as the viewmodel guns - shades + embeds consistently
@@ -92,7 +92,7 @@ export const HOOK_CONFIG: ProjectileConfig = Object.assign({}, beltBall(37, 0x16
 // the movement sim instead of yanking; the wire 'chain' edge draws the
 // line for every client. quiet retire on impact - no blast, no claim.
 export const CHAIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(54, 0x2A_32_3C, 0x7A_D8_FF, {
-  displayName: 'Chain',
+  displayName: 'Grapnel',
   damageColor: '#7ad8ff',
   meshType: 'grapnel',
 }), {

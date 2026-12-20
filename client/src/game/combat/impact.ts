@@ -29,6 +29,7 @@ import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN } from '../../..
 import { burstGibs } from '../../entities/swarms.js';
 
 import { screenShake } from '../../effects/screenShake.js';
+import { edgeFeel } from '../../effects/edgeFeel.js';
 
 import { dirtGeyser } from '../../effects/vfx.js';
 
@@ -997,6 +998,8 @@ function hookVictimReel(c: CombatCtx, p: Projectile, anchor: THREE.Vector3, forc
  *  toward the shooter (local dead-reckon on remotes - the server wire is
  *  law), and a hook landing on ME pulls me toward the attacker. A whiff -
  *  no body, no contact point - is a snapped line: nothing happens. */
+const _hookFxDir = new THREE.Vector3(); // hookshot connect scratch - no per-throw alloc
+
 function hookConnect(c: CombatCtx, p: Projectile): void {
   const {deps} = c;
   if (!p.hitPlayerId && !p.hitPointValid) {return;}
@@ -1009,6 +1012,10 @@ function hookConnect(c: CombatCtx, p: Projectile): void {
   const anchor = p.hitPointValid ? p.hitPoint : p.pos;
   const player = deps.lazyPlayer();
   const mine = !p.shooterId;
+  // Bite tell for EVERY observer - spark + clang at the anchor, the same
+  // language the chain bite speaks: a good catch reads vs a whiffed dart.
+  deps.lazyEffects().spawnImpact(anchor, _hookFxDir.copy(anchor).sub(player.pos).setLength(12));
+  sfx.at(anchor, 'hg_clang', 0.7, 1.3);
   if (p.isRemote) {return;} // wire knockback carries the reel for non-mine shells
   if (hookVictimReel(c, p, anchor, stats.knockbackForce)) {return;}
   if (mine) {
@@ -1017,6 +1024,13 @@ function hookConnect(c: CombatCtx, p: Projectile): void {
     // of double-yanking (same contract predictLocalShove keeps).
     const mag = stats.knockbackForce * player.mods.knockbackTaken;
     player.applyPull(anchor, mag, true);
+    // The yank IS the payload - streaks along the reel path, an edge
+    // punch and a dash whoosh sell the launch the impulse can't show.
+    deps.lazySpeedLines?.().surge(player.pos, anchor, 0xFF_CC_66, 16);
+    deps.lazySpeedLines?.().burst();
+    edgeFeel.add(0.6);
+    screenShake.add(0.25);
+    sfx.dash();
     // Offline has no echo lane - same `self` contract predictLocalShove
     // keeps, or expiry reports a phantom kb-echo that could never exist.
     deps.world.selfBlastStamps.push({ x: anchor.x, y: anchor.y, z: anchor.z, ox: anchor.x, oy: anchor.y, oz: anchor.z, t: performance.now(), by: 'local', f: mag,

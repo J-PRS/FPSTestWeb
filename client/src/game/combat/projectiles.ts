@@ -344,12 +344,15 @@ function retireProjectile(deps: CombatCtx['deps'], p: Projectile, i: number): vo
 // anchor, not eye - an eye-mounted rope starts inside the shooter's own
 // camera and reads as "not attached to anything".
 function tickHookRope(deps: CombatCtx['deps'], p: Projectile, remotePositions: Map<string, THREE.Vector3>): void {
-  const from = p.shooterId ? remotePositions.get(p.shooterId) : deps.lazyPlayer().pos;
+  // renderPos, not pos: pos is raw sim and snap-eases back after
+  // corrections (a yank, a knockback) while the body/camera stay eased -
+  // anchoring the rope on pos left the origin visibly detached mid-fade.
+  const from = p.shooterId ? remotePositions.get(p.shooterId) : deps.lazyPlayer().renderPos;
   if (!from || !p.ropeActive) { p.hideRope(); return; }
   // Body connect: the rope end rides the victim - they're the thing
   // being reeled.
   if (p.ropeTo && p.hitPlayerId) {
-    const vpos = p.hitPlayerId === 'local' ? deps.lazyPlayer().pos
+    const vpos = p.hitPlayerId === 'local' ? deps.lazyPlayer().renderPos
       : remotePositions.get(p.hitPlayerId);
     if (vpos) {p.ropeTo.copy(vpos);}
   }
