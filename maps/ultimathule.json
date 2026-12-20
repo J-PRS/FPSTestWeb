@@ -53,7 +53,6 @@
   },
   "terrain": "t2/ultimathule/terrain.bin",
   "terrainTex": "t2/ultimathule/albedo.webp",
-  "sky": "t2/ultimathule/sky",
   "fog": {
     "color": [
       0.5,

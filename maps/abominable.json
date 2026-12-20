@@ -51,7 +51,6 @@
   },
   "terrain": "t2/abominable/terrain.bin",
   "terrainTex": "t2/abominable/albedo.webp",
-  "sky": "t2/abominable/sky",
   "fog": {
     "color": [
       0.3,

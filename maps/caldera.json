@@ -51,7 +51,6 @@
   },
   "terrain": "t2/caldera/terrain.bin",
   "terrainTex": "t2/caldera/albedo.webp",
-  "sky": "t2/caldera/sky",
   "fog": {
     "color": [
       0.85,

@@ -111,7 +111,6 @@
   },
   "terrain": "t2/whitedwarf/terrain.bin",
   "terrainTex": "t2/whitedwarf/albedo.webp",
-  "sky": "t2/whitedwarf/sky",
   "fog": {
     "color": [
       0.09,

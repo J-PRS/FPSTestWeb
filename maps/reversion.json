@@ -79,7 +79,6 @@
   },
   "terrain": "t2/reversion/terrain.bin",
   "terrainTex": "t2/reversion/albedo.webp",
-  "sky": "t2/reversion/sky",
   "fog": {
     "color": [
       0.35,

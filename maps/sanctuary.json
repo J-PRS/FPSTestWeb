@@ -46,7 +46,6 @@
   },
   "terrain": "t2/sanctuary/terrain.bin",
   "terrainTex": "t2/sanctuary/albedo.webp",
-  "sky": "t2/sanctuary/sky",
   "fog": {
     "color": [
       0.17,

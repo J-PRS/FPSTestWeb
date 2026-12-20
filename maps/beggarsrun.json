@@ -51,7 +51,6 @@
   },
   "terrain": "t2/beggarsrun/terrain.bin",
   "terrainTex": "t2/beggarsrun/albedo.webp",
-  "sky": "t2/beggarsrun/sky",
   "fog": {
     "color": [
       0.2578,

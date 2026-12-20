@@ -75,7 +75,6 @@
   },
   "terrain": "t2/acidrain/terrain.bin",
   "terrainTex": "t2/acidrain/albedo.webp",
-  "sky": "t2/acidrain/sky",
   "fog": {
     "color": [
       0.25,

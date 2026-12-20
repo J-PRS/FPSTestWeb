@@ -75,7 +75,6 @@
   },
   "terrain": "t2/flashpoint/terrain.bin",
   "terrainTex": "t2/flashpoint/albedo.webp",
-  "sky": "t2/flashpoint/sky",
   "fog": {
     "color": [
       0.45,

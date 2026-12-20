@@ -81,7 +81,6 @@
   },
   "terrain": "t2/desertofdeath_nef/terrain.bin",
   "terrainTex": "t2/desertofdeath_nef/albedo.webp",
-  "sky": "t2/desertofdeath_nef/sky",
   "fog": {
     "color": [
       0.0,

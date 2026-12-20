@@ -51,7 +51,6 @@
   },
   "terrain": "t2/firestorm/terrain.bin",
   "terrainTex": "t2/firestorm/albedo.webp",
-  "sky": "t2/firestorm/sky",
   "fog": {
     "color": [
       0.85,

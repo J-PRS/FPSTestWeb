@@ -75,7 +75,6 @@
   },
   "terrain": "t2/deathbirdsfly/terrain.bin",
   "terrainTex": "t2/deathbirdsfly/albedo.webp",
-  "sky": "t2/deathbirdsfly/sky",
   "fog": {
     "color": [
       0.6,

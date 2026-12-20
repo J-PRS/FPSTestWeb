@@ -81,7 +81,6 @@
   },
   "terrain": "t2/overreach/terrain.bin",
   "terrainTex": "t2/overreach/albedo.webp",
-  "sky": "t2/overreach/sky",
   "fog": {
     "color": [
       0.1,

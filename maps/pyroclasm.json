@@ -37,7 +37,6 @@
   },
   "terrain": "t2/pyroclasm/terrain.bin",
   "terrainTex": "t2/pyroclasm/albedo.webp",
-  "sky": "t2/pyroclasm/sky",
   "fog": {
     "color": [
       0.45,

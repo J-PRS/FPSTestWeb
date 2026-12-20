@@ -111,7 +111,6 @@
   },
   "terrain": "t2/gehenna/terrain.bin",
   "terrainTex": "t2/gehenna/albedo.webp",
-  "sky": "t2/gehenna/sky",
   "fog": {
     "color": [
       0.45,

@@ -37,7 +37,6 @@
   },
   "terrain": "t2/myrkwood/terrain.bin",
   "terrainTex": "t2/myrkwood/albedo.webp",
-  "sky": "t2/myrkwood/sky",
   "fog": {
     "color": [
       0.15,
