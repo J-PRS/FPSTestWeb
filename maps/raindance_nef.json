@@ -838,6 +838,42 @@
         "z": 252.7
       },
       "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -276.8,
+        "y": 49.44,
+        "z": 221.1
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": 65.5,
+        "y": 45.23,
+        "z": -574.7
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -125.0,
+        "y": 0,
+        "z": -35.0
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -125.0,
+        "y": 0,
+        "z": -170.0
+      },
+      "team": "bravo"
     }
   ]
 }
