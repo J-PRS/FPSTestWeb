@@ -107,6 +107,8 @@ export class NetBot {
           // reset, inputSync watermark adoption) are what should carry
           // the seat through - the drop churn validates them continuously.
           this.inSeq = 0;
+          this.posSeq = 0;
+          this.lastSentMoveKey = '';
         })();
       }, opts.dropEveryMs);
     }
@@ -476,6 +478,8 @@ export class NetBot {
   private bloomAt = 0;
   private bloomSeq = 0;
   private inSeq = 0;
+  private posSeq = 0;
+  private lastSentMoveKey = '';
   private sim: MoveSim | null = null;
   private wantMove = { yaw: 0, forward: 0, right: 0, jet: false, jump: false };
   /** Where the nose should end up - sendPos eases yaw toward this at a
@@ -642,9 +646,19 @@ export class NetBot {
     if (nc.self.isDead) { this.wasDead = true; return; }
     const sim = this.ensureSim();
     const yaw = sim ? sim.state.yaw : Math.atan2(nc.self.vel.x, nc.self.vel.z);
-    this.inSeq++;
     const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: this.forceTarget ? 0 : 1, jet: this.jetting ? 1 : 0 };
-    nc.sendBin(encodeInputMove(this.inSeq, move), true);
+    // Browser-shaped edge cadence: inputMove only on change (browsers send
+    // edges on transitions, the position frame carries the held copy every
+    // frame). The input counter increments per edge, the position counter
+    // per frame - sharing one counter either floods edges at 20Hz or
+    // stale-drops movement whenever the input holds steady.
+    const moveKey = `${move.forward},${move.right},${move.jump},${move.ski},${move.jet}`;
+    if (moveKey !== this.lastSentMoveKey) {
+      this.lastSentMoveKey = moveKey;
+      this.inSeq++;
+      nc.sendBin(encodeInputMove(this.inSeq, move), true);
+    }
+    this.posSeq++;
     // Movement stays ordered (steady) - jitter lives on the claim channel,
     // matching how the real client keeps movement seq-gated.
     // Real clients ride their ping in every position frame - omitting it
@@ -662,7 +676,7 @@ export class NetBot {
       paint.row.sent += 1;
       nc.tel.paintTx += 1;
     }
-    const posFrame = encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, { inputSeq: this.inSeq, input: move, ...(aim === undefined ? {} : { aim }) });
+    const posFrame = encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.posSeq, nc.pingMs, { inputSeq: this.inSeq, input: move, ...(aim === undefined ? {} : { aim }) });
     nc.sendBin(posFrame, true);
     if (aim !== undefined) {nc.sendReliableBin(posFrame);}
   }
