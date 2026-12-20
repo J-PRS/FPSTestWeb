@@ -1422,11 +1422,16 @@ function canonInteriorMat(mat: THREE.Material): { key: string; mat: THREE.Materi
 
     const lam = new THREE.MeshLambertMaterial({
 
-      color: std.color,
+      color: std.map ? std.color : new THREE.Color(0x8A8F94),
 
-      map: std.map ?? std.emissiveMap,
+      // shortcut: no baseColor means the conversion never extracted wall
+      //  textures - the T2 lightmap is 30-40% saturated magenta baked
+      //  lighting, so wearing it as albedo (or even as light) paints the
+      //  hull magenta. Neutral grey until the converter extracts real
+      //  textures; upgrade by reverting to the lightmap fallback.
+      map: std.map,
 
-      lightMap: std.emissiveMap,
+      lightMap: std.map ? std.emissiveMap : null,
 
       lightMapIntensity: 1,
 
