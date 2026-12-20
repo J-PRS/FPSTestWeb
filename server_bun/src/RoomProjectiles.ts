@@ -602,6 +602,7 @@ export class RoomProjectiles {
     for (const old of this.projs.values()) {
       if (old.ownerId !== ownerId) {continue;}
       this.projs.delete(old.id);
+      this.noteFate(old, null, false, true);
       this.edgeGone(old, old.p.pos, old.p.age, true);
     }
   }
@@ -667,6 +668,7 @@ export class RoomProjectiles {
     // left - live sweep empty, graveyard empty, no splash to upgrade
     // (the exactUnresolvedTerminal class, prod forensics 2026-12-20).
     if (proj.stats.fuseOnly !== true && proj.stats.stick !== true && proj.stats.directDamage > 0) {this.graveyardCorpse(proj);}
+    this.noteFate(proj, null, true, false);
     this.edgeGone(proj, at, proj.p.age, false, true);
   }
 
@@ -888,9 +890,28 @@ export class RoomProjectiles {
     // the terminal outcome window (4s) plus margin - a spawn row that
     // dies before the terminal forensic reads it manufactures the very
     // "never spawned" misclassification it exists to disprove.
-    for (const [pull, row] of this.shotSpawns) {
-      if (now - row.at > 8000) {this.shotSpawns.delete(pull);}
+    this.pruneLedgerRows(this.shotSpawns, now);
+    this.pruneLedgerRows(this.deathFates, now);
+  }
+
+  /** Death fate per pull: what the shell actually hit in server truth.
+   *  The terminal forensic reads it to split cross-victim divergence
+   *  (hit someone else) from reconstruction voids (terrain/fizzle). */
+  private readonly deathFates = new Map<string, { at: number; hit: string | null; planted: boolean; fizzle: boolean }>();
+
+  private noteFate(proj: LiveProj, hit: string | null | undefined, planted: boolean, fizzle: boolean): void {
+    this.deathFates.set(proj.pull, { at: wallNow(), hit: hit ?? null, planted, fizzle });
+  }
+
+  private pruneLedgerRows(map: Map<string, { at: number }>, now: number): void {
+    for (const [pull, row] of map) {
+      if (now - row.at > 8000) {map.delete(pull);}
     }
+  }
+
+  private exactFateSummary(shot: string | undefined): Record<string, unknown> | null {
+    if (shot === undefined) {return null;}
+    return this.deathFates.get(shot) ?? null;
   }
 
   /** Terminal unresolved is the proof-class hitreg tail: exact painted
@@ -914,6 +935,7 @@ export class RoomProjectiles {
       directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
       topup: shot === undefined ? null : topupGateDetail.get(shot) ?? null,
       liveCandAtFail: row?.liveCand ?? -1, corpseCandAtFail: row?.corpseCand ?? -1,
+      fate: this.exactFateSummary(shot),
     });
     if (shot !== undefined) {topupGateDetail.delete(shot);}
   }
@@ -1277,6 +1299,7 @@ export class RoomProjectiles {
     // direct-only path in corpseDirectPay so the original blast is not applied
     // twice. A death that already direct-hit someone is resolved, not a corpse.
     if (proj.stats.fuseOnly !== true && proj.stats.stick !== true && proj.stats.directDamage > 0 && directHitId == null) {this.graveyardCorpse(proj);}
+    this.noteFate(proj, directHitId, false, false);
     // `at` rides the edge: a replica's replay drifts past the real
     // contact by ~a transit of flight; exploding AT the wire point keeps
     // every predicted blast centered where the authority put it.
