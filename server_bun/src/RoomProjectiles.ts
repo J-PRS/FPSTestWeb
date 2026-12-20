@@ -1053,8 +1053,19 @@ export class RoomProjectiles {
       // dilutes the proof signal with moots.
       this.exactBump(namedShot, 'shot.exactSplashCovered');
     } else {
-      this.exactBump(namedShot, 'shot.exactUnresolved');
-      this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
+      // Rewind-floored evidence is neither conviction nor exoneration:
+      //  the victim's journal does not reach the paint epoch (died+respawned
+      //  inside the window, or the copy outlived the journal), so the server
+      //  cannot know whether its track diverged or the world moved on. The
+      //  drawnSpot arithmetic in that state is spawn-anchor noise (the 700m
+      //  phantom class) - counting it unresolved manufactures false proof.
+      const detail = namedShot === undefined ? undefined : topupGateDetail.get(namedShot);
+      if (detail?.floor === true) {
+        this.exactBump(namedShot, 'shot.exactUnverifiable');
+      } else {
+        this.exactBump(namedShot, 'shot.exactUnresolved');
+        this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
+      }
     }
   }
 

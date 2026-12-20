@@ -38,7 +38,7 @@ export function shooterTransitMs(transitOf: ((playerId: string) => number) | und
  *  shooter's renderer drew; the linear chord was the rg tail on fast/curved
  *  movers. NaN backMs: every t-comparison is false - the walk would return a
  *  garbage sample instead of the present. Present is the safe answer. */
-function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; y: number; z: number } {
+function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; y: number; z: number; floored?: boolean } {
   const h = target.history;
   if (h.length === 0 || !Number.isFinite(backMs)) {return target.position;}
   const tAt = wallNow() - backMs;
@@ -53,7 +53,13 @@ function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; 
       const f = interpolateJournal(pd, tAt, null);
       if (f) {return f.at;}
     }
-    return h[0]!;
+    // The pre-death journal does not reach either: the window is genuinely
+    //  unknowable (victim died+respawned inside it, or the copy outlived the
+    //  journal). h[0] is the spawn anchor - returning it as a position is a
+    //  category error that manufactures 700m phantom distances downstream.
+    //  The position still returns (payment paths treat it as just another
+    //  miss) but floored discloses that the answer is not evidence.
+    return { x: h[0]!.x, y: h[0]!.y, z: h[0]!.z, floored: true };
   }
   const last = h[h.length - 1]!;
   if (tAt >= last.t) {return target.position;}
@@ -69,13 +75,13 @@ function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; 
   return last;
 }
 
-export function rewindPos(target: PlayerState, backMs: number, field?: Heightfield | null): { x: number; y: number; z: number } {
+export function rewindPos(target: PlayerState, backMs: number, field?: Heightfield | null): { x: number; y: number; z: number; floored?: boolean } {
   const tp = sampleRewindHistory(target, backMs);
   if (field) {
     const {eye} = classCapsule(target.armorClass);
     if (tp.y - eye <= hmHeight(field, tp.x, tp.z) + 0.5) {
       const floor = Math.max(hmHeight(field, tp.x, tp.z), hmChord(field, tp.x, tp.z)) + eye;
-      if (tp.y < floor) {return { x: tp.x, y: floor, z: tp.z };}
+      if (tp.y < floor) {return { x: tp.x, y: floor, z: tp.z, ...(tp.floored === true ? { floored: true } : {}) };}
     }
   }
   return tp;

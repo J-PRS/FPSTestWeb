@@ -744,7 +744,7 @@ export function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightf
  *  attempt, read by the terminal forensic so a conviction carries the
  *  gate arithmetic instead of a bare boolean. Bounded: entries die with
  *  their outcome rows, worst case a few per active paint. */
-export const topupGateDetail = new Map<string, { dR: number; dL: number; slack: number; back: number; speed: number }>();
+export const topupGateDetail = new Map<string, { dR: number; dL: number; slack: number; back: number; speed: number; floor?: boolean }>();
 
 export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, shot?: string): boolean {
   // Per-gate funnel counters, exact evidence only: a terminal conviction
@@ -768,6 +768,7 @@ export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: strin
       dL: Math.round(dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z) * 10) / 10,
       slack: Math.round((6 + spd * (back + 250) / 1000) * 10) / 10,
       back: Math.round(back), speed: Math.round(spd * 10) / 10,
+      ...(tp.floored === true ? { floor: true } : {}),
     });
     if (topupGateDetail.size > 64) {topupGateDetail.delete(topupGateDetail.keys().next().value!);}
   }
