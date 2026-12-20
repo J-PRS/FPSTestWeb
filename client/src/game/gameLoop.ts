@@ -1328,6 +1328,12 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   if (pc) {
     camera.position.set(pc.x, pc.y, pc.z);
     camera.lookAt(pc.lx, pc.ly, pc.lz);
+    // Aerial framing needs the deep frustum + thinned haze: the gameplay
+    //  rig clips/fogs for first person, so probe shots lost the skybox
+    //  and read as soup. Once per fog object (map load replaces it).
+    if (camera.far < 8000) { camera.far = 8000; camera.updateProjectionMatrix(); }
+    const fog = deps.sceneSetup.scene.fog as { near: number; far: number; __pcScaled?: boolean } | null;
+    if (fog && !fog.__pcScaled) { fog.near *= 5; fog.far *= 5; fog.__pcScaled = true; }
   }
   // One vm-draw path for all three render chains. A stale lit program can
   // survive a lights/shadow-state change (setShadows only flags materials
