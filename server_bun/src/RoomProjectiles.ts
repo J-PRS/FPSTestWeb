@@ -951,7 +951,14 @@ export class RoomProjectiles {
   private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined, verdict = 0): void {
     const key = this.exactKey(shooterId, victimId, namedShot);
     if (key === undefined) {return;}
-    if (!this.exactOutcomes.has(key)) {this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict });}
+    // The bump rides the FIRST classification only: evidence retransmits
+    //  in copies for seconds, and each copy re-runs this sweep - counting
+    //  per arrival inflated the counter 3-5x over the number of distinct
+    //  painted hits it measures, which made quick census reads noise.
+    if (!this.exactOutcomes.has(key)) {
+      this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict });
+      this.exactBump(namedShot, 'shot.exactUnresolved');
+    }
   }
 
   private exactResolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
@@ -1063,7 +1070,6 @@ export class RoomProjectiles {
       if (detail?.floor === true) {
         this.exactBump(namedShot, 'shot.exactUnverifiable');
       } else {
-        this.exactBump(namedShot, 'shot.exactUnresolved');
         this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
       }
     }
