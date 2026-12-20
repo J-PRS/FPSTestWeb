@@ -102,6 +102,7 @@ export interface RoomInfo {
   terrainPreset?: number;
   terrainTex?: string;
   sky?: string;
+  skin?: string;
   /** Ambient particle weather + procedural-sky tuning - client dressing only. */
   weather?: WeatherSpec;
   atmosphere?: AtmosphereSpec;
@@ -432,7 +433,7 @@ export class MessageHandler {
   /** Admin hot-reload - re-point the map echo fields so the next gameState
    *  (joiners/spectators) carries the new layout. In-room clients get the
    *  matching `mapUpdate` broadcast from Room.applySpec. */
-  setMap(m: Pick<RoomInfo, 'bases' | 'structures' | 'arena' | 'killY' | 'ambient' | 'terrain' | 'heightScale' | 'tileSize' | 'fog' | 'water' | 'terrainTex' | 'terrainPreset' | 'sky' | 'weather' | 'atmosphere' | 'interiors'>): void {
+  setMap(m: Pick<RoomInfo, 'bases' | 'structures' | 'arena' | 'killY' | 'ambient' | 'terrain' | 'heightScale' | 'tileSize' | 'fog' | 'water' | 'terrainTex' | 'terrainPreset' | 'sky' | 'skin' | 'weather' | 'atmosphere' | 'interiors'>): void {
     // Explicit field writes (not Object.assign): a spec that omits a
     // field must clear it, not leave the previous map's value behind.
     this.roomInfo.bases = m.bases;
@@ -446,6 +447,7 @@ export class MessageHandler {
     this.roomInfo.fog = m.fog;
     this.roomInfo.water = m.water;
     this.roomInfo.terrainTex = m.terrainTex;
+    this.roomInfo.skin = m.skin;
     this.roomInfo.terrainPreset = m.terrainPreset;
     this.roomInfo.sky = m.sky;
     this.roomInfo.weather = m.weather;
@@ -559,7 +561,7 @@ export class MessageHandler {
     const ri = this.roomInfo;
     const carried = [ri.bases, ri.structures, ri.arena, ri.terrain, ri.heightScale, ri.tileSize, ri.fog, ri.water, ri.weather, ri.atmosphere, ri.spawns?.(), ri.teamSpawns?.()];
     if (!carried.some((f): boolean => Boolean(f))) {return undefined;}
-    const m = { mode: ri.mode || undefined, bases: ri.bases, structures: ri.structures, arena: ri.arena, killY: ri.killY, ambient: ri.ambient, terrain: ri.terrain, heightScale: ri.heightScale, tileSize: ri.tileSize, fog: ri.fog, water: ri.water, spawns: ri.spawns?.() ?? undefined, teamSpawns: ri.teamSpawns?.() ?? undefined, terrainTex: ri.terrainTex, terrainPreset: ri.terrainPreset, sky: ri.sky, weather: ri.weather, atmosphere: ri.atmosphere, interiors: ri.interiors };
+    const m = { mode: ri.mode || undefined, bases: ri.bases, structures: ri.structures, arena: ri.arena, killY: ri.killY, ambient: ri.ambient, terrain: ri.terrain, heightScale: ri.heightScale, tileSize: ri.tileSize, fog: ri.fog, water: ri.water, spawns: ri.spawns?.() ?? undefined, teamSpawns: ri.teamSpawns?.() ?? undefined, terrainTex: ri.terrainTex, terrainPreset: ri.terrainPreset, sky: ri.sky, skin: ri.skin, weather: ri.weather, atmosphere: ri.atmosphere, interiors: ri.interiors };
     logger.debug(`roomEcho map keys: ${Object.keys(m).join(',')} interiors=${m.interiors?.length}`);
     return m;
   }

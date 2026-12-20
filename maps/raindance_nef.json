@@ -48,7 +48,7 @@
   },
   "terrain": "t2/raindance_nef/terrain.bin",
   "terrainTex": "t2/raindance_nef/albedo.webp",
-  "sky": "t2/raindance_nef/sky",
+  "sky": "sky/epicbluesunset",
   "fog": {
     "color": [
       0.62,
@@ -673,5 +673,6 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 96m, sd 14.0m, sat 0%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 96m, sd 14.0m, sat 0%]",
+  "skin": "modern"
 }

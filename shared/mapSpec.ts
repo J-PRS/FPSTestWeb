@@ -176,6 +176,10 @@ export interface MapSpec {
   /** Baked terrain albedo under maps/ (e.g. "t2/escalade/albedo.png") -
    *  client-only dressing; the sims never read it. */
   terrainTex?: string;
+  /** 'modern' = keep the heightfield, drop the ported museum skin (baked
+   *  albedo + original skybox) and dress with the procedural palette +
+   *  atmospheric sky. Client-only; absent = authored look. */
+  skin?: string;
   /** Procedural palette id for the terrain shader (0=mixed, 1=desert,
    *  2=grassland, 3=snow, 4=volcanic, 5=badlands, 6=coast, 7=desert
    *  hard-sun - desert palette, pure sun·diff² lighting). Client-only;
@@ -794,6 +798,7 @@ export function resolveMapSpec(raw: unknown): MapSpec {
     terrainTex: parsePathField((src as { terrainTex?: unknown }).terrainTex, /\.(?:png|jpe?g|webp)$/, 2, 'terrainTex'),
     terrainPreset: clampInt((src as { terrainPreset?: unknown }).terrainPreset, 0, 9, 0, 'terrainPreset') || undefined,
     sky: parsePathField((src as { sky?: unknown }).sky, /[\w-]{1,64}$/, 2, 'sky'),
+    skin: (src as { skin?: unknown }).skin === 'modern' ? 'modern' : undefined,
     weather: parseWeather((src as { weather?: unknown }).weather),
     water: parseWater((src as { water?: unknown }).water),
     atmosphere: parseAtmosphere((src as { atmosphere?: unknown }).atmosphere),

@@ -357,7 +357,18 @@ export function wireWorld(ctx: NetCtx): void {
     deps.world.spawnPools = map.spawns || map.teamSpawns ? { spawns: map.spawns, teamSpawns: map.teamSpawns } : null;
     installSpawnGizmos(ctx);
     if (map.terrain || map.heightScale || map.tileSize) {
-      applyTerrain(ctx, { file: map.terrain ?? null, texPath: map.terrainTex, skyDir: map.sky, heightScale: map.heightScale, tileSize: map.tileSize, terrainPreset: map.terrainPreset })
+      // skin:'modern' - keep the port's validated heightfield but drop its
+      //  museum skin: no baked albedo, no original skybox, the procedural
+      //  palette + atmospheric sky dress the geometry instead. The authored
+      //  terrainTex/sky stay in the spec untouched - deleting the skin key
+      //  reverts to the original look wholesale.
+      const modern = map.skin === 'modern';
+      // Modern strips museum pieces only: baked albedo is always a port
+      //  artifact, and a t1//t2/ skybox dir is the original 2001 sky. A sky
+      //  pointed at any other dir (sky/epicbluesunset...) is a deliberate
+      //  modern pick and survives.
+      const museumSky = typeof map.sky === 'string' && /^(?:t1|t2)\//.test(map.sky);
+      applyTerrain(ctx, { file: map.terrain ?? null, texPath: modern ? undefined : map.terrainTex, skyDir: modern && museumSky ? undefined : map.sky, heightScale: map.heightScale, tileSize: map.tileSize, terrainPreset: map.terrainPreset })
         .catch((error): void => ctx.deps.logger.warn(`applyTerrain failed: ${error instanceof Error ? error.message : String(error)}`));
     }
     applyMapFog(ctx, map.fog);
