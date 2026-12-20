@@ -51,4 +51,32 @@ describe('RateLimiter', () => {
     rl.removePlayer('p');
     expect(rl.check('p', 'chat', wallMs(t0))).toBe('ok');
   });
+
+  it('honest 20Hz position traffic under WAN jitter never trips - clumps are transit noise, not flood', () => {
+    const rl = new RateLimiter();
+    // 10 simulated minutes of a 20Hz stream, each frame delayed uniform
+    // [0, 300]ms - the harsh-WAN soak shape. Jitter redistributes
+    // arrivals but the sustained rate stays 20/s, so nothing may drop.
+    let seed = 42;
+    const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const arrivals: number[] = [];
+    for (let i = 0; i < 12000; i += 1) {arrivals.push(i * 50 + rnd() * 300);}
+    arrivals.sort((a, b) => a - b);
+    let drops = 0;
+    for (const a of arrivals) {
+      if (rl.check('p', 'position', wallMs(t0 + a)) !== 'ok') {drops += 1;}
+    }
+    expect(drops).toBe(0);
+  });
+
+  it('a sustained flood still caps - bursts are free, abuse is not', () => {
+    const rl = new RateLimiter();
+    // 40/s sustained is double the honest rate: after the initial
+    // bucket drains, most messages must drop.
+    let drops = 0;
+    for (let i = 0; i < 400; i += 1) {
+      if (rl.check('p', 'position', wallMs(t0 + 10_000 + i * 25)) !== 'ok') {drops += 1;}
+    }
+    expect(drops).toBeGreaterThan(100);
+  });
 });
