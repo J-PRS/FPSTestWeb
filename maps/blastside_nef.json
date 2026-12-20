@@ -292,5 +292,205 @@
         1.0
       ]
     }
+  ],
+  "deploys": [
+    {
+      "kind": "generator",
+      "pos": {
+        "x": -62.91,
+        "y": 91.73,
+        "z": 10.7
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "pos": {
+        "x": -49.38,
+        "y": 106.16,
+        "z": 0.61
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "pos": {
+        "x": -52.8,
+        "y": 91.72,
+        "z": 16.57
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -50.0,
+        "y": 82.71,
+        "z": -16.59
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -34.18,
+        "y": 82.71,
+        "z": -7.44
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -56.39,
+        "y": 72.65,
+        "z": -0.3
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -45.18,
+        "y": 72.64,
+        "z": 6.19
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -39.22,
+        "y": 65.38,
+        "z": 2.96
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -56.6,
+        "y": 65.38,
+        "z": -7.03
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -31.45,
+        "y": 76.56,
+        "z": 1.4
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -59.15,
+        "y": 76.56,
+        "z": -14.58
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "pos": {
+        "x": 152.62,
+        "y": 105.76,
+        "z": -284.33
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "pos": {
+        "x": 137.92,
+        "y": 120.32,
+        "z": -276.63
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "pos": {
+        "x": 143.38,
+        "y": 105.77,
+        "z": -291.53
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 135.88,
+        "y": 96.87,
+        "z": -259.0
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 121.48,
+        "y": 96.87,
+        "z": -270.26
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 144.42,
+        "y": 86.8,
+        "z": -274.25
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 134.24,
+        "y": 86.8,
+        "z": -282.24
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 127.89,
+        "y": 79.54,
+        "z": -279.89
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 143.74,
+        "y": 79.53,
+        "z": -267.55
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 145.22,
+        "y": 90.72,
+        "z": -259.75
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 120.01,
+        "y": 90.71,
+        "z": -279.47
+      },
+      "team": "bravo"
+    }
   ]
 }

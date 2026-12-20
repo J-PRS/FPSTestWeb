@@ -53,9 +53,17 @@ def find_mis(name: str) -> str:
     raise SystemExit(f"no {name}.mis in any vl2")
 
 
-def read_terrain_bounds(name: str):
+def read_terrain_bounds(name: str, mis_text: str = ""):
     """lo relief from the ported terrain.bin is unrecoverable (u8 already
     normalized) - read the .ter directly, same as the porter did."""
+    # terrainFile override: twin missions share one terrain (Blastside
+    #  flies over Broadside's ground) - honor it like the porter does.
+    tf = re.search(r'terrainFile\s*=\s*"([^"]+)"', mis_text) if mis_text else None
+    if tf:
+        cand = tf.group(1)
+        if cand.lower().endswith('.ter'):
+            cand = cand[:-4]
+        name = cand
     key = f"terrains/{name}.ter".lower()
     for vl2 in sorted(BASE.glob("*.vl2")) + sorted((BASE / "z_mappacks").glob("*.vl2") if (BASE / "z_mappacks").exists() else []):
         z = zipfile.ZipFile(vl2)
@@ -108,10 +116,10 @@ def patch_spec(name: str):
     # tileSize: spec or default 1500
     tile = spec.get("tileSize") or 1500.0
     xz = tile / T2_TILE_M
-    lo, relief = read_terrain_bounds(name)
     hscale = spec.get("heightScale", 1.0)
-    hs = HEIGHT_SCALE_M * hscale / max(relief, 1e-6)
     mis = find_mis(name)
+    lo, relief = read_terrain_bounds(name, mis)
+    hs = HEIGHT_SCALE_M * hscale / max(relief, 1e-6)
     assets = extract(mis)
     if not assets:
         print(f"{name}: no assets in mis")
