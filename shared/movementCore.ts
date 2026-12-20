@@ -142,7 +142,21 @@ export const MOVEMENT_CONFIG = {
   tetherStopSpeed: 20,
   tetherMidSpeed: 60,
   tetherMidSlow: 0.2,
-  tetherFreeSpeed: 80 } as const;
+  tetherFreeSpeed: 80,
+  // Swinging chain (belt Chain, ropePull): spring accel per metre of
+  // over-length (m/s^2 per m), the over-stretch past which outward
+  // velocity is deleted outright (m), and the hard attach lifetime (s).
+  chainSpring: 30,
+  chainKillStretch: 1.5,
+  chainMaxTime: 20,
+  // Walk-pay bungee: grounded + no ski/jet + moving away past natural
+  // length pays the chain out up to chainMaxPay metres; any other gait
+  // bleeds it at chainContractRate m/s so ropePull (len + pay) hauls
+  // the body back to natural length.
+  chainMaxPay: 25,
+  chainContractRate: 25,
+  // Jump-while-airborne release kick (m/s) - the QuakeC hook's hop-off.
+  chainJumpOff: 5 } as const;
 
 /** Fraction of horizontal speed a tether bleeds per second at speed v
  *  (1 = full stop). Piecewise linear through the three MOVEMENT_CONFIG

@@ -55,6 +55,7 @@ export enum WeaponType {
   Hornet = 49,           // light-only infiltrator launcher: fast small sticky charges, victim-grouped chain blast - the mag is the gank
   Longbow = 50,          // medium precision bow: hold-to-draw charge scales arrow speed AND damage - kinetic kill, no blast, arrows embed and ride
   SmokeBomb = 53,        // belt throw: smoke-pop cloak grenade - 5s server-owned invisibility for self/allies in radius; firing breaks it permanently
+  Chain = 54,            // belt throw: swinging chain - the dart anchors and a taut rope constraint swings/reels the owner (QuakeC hook port)
   // --- Kill causes, not weapons: never spawned, never in the stats table
   // or any loadout list. They exist so a kill edge can say WHAT killed
   // you when no projectile did - the feed reverse-lookup prints the name.
@@ -248,6 +249,10 @@ export interface WeaponStats {
    *  VICTIM toward the shooter, anything else yanks the OWNER toward the
    *  contact. knockbackForce is the impulse magnitude; aoe fields inert. */
   hook?: boolean;
+  /** Swinging chain (Chain): contact anchors a persistent rope on the
+   *  owner instead of an impulse - the movement sim holds the constraint
+   *  until jump-release, timeout, or death. aoe fields inert. */
+  chain?: boolean;
   /** Jet energy per trigger pull (T1 blaster): the server gates + drains
    *  the moveSim tank on the fire intent; the client predicts the same
    *  check so a dry tank can't draw a ghost bolt. */

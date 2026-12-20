@@ -276,6 +276,29 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     maxLifetime: 0.45, // ~50m of rope - past that the line snaps mid-flight
     hook: true,
   },
+  [WeaponType.Chain]: {
+    fireInterval: 1,
+    // Swinging chain: the Hook dart's flight, but contact does not yank -
+    // it ANCHORS. The rope then lives in the movement sim as a taut-only
+    // spring (shared/movementForces.ropePull, the 1997 QuakeC hook model):
+    // tangential momentum is untouched so the body pendulums, jump while
+    // airborne hops off with a kick, and the rope dies on timeout/death.
+    // No damage, no splash: the constraint IS the payload.
+    directDamage: 0,
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 0,
+    forceMode: 'push',
+    speed: 120,   // a thrown chain needs to beat a sprinting target to the wall
+    gravity: false, // chains fly flat like the hook dart
+    bodyRadius: 0.3,
+    hitMin: 0,
+    hitMax: 1.2,  // same grab window as the hook - the anchor IS the weapon
+    hitGrow: 0.15,
+    maxLifetime: 0.55, // ~65m of chain - past that the throw whiffs
+    chain: true,
+    beltThrow: true,
+  },
   [WeaponType.EMP]: {
     // EMP grenade: belt throw fuse bomb - nominal 10 tag on contact, drains
     // all jet energy and strips shield for targets in the blast radius.

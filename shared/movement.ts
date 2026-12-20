@@ -11,7 +11,7 @@
 // Cross-engine replay: native trig/hypot differ by ULPs between JSC
 // (server) and V8 (client); dmath keeps prediction == shadow bitwise.
 import { datan2, dcos, dhypot2, dhypot3, dsin } from './dmath.ts';
-import { airControl, domeDrag, tetherDrag, tetherInVerticalReach } from './movementForces.ts';
+import { airControl, domeDrag, tetherDrag, tetherInVerticalReach, ropePull } from './movementForces.ts';
 
 // The config table, tether curve, and core types live in movementCore.ts
 // (the leaf both movement.ts and movementForces.ts import) - re-exported
@@ -97,6 +97,9 @@ export interface SimSnapshot {
   /** Post-impulse airtime window - restored so replay keeps the same
    *  re-ground suppression on a blast-launched body. */
   impulseT: number;
+  /** Walk-paid chain extension at snapshot time - replayed pay must
+   *  start from the same stretch or ropePull diverges on rewind. */
+  ropePay?: number;
   /** Last step's skiHeld - the Jumpstart boost is edge-triggered; a
    *  snapshot taken mid-press must not re-fire it on restore. */
   wasSkiHeld?: boolean;
@@ -195,6 +198,18 @@ export class MoveSim {
   /** Slow fraction the tether applied on the last step - the host reads it
    *  to size the detach zap; transient, never on the wire. */
   tetherSlowNow = 0;
+  /** Swinging chain rope (belt Chain) - host assigns {anchor,len}; the
+   *  sim applies the taut-only spring (ropePull) until jump-release,
+   *  timeout, or host clear. Copy-in law like tether. ropeReleased is
+   *  the transient self-release flag the host reads post-update. */
+  rope?: { x: number; y: number; z: number; len: number };
+  ropeReleased = false;
+  private ropeAge = 0;
+  /** Walk-paid extension beyond rope.len (metres) - grows only while
+   *  grounded, no ski/jet, translating away from the anchor; bleeds at
+   *  chainContractRate on every other gait so the spring hauls home. */
+  private ropePay = 0;
+  private ropeSeen: MoveSim['rope'];
   /** 0..1 submersion (feet-below-surface / eyeHeight) at the last step -
    *  host/HUD readout, transient by design (never carried on the wire). */
   waterSubmersion = 0;
@@ -304,6 +319,7 @@ export class MoveSim {
       groundedBuffered: this.groundedBuffered, acc: this.acc,
       groundGraceT: this.groundGraceT,
       bandDist: this.bandDist,
+      ropePay: this.ropePay,
       impulseT: this.impulseT, wasSkiHeld: this.wasSkiHeld, fallBoost: this.fallBoost };
   }
 
@@ -319,6 +335,7 @@ export class MoveSim {
     // contact flag: grounded = contact, airborne = outside the band.
     this.bandDist = snap.bandDist ?? (snap.st.onGround ? 0 : Infinity);
     this.impulseT = snap.impulseT ?? 0;
+    this.ropePay = snap.ropePay ?? 0;
     // Legacy snapshots predate the ski edge - assume the held state
     // persisted so a restore mid-hold can't re-fire a Jumpstart boost.
     this.wasSkiHeld = snap.wasSkiHeld ?? snap.input.skiHeld;
@@ -330,6 +347,7 @@ export class MoveSim {
     // and the sim freezes until a snapshot/setState reseed.
     if (!Number.isFinite(dt)) {return;}
     this.landingImpact = 0;
+    this.ropeReleased = false;
     this.fallBoost = Math.max(1, this.fallBoost - 3 * dt); // ~0.66s from 3x
     this.tetherSlowNow = 0;
     this.acc += Math.min(dt, MoveSim.MAX_DT);
@@ -379,6 +397,8 @@ export class MoveSim {
     this.groundedBuffered = this.checkGrounded();
     this.impulseT = Math.max(0, this.impulseT - dt);
 
+    this.ropeLifecycle(dt);
+
     const skiEdge = this.input.skiHeld && !this.wasSkiHeld;
     this.wasSkiHeld = this.input.skiHeld;
     if (skiEdge) {this.jumpstartKick();}
@@ -421,6 +441,39 @@ export class MoveSim {
       s.vel.x += tx * MOVEMENT_CONFIG.jetForceDir * im;
       s.vel.z += tz * MOVEMENT_CONFIG.jetForceDir * im;
       s.onGround = false;
+    }
+  }
+
+  /** Chain lifecycle: airborne jump hops off with a kick (the QuakeC
+   *  hook's launch); chainMaxTime is the hard leash. jumpPressed is
+   *  the held jump state under autoHop - the reference mod's jump key.
+   *  While ropePay > 0 the hop is spent contracting the payout instead
+   *  - the bungee spends its charge before it lets go. */
+  private ropeLifecycle(dt: number): void {
+    if (this.rope === undefined) {return;}
+    if (this.rope !== this.ropeSeen) {this.ropeSeen = this.rope; this.ropeAge = 0; this.ropePay = 0;}
+    // Walk-pay: anchored gait (grounded, no ski/jet) translating away
+    // past natural length pays the chain out at your own speed, so the
+    // run stays slack and the stretch stores as ropePay. Every other
+    // gait bleeds it at chainContractRate - ropePull's effective length
+    // (len + pay) then shrinks under the body and hauls it home.
+    const anchored = this.state.onGround && !this.input.skiHeld && !this.input.jetHeld;
+    const rx = this.state.pos.x - this.rope.x, ry = this.state.pos.y - this.rope.y, rz = this.state.pos.z - this.rope.z;
+    const dist = dhypot3(rx, ry, rz);
+    const radial = dist > 0 ? (this.state.vel.x * rx + this.state.vel.y * ry + this.state.vel.z * rz) / dist : 0;
+    if (anchored) {
+      if (dist > this.rope.len && radial > 0) {
+        this.ropePay = Math.min(MOVEMENT_CONFIG.chainMaxPay, this.ropePay + radial * dt);
+      }
+    } else {
+      this.ropePay = Math.max(0, this.ropePay - MOVEMENT_CONFIG.chainContractRate * dt);
+    }
+    this.ropeAge += dt;
+    const hop = this.input.jumpPressed && !this.state.onGround && this.ropePay <= 0;
+    if (hop || this.ropeAge > MOVEMENT_CONFIG.chainMaxTime) {
+      if (hop) {this.state.vel.y += MOVEMENT_CONFIG.chainJumpOff;}
+      this.rope = undefined; this.ropeSeen = undefined; this.ropeAge = 0; this.ropePay = 0;
+      this.ropeReleased = true;
     }
   }
 
@@ -514,6 +567,8 @@ export class MoveSim {
       ? -1
       : tetherDrag(s, this.tether, dt);
     if (tSlow >= 0) {this.tetherSlowNow = Math.max(this.tetherSlowNow, tSlow);}
+    // Swinging chain: taut-only spring along the anchor axis, pre-integration.
+    if (this.rope !== undefined) {ropePull(s, this.rope, dt, this.ropePay);}
     // T1 ground glue: while grounded AT CONTACT distance, cancel
     // gravity's into-surface share BEFORE integrating - the Torque
     // order (normal force kills acc·n each tick) keeps velocity

@@ -598,6 +598,12 @@ export type ServerMessage =
   // played their predicted thud/dust; this is for everyone else in
   // earshot (remote bodies get no landing edges otherwise).
   | { type: 'landed'; playerId: string; pos: Vec3; impact: number }
+  // Swinging chain (belt Chain): a world contact anchored a rope on the
+  // owner. anchor + paid-out len drive the rope visual on every client;
+  // anchor:null is the release edge (jump hop-off, timeout, death,
+  // teleport). The movement constraint itself rides the move shadows -
+  // this message is cosmetic state only.
+  | { type: 'chain'; playerId: string; anchor: Vec3 | null; len?: number }
   | { type: 'pickupGone'; id: number; by: string | null }
   // Server-owned heals (regen perk, mend channel, regen powerup) mutate
   // health silently every tick - self is excluded from tickUpdate, so

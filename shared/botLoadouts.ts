@@ -135,7 +135,11 @@ export const WILDCARD_SLOTS: Record<LoadoutSlot, WeaponType[]> = {
   far: [WeaponType.BoltLauncher, WeaponType.Disc, WeaponType.Mortar, WeaponType.Howitzer, WeaponType.Railgun, WeaponType.GrenadeLauncher, WeaponType.Longbow],
   // Every player belt throw (derived from beltThrow markers) + MRV -
   //  the carrier isn't a throw type but fields through this slot.
-  belt: [...BELT_THROW_WEAPONS, WeaponType.MRVLauncher].map((w): WeaponType => w as WeaponType),
+  // Chain stays human-only for the pilot: a rope on a bot shadow is a
+  //  sustained constraint the AI doesn't model - it would swing
+  //  mid-firefight and drift every staged scenario on the wildcard pool.
+  belt: [...BELT_THROW_WEAPONS].filter((w): boolean => w !== WeaponType.Chain)
+    .concat(WeaponType.MRVLauncher).map((w): WeaponType => w as WeaponType),
   // Shocklance rides the speed-0 beam lane (fireSpeedless/botFire) - the
   // same honest-ray path Lightning already takes, no projectile needed.
   side: [...SIDEARM_WEAPONS],

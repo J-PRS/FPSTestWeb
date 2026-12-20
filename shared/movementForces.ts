@@ -3,7 +3,7 @@
  *  Free functions over public MoveState so both ends replay the same
  *  integration bit-for-bit. */
 
-import { dhypot2 } from './dmath.ts';
+import { dhypot2, dhypot3 } from './dmath.ts';
 import { MOVEMENT_CONFIG, tetherSlow, type MoveState } from './movementCore.ts';
 
 /** Magnitude-preserving air control (Tribes-style lateral shift). */
@@ -75,4 +75,47 @@ export function tetherDrag(s: MoveState, tt: { x: number; y: number; z: number; 
   const bleed = f >= 1 ? vRad : vRad * f * dt;
   s.vel.x -= tdx * inv * bleed; s.vel.z -= tdz * inv * bleed;
   return f;
+}
+
+/** Swinging chain (belt Chain): a taut-only rope constraint ported from
+ *  the 1997 QuakeC swinging hook (hook.qc HookBehavior). The rope pulls
+ *  along its own axis and nothing else, so tangential momentum - the
+ *  pendulum - is never touched. Only the radial (in/out) share is
+ *  managed, and only while the body sits past the paid-out length:
+ *  slack rope = free fall, taut rope = soft spring.
+ *  - Moving AWAY past length: full spring pull, and past a hard
+ *    over-stretch the outward velocity share is deleted outright (the
+ *    no-slingshot rule - you cannot pump escape speed on a chain).
+ *  - Moving TOWARD (or hanging still): only the deficit is added -
+ *    excess*K minus your own closing speed - so the rope never fights
+ *    a fast reel-in.
+ *  Returns true while the constraint applied force this step.
+ *  payLen is the walk-paid extension (ropePay in MoveSim): the rope's
+ *  effective length is len + payLen, so a loaded chain stays slack
+ *  while paying out and hauls the body home as payLen bleeds to 0. */
+export function ropePull(s: MoveState, rope: { x: number; y: number; z: number; len: number }, dt: number, payLen = 0): boolean {
+  const rx = s.pos.x - rope.x, ry = s.pos.y - rope.y, rz = s.pos.z - rope.z;
+  const dist = dhypot3(rx, ry, rz);
+  const excess = dist - rope.len - payLen;
+  if (dist <= 0 || excess <= 0) {return false;}
+  const ux = rx / dist, uy = ry / dist, uz = rz / dist;
+  const velPart = s.vel.x * ux + s.vel.y * uy + s.vel.z * uz; // + = moving away
+  let accel: number;
+  if (velPart > 0) {
+    if (excess > MOVEMENT_CONFIG.chainKillStretch) {
+      // Over-stretched: delete the outward share before the spring -
+      // an inelastic clamp, the one place the rope bleeds energy.
+      s.vel.x -= ux * velPart; s.vel.y -= uy * velPart; s.vel.z -= uz * velPart;
+    }
+    accel = excess * MOVEMENT_CONFIG.chainSpring;
+  } else {
+    accel = Math.max(0, excess * MOVEMENT_CONFIG.chainSpring - Math.abs(velPart));
+  }
+  // u points anchor->body (outward); the rope only ever pulls INWARD,
+  // so the accel term subtracts. (First port had it backwards - the
+  // "rope" was a repulsor; the scenario pull test caught it.)
+  s.vel.x -= ux * accel * dt;
+  s.vel.y -= uy * accel * dt;
+  s.vel.z -= uz * accel * dt;
+  return true;
 }

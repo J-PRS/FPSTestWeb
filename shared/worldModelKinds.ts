@@ -174,9 +174,10 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       { name: 'armor', wire: 'num', channel: 'echo' },
       { name: 'src', wire: 'str', channel: 'echo' },
     ],
-    // cause: 'destroyed' when damage/detonation killed the item - the
-    // client crumbles those into debris; silent removals (ttl, cap
-    // recycle, owner cleanup, round reset) carry nothing and vanish.
+    // cause names WHY the item left: 'destroyed' (damage/detonation) and
+    // 'recycled' (per-owner cap swap) both crumble into debris client-
+    // side; silent removals (ttl, owner cleanup, round reset) carry
+    // nothing and vanish.
     goneFields: [
       { name: 'cause', wire: 'str', channel: 'edge', absent: '' },
     ],
