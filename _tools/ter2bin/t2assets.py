@@ -99,7 +99,8 @@ def patch_spec(name: str):
         print(f"skip {name}: no spec")
         return
     spec = json.loads(spec_path.read_text())
-    if spec.get("deploys"):
+    existing = spec.get("deploys")
+    if existing and all(isinstance(d, dict) and "pos" in d for d in existing):
         print(f"skip {name}: hand-tuned deploys already present")
         return
     # tileSize: spec or default 1500
@@ -124,7 +125,7 @@ def patch_spec(name: str):
             da = (x - bases["alpha"]["x"]) ** 2 + (z - bases["alpha"]["z"]) ** 2
             db = (x - bases["bravo"]["x"]) ** 2 + (z - bases["bravo"]["z"]) ** 2
             team = "alpha" if da < db else "bravo"
-        d = {"kind": a["kind"], "x": x, "y": y, "z": z}
+        d = {"kind": a["kind"], "pos": {"x": x, "y": y, "z": z}}
         tag = a.get("tagteam")
         if tag:
             team = tag

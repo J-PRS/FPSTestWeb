@@ -221,198 +221,254 @@
   "deploys": [
     {
       "kind": "generator",
-      "x": 325.69,
-      "y": -1.39,
-      "z": 156.91,
+      "pos": {
+        "x": 325.69,
+        "y": -1.39,
+        "z": 156.91
+      },
       "team": "bravo"
     },
     {
       "kind": "generator",
-      "x": 325.69,
-      "y": -1.39,
-      "z": 151.1,
+      "pos": {
+        "x": 325.69,
+        "y": -1.39,
+        "z": 151.1
+      },
       "team": "bravo"
     },
     {
       "kind": "sensor",
-      "x": 302.09,
-      "y": 65.81,
-      "z": 138.78,
+      "pos": {
+        "x": 302.09,
+        "y": 65.81,
+        "z": 138.78
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 385.46,
-      "y": -1.39,
-      "z": 252.39,
+      "pos": {
+        "x": 385.46,
+        "y": -1.39,
+        "z": 252.39
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 388.92,
-      "y": -1.39,
-      "z": 252.39,
+      "pos": {
+        "x": 388.92,
+        "y": -1.39,
+        "z": 252.39
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 351.3,
-      "y": 10.28,
-      "z": 234.99,
+      "pos": {
+        "x": 351.3,
+        "y": 10.28,
+        "z": 234.99
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 347.43,
-      "y": 10.28,
-      "z": 255.03,
+      "pos": {
+        "x": 347.43,
+        "y": 10.28,
+        "z": 255.03
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 395.77,
-      "y": 10.28,
-      "z": 243.34,
+      "pos": {
+        "x": 395.77,
+        "y": 10.28,
+        "z": 243.34
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 327.7,
-      "y": 4.16,
-      "z": 218.59,
+      "pos": {
+        "x": 327.7,
+        "y": 4.16,
+        "z": 218.59
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": 324.24,
-      "y": 4.16,
-      "z": 218.59,
-      "team": "bravo"
-    },
-    {
-      "kind": "baseturret",
-      "x": 365.59,
-      "y": 15.77,
-      "z": 125.68,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 342.56,
-      "y": 10.29,
-      "z": 100.6,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 343.72,
-      "y": 10.27,
-      "z": 123.52,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 307.98,
-      "y": -1.39,
-      "z": 101.33,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 300.39,
-      "y": -1.4,
-      "z": 106.9,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 314.52,
-      "y": 41.95,
-      "z": 147.12,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 297.45,
-      "y": 41.94,
-      "z": 147.27,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 313.73,
-      "y": 10.27,
-      "z": 139.42,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 313.69,
-      "y": 10.28,
-      "z": 150.62,
-      "team": "bravo"
-    },
-    {
-      "kind": "invstation",
-      "x": 323.65,
-      "y": 16.39,
-      "z": 134.5,
+      "pos": {
+        "x": 324.24,
+        "y": 4.16,
+        "z": 218.59
+      },
       "team": "bravo"
     },
     {
       "kind": "baseturret",
-      "x": 327.05,
-      "y": 15.83,
-      "z": 230.63,
+      "pos": {
+        "x": 365.59,
+        "y": 15.77,
+        "z": 125.68
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 342.56,
+        "y": 10.29,
+        "z": 100.6
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 343.72,
+        "y": 10.27,
+        "z": 123.52
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 307.98,
+        "y": -1.39,
+        "z": 101.33
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 300.39,
+        "y": -1.4,
+        "z": 106.9
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 314.52,
+        "y": 41.95,
+        "z": 147.12
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 297.45,
+        "y": 41.94,
+        "z": 147.27
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 313.73,
+        "y": 10.27,
+        "z": 139.42
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 313.69,
+        "y": 10.28,
+        "z": 150.62
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 323.65,
+        "y": 16.39,
+        "z": 134.5
+      },
       "team": "bravo"
     },
     {
       "kind": "baseturret",
-      "x": 391.49,
-      "y": 65.83,
-      "z": 218.64,
+      "pos": {
+        "x": 327.05,
+        "y": 15.83,
+        "z": 230.63
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": 391.49,
+        "y": 65.83,
+        "z": 218.64
+      },
       "team": "bravo"
     },
     {
       "kind": "invstation",
-      "x": -233.36,
-      "y": 27.08,
-      "z": -78.56,
+      "pos": {
+        "x": -233.36,
+        "y": 27.08,
+        "z": -78.56
+      },
       "team": "alpha"
     },
     {
       "kind": "invstation",
-      "x": -222.71,
-      "y": 27.08,
-      "z": -83.07,
+      "pos": {
+        "x": -222.71,
+        "y": 27.08,
+        "z": -83.07
+      },
       "team": "alpha"
     },
     {
       "kind": "invstation",
-      "x": -271.28,
-      "y": 39.61,
-      "z": 22.25,
+      "pos": {
+        "x": -271.28,
+        "y": 39.61,
+        "z": 22.25
+      },
       "team": "alpha"
     },
     {
       "kind": "invstation",
-      "x": -266.25,
-      "y": 30.72,
-      "z": 17.86,
+      "pos": {
+        "x": -266.25,
+        "y": 30.72,
+        "z": 17.86
+      },
       "team": "alpha"
     },
     {
       "kind": "invstation",
-      "x": -266.58,
-      "y": 30.45,
-      "z": -21.71,
+      "pos": {
+        "x": -266.58,
+        "y": 30.45,
+        "z": -21.71
+      },
       "team": "alpha"
     },
     {
       "kind": "generator",
-      "x": -266.61,
-      "y": 25.99,
-      "z": -20.62,
+      "pos": {
+        "x": -266.61,
+        "y": 25.99,
+        "z": -20.62
+      },
       "team": "alpha"
     }
   ]
