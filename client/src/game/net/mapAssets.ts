@@ -1703,7 +1703,13 @@ interiorsEpoch += 1;
 
   }
 
-  setTerrainBumps('interiors', list?.length ? interiorBumps(list) : null);
+  // Interior apron bumps OFF: every interior user is a hand-authored T2
+  //  port whose placements were seated against the raw heightfield by the
+  //  original artists. The raiser exists for procedural kit seating that
+  //  does not exist yet - and it deformed the visual mesh up to 3.2m above
+  //  the server collision field, the walk-under-terrain bug. Re-enable
+  //  behind a spec flag if generated seating ever lands.
+  setTerrainBumps('interiors', null);
   deps.lazyTerrain().reloadHeightmap();
 
   if (!list?.length) {return;}
