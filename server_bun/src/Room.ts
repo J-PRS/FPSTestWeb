@@ -892,6 +892,7 @@ export class Room {
     // point under a chord bridge (gully apex) would otherwise respawn a
     // body whose wire pos sits under the mesh it renders on.
     this.players.groundAt = (x, z): number => (this.field ? Math.max(hmHeight(this.field, x, z), hmChord(this.field, x, z)) : 0);
+    this.players.interiorTopAt = (x, z): number => this.moveSim.triData?.topAt(x, z, Infinity) ?? -Infinity;
   }
 
   /** Deployable solids + spec-seeded base gear (deployFloor lift). */

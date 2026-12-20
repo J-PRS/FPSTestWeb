@@ -37,6 +37,11 @@ export class PlayerManager {
   private humans = 0;
   /** Spawn anchors - map specs override, default is the config ring. */
   spawnPoints: SpawnPoint[] | null = null;
+  /** Highest interior floor at (x,z) - undefined when the map has no
+   *  triangle bake. Spawn scatter rejects points under interior cover:
+   *  ring scatters are open-field semantics, and a spawn inside a
+   *  sealed interior is a trap. */
+  interiorTopAt: ((x: number, z: number) => number) | null = null;
   /** Team-owned spawn spheres from the map spec - when set, team members
    *  spawn inside their own sphere volumes (T2 SpawnSphere semantics). */
   teamSpawns: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } | null = null;
@@ -86,6 +91,7 @@ export class PlayerManager {
     homeBias: (id): number | undefined => this.spawnHomeBias?.(id),
     objective: (id): { pos: Vec3; w: number; } | null => this.spawnObjective?.(id) ?? null,
     groundAt: (): ((x: number, z: number) => number) | undefined => this.groundAt,
+    interiorTopAt: (): ((x: number, z: number) => number) | undefined => this.interiorTopAt ?? undefined,
     rng: (): number => this.spawnRng(),
   });
 

@@ -29,6 +29,8 @@ export interface SpawnPickerHost {
   objective?(playerId: string): { pos: Vec3; w: number } | null;
   /** Ground height at (x,z) - live heightfield. */
   groundAt(): ((x: number, z: number) => number) | undefined;
+  /** Highest interior surface at (x,z) - undefined without a tri bake. */
+  interiorTopAt(): ((x: number, z: number) => number) | undefined;
   /** Jitter source - Room wires its rng so tests can seed it. */
   rng(): number;
 }
@@ -141,10 +143,24 @@ export class SpawnPicker {
     const out: Vec3 = { x: anchor.x, y: anchor.y, z: anchor.z };
     const groundAt = this.host.groundAt();
     if (anchor.r && anchor.r > 0) {
-      const a = this.host.rng() * Math.PI * 2;
-      const d = anchor.r * Math.sqrt(this.host.rng());
-      out.x += Math.cos(a) * d;
-      out.z += Math.sin(a) * d;
+      // Resample while the candidate sits under interior cover: the ring
+      //  scatter is open-field semantics, and a spawn inside a sealed
+      //  interior traps the player (raindance towers have no doorways in
+      //  collision reach). Six tries, then accept - a rare indoor spawn
+      //  beats an infinite loop, and most ring area is open ground.
+      const interiorTopAt = this.host.interiorTopAt();
+      let tries = 0;
+      for (;;) {
+        const a = this.host.rng() * Math.PI * 2;
+        const d = anchor.r * Math.sqrt(this.host.rng());
+        out.x = anchor.x + Math.cos(a) * d;
+        out.z = anchor.z + Math.sin(a) * d;
+        tries += 1;
+        if (!interiorTopAt || tries >= 6) {break;}
+        const cover = interiorTopAt(out.x, out.z);
+        const g0 = groundAt?.(out.x, out.z) ?? 0;
+        if (!(Number.isFinite(cover) && cover - g0 > 2)) {break;}
+      }
       const g = groundAt?.(out.x, out.z);
       if (g !== undefined && Number.isFinite(g) && out.y < g) {out.y = g;}
       // The client's render surface is the level-0 CHORD, not the smooth
