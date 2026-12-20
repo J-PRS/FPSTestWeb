@@ -893,6 +893,21 @@ export class Room {
     // body whose wire pos sits under the mesh it renders on.
     this.players.groundAt = (x, z): number => (this.field ? Math.max(hmHeight(this.field, x, z), hmChord(this.field, x, z)) : 0);
     this.players.interiorTopAt = (x, z): number => this.moveSim.triData?.topAt(x, z, Infinity) ?? -Infinity;
+    this.players.interiorTrappedAt = (x, y, z): boolean => {
+      // Escape-ray test at waist height: open-topped hollows (silos, wall
+      //  rings, doorless shafts) pass the roof-cover check but trap the
+      //  player all the same. 8 horizontal rays, 6m reach - trapped when
+      //  geometry blocks all but at most one.
+      const tris = this.moveSim.triData;
+      if (!tris) {return false;}
+      let blocked = 0;
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        const t = tris.segT(x, y + 1, z, Math.cos(a) * 6, 0, Math.sin(a) * 6);
+        if (Number.isFinite(t) && t >= 0 && t <= 1) {blocked += 1;}
+      }
+      return blocked >= 7;
+    };
   }
 
   /** Deployable solids + spec-seeded base gear (deployFloor lift). */

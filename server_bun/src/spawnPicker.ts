@@ -31,6 +31,8 @@ export interface SpawnPickerHost {
   groundAt(): ((x: number, z: number) => number) | undefined;
   /** Highest interior surface at (x,z) - undefined without a tri bake. */
   interiorTopAt(): ((x: number, z: number) => number) | undefined;
+  /** Escape-ray trap test at a candidate - undefined without a tri bake. */
+  interiorTrappedAt(): ((x: number, y: number, z: number) => boolean) | undefined;
   /** Jitter source - Room wires its rng so tests can seed it. */
   rng(): number;
 }
@@ -156,10 +158,15 @@ export class SpawnPicker {
         out.x = anchor.x + Math.cos(a) * d;
         out.z = anchor.z + Math.sin(a) * d;
         tries += 1;
-        if (!interiorTopAt || tries >= 6) {break;}
-        const cover = interiorTopAt(out.x, out.z);
+        if (tries >= 6) {break;}
         const g0 = groundAt?.(out.x, out.z) ?? 0;
-        if (!(Number.isFinite(cover) && cover - g0 > 2)) {break;}
+        if (interiorTopAt) {
+          const cover = interiorTopAt(out.x, out.z);
+          if (Number.isFinite(cover) && cover - g0 > 2) {continue;}
+        }
+        const trapped = this.host.interiorTrappedAt?.();
+        if (trapped?.(out.x, Number.isFinite(g0) ? g0 : 0, out.z)) {continue;}
+        break;
       }
       const g = groundAt?.(out.x, out.z);
       if (g !== undefined && Number.isFinite(g) && out.y < g) {out.y = g;}

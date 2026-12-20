@@ -42,6 +42,7 @@ export class PlayerManager {
    *  ring scatters are open-field semantics, and a spawn inside a
    *  sealed interior is a trap. */
   interiorTopAt: ((x: number, z: number) => number) | null = null;
+  interiorTrappedAt: ((x: number, y: number, z: number) => boolean) | null = null;
   /** Team-owned spawn spheres from the map spec - when set, team members
    *  spawn inside their own sphere volumes (T2 SpawnSphere semantics). */
   teamSpawns: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } | null = null;
@@ -92,6 +93,7 @@ export class PlayerManager {
     objective: (id): { pos: Vec3; w: number; } | null => this.spawnObjective?.(id) ?? null,
     groundAt: (): ((x: number, z: number) => number) | undefined => this.groundAt,
     interiorTopAt: (): ((x: number, z: number) => number) | undefined => this.interiorTopAt ?? undefined,
+    interiorTrappedAt: (): ((x: number, y: number, z: number) => boolean) | undefined => this.interiorTrappedAt ?? undefined,
     rng: (): number => this.spawnRng(),
   });
 
