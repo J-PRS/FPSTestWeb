@@ -373,7 +373,7 @@ function parseInteriors(raw: unknown): InteriorSpec[] | undefined {
  *  make sense unattended (no nuggets/drones chasing a phantom owner). */
 function parseDeploys(raw: unknown): DeploySpec[] | undefined {
   if (!Array.isArray(raw)) {return undefined;}
-  const AUTHORED = new Set(['turret', 'mine', 'station', 'shield', 'beacon', 'generator', 'sensor', 'baseturret']);
+  const AUTHORED = new Set(['turret', 'mine', 'station', 'shield', 'beacon', 'generator', 'sensor', 'baseturret', 'invstation']);
   const out: DeploySpec[] = [];
   let dropped = 0;
   for (const s of raw) {
