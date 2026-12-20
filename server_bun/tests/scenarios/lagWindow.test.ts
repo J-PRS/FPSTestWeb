@@ -76,8 +76,15 @@ describe('scenario: lag window composition', () => {
     fireAheadClock(room, 'sh', 115);
     step(room, 2);
     const lag = lagOf(room);
-    expect(lag).toBeGreaterThan(25);
-    expect(lag).toBeLessThan(60);
+    // New floor law (prod-convicted 2026-12-20): the converged-bias floor
+    // caps at 10ms of EMA-noise guard, not the transit scale - a hot-EMA
+    // link force-aged truthful fast claims 3.4x under the old law, a
+    // permanent speed-proportional shell displacement. The transient
+    // post-jump claim pays one shot of under-aging; the asymmetric bias
+    // snap re-converges the NEXT claim, so the error is bounded to one
+    // shell instead of every shell. 10ms floor, not zero, not 40.
+    expect(lag).toBeGreaterThan(5);
+    expect(lag).toBeLessThan(20);
   });
 
   it('the collapse counters decompose by cause', () => {
