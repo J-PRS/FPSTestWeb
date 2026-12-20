@@ -61,6 +61,18 @@ const TINTS = {
 
 let built: THREE.Group | null = null;
 let colliderGizmos: THREE.LineSegments | null = null;
+
+// Gizmo visibility follows urlParams.debug LIVE: F1 flips the flag at
+//  runtime, but the builders below only ran once at map load, so debug
+//  wireframes never appeared unless you joined with debug already on.
+//  A 4Hz poll is the cheapest correct sync - no wiring into input or
+//  render loops, cost is three property writes.
+setInterval((): void => {
+  const v = urlParams.debug;
+  if (colliderGizmos) {colliderGizmos.visible = v;}
+  if (triGizmos) {triGizmos.visible = v;}
+  if (spawnGizmos) {spawnGizmos.visible = v;}
+}, 250);
 let spawnGizmos: THREE.Group | null = null;
 
 let dome: THREE.Mesh | null = null;
