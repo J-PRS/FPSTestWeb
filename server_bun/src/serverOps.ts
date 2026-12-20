@@ -290,6 +290,8 @@ export function getMetrics(g: GameServer): Record<string, unknown> {
       closesUnseated: o.closesUnseated,
       msgsIn: o.msgsIn,
       msgsRejected: o.msgsRejected,
+      posBinPlain: o.posBinPlain,
+      posBinAimSized: o.posBinAimSized,
       // Session lifecycle rollup - live census + per-edge totals +
       // anomaly counters (illegal edges, rebegin-over-live, reclaim on
       // non-live). Anomalies > 0 means lifecycle code disagreed with the

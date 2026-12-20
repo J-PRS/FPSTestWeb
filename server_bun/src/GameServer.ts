@@ -8,7 +8,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import { fileURLToPath } from 'node:url';
 import type { Heightfield } from '../../shared/heightfield.ts';
-import { isWireFrame, decodePosition, decodeInputMove, decodeWireJson, decodePosClaim, decodeShot, WIRE_INPUTMOVE, WIRE_JSON, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT } from '../../shared/wire.ts';
+import { isWireFrame, decodePosition, decodeInputMove, decodeWireJson, decodePosClaim, decodeShot, WIRE_INPUTMOVE, WIRE_JSON, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT, WIRE_POSITION } from '../../shared/wire.ts';
 import { TickLoop } from './TickLoop.ts';
 import { evictEldest } from './evictEldest.ts';
 import { SessionManager } from './SessionManager.ts';
@@ -86,6 +86,10 @@ export class GameServer {
   ops = {
     startedAt: wallNow(),
     msgsIn: 0, msgsRejected: 0, joins: 0, leaves: 0,
+    // Position-frame arrival census by wire length: aim tails start at 44B
+    // (30B base + 14B aim, plain tops out at 37B) - if plain frames arrive
+    // but aim-sized never do, the loss is upstream of decode.
+    posBinPlain: 0, posBinAimSized: 0,
     // Which netcode-v2 tier clients actually land on - the cost/perf mix
     // this deployment is paying for.
     tierWs: 0, tierWt: 0, tierRtc: 0, tierOther: 0,
@@ -477,6 +481,10 @@ export class GameServer {
         return decodeInputMove(u8);
       }
       default: {
+        if (u8[1] === WIRE_POSITION) {
+          if (u8.length >= 44) {this.ops.posBinAimSized += 1;}
+          else {this.ops.posBinPlain += 1;}
+        }
         if (!data.posScratch) {
           data.posScratch = {
             type: 'position',
