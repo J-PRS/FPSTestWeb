@@ -8,8 +8,9 @@ import { LagWindow } from './lagWindow.ts';
 import { ShotOrderGates, type ShotMsg } from './shotOrder.ts';
 import { ShotJournal } from './shotJournal.ts';
 import { BowDrawLedger } from './bowDraw.ts';
+import { BeamIntents } from './beamIntents.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
+import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN, type WaterDome } from '../../shared/deployItems.ts';
 import { MELEE_REVEAL_S } from '../../shared/status.ts';
@@ -28,7 +29,6 @@ import { AoeClaims } from './combatAoe.ts';
 import type { RoomEventSink } from './roomEvents.ts';
 import { HitLedger } from './hitLedger.ts';
 import { handleEnvironmentDamage, handleHeal } from './envClaims.ts';
-import { healPool } from './healPool.ts';
 import { crawlerAttack, botAttack } from './serverAttacks.ts';
 import { simNow , simMs} from './simClock.ts';
 import type { InfluenceMap } from './influenceMap.ts';
@@ -288,6 +288,20 @@ export class CombatHandler {
    *  Consumed by the loose; cleared on death/swap so a banked draw never
    *  survives into a later tap. */
   private bowDraws = new BowDrawLedger({ uplinkBiasOf: (pid): number => this.deps.uplinkBiasOf?.(pid) ?? 0, setBowDrawing: (pid, dr): void => this.deps.setBowDrawing?.(pid, dr), hb: (k): void => this.hb(k) });
+  private beams = new BeamIntents({
+    // Every entry is a lazy call-through: field initializers run before
+    // constructor-parameter properties land, so deps itself is unreadable here.
+    beamSweep: (pid, origin, dir, range, opts) => this.deps.beamSweep?.(pid, origin, dir, range, opts) ?? null,
+    repairTarget: (pid, origin, dir, range, latch) => this.deps.repairTarget?.(pid, origin, dir, range, latch) ?? null,
+    repair: (pid, targetId): void => { this.deps.repair?.(pid, targetId); },
+    energyOf: (pid): number => this.deps.energyOf?.(pid) ?? 0,
+    drainEnergy: (pid, amt): void => this.deps.drainEnergy?.(pid, amt),
+    hb: (k): void => this.hb(k),
+    friendly: (a, b): boolean => this.friendly(a, b),
+    uplinkMsOf: (pid, m): number => this.uplinkMsOf(pid, m),
+    beamFloodGate: (pid, n): boolean => this.beamFloodGate(pid, n),
+    getPlayer: (pid): PlayerState | undefined => this.playerManager.getPlayer(pid),
+  });
   /** Beam intents (LG/Repair) get their own window - they already pay in
    *  the beam branch and never own a shell, so they must not also
    *  consume the projectile-spawn flood/cadence budget below. */
@@ -320,17 +334,14 @@ export class CombatHandler {
   fireWindows = new Map<string, { start: number; count: number; lastTs?: number; arr: { t: number; id?: string }[]; violations: number }>();
   /** Heal-beam tick law - per `shooter|patient` pair last-tick stamp,
    *  the same rate shape the repair beam enforces. */
-  healTicks = new Map<string, number>();
   /** Heal-beam latch (hysteresis): the latched patient sweeps at the
    *  wider HEALBEAM_DETACH pad before falling back to a fresh SNAP
    *  trace - a patient hovering at the snap edge can't flip-flop the
    *  beam every tick. Client mirrors in healbeam.ts. */
-  private readonly healLatch = new Map<string, string>();
   /** Weld latch: the repair beam holds its item at the wider REPAIR_HOLD_*
    *  pad/cone before falling back to a fresh acquire scan - same contract
    *  as healLatch, but targets are static items so the key is the wire id.
    *  Client mirrors in combat/repair.ts. */
-  private readonly repairLatch = new Map<string, number>();
   /** The LG bank/ramp economy - own file (combatCharge.ts); this handler
    *  only supplies the detonation (a real processAOE blast). */
   chargeBank: ChargeBank; // public - aoeClaims banks LG ticks through it
@@ -589,9 +600,7 @@ w.n += 1;
     this.deleteKeys(this.lastEnvCredit, (key): boolean => key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`));
     this.chargeBank.delete(playerId);
     this.bowDraws.dropPlayer(playerId);
-    this.deleteKeys(this.healTicks, (key): boolean => key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`));
-    this.healLatch.delete(playerId);
-    this.repairLatch.delete(playerId);
+    this.beams.dropPlayer(playerId);
     this.deleteKeys(this.lastDropNotify, (key): boolean => key.startsWith(`${playerId}:`));
     this.deleteKeys(this.lastRejectWarn, (key): boolean => key.startsWith(`${playerId}:`));
   }
@@ -992,68 +1001,11 @@ w.n += 1;
    *  server names the weld target off the honest ray, so the per-tick
    *  `repair` claim isn't needed. Falls through to the cosmetic relay. */
   private repairIntent(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3 | undefined, now: number): boolean {
-    const { repairTarget } = this.deps;
-    if (msg.weaponType !== WeaponType.Repair || !dir || !repairTarget) {return false;}
-    if (this.beamFloodGate(playerId, now)) {return true;}
-    const mpos = claimOrigin(player, this.uplinkMsOf(playerId, msg), msg.pos);
-    const l = dhypot3(dir.x, dir.y, dir.z) || 1;
-    const origin = { x: mpos.x, y: mpos.y, z: mpos.z };
-    const dN = { x: dir.x / l, y: dir.y / l, z: dir.z / l };
-    // Weld latch hysteresis - the heal beam's contract: keep paying the
-    // latched item while it connects at the wider HOLD pad/cone; only a
-    // wider miss falls through to a fresh acquire scan (which may latch
-    // anything, the same item included). Items are static, so this is
-    // purely an anti-flicker measure for edge-hovering aim.
-    const latchId = this.repairLatch.get(playerId);
-    if (latchId !== undefined) {
-      const held = repairTarget(playerId, origin, dN, REPAIR_RANGE, latchId);
-      if (held === latchId) {
-        this.deps.repair?.(playerId, latchId);
-        return false;
-      }
-      this.repairLatch.delete(playerId);
-    }
-    const id = repairTarget(playerId, origin, dN, REPAIR_RANGE);
-    if (id !== null) {
-      this.repairLatch.set(playerId, id);
-      this.deps.repair?.(playerId, id);
-    }
-    return false;
+    return this.beams.repair(playerId, player, msg, dir, now);
   }
 
-  /** Beam intent (HealBeam): same tick-is-intent shape, but the honest
-   *  ray's first contact must be a TEAMMATE - anything earlier (enemy,
-   *  creature, wall) shadows the patient and the tick pays nothing.
-   *  The ammo is the shooter's own jet tank: pocket-healing a push
-   *  costs the medic their climb out. healTicks paces per shooter|
-   *  patient pair - the same rate law the repair beam enforces. */
   private healBeamIntent(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3 | undefined, now: number): boolean {
-    const sweep = this.deps.beamSweep;
-    if (msg.weaponType !== WeaponType.HealBeam || !dir || !sweep) {return false;}
-    if (this.beamFloodGate(playerId, now)) {return true;}
-    const mpos = claimOrigin(player, this.uplinkMsOf(playerId, msg), msg.pos);
-    const l = dhypot3(dir.x, dir.y, dir.z) || 1;
-    // includeTeammates: the honest ray must CONTACT the patient - damage
-    // beams skip friendly bodies, but the heal contact IS a teammate.
-    const dN = { x: dir.x / l, y: dir.y / l, z: dir.z / l };
-    // Hysteresis: keep paying the latched patient while it connects at
-    // the wider DETACH pad; only a wider miss falls through to a fresh
-    // SNAP trace (which may re-acquire anyone, latch included).
-    const latchId = this.healLatch.get(playerId);
-    if (latchId) {
-      const lc = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, { includeTeammates: true, snapPad: HEALBEAM_DETACH, coneCos2: HEALBEAM_HOLD_COS2 });
-      if (lc?.playerId === latchId && this.friendly(playerId, latchId)) {
-        this.healBeamTick(playerId, latchId, now);
-        return false;
-      }
-      this.healLatch.delete(playerId);
-    }
-    const c = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, { includeTeammates: true });
-    if (c?.playerId && this.friendly(playerId, c.playerId)) {
-      this.healLatch.set(playerId, c.playerId);
-      this.healBeamTick(playerId, c.playerId, now);
-    }
-    return false;
+    return this.beams.heal(playerId, player, msg, dir, now);
   }
 
   /** Chamber toggle (stats.loadable): a belt press while the host
@@ -1119,19 +1071,6 @@ w.n += 1;
 
   /** One heal tick on a resolved teammate contact: pair-paced, tank-
    *  paid, and only lands on a living patient. */
-  private healBeamTick(playerId: string, patientId: string, now: number): void {
-    const key = `${playerId}|${patientId}`;
-    if (now - (this.healTicks.get(key) ?? -1) < HEALBEAM_MIN_TICK_S * 1000) { this.hb('drop.healPace'); return; }
-    this.healTicks.set(key, now);
-    if ((this.deps.energyOf?.(playerId) ?? 0) < HEALBEAM_ENERGY) { this.hb('drop.tankDry'); return; }
-    this.deps.drainEnergy?.(playerId, HEALBEAM_ENERGY);
-    const target = this.playerManager.getPlayer(patientId);
-    if (target && !target.isDead) {
-      healPool(target, HEALBEAM_PER_TICK);
-      target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-      this.hb('heal.beam');
-    }
-  }
 
   /** Simmed-intent flood + cadence gates. Returns false when a reject
    *  already went out (the handler must not relay the shot). */
