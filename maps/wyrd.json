@@ -4,51 +4,51 @@
   "botFill": 12,
   "spawns": [
     {
-      "x": 74,
+      "x": 223,
       "y": 0,
-      "z": 31,
+      "z": 93,
       "r": 34
     },
     {
-      "x": 31,
+      "x": 88,
       "y": 0,
-      "z": 74,
+      "z": 213,
       "r": 34
     },
     {
-      "x": -31,
+      "x": -87,
       "y": 0,
-      "z": 74,
+      "z": 209,
       "r": 34
     },
     {
-      "x": -74,
+      "x": -215,
       "y": 0,
-      "z": 31,
+      "z": 89,
       "r": 34
     },
     {
-      "x": -74,
+      "x": -219,
       "y": 0,
-      "z": -31,
+      "z": -91,
       "r": 34
     },
     {
-      "x": -31,
+      "x": -90,
       "y": 0,
-      "z": -74,
+      "z": -216,
       "r": 34
     },
     {
-      "x": 31,
+      "x": 88,
       "y": 0,
-      "z": -74,
+      "z": -213,
       "r": 34
     },
     {
-      "x": 74,
+      "x": 220,
       "y": 0,
-      "z": -31,
+      "z": -91,
       "r": 34
     }
   ],
@@ -58,28 +58,53 @@
   "terrainPreset": 9,
   "fog": {
     "color": [
-      0.36,
-      0.3,
-      0.56
+      0.9,
+      0.8,
+      0.88
     ],
     "horizon": [
-      0.52,
-      0.4,
-      0.85
+      1.0,
+      0.88,
+      0.8
     ],
-    "distance": 380.0,
-    "visible": 1400.0
+    "distance": 380,
+    "visible": 1400,
+    "dirTint": true,
+    "ramp": [
+      [
+        0,
+        0.72,
+        0.6,
+        0.84
+      ],
+      [
+        0.5,
+        0.88,
+        0.76,
+        0.86
+      ],
+      [
+        1,
+        1.0,
+        0.88,
+        0.8
+      ]
+    ]
   },
   "atmosphere": {
-    "timeOfDay": 0.67,
-    "rayleigh": 1.4,
-    "mie": 1.2,
-    "turbidity": 1.3,
-    "starIntensity": 0.5,
+    "timeOfDay": 0.345,
+    "sunAzimuth": 40,
+    "sunIntensity": 1.4,
+    "rayleigh": 1.1,
+    "mie": 1,
+    "turbidity": 1.1,
+    "starIntensity": 0.6,
     "mieDirectionalG": 0.55
   },
   "weather": {
-    "embers": 0.6
+    "dust": 0.5
   },
-  "_notes": "giant central crater arena - deep bowl with gullied walls and bright lobate rims (preset 9 arcane). No recorded recipe. [audit: rel 188m, sd 50.5m, sat 15%]"
+  "_notes": "FFA/TDM ski arena, Tribes route-first layout (see _docs/2026-12-19_TRIBES_TERRAIN_REFERENCE.md). Regenerate: bun _tools/mapbake/genwyrd.js maps/wyrd.bin --seed=13 --hs=1.5. Ski loop r~230m +/-50m, lane valleys, berms, central knoll, 8 spawns on the loop (spawns printed by genwyrd.js).",
+  "terrainTex": "wyrd/albedo.webp",
+  "sky": "wyrd/sky"
 }

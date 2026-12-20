@@ -1,0 +1,14 @@
+{
+  "grid": 256,
+  "count": 6,
+  "tiles": [
+    "tile_soil_a.png",
+    "tile_soil_b.png",
+    "tile_rock_a.png",
+    "tile_rock_b.png",
+    "tile_ash_a.png",
+    "tile_ash_b.png"
+  ],
+  "alphas": "alphas.bin",
+  "tileMeters": 5.859375
+}
