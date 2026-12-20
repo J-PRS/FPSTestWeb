@@ -1091,9 +1091,10 @@ export class RemoteInterp {
           // Auto-hop mirror: the sim's jump key is hold-to-jump, so a held
           //  key launches off every contact - a wired jump hold mid-gap
           //  must hop the ghost too, or ski-hoppers visibly glue to the
-          //  dirt through every loss burst. Flat-plane impulse: the slope
-          //  orientation kick needs the surface normal the DR lacks.
-          this.simulatedVelocity.y = MOVEMENT_CONFIG.jumpSpeed;
+          //  dirt through every loss burst. Vertical scales by the slope
+          //  normal's up-component and input-aligned motion gets the
+          //  orientation kick, both mirrors of the sim's jump().
+          this.slopeJump(p.x, p.z);
         } else {
           p.y = groundY + eye;
           this.slopeRedirect(p.x, p.z);
@@ -1134,6 +1135,34 @@ export class RemoteInterp {
       this.simulatedVelocity.z *= startMag / mag;
     }
     this.simulatedVelocity.y = startY;
+  }
+
+  /** Jump impulse on the slope normal the contact clamp already knows how
+   *  to find: vel.y scales by the normal's up-component (a steep face
+   *  steals verticality) and input-aligned motion gains the orientation
+   *  kick - both exact mirrors of the shared sim's jump(). Flat ground
+   *  degenerates to the plain vertical impulse. */
+  private slopeJump(x: number, z: number): void {
+    const e = 0.5;
+    const hx = (this.groundY(x + e, z) - this.groundY(x - e, z)) / (2 * e);
+    const hz = (this.groundY(x, z + e) - this.groundY(x, z - e)) / (2 * e);
+    const inv = 1 / Math.hypot(hx, 1, hz);
+    const nx = -hx * inv, ny = inv, nz = -hz * inv;
+    const impulse = MOVEMENT_CONFIG.jumpSpeed;
+    const v = this.simulatedVelocity;
+    v.y += impulse * ny;
+    const wish = this.wishDirXZ();
+    if (wish.len <= 0) {
+      v.x += nx * impulse;
+      v.z += nz * impulse;
+      return;
+    }
+    const wx = wish.x / wish.len, wz = wish.z / wish.len;
+    const orientation = nx * wx + nz * wz;
+    if (orientation > 0) {
+      v.x += wx * impulse * orientation;
+      v.z += wz * impulse * orientation;
+    }
   }
 
   /** Slope contact mirror: the shared sim never zeroes vertical velocity

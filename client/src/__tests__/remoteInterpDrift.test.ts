@@ -275,6 +275,29 @@ describe('remoteInterp traction - replicated input keys power the gap', (): void
     expect(Math.hypot(v.x, v.z)).toBeLessThanOrEqual(Math.max(8, MOVEMENT_CONFIG.maxPassiveAirvel) + 0.01);
   });
 
+  it('a slope jump with input aligned to the fall line gains the horizontal orientation kick', (): void => {
+    const slope = { getHeight: (x: number, _z: number): number => -x * 0.3, getRenderedHeight: (x: number, _z: number): number => -x * 0.3 };
+    const host: InterpHost = {
+      position: new THREE.Vector3(0, 1.98, 0), // a hair into contact so the clamp engages
+      previousPosition: new THREE.Vector3(),
+      rotation: { yaw: Math.PI / 2, pitch: 0, roll: 0 }, // facing +x = downhill
+      velocity: new THREE.Vector3(),
+      serverVelocity: new THREE.Vector3(),
+      terrain: slope as never,
+      playerId: 'dbg', armorClass: 'medium',
+    };
+    const ri = new RemoteInterp(host);
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveJump = true;
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1;
+    vel(ri).set(0, 0, 0);
+    (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60);
+    // Facing downhill on the fall line: the orientation term is positive,
+    //  so the kick adds horizontal +x velocity on top of the vertical.
+    expect(vel(ri).x).toBeGreaterThan(0.5);
+    expect(vel(ri).y).toBeGreaterThan(MOVEMENT_CONFIG.jumpSpeed * 0.5);
+  });
+
   it('a held jump key launches the grounded ghost - auto-hop mirror', (): void => {
     const ri = new RemoteInterp(groundedHost(0));
     (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
