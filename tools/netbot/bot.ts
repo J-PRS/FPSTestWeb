@@ -740,7 +740,11 @@ export class NetBot {
     if (paint) {
       const sn = nc.serverNowMs();
       const pt = sn === undefined ? undefined : Math.round(sn - (Date.now() - paint.row.at));
-      aim = { wid: paint.wid, x: paint.row.x, y: paint.row.y, z: paint.row.z, d: 1, shot: paint.row.shot, viewLagMs: 0, ...(pt === undefined ? {} : { pt }) };
+      // Honest staleness, not 0: the netbot victim view is wire truth aged
+      // by transit + tick quantization. Reporting 0 told the server the
+      // shooter saw LIVE truth - rewinds validated shallow of reality.
+      const staleMs = Math.round(nc.pingMs / 2 + 25 + Math.min(200, nc.msSinceLastTick?.() ?? 0));
+      aim = { wid: paint.wid, x: paint.row.x, y: paint.row.y, z: paint.row.z, d: 1, shot: paint.row.shot, viewLagMs: staleMs, ...(pt === undefined ? {} : { pt }) };
       paint.row.sent += 1;
       nc.tel.paintTx += 1;
     }

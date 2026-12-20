@@ -244,6 +244,8 @@ export class NetClient {
    *  bot can resync its predicted cone counter exactly like the browser. */
   onOwnShellEcho?: (shotId: string, bloomSeq: number | undefined) => void;
   private lastTickAt = 0;
+  /** Ms since the freshest tick landed - paint-evidence staleness math. */
+  msSinceLastTick(): number { return this.lastTickAt > 0 ? Date.now() - this.lastTickAt : 0; }
   private lastAcceptedTickAt = 0;
 
   /** Browser-parity stall detector: a seated session that stops seeing
@@ -286,11 +288,21 @@ export class NetClient {
     const arriveMissed = this.arriveMissedTotal - this.statsArriveMissed0;
     const gap = Math.min(100, Math.round((arriveMissed / expected) * 100));
     const silence = this.lastTickAt > 0 ? now - this.lastTickAt : 0;
+    // Honest per-victim staleness: the netbot's victim knowledge is wire
+    // truth aged by server->client transit + tick quantization + the time
+    // since the freshest tick landed. The blast/lagcomp rewind reads this
+    // map - without it every splash validation fell back to a flat depth
+    // (prod census 2026-12-20: blastNoRep 100%, the channel structurally
+    // absent from every non-browser client).
+    const staleness = Math.round(this.pingMs / 2 + 25 + Math.min(200, silence));
+    const renderLag: Record<string, number> = {};
+    for (const id of this.roster.keys()) {renderLag[id] = staleness;}
     this.send({
       type: 'clientStats', fps: 0, jsMs: 0,
       ping: Math.round(this.pingMs), loss, jitter: 0, gap,
       starve: this.tickStarved(now, 300) ? 1 : 0,
       starveMs: silence,
+      renderLag,
     }, true);
     this.statsBaseAt = now;
     this.statsTicks0 = this.tel.ticks;
