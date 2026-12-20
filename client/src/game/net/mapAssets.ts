@@ -233,7 +233,10 @@ async function applyTerrainTex(deps: NetCtx['deps'], httpUrl: string, texPath: s
   }
 
   performance.mark('load:texFetchStart');
-  const tex = await mapAsset(httpUrl, texPath, (u): Promise<THREE.Texture> => new THREE.TextureLoader().loadAsync(u));
+  // Cache-busted: /maps ships with max-age=3600, so a rebaked same-name
+  //  albedo would otherwise stay invisible for an hour no matter how the
+  //  room reloads. One 170KB refetch per terrain apply is nothing.
+  const tex = await mapAsset(httpUrl, texPath, (u): Promise<THREE.Texture> => new THREE.TextureLoader().loadAsync(`${u}?v=${Date.now()}`));
   performance.mark('load:texFetchDone');
 
   tex.colorSpace = THREE.SRGBColorSpace;
