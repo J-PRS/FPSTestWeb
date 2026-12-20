@@ -131,7 +131,9 @@ export class NetBot {
           console.log(`netbot ${this.nc.id} drop-churn: closing socket`);
           this.nc.ws?.close();
           await new Promise((r) => setTimeout(r, 300));
-          await this.nc.connect().catch((error: unknown): void => console.log(`netbot ${this.nc.id} drop-churn reconnect FAILED: ${String(error)}`));
+          await this.nc.connect()
+            .then((): void => console.log(`netbot ${this.nc.id} drop-churn reconnected`))
+            .catch((error: unknown): void => console.log(`netbot ${this.nc.id} drop-churn reconnect FAILED: ${String(error)}`));
           // Fresh-page rejoin simulation: a crashed browser restarts both
           // seq spaces at zero. Server-side rebases (position lastSeq
           // reset, inputSync watermark adoption) are what should carry
