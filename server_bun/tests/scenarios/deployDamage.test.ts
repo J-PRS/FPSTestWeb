@@ -26,7 +26,7 @@ describe('scenario: deployables take real damage', () => {
     const p = room.players.getPlayer('p1')!;
     pin(room, 'p1', { x: 20, y: 0, z: 0 });
     p.beltCharges = 10;
-    expect(room.deployables.handleDeploy('p1', 'turret', { x: 30, y: 0, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('p1', 'turret', { x: 30, y: 0, z: 0 })).toBeTypeOf('number');
     const t = items(room, 'turret')[0]!;
     const w = watch(room);
 
@@ -48,7 +48,7 @@ describe('scenario: deployables take real damage', () => {
     const p = room.players.getPlayer('p1')!;
     pin(room, 'p1', { x: 20, y: 0, z: 0 });
     p.beltCharges = 10;
-    expect(room.deployables.handleDeploy('p1', 'turret', { x: 30, y: 0, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('p1', 'turret', { x: 30, y: 0, z: 0 })).toBeTypeOf('number');
     const t = items(room, 'turret')[0]!;
     t.ttl = 0.05; // fast-forward the lifetime clock instead of waiting it out
     const w = watch(room);
@@ -104,7 +104,7 @@ describe('scenario: deployables take real damage', () => {
     const engi = room.players.getPlayer('engi')!;
     pin(room, 'engi', { x: 20, y: 0, z: 0 });
     engi.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'turret', { x: 30, y: 0, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'turret', { x: 30, y: 0, z: 0 })).toBeTypeOf('number');
     const t = items(room, 'turret')[0]!;
     const at = { x: t.pos.x + 2, y: t.pos.y, z: t.pos.z };
     room.deployables.applyBlast(at, 40, 8, 'engi');  // own mortar: exempt

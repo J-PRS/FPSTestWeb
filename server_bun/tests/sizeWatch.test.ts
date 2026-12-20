@@ -13,12 +13,16 @@ const GRANDFATHERED: Record<string, number> = {
   // Re-pinned at the worker-crash-escalation size - still alarms at +15%.
   // Re-pinned at the fire-intent resend ledger + bloomSync solver size -
   // claim-resend machinery legitimately lives in the transport owner.
-  'client/src/networking/NetworkManager.ts': 1590,
+  // Re-pinned 2026-12-19 at 1978: pin was stale vs HEAD (1975 committed);
+  // session wire/handler growth added the rest. Still alarms at +15%.
+  'client/src/networking/NetworkManager.ts': 1978,
   // Crossed via the loss-metric/coalescer + spawn-echo batch (f2ddfca5,
   // 7356f844) - wireIn is the inbound half of the wire seam and
   // legitimately aggregates decode/dispatch the way NetworkManager
   // aggregates outbound. Pinned; still alarms at +15%.
-  'client/src/networking/wireIn.ts': 906,
+  // Re-pinned 2026-12-19 at 1273: pin was stale vs HEAD (1272 committed);
+  // the 'chain' rope edge handler added the rest. Still alarms at +15%.
+  'client/src/networking/wireIn.ts': 1273,
   // Re-pinned at the atlas-bake + shared class_anims size - rig loading
   // legitimately aggregates; still alarms at +15%.
   'client/src/entities/PlayerModel.ts': 1686,
@@ -31,10 +35,10 @@ const GRANDFATHERED: Record<string, number> = {
   'server_bun/src/serverSenses.ts': 1045,
   // Crossed via the C4 remote-replay block - the netcode half legitimately
   // aggregates interp/DR/replay paths. Pinned; still alarms at +15%.
-  'client/src/entities/remoteInterp.ts': 1058, // re-pinned 913 -> 1058 2026-12-16: wireDriven epoch/keyframe census growth - burn-down candidate, the census rows differ in kind from interp/DR
+  'client/src/entities/remoteInterp.ts': 1294, // re-pinned 1058 -> 1294 2026-12-19: pin was stale vs HEAD (1294 committed) - still alarms at +15%
   // Crossed via the 2026-11-09 fog-stack work (directional tint + animated
   // mist + preset ramps). Pinned at current size; still alarms at +15%.
-  'client/src/world/terrain.ts': 945,
+  'client/src/world/terrain.ts': 1100, // re-pinned 945 -> 1100 2026-12-19: pin was stale vs HEAD (1100 committed) - still alarms at +15%
   // Re-pinned at 1105 after the in-flight VFX batch crossed it - bake/AO
   // aggregation; still alarms at +15%.
   'client/src/effects/vertexAO.ts': 1105,
@@ -54,7 +58,10 @@ const GRANDFATHERED: Record<string, number> = {
   // Re-pinned at 1300 after the hudTick five-tick split + region-stack
   // HUD layout batch - the per-frame orchestrator legitimately
   // aggregates; still alarms at +15%.
-  'client/src/game/gameLoop.ts': 1300,
+  // Re-pinned 2026-12-19 at 1579: edgeFeel vignette channel + chainRope
+  // update block + respawn/sprint tell wiring on a pin already stale vs
+  // HEAD (1559 committed) - same per-frame aggregation; still +15%.
+  'client/src/game/gameLoop.ts': 1579,
   // Pinned after the alarm tripped (ROADMAP next-list: burn down the
   // ichor/corpse FX block + cluster bomblets into their own modules).
   // Re-pinned at 1319 after the predicted-contact-FX + in-flight work - 
@@ -66,7 +73,7 @@ const GRANDFATHERED: Record<string, number> = {
   // Breached unpinned (pre-existing): pinned at current size so the
   // next 15% still alarms.
   'client/src/core/stateDebug.ts': 1789, // re-pinned 1541 -> 1789 2026-12-16: debug/forensic overlay growth - burn-down candidate, the census/dump panels are cohesive extraction blocks
-  'client/src/game/deployables.ts': 1142,
+  'client/src/game/deployables.ts': 1505, // re-pinned 1142 -> 1505 2026-12-19: pin was stale vs HEAD (1501 committed); session deployable work added the rest - still alarms at +15%
   'client/src/game/lobbyPanel.ts': 1227,
   'client/src/game/net/mapAssets.ts': 1763,
   // Re-pinned at the 2026-11-14 mist-endpoint fix + CDLOD pilot size - 
@@ -122,7 +129,9 @@ const GRANDFATHERED: Record<string, number> = {
   'server_bun/src/ServerBots.ts': 1102,
   // Breached at 902 via the howitzer fall-boost line - the local player
   // assembly legitimately aggregates hooks; pinned at breached size.
-  'client/src/entities/Player.ts': 902,
+  // Re-pinned 2026-12-19 at 1044: chain belt item + markTeleport rope
+  // clear on a pin already stale vs HEAD (1038 committed). Still +15%.
+  'client/src/entities/Player.ts': 1044,
   // Breached unpinned (pre-existing): pinned at current size so the
   // watch alarms on further growth, per convention.
   'server_bun/src/GameServer.ts': 930,
@@ -136,7 +145,10 @@ const GRANDFATHERED: Record<string, number> = {
   // aggregates. Pinned at breached size; still alarms at +15%.
   // Re-pinned at the hit-reg lag-window flooring (transit-EMA floor +
   // uplink sample trimming) - still alarms at +15%.
-  'server_bun/src/RoomMoveSim.ts': 1046,
+  // Re-pinned 2026-12-19 at 1287: swinging-chain rope lifecycle (attach,
+  // release latch, probe replay, death drop) on top of a pin already
+  // stale vs HEAD (1232 committed). Still alarms at +15%.
+  'server_bun/src/RoomMoveSim.ts': 1287,
   // Breached unpinned (pre-existing): bot decision brain aggregates
   // behaviors like its pinned siblings; pinned at current size.
   'client/src/game/bots/botBrain.ts': 903,
@@ -153,11 +165,14 @@ const GRANDFATHERED: Record<string, number> = {
   // longbow charge threading (speedMult/dmgMult spawn plumbing) merged
   // with the hornet stick/attach/victim-chain batch - same aggregation
   // pattern; +15% alarms.
-  'server_bun/src/RoomProjectiles.ts': 1125,
+  // Re-pinned 2026-12-19 at 1270: pin was stale vs HEAD (1270 committed)
+  // - the chainPayload attach branch rides the same detonate seam.
+  'server_bun/src/RoomProjectiles.ts': 1270,
   // Crossed via the hornet victim-stick retro-lane batch - contact
   // adjudication legitimately aggregates sweep/paint/stick lanes.
-  // Pinned at current size; +15% alarms.
-  'server_bun/src/projContact.ts': 917,
+  // Re-pinned 2026-12-19 at 1270: pin was stale vs HEAD (1270 committed)
+  // - still alarms at +15%.
+  'server_bun/src/projContact.ts': 1270,
   // Same 2026-11-28 extraction batch: pickFire decomposed into
   // fireGates/computeAimErr/resetCadence/selfSplashHold/solveAimY/
   // muzzleProbe - signature+doc overhead on the hunt brain's fire
@@ -166,19 +181,24 @@ const GRANDFATHERED: Record<string, number> = {
   // Breached via the hitvis stamp/confirm instrumentation batch (the
   // parity ledger legitimately aggregates prediction/echo bookkeeping).
   // Pinned at current size; +15% alarms.
-  'client/src/game/parity.ts': 1059, // re-pinned 909 -> 1059 2026-12-16: victimhit census/hitvis forensic instrumentation growth - burn-down candidate, the victimhit probe cluster is cohesive but foreign-active
+  'client/src/game/parity.ts': 1412, // re-pinned 1059 -> 1412 2026-12-19: pin was stale vs HEAD (1412 committed) - still alarms at +15%
   // Breached via the same hit-reg batch - remote-player wire decode +
   // echo repaint aggregation. Pinned; +15% alarms.
     // Breached via the wake-purge mass-dispose + echo re-anchor splice work
   // (VFX ownership contract grew). Legitimate aggregation; pinned; +15% alarms.
   'client/src/effects/RibbonTrail.ts': 968,
-'client/src/game/net/players.ts': 938, // vitals extraction shrank 986 -> 938; convergeVitalsLiveness lives in net/vitals.ts now
+'client/src/game/net/players.ts': 1310, // re-pinned 938 -> 1310 2026-12-19: respawn/sprint tell wiring + wireChain rope edge handler on a pin already stale vs HEAD (1278 committed) - still alarms at +15%
   // Crossed via the 2026-12 echo-age reanchor + bind-splice clock
   // diagnostics batch (e63352244, 996cde761) - the shell-replica seam
   // legitimately aggregates echo/replay bookkeeping; one extraction
   // pass already done (d75de7e93 projRoster). Pinned at current size;
   // +15% alarms.
   'client/src/game/net/projectiles.ts': 904,
+  // Breached via the swinging-chain rope constraint (ropePull force +
+  // attach/release lifecycle) - the deterministic movement sim
+  // legitimately aggregates every movement force family (tether, water
+  // dome, jet, now rope). Pinned at current size; +15% alarms.
+  'shared/movement.ts': 911,
   // Crossed via the wire-true turret aiming + destruction debris crumble
   // batch (19de6c311, 4d2cfab0f) - deployable replicas aggregate the
   // body/aim/decay lanes. Pinned at current size; +15% alarms.

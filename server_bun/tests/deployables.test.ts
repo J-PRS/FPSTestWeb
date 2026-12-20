@@ -23,11 +23,11 @@ describe('RoomDeployables', () => {
     expect(snap[0]!.owner).toBe('p1');
   });
 
-  it('plants far from the planter are rejected', () => {
+  it('plants land regardless of throw distance - the pod flight owns the spot', () => {
     const room = new Room('t', null, '', SPEC);
     addAt(room, 'p1', 0, 0);
     room.messages.handleMessage('p1', { type: 'deploy', kind: 'mine', position: { x: 200, y: 0, z: 0 } });
-    expect(room.deployables.snapshot().length).toBe(0);
+    expect(room.deployables.snapshot().length).toBe(1);
   });
 
   it('per-player cap recycles the oldest of a kind', () => {

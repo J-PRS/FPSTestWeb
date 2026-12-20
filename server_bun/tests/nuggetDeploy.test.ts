@@ -25,8 +25,8 @@ describe('nugget deploy through the wire', () => {
 
     gs.onMessage(ws, JSON.stringify({ type: 'deploy', kind: 'nugget', position: { x: me.position.x + 2, y: me.position.y, z: me.position.z }, claimSeq: 1 }));
     // Thrown-pod claim at release - lob velocity lets the pickup sim own
-    // the flight; a landing-time claim >40m out reads 'toofar' (the real
-    // disappearing-nugget bug).
+    // the flight; the thrower's own motion during flight used to read
+    // 'toofar' at claim time (the real disappearing-nugget bug).
     gs.onMessage(ws, JSON.stringify({ type: 'deploy', kind: 'nugget', position: { x: me.position.x + 1, y: me.position.y + 0.4, z: me.position.z }, vel: { x: 20, y: 5, z: 0 }, claimSeq: 2 }));
     room.drainCommands(); // claims land at phase 0 of the next tick
 

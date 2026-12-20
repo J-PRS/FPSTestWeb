@@ -26,7 +26,7 @@ describe('scenario: motion sensor', () => {
     room.moveSim.track('foe', { x: 20, y: 30, z: 0 }, 0, { perk: 'none', team: 'bravo' });
     pin(room, 'foe', { x: 20, y: 30, z: 0 });
     room.players.getPlayer('engi')!.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'motion', { x: 5, y: 30, z: 3 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'motion', { x: 5, y: 30, z: 3 })).toBeTypeOf('number');
     step(room, 60); // arm + two scans - foe stands still the whole time
     expect(has(room, 'mate', 'foe')).toBe(false);
     // Walking = detected, wall and all. The scan cadence is 1.5s - step
@@ -55,7 +55,7 @@ describe('scenario: jammer', () => {
     pin(room, 'jam', { x: 10, y: 30, z: 0 });
     pin(room, 'free', { x: 40, y: 30, z: 0 });
     room.players.getPlayer('engi')!.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'jammer', { x: 10, y: 30, z: -2 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'jammer', { x: 10, y: 30, z: -2 })).toBeTypeOf('number');
     step(room, 30); // jammer armed before the mast ever scans
     // Fabricated base mast - cap-0 kinds can't be player-planted. It
     // joins AFTER the arm window so its first sweep already reads live.

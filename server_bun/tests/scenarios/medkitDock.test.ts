@@ -15,7 +15,7 @@ const ARM_TICKS = Math.ceil(DEF.armS! / 0.05) + 2;
 
 function plantAt(room: Room, a: PlayerState, pos = { x: 2, y: 30, z: 0 }): void {
   const v = room.deployables.handleDeploy(a.id, 'medkit', pos);
-  expect(v).toBe(true);
+  expect(v).toBeTypeOf('number');
 }
 
 function items(room: Room): { id: number; medkitCharges?: number }[] {

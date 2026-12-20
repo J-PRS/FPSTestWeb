@@ -15,7 +15,7 @@ describe('probe: invstation live-like trigger', () => {
     const eyeY = 31 + DEPLOY_ITEMS.invstation.bodyH + classCapsule(bot.armorClass).eye;
     pin(room, bot.id, { x: 0, y: eyeY, z: 0 });
     bot.velocity = { x: 0, y: 0, z: 0 };
-    expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBe(true);
+    expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBeTypeOf('number');
     for (let s = 0; s < 45; s += 1) {
       step(room, 1, 0.1);
       if (s % 10 === 0) {

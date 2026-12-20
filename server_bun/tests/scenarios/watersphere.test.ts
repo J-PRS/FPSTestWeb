@@ -13,7 +13,7 @@ describe('scenario: watersphere projectile drag', () => {
     const bot = [...room.players.getAllPlayers().values()][0]!;
     freeze(room, bot.id, { x: 0, y: 30, z: 0 });
     bot.beltCharges = 99;
-    expect(room.deployables.handleDeploy(bot.id, 'watersphere', { x: 0, y: 29.5, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy(bot.id, 'watersphere', { x: 0, y: 29.5, z: 0 })).toBeTypeOf('number');
 
     const projs = room.projectiles as unknown as { projs: Map<string, { p: { vel: { x: number; y: number; z: number } } }> };
     const through = room.projectiles.spawn(bot.id, WeaponType.Disc,

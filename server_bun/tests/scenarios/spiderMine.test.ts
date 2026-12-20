@@ -10,7 +10,7 @@ describe('scenario: spider mine', () => {
     room.players.addPlayer('engi', 'alpha', 'none', 'medium');
     pin(room, 'engi', { x: 0, y: 30, z: 0 });
     room.players.getPlayer('engi')!.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'spider', { x: 5, y: 30, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'spider', { x: 5, y: 30, z: 0 })).toBeTypeOf('number');
     const {items} = (room.deployables as unknown as { items: Map<number, { id: number; pos: { x: number; y: number; z: number } }> });
     const d = [...items.values()][0]!;
     room.players.addPlayer('prey', 'bravo', 'none', 'medium');
@@ -29,7 +29,7 @@ describe('scenario: spider mine', () => {
     room.players.addPlayer('engi', 'alpha', 'none', 'medium');
     pin(room, 'engi', { x: 0, y: 30, z: 0 });
     room.players.getPlayer('engi')!.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'spider', { x: 5, y: 30, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'spider', { x: 5, y: 30, z: 0 })).toBeTypeOf('number');
     const {items} = (room.deployables as unknown as { items: Map<number, { id: number; pos: { x: number; y: number; z: number } }> });
     const d = [...items.values()][0]!;
     const x0 = d.pos.x;

@@ -23,7 +23,7 @@ function plantAndStand(mode = 'dm'): { room: ReturnType<typeof mkRoom>; w: Retur
   bot.velocity = { x: 0, y: 0, z: 0 };
   freeze(room, bot.id, { x: 0, y: eyeY, z: 0 });
   bot.velocity = { x: 0, y: 0, z: 0 };
-  expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBe(true);
+  expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBeTypeOf('number');
   return { room, w, bot };
 }
 

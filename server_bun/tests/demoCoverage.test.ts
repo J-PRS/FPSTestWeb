@@ -76,6 +76,7 @@ const EXEMPT: Record<string, string> = {
   landed: 'remote anim/FX relay - slam thud + dust, remote frames carry the landing',
   jetpack: 'remote anim relay',
   knockback: 'impulse echo - remote frames carry the result',
+  chain: 'rope attach/release cosmetic relay - the constraint rides the move shadows, remote frames carry the body',
   padBoing: 'launch FX relay - remote frames carry the resulting velocity',
   medkitUse: 'consume FX relay - the heal arrives through the health channel; orb fill state is cosmetic',
   invUse: 'root window relay - the pin pos + duration reproduce the freeze from the wire edge',

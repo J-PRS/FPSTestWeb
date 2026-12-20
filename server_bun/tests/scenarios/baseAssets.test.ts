@@ -78,11 +78,11 @@ describe('base assets', () => {
     p.beltCharges = 10;
     const TERRAIN_Y = (60 / 255) * 125; // flat harness field
     // 30m in the air is not a pod landing - the replica grounds it.
-    expect(room.deployables.handleDeploy('p1', 'turret', { x: 1, y: TERRAIN_Y + 30, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('p1', 'turret', { x: 1, y: TERRAIN_Y + 30, z: 0 })).toBeTypeOf('number');
     const grounded = [...room.deployables.items.values()].find(d => d.kind === 'turret')!;
     expect(grounded.pos.y).toBeCloseTo(TERRAIN_Y, 1);
     // Within the trust band the claimed y stands verbatim (ramps, ledges).
-    expect(room.deployables.handleDeploy('p1', 'turret', { x: 1, y: TERRAIN_Y + 1.5, z: 2 })).toBe(true);
+    expect(room.deployables.handleDeploy('p1', 'turret', { x: 1, y: TERRAIN_Y + 1.5, z: 2 })).toBeTypeOf('number');
     const trusted = [...room.deployables.items.values()].filter(d => d.kind === 'turret')[1]!;
     expect(trusted.pos.y).toBeCloseTo(TERRAIN_Y + 1.5, 1);
   });

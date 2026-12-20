@@ -27,7 +27,7 @@ describe('scenario: tether snare', () => {
     const ground = hmHeight(flat, 30, 0);
     pin(room, 'engi', { x: 20, y: ground + 2, z: 0 });
     engi.beltCharges = 10;
-    expect(room.deployables.handleDeploy('engi', 'tether', { x: 30, y: ground, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'tether', { x: 30, y: ground, z: 0 })).toBeTypeOf('number');
     room.moveSim.track('runner', { x: 35.8, y: ground + 2, z: 0 }, 0, { team: sideOfRunner });
     pin(room, 'runner', { x: 35.8, y: ground + 2, z: 0 });
     room.moveSim.applyImpulse('runner', { x: 40, y: 0, z: 0 });
@@ -56,7 +56,7 @@ describe('scenario: tether snare', () => {
     pin(room, 'engi', { x: 20, y: 0, z: 0 });
     engi.beltCharges = 10;
     const ground = hmHeight(flat, 30, 0);
-    expect(room.deployables.handleDeploy('engi', 'tether', { x: 30, y: ground, z: 0 })).toBe(true);
+    expect(room.deployables.handleDeploy('engi', 'tether', { x: 30, y: ground, z: 0 })).toBeTypeOf('number');
     const high = ground + 8;
     room.moveSim.track('runner', { x: 35.8, y: high, z: 0 }, 0, { team: 'bravo' });
     pin(room, 'runner', { x: 35.8, y: high, z: 0 });
