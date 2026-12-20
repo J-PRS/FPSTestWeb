@@ -1334,8 +1334,6 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
     if (camera.far < 8000) { camera.far = 8000; camera.updateProjectionMatrix(); }
     const rnd = rendererSetup.renderer as { toneMappingExposure?: number };
     if ((rnd.toneMappingExposure ?? 1) < 1.5) { rnd.toneMappingExposure = 1.7; }
-    const fog = deps.sceneSetup.scene.fog as { near: number; far: number; __pcScaled?: boolean } | null;
-    if (fog && !fog.__pcScaled) { fog.near *= 5; fog.far *= 5; fog.__pcScaled = true; }
   }
   // One vm-draw path for all three render chains. A stale lit program can
   // survive a lights/shadow-state change (setShadows only flags materials
