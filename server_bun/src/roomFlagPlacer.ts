@@ -58,6 +58,14 @@ export class FlagPlacer {
   // the perfect spot either way.
   standTop(x: number, z: number): number {
     let top = this.host.field ? hmHeight(this.host.field, x, z) : 0;
+    // Interior triangle surfaces count the same as kit stand pads: an
+    //  authored base under a tower disc homes onto the disc, matching
+    //  the max-of-standable-surfaces rule. Infinity maxTop takes the
+    //  highest floor at the point - roofs only win when the point is
+    //  genuinely inside a shaft, where the authored spot was wrong for
+    //  a ground flag anyway.
+    const triTop = this.host.moveSim?.triData?.topAt(x, z, Infinity);
+    if (triTop !== undefined && triTop !== null && triTop > top) { top = triTop; }
     for (const s of this.host.spec.structures ?? []) {
       if (s.kind === 'kit') {
         // Authored stand pieces ARE the platform - a base inside one's
