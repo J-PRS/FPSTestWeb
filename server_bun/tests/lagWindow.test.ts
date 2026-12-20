@@ -43,12 +43,26 @@ describe('lagWindowMs envelope', (): void => {
     expect(lagWindow(NOW - 75)).toBeCloseTo(45, 6);
   });
 
-  it('rescues a collapsed window at the transit floor (never zero on a converged link)', (): void => {
+  it('caps the converged-bias floor at 10ms (transit-scale floors over-age truthful claims)', (): void => {
     setWallNow((): number => NOW);
-    // fireAt noise measured 5ms but the link honestly transits 40±5:
-    // floor = 40 - 2*5 = 30. Zero windows are catastrophic (server arc
-    // trails the paint by the full transit) - the floor is asymmetric law.
+    // Convicted in prod 2026-12-20: with a converged bias the corrected
+    // window IS the true claim age (batching is real flight time - the
+    // shell honestly flew it), so a transit-scale floor manufactures
+    // over-aging: a truthful 24.7ms claim was force-aged to 83.6ms on a
+    // hot-EMA link, a permanent speed-proportional shell displacement.
+    // The floor survives only as a small guard against bias EMA noise:
+    // min(40 - 2*5, 10) = 10.
     const { lagWindow } = handlerWith({ transit: 40, tvar: 5, bias: 0 });
+    expect(lagWindow(NOW - 5)).toBeCloseTo(10, 6);
+  });
+
+  it('keeps the transit-scale floor while the bias is unconverged', (): void => {
+    setWallNow((): number => NOW);
+    // Bias missing: raw carries the unmeasured client clock offset, a
+    // collapsed window can be a catastrophically wrong clock rather
+    // than a fast claim - the transit floor is the asymmetric-safe law
+    // for exactly the join/reset window, then convergence retires it.
+    const { lagWindow } = handlerWith({ transit: 40, tvar: 5 });
     expect(lagWindow(NOW - 5)).toBeCloseTo(30, 6);
   });
 

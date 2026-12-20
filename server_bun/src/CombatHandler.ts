@@ -460,7 +460,18 @@ export class CombatHandler {
     // link, which buys the forger nothing.
     const transit = this.deps.transitOf?.(playerId) ?? 0;
     const tvar = this.deps.transitVarOf?.(playerId) ?? 0;
-    const floor = Math.max(transit - 2 * tvar, 0);
+    // Floor scale convicted in production (2026-12-20): a claim that
+    // truthfully measured 24.7ms was force-aged to 83.6ms because the
+    // transit EMA ran hot - permanent speed-proportional shell
+    // displacement, the exact plasma terminal shape. The window's only
+    // error source is clock-bias error (batching is real age - the shell
+    // truly flew it), so once the bias has converged the floor is a
+    // small guard against EMA noise, not the transit scale. The
+    // transit-scale floor survives ONLY in the unconverged-bias window,
+    // where raw carries the unmeasured clock offset and the collapse
+    // catastrophe (server arc trailing paint by the full transit) is
+    // the live risk.
+    const floor = bias === undefined ? Math.max(transit - 2 * tvar, 0) : Math.min(Math.max(transit - 2 * tvar, 0), 10);
     if (corrected < floor) {this.hb('shot.lagFloored');}
     // Over-aging cap: honest transit + jitter + slack, since over-aging
     // races the server arc ahead of the painted arc (JP's bombard/
