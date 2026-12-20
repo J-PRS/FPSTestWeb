@@ -262,6 +262,30 @@ function isPrimarySlot(weaponType: number): boolean {
  *  covers the whole chain with margin; entries are bounded regardless. */
 const EXACT_PAID_HORIZON_MS = 6000;
 
+/** Window clamp, pure for the complexity ratchet: floor guards bias
+ *  noise, the ceiling bounds dodge compression at 1.5s of shell age.
+ *  capFloor scales with the link: on a zero-loss link a flat floor
+ *  over-aged shells visibly past the painted arc; 40ms covers tick
+ *  quantization and OS batching residue there. */
+/** Floor scale law (convicted in production 2026-12-20): batching is
+ *  real flight time, so the corrected window's only error source is
+ *  clock-bias error. A converged bias caps the floor at 10ms of EMA
+ *  noise guard - a transit-scale floor there manufactured over-aging
+ *  (truthful 24.7ms claim force-aged to 83.6ms). The transit-scale
+ *  floor survives only in the unconverged-bias window, where a
+ *  collapsed reading can be a wrong clock rather than a fast claim. */
+function windowFloor(bias: number | undefined, transit: number, tvar: number): number {
+  const scale = Math.max(transit - 2 * tvar, 0);
+  if (bias === undefined) {return scale;}
+  return Math.min(scale, 10);
+}
+
+function clampWindow(corrected: number, floor: number, transit: number, tvar: number): number {
+  const bound = transit + 3 * tvar + 60;
+  const capFloor = Math.max(40, transit * 2 + 30);
+  return Math.min(Math.max(corrected, floor), Math.max(bound, capFloor, 1500));
+}
+
 export class CombatHandler {
   /** The blast sweep - claimed AOE resolutions, trusted server blasts,
    *  plating sweeps, mine pops. Own file (combatBlast.ts) via BlastHost. */
@@ -430,18 +454,32 @@ export class CombatHandler {
    * the 20-110m bind-splice class). Both the rewind and the fast-forward
    * must read THIS one number or the shell is born aging the wrong
    * epoch. Counters decompose every collapse by cause. */
+  /** Birth-age decomposition counters, per stage: raw splits into
+   *  claimed uplink (arrival - fireAt, carries client clock error) plus
+   *  tick-drain queue (wallNow - arrivedAt, pure server truth). */
+  private noteBirthDecomposition(msg: { fireAt?: number; arrivedAt?: number }): void {
+    if (typeof msg.arrivedAt !== 'number' || typeof msg.fireAt !== 'number') {return;}
+    this.hb('shot.qSumMs', Math.max(wallNow() - msg.arrivedAt, 0));
+    this.hb('shot.upSumMs', msg.arrivedAt - msg.fireAt);
+  }
+
   private lagWindowMs(playerId: string, msg: { fireAt?: number; shotId?: string; weaponType?: number; arrivedAt?: number }): number {
-    if (typeof msg.fireAt !== 'number') {return 0;}
+    if (typeof msg.fireAt !== 'number') {
+      // Pre-sync claims (post-reconnect before the clock re-converges)
+      // omit fireAt entirely: zero fast-forward births the shell trailing
+      // the painted arc by the full transit+queue - meters at bolt speed.
+      // The transit EMA is the best available age estimate in exactly
+      // that window; the claim still cannot forge ahead because the
+      // value is server-measured.
+      return this.deps.transitOf?.(playerId) ?? 0;
+    }
     const raw = wallNow() - msg.fireAt;
     // Birth-age decomposition, per stage, exact and server-measured:
     // raw splits into claimed uplink (arrival - fireAt, carries client
     // clock error) plus tick-drain queue (wallNow - arrivedAt, pure
     // server truth). The phantom over-age verdict needs to know which
     // stage inflates - the sums average out per dump via lagN.
-    if (typeof msg.arrivedAt === 'number') {
-      this.hb('shot.qSumMs', Math.max(wallNow() - msg.arrivedAt, 0));
-      this.hb('shot.upSumMs', msg.arrivedAt - msg.fireAt);
-    }
+    this.noteBirthDecomposition(msg);
     const bias = this.deps.uplinkBiasOf?.(playerId);
     if (bias === undefined) {this.hb('shot.lagBiasMissing');}
     if (raw < 0) {this.hb('shot.lagRawNeg');}
@@ -471,7 +509,7 @@ export class CombatHandler {
     // where raw carries the unmeasured clock offset and the collapse
     // catastrophe (server arc trailing paint by the full transit) is
     // the live risk.
-    const floor = bias === undefined ? Math.max(transit - 2 * tvar, 0) : Math.min(Math.max(transit - 2 * tvar, 0), 10);
+    const floor = windowFloor(bias, transit, tvar);
     if (corrected < floor) {this.hb('shot.lagFloored');}
     // Over-aging cap: honest transit + jitter + slack, since over-aging
     // races the server arc ahead of the painted arc (JP's bombard/
@@ -484,12 +522,8 @@ export class CombatHandler {
     // structurally dead: birthFastForward sweeps the aged arc WITH
     // collision resolution. Residual exposure is dodge compression,
     // bounded at 1.5s of shell age.
+    const lagMs = clampWindow(corrected, floor, transit, tvar);
     const bound = transit + 3 * tvar + 60;
-    // capFloor scales with the link: on a zero-loss link a flat floor
-    // over-aged shells visibly past the painted arc; 40ms covers tick
-    // quantization and OS batching residue there.
-    const capFloor = Math.max(40, transit * 2 + 30);
-    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, capFloor, 1500));
     const upMs = typeof msg.arrivedAt === 'number' ? msg.arrivedAt - msg.fireAt : undefined;
     const queueMs = typeof msg.arrivedAt === 'number' ? Math.max(wallNow() - msg.arrivedAt, 0) : undefined;
     this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, floor, bound, lagMs, upMs, queueMs });

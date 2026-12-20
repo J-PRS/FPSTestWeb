@@ -95,11 +95,15 @@ describe('lagWindowMs envelope', (): void => {
     expect(lagWindow(NOW - 500)).toBeCloseTo(500, 6);
   });
 
-  it('missing fireAt is a zero window, not a crash', (): void => {
+  it('missing fireAt falls back to the transit estimate, not zero', (): void => {
     setWallNow((): number => NOW);
     const { lagWindow } = handlerWith({ transit: 40, tvar: 5, bias: 0 });
-    // JSON wires can't carry NaN - absent is the real case.
-    expect(lagWindow(undefined as unknown as number)).toBe(0);
+    // Pre-sync claims (post-reconnect before clock convergence) omit
+    // fireAt entirely: a zero window births the shell trailing the
+    // painted arc by the full transit - meters at bolt speed. The
+    // server-measured transit EMA is the best honest age estimate in
+    // exactly that window.
+    expect(lagWindow(undefined as unknown as number)).toBe(40);
   });
 
   it('missing bias degrades to uncorrected raw rather than collapsing', (): void => {
