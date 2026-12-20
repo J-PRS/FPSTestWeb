@@ -475,7 +475,7 @@ export class SessionManager {
     // the revive gets the normal spawn shield.
     if (existingPlayer.spawnHold && !existingPlayer.isDead) {room.players.holdSpawn(playerId);}
 
-    logger.info('Player reconnected within grace period, state restored', { playerId, room: room.name, health: existingPlayer.health, pos: existingPlayer.position });
+    logger.warn('Player reconnected within grace period, state restored', { playerId, room: room.name, health: existingPlayer.health, pos: existingPlayer.position });
     return true;
   }
 

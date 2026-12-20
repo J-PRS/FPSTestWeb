@@ -621,7 +621,7 @@ export class GameServer {
     room.rateLimiter.removePlayer(playerId);
     room.messages.onPlayerDisconnected(playerId);
 
-    logger.info('Player disconnected, grace period started', { playerId, room: room.name, graceMs: this.reconnectGraceMs });
+    logger.warn('Player disconnected, grace period started', { playerId, room: room.name, graceMs: this.reconnectGraceMs });
   }
 
   onDrain(ws: ServerWebSocket<WebSocketData>): void {
