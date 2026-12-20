@@ -382,3 +382,66 @@ describe('remoteInterp traction conformance vs the real MoveSim', (): void => {
     expect(Math.abs(drSpeed - truthSpeed)).toBeLessThan(1);
   });
 });
+
+
+describe('remoteInterp end-to-end conformance on hilly terrain', (): void => {
+  // Same deterministic hilly field moveReplay uses - enough slope for
+  //  skiing physics to dominate.
+  const hilly: MoveSurface = {
+    getHeight: (x, z): number => Math.sin(x * 0.02) * 8 + Math.cos(z * 0.015) * 5,
+    getNormal: (x, z, out): { x: number; y: number; z: number } => {
+      const e = 0.5;
+      const h = (a: number, b: number): number => Math.sin(a * 0.02) * 8 + Math.cos(b * 0.015) * 5;
+      const nx = (h(x + e, z) - h(x - e, z)) / (2 * e);
+      const nz = (h(x, z + e) - h(x, z - e)) / (2 * e);
+      out.x = -nx; out.y = 1; out.z = -nz;
+      const len = Math.hypot(out.x, out.y, out.z);
+      out.x /= len; out.y /= len; out.z /= len;
+      return out;
+    },
+  };
+
+  it('a skiing body extrapolated through a 300ms wire gap stays within 1m of the truth', (): void => {
+    // Truth: the shared sim, medium, skiing downhill-ish with forward held.
+    const truth = new MoveSim(hilly, { pos: { x: 10, y: 40, z: -20 }, vel: { x: 22, y: 0, z: -8 }, yaw: 1.1, pitch: 0, onGround: false });
+    truth.speedScale = 11 / 12;
+    truth.mass = 1.15;
+    truth.eyeHeight = 2;
+    truth.bodyRadius = 0.65;
+    truth.setInput({ forward: 1, right: 0, jumpHeld: false, skiHeld: true, jetHeld: false });
+    // Settle onto the terrain first so both sides start in contact.
+    for (let i = 0; i < 90; i += 1) { truth.update(1 / 60); }
+
+    // DR ghost: same pose/velocity at gap start, replicated keys wired.
+    const st = truth.state;
+    const host: InterpHost = {
+      position: new THREE.Vector3(st.pos.x, st.pos.y, st.pos.z), // sim pos.y IS the eye point - no offset
+      previousPosition: new THREE.Vector3(),
+      rotation: { yaw: st.yaw, pitch: 0, roll: 0 },
+      velocity: new THREE.Vector3(),
+      serverVelocity: new THREE.Vector3(),
+      terrain: { getHeight: (x: number, z: number): number => hilly.getHeight(x, z), getRenderedHeight: (x: number, z: number): number => hilly.getHeight(x, z) } as never,
+      playerId: 'dbg', armorClass: 'medium',
+    };
+    const ri = new RemoteInterp(host);
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    vel(ri).set(st.vel.x, st.vel.y, st.vel.z);
+    const { h } = ri as never as { h: InterpHost };
+    h.wireSki = true;
+    h.wireMoveF = 1;
+
+    // 18 steps = 300ms of wire silence, both sides advancing together.
+    for (let i = 0; i < 18; i += 1) {
+      truth.update(1 / 60);
+      (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60);
+    }
+    const dx = host.position.x - truth.state.pos.x;
+    const dy = host.position.y - truth.state.pos.y;
+    const dz = host.position.z - truth.state.pos.z;
+    const err = Math.hypot(dx, dy, dz);
+    // The gap-only design brief: physics-shaped extrapolation should hold
+    //  a skier within a meter over a full burst-loss window. The old
+    //  friction-park ghost diverged several meters in this exact scenario.
+    expect(err).toBeLessThan(1);
+  });
+});
