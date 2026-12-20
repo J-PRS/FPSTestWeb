@@ -12,7 +12,7 @@ import { profOct, mkLoft, mkAnnulus } from '../entities/viewmodel/weaponKit';
 
 /** Socket-rim height of the flag socket - the pole seats ON the plinth,
  *  so 'home' seating adds this to the stand's ground pos. */
-export const FLAG_STAND_TOP = 0.85;
+export const FLAG_STAND_TOP = 0.28;
 
 /** Flag socket - just the permanent base the pole plugs into: a low
  *  octagonal plinth with a team-lit ring and the socket well on top.
@@ -27,23 +27,25 @@ export function mkFlagStand(teamGlow: number): THREE.Group {
   glow.side = THREE.DoubleSide; // thin trim reads from any face
   // Squat plinth - buried a hair so slopes never undercut it; the foot
   // tapers in so the silhouette still reads machined, not a cylinder.
+  // Flat pad, T2-style: the chunky pedestal read wrong on authored maps
+  //  where the stand sits on an interior deck. Thin loft, same footprint.
   const plinth = mkLoft([
-    { z: 0.8, ring: profOct(2.1, 2.1, 0.35) },
-    { z: 0, ring: profOct(2.4, 2.4, 0.4) },
-    { z: -0.4, ring: profOct(2, 2, 0.3) },
+    { z: 0.22, ring: profOct(2.1, 2.1, 0.35) },
+    { z: 0.05, ring: profOct(2.4, 2.4, 0.4) },
+    { z: -0.2, ring: profOct(2, 2, 0.3) },
   ], deckMat);
   plinth.rotation.x = -Math.PI / 2;
   g.add(plinth);
   // Team-lit ring around the socket mouth - the "flag lives here" read.
   const ring = mkAnnulus(profOct(1, 1, 0.15), profOct(0.55, 0.55, 0.1), 0.12, 0.4, glow);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.8;
+  ring.position.y = 0.24;
   g.add(ring);
   // Socket well - the dark throat the pommel seats into.
   const well = new THREE.Mesh(
     new THREE.CylinderGeometry(0.5, 0.4, 0.3, 8),
     new THREE.MeshBasicMaterial({ color: 0x10_14_18 }));
-  well.position.y = 0.82;
+  well.position.y = 0.26;
   g.add(well);
   // No hulls - the socket is a prop, not a platform. Knee-high plinths
   // the player sinks through beat invisible curbs they stumble on.
