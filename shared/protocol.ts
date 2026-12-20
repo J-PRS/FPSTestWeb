@@ -300,6 +300,12 @@ export interface TickUpdatePlayer {
   ski?: number;
   /** Held jet input bit - remote dead-reckoning burns thrust on it. */
   jet?: number;
+  /** Replicated held directional keys (v4 MOVEKEYS group) - remote DR
+   *  accelerates along them instead of parking mid-gap. */
+  moveF?: number;
+  moveR?: number;
+  moveJump?: number;
+  moveSprint?: number;
   /** Status bitmask - STATUS_* bits (shared/status.ts). */
   status?: number;
   /** Server-side sheep meter (0-100) - bots report theirs through the
