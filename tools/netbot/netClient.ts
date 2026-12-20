@@ -37,6 +37,10 @@ export interface RemoteEntry {
    *  the staleness so it can dead-reckon the victim instead of testing
    *  the stepped wire copy (the false-terminal harness class). */
   posAt?: number;
+  /** Arrival-stamped position history - browser-parity victim rendering:
+   *  exact paint evidence samples the victim at a PAST epoch inside this
+   *  ring (what the shooter actually saw), never a forward projection. */
+  hist?: { t: number; x: number; y: number; z: number }[];
 }
 
 export interface NetTelemetry {
@@ -246,6 +250,39 @@ export class NetClient {
   private lastTickAt = 0;
   /** Ms since the freshest tick landed - paint-evidence staleness math. */
   msSinceLastTick(): number { return this.lastTickAt > 0 ? Date.now() - this.lastTickAt : 0; }
+
+  /** Browser-parity victim sampling: interpolate the victim's arrival-stamped
+   *  history ring at a past epoch - what the shooter actually rendered - and
+   *  never extrapolate past the newest sample. Returns the position plus the
+   *  epoch actually used (clamped to the ring edges when starved), so callers
+   *  can keep the collision pair frame-coherent. */
+  sampleVictimAt(playerId: string, epochMs: number): { x: number; y: number; z: number; epoch: number } | undefined {
+    const e = this.roster.get(playerId);
+    if (e === undefined || e.pos === undefined) {return undefined;}
+    const h = e.hist;
+    if (h === undefined || h.length === 0) {
+      return { x: e.pos.x, y: e.pos.y, z: e.pos.z, epoch: e.posAt ?? epochMs };
+    }
+    const newest = h[h.length - 1]!;
+    const oldest = h[0]!;
+    if (epochMs >= newest.t) {return { x: newest.x, y: newest.y, z: newest.z, epoch: newest.t };}
+    if (epochMs <= oldest.t) {return { x: oldest.x, y: oldest.y, z: oldest.z, epoch: oldest.t };}
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1]!;
+      const b = h[i]!;
+      if (a.t <= epochMs && b.t >= epochMs) {
+        const span = b.t - a.t;
+        const f = span > 0 ? (epochMs - a.t) / span : 0;
+        return {
+          x: a.x + (b.x - a.x) * f,
+          y: a.y + (b.y - a.y) * f,
+          z: a.z + (b.z - a.z) * f,
+          epoch: epochMs,
+        };
+      }
+    }
+    return { x: newest.x, y: newest.y, z: newest.z, epoch: newest.t };
+  }
   private lastAcceptedTickAt = 0;
 
   /** Browser-parity stall detector: a seated session that stops seeing
@@ -638,6 +675,8 @@ export class NetClient {
       e.health = u.health;
       e.isDead = u.isDead;
       e.posAt = Date.now();
+      (e.hist ??= []).push({ t: e.posAt, x: u.position.x, y: u.position.y, z: u.position.z });
+      if (e.hist.length > 40) {e.hist.shift();}
       this.roster.set(u.playerId, e);
       this.noteSmoothness(u.playerId, u.position);
     }

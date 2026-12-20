@@ -33,8 +33,30 @@ const SIM_HZ = 60;
 /** Client-side cruise speed - roughly a medium on skis. */
 const CRUISE = 32;
 
-type BotShell = SimProjectile & { shotId: string; weaponType: number; painted: Set<string> };
-type BotPaintClaim = { id: string; x: number; y: number; z: number; at: number; shot: string; sent: number; widMissed?: boolean };
+/** Back-sample a shell through its own step history at a past epoch so the
+ *  victim collision pair stays inside one render frame. Clamps at the ring
+ *  edges, never extrapolates. */
+function sampleShellAt(shell: BotShell, epochMs: number): { x: number; y: number; z: number } | undefined {
+  const h = shell.hist;
+  if (h === undefined || h.length === 0) {return undefined;}
+  const newest = h[h.length - 1]!;
+  const oldest = h[0]!;
+  if (epochMs >= newest.t) {return { x: newest.x, y: newest.y, z: newest.z };}
+  if (epochMs <= oldest.t) {return { x: oldest.x, y: oldest.y, z: oldest.z };}
+  for (let i = h.length - 1; i > 0; i--) {
+    const a = h[i - 1]!;
+    const b = h[i]!;
+    if (a.t <= epochMs && b.t >= epochMs) {
+      const span = b.t - a.t;
+      const f = span > 0 ? (epochMs - a.t) / span : 0;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+    }
+  }
+  return { x: newest.x, y: newest.y, z: newest.z };
+}
+
+type BotShell = SimProjectile & { shotId: string; weaponType: number; painted: Set<string>; hist?: { t: number; x: number; y: number; z: number }[] };
+type BotPaintClaim = { id: string; x: number; y: number; z: number; at: number; shot: string; sent: number; lagMs: number; widMissed?: boolean };
 
 export class NetBot {
   private brain: BotBrain;
@@ -596,6 +618,8 @@ export class NetBot {
       const stats = WEAPONS[shell.weaponType];
       if (!stats) {this.shells.splice(si, 1); continue;}
       const from = projStep(shell, dt, stats.gravity ? GRAVITY : 0, { x: 0, y: 0, z: 0 });
+      (shell.hist ??= []).push({ t: Date.now(), x: shell.pos.x, y: shell.pos.y, z: shell.pos.z });
+      if (shell.hist.length > 20) {shell.hist.shift();}
       let terrainHit = false;
       if (nc.surface) {
         for (let k = 1; k <= 4; k += 1) {
@@ -614,25 +638,31 @@ export class NetBot {
         // an overpowered rescue harness.
         if (!victimId.startsWith('nb') || victim.isDead || shell.painted.has(victimId)) {continue;}
         if (nc.self.team && victim.team === nc.self.team) {continue;}
-        // Browser-parity victim positions: the wire copy freezes between
-        //  ticks while the real victim moves - testing the stepped copy
-        //  manufactures painted hits the smooth server truth never
-        //  intersected (the remaining false-terminal harness class). The
-        //  browser interpolates smoothly; the harness dead-reckons the
-        //  wire row forward by its own staleness, capped so a starved
-        //  feed can't extrapolate fiction either.
-        const staleS = victim.posAt === undefined ? 0 : Math.min((Date.now() - victim.posAt) / 1000, 0.15);
-        const vx = victim.pos.x + victim.vel.x * staleS;
-        const vy = victim.pos.y + victim.vel.y * staleS;
-        const vz = victim.pos.z + victim.vel.z * staleS;
+        // Browser-parity victim positions: the browser renders BOTH shell
+        //  and victim inside the same interpolation frame ~100ms behind the
+        //  wire - the collision pair must be sampled at one shared past
+        //  epoch or the harness manufactures meter-scale divergence the
+        //  browser never has. The victim comes from the arrival-stamped
+        //  history ring (interpolated, never extrapolated); the shell is
+        //  back-sampled through its own step history at the victim's actual
+        //  epoch so the pair stays frame-coherent.
+        const renderEpoch = Date.now() - 100;
+        const sv = nc.sampleVictimAt(victimId, renderEpoch);
+        if (sv === undefined) {continue;}
+        const shellNow = sampleShellAt(shell, sv.epoch);
+        const shellPrev = sampleShellAt(shell, sv.epoch - 1000 / SIM_HZ);
+        if (shellNow === undefined || shellPrev === undefined) {continue;}
+        const vx = sv.x;
+        const vy = sv.y;
+        const vz = sv.z;
         const cap = classCapsule(victim.cls);
         const cy = vy + cap.centerOff;
-        const dist = segCapsuleDist(from, shell.pos, vx, cy - cap.half, cy + cap.half, vz);
+        const dist = segCapsuleDist(shellPrev, shellNow, vx, cy - cap.half, cy + cap.half, vz);
         const reach = Math.max(stats.bodyRadius, hitRadiusAt(shell.weaponType, shell.age));
         if (dist > reach + cap.radius) {continue;}
         shell.painted.add(victimId);
         this.nc.tel.paintPaints += 1;
-        this.paintClaims.push({ id: victimId, x: vx, y: vy, z: vz, at: Date.now(), shot: shell.shotId, sent: 0 });
+        this.paintClaims.push({ id: victimId, x: vx, y: vy, z: vz, at: Date.now(), shot: shell.shotId, sent: 0, lagMs: Date.now() - sv.epoch });
         if (this.paintClaims.length > 32) {this.paintClaims.shift();}
         if (stats.pierce !== true) {spent = true;}
         break;
@@ -740,10 +770,10 @@ export class NetBot {
     if (paint) {
       const sn = nc.serverNowMs();
       const pt = sn === undefined ? undefined : Math.round(sn - (Date.now() - paint.row.at));
-      // Honest staleness, not 0: the netbot victim view is wire truth aged
-      // by transit + tick quantization. Reporting 0 told the server the
-      // shooter saw LIVE truth - rewinds validated shallow of reality.
-      const staleMs = Math.round(nc.pingMs / 2 + 25 + Math.min(200, nc.msSinceLastTick?.() ?? 0));
+      // Measured staleness: the exact age of the victim sample the paint
+      // was geometrically validated against - the same quantity the
+      // browser measures per victim per frame.
+      const staleMs = paint.row.lagMs;
       aim = { wid: paint.wid, x: paint.row.x, y: paint.row.y, z: paint.row.z, d: 1, shot: paint.row.shot, viewLagMs: staleMs, ...(pt === undefined ? {} : { pt }) };
       paint.row.sent += 1;
       nc.tel.paintTx += 1;
