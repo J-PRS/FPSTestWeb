@@ -215,6 +215,39 @@ describe('remoteInterp traction - replicated input keys power the gap', (): void
     expect(v.z).toBeGreaterThan(0);
   });
 
+  it('a skiing remote on a downhill slope ACCELERATES through the gap - slope redirect, not vel.y zeroing', (): void => {
+    // Linear 0.3-grade slope falling away toward +x: height drops as x
+    //  grows, so a body sliding +x is sliding downhill.
+    const slope = { getHeight: (x: number, _z: number): number => -x * 0.3, getRenderedHeight: (x: number, _z: number): number => -x * 0.3 };
+    const host: InterpHost = {
+      position: new THREE.Vector3(0, 2, 0),
+      previousPosition: new THREE.Vector3(),
+      rotation: { yaw: Math.PI / 2, pitch: 0, roll: 0 }, // facing +x
+      velocity: new THREE.Vector3(),
+      serverVelocity: new THREE.Vector3(),
+      terrain: slope as never,
+      playerId: 'dbg', armorClass: 'medium',
+    };
+    const ri = new RemoteInterp(host);
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireSki = true;
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1; // skiers hold forward
+    // 15 m/s is past the medium walk cap: ski-traction exempts overspeed
+    //  entirely (frictionless), so NO input force can raise the speed -
+    //  only slope-converted gravity can. That is what makes the test
+    //  discriminate the redirect from the old vel.y=0 clamp.
+    vel(ri).set(15, -2, 0);
+    const before = Math.hypot(vel(ri).x, vel(ri).z);
+    // 30 steps = 0.5s - inside the uncertainty-brake horizon so the test
+    //  isolates slope physics, not the past-600ms fiction bleed.
+    for (let i = 0; i < 30; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const after = Math.hypot(vel(ri).x, vel(ri).z);
+    // Half a second on a 0.3 grade: gravity along the face gains speed
+    //  fast through contact. The old vel.y=0 clamp bled every downhill
+    //  skier's gravity into nothing, failing this outright.
+    expect(after).toBeGreaterThan(before + 0.5);
+  });
+
   it('a sprinting runner blows PAST the walk cap instead of converging to it', (): void => {
     const ri = new RemoteInterp(groundedHost(0));
     (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();

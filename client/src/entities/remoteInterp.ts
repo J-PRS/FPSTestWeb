@@ -1096,7 +1096,7 @@ export class RemoteInterp {
           this.simulatedVelocity.y = MOVEMENT_CONFIG.jumpSpeed;
         } else {
           p.y = groundY + eye;
-          this.simulatedVelocity.y = 0;
+          this.slopeRedirect(p.x, p.z);
           // Ski is frictionless past walk speed - a remote holding ski
           // keeps the slide. Walkers get the shared sim's traction converge
           // on the flat-plane assumption (no surface normal here): velocity
@@ -1134,6 +1134,29 @@ export class RemoteInterp {
       this.simulatedVelocity.z *= startMag / mag;
     }
     this.simulatedVelocity.y = startY;
+  }
+
+  /** Slope contact mirror: the shared sim never zeroes vertical velocity
+   *  on ground contact - it kills the INTO-NORMAL component, which is
+   *  where ski acceleration comes from (gravity feeds the slope, contact
+   *  bends it along the face). Zeroing vel.y instead - what this clamp
+   *  used to do - bled every downhill skier's gravity into nothing
+   *  mid-gap: the ghost slid at constant speed where the real body
+   *  accelerated. Normal by central differences of the same height
+   *  source the clamp uses; on flat ground it degenerates to vel.y=0
+   *  exactly, so walkers are unchanged. */
+  private slopeRedirect(x: number, z: number): void {
+    const e = 0.5;
+    const hx = (this.groundY(x + e, z) - this.groundY(x - e, z)) / (2 * e);
+    const hz = (this.groundY(x, z + e) - this.groundY(x, z - e)) / (2 * e);
+    const inv = 1 / Math.hypot(hx, 1, hz);
+    const nx = -hx * inv, ny = inv, nz = -hz * inv;
+    const v = this.simulatedVelocity;
+    const dot = v.x * nx + v.y * ny + v.z * nz;
+    if (dot >= 0) {return;}
+    v.x -= nx * dot;
+    v.y -= ny * dot;
+    v.z -= nz * dot;
   }
 
   /** The replicated keys rotated into world space by the wire yaw -
