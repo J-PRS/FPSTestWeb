@@ -74,3 +74,30 @@ which victim the shell direct-hit in server truth, or terrain/plant/fizzle.
 The remaining terminal class (shell-reconstruction divergence - shooter
 replica vs server truth parting mid-flight) now convicts into three
 fate buckets instead of one mystery.
+
+## Harsh-WAN soak battery - first run (2026-12-20 evening)
+
+The FPS_SOAK-gated netbot battery ran for the first time: 8 pass / 2 fail.
+
+PROVEN under adversity (100ms ping + 300ms jitter + 5% loss, real sockets):
+- Claim resolution: zero rejects - every legit claim resolves despite
+  reorder+loss (harshWan, wsFight)
+- Mid-match room hop keeps hits flowing; dropped-socket rejoins clean;
+  deploy claims land on every observer; projectile roster replay works
+
+HARNESS ARTIFACTS (do not re-dig as product bugs):
+- Position rate-limit trips: 64 bots + server in one process starve the
+  event loop; backlogs burst-stamp on drain. Not jitter clumping -
+  position sends ride the steady channel. Proven by the characterization
+  pin: 10 simulated minutes of 20Hz traffic under uniform 300ms jitter
+  never trips the fixed window (ratelimiter.test.ts, 11262a770)
+- INVARIANT bot-below-ground: rttProbe.test.ts attaches a degenerate 4x4
+  flat field over live terrain; native bots fall through the world.
+  Test self-inflicted
+- Shadow reseat noise under 300ms jitter: judge absorbing honestly, volume
+  expected in judge mode (invisible to players)
+
+OPEN: rttProbe end-to-end failure (serverTransitEma never populated in
+harness) - RoomMoveSim was foreign-dirty at dig time, needs a clean tree
+to convict. If the unforgeable channel is genuinely dead, the lag-window
+fraud floor is dead with it.
