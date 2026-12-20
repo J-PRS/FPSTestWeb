@@ -217,6 +217,9 @@ export class NetClient {
   /** Server inputSync hint - the bot adopts the watermark like the browser
    *  client's InputStream.resend (fresh-page rejoins depend on it). */
   onInputSync?: (lastSeq: number) => void;
+  /** Own-shell spawn echo - carries the server-assigned bloomSeq so the
+   *  bot can resync its predicted cone counter exactly like the browser. */
+  onOwnShellEcho?: (shotId: string, bloomSeq: number | undefined) => void;
   private lastTickAt = 0;
   private lastAcceptedTickAt = 0;
 
@@ -766,7 +769,10 @@ export class NetClient {
       case 'claimDropped': { this.onClaimDropped?.(m); break;
       }
       case 'projectileCreated': {
-        if (m.ownerId === this.id && m.shotId) {this.projectiles.set(m.shotId, m.projectileId);}
+        if (m.ownerId === this.id && m.shotId) {
+          this.projectiles.set(m.shotId, m.projectileId);
+          this.onOwnShellEcho?.(m.shotId, (m as { bloomSeq?: number }).bloomSeq);
+        }
         this.tel.projCreated.push({ projectileId: m.projectileId, ownerId: m.ownerId, age: m.age ?? 0 });
         break;
       }

@@ -77,6 +77,29 @@ export class NetBot {
     // Browser-shaped watermark adoption: without it a fresh-page rejoin
     // (or the drop-churn simulation of one) stale-drops every edge below
     // the surviving server watermark.
+    // Browser bloomBindResync parity: the spawn echo carries the server's
+    //  assigned bloomSeq. Reordered/retried claims permute server spawn order
+    //  away from fire order, and a fresh seat resets the server counter - both
+    //  skew the shared cone sequence. Adopt-correct monotone like the client,
+    //  and void the diverged shot: paints stamped under the wrong cone were
+    //  geometrically false, so they must never reach the census as evidence.
+    nc.onOwnShellEcho = (shotId, echoSeq) => {
+      if (echoSeq === undefined) {return;}
+      const fireSeq = this.shotBloomSeq.get(shotId);
+      if (fireSeq === undefined) {return;}
+      this.shotBloomSeq.delete(shotId);
+      if (echoSeq !== fireSeq) {
+        // Diverged shot: kill the predicted shell and any paints it stamped.
+        for (let i = this.shells.length - 1; i >= 0; i -= 1) {
+          if (this.shells[i]!.shotId === shotId) {this.shells.splice(i, 1);}
+        }
+        for (let i = this.paintClaims.length - 1; i >= 0; i -= 1) {
+          if (this.paintClaims[i]!.shot === shotId) {this.paintClaims.splice(i, 1);}
+        }
+      }
+      const corrected = echoSeq + (this.bloomSeq - fireSeq - 1);
+      if (corrected !== this.bloomSeq && corrected > 0) {this.bloomSeq = corrected;}
+    };
     nc.onInputSync = (lastSeq) => {
       if (lastSeq > this.inSeq) {this.inSeq = lastSeq;}
       // Browser resend() parity: adopting the watermark is only half the
@@ -472,6 +495,8 @@ export class NetBot {
           const [u1, u2] = jitter01(idSeed(nc.id) ^ this.bloomSeq);
           jd = coneDir(jd, u1 * Math.PI * 2, Math.sqrt(u2) * bs.radius);
         }
+        this.shotBloomSeq.set(shotId, this.bloomSeq);
+        if (this.shotBloomSeq.size > 64) {this.shotBloomSeq.delete(this.shotBloomSeq.keys().next().value!);}
         this.bloomSeq += 1;
         this.bloom = bloomGrow(bs.bloom, weaponType);
         this.bloomAt = Math.max(this.bloomAt, fireS);
@@ -499,6 +524,7 @@ export class NetBot {
   private bloom = 0;
   private bloomAt = 0;
   private bloomSeq = 0;
+  private readonly shotBloomSeq = new Map<string, number>();
   private inSeq = 0;
   private posSeq = 0;
   private lastSentMoveKey = '';
