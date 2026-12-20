@@ -3,7 +3,7 @@ import { leadCandidacy, leadSlewStep } from './leadMath.js';
 import { staleGhostStep } from './staleGhost.js';
 import { GRAVITY } from '../core/config.js';
 import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
-import { classCapsule, classMass } from '../../../shared/botClasses.js';
+import { classCapsule, classMass, CLASS_STATS } from '../../../shared/botClasses.js';
 import { hmChord } from '../../../shared/heightfield.js';
 import { getHeightfield } from '../world/heightmap.js';
 import type { Terrain } from '../world/terrain.js';
@@ -38,6 +38,12 @@ export interface InterpHost {
   /** Wire jet flag - a DR'd remote holding jet climbs instead of
    *  falling at raw gravity (the "why did he drop mid-air" tell). */
   wireJet?: boolean;
+  /** Replicated held directional keys (sign-quantized -1/0/1). Ground
+   *  traction converges toward the wish velocity they name instead of
+   *  the old friction-only bleed, which parked every running remote a
+   *  few hundred ms into a loss burst. */
+  wireMoveF?: number;
+  wireMoveR?: number;
   /** Server-declared stale feed (playerStale) - the victim's client
    *  stopped reporting, so wire truth is frozen and every further meter
    *  of dead reckoning is fiction the hit server will NOT validate:
@@ -1080,15 +1086,47 @@ export class RemoteInterp {
         p.y = groundY + eye;
         this.simulatedVelocity.y = 0;
         // Ski is frictionless past walk speed - a remote holding ski
-        // keeps the slide, a walker bleeds the flat 0.9 ground drag.
-        const hSpeed = Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z);
-        const skiing = this.h.wireSki === true && hSpeed > MOVEMENT_CONFIG.maxVelocityGround;
-        if (!skiing) {
-          this.simulatedVelocity.x *= 0.9;
-          this.simulatedVelocity.z *= 0.9;
-        }
+        // keeps the slide. Walkers get the shared sim's traction converge
+        // on the flat-plane assumption (no surface normal here): velocity
+        // seeks the replicated wish velocity at the same bounded accel, so
+        // a held key POWERS the body through the gap and a released key
+        // stops it - the flat 0.9 bleed this replaces was also framerate-
+        // dependent and parked every runner within a few hundred ms of
+        // wire silence. Jump keys ride the same byte but stay unconsumed:
+        // a mid-gap launch needs the edge, not the hold (upgrade when the
+        // jump-edge artifact shows in evidence).
+        this.groundTractionXZ(dt);
       }
     }
+  }
+
+  /** Ground traction on the flat-plane assumption (no surface normal in
+   *  the DR): horizontal velocity converges toward the replicated wish
+   *  velocity at the shared sim's bounded accel. A held key POWERS the
+   *  body through the gap, a released key stops it - the flat 0.9 bleed
+   *  this replaces was framerate-dependent and parked every runner
+   *  within a few hundred ms of wire silence. Ski past walk speed stays
+   *  frictionless. Jump keys ride the wire byte but stay unconsumed: a
+   *  mid-gap launch needs the edge, not the hold. */
+  private groundTractionXZ(dt: number): void {
+    const hSpeed = Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z);
+    const cls = this.h.armorClass;
+    const scale = cls === 'light' || cls === 'medium' || cls === 'heavy' ? CLASS_STATS[cls].speedScale : 1;
+    const maxGround = MOVEMENT_CONFIG.maxVelocityGround * scale;
+    if (this.h.wireSki === true && hSpeed > maxGround) {return;}
+    const { yaw } = this.h.rotation;
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const inX = fwdX * (this.h.wireMoveF ?? 0) - fwdZ * (this.h.wireMoveR ?? 0);
+    const inZ = fwdZ * (this.h.wireMoveF ?? 0) + fwdX * (this.h.wireMoveR ?? 0);
+    const inLen = Math.hypot(inX, inZ);
+    const wx = inLen > 0 ? (inX / inLen) * maxGround : 0;
+    const wz = inLen > 0 ? (inZ / inLen) * maxGround : 0;
+    const dx = wx - this.simulatedVelocity.x, dz = wz - this.simulatedVelocity.z;
+    const dLen = Math.hypot(dx, dz);
+    const force = MOVEMENT_CONFIG.groundTractionAccel * scale * dt;
+    const k = dLen > force && dLen > 0 ? force / dLen : 1;
+    this.simulatedVelocity.x += dx * k;
+    this.simulatedVelocity.z += dz * k;
   }
 
   // Lead cap: a ghost AHEAD of the wire head lives in fiction no epoch

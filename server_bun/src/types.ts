@@ -131,6 +131,13 @@ export interface PlayerState {
   isBot?: boolean;
   skiing: number; // last reported ski input flag (0/1), from inputMove
   jetting: number; // last reported jet input flag (0/1) - broadcast so remote DR burns thrust
+  /** Held directional keys - shadowed exactly like skiing/jetting so the
+   *  wire can replicate them: remote dead-reckoners accelerate the body
+   *  along them instead of bleeding every runner to a false stop. */
+  moveF: number;
+  moveR: number;
+  moveJump: number;
+  moveSprint: number;
   // Status bitmask (shared/status.ts bits) from inputMove - the server
   // relays it to remotes and tests bits where mechanics care (shield soaks
   // damage, mend ticks health). Unknown bits pass through untouched, so

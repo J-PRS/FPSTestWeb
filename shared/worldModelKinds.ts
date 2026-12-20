@@ -569,6 +569,13 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // Wire-optional below - the binary frame and old JSON senders omit
       // them when unset; `absent` marks omission as legal, not drift.
       { name: 'ping', wire: 'num', channel: 'sim', absent: null },
+      // Directional input replication: the dead-reckoner powers bodies
+      //  through gaps along held keys instead of bleeding every runner
+      //  to a false stop. Own v4 mask group - emits only on input edges.
+      { name: 'moveF', wire: 'num', channel: 'sim', absent: null },
+      { name: 'moveR', wire: 'num', channel: 'sim', absent: null },
+      { name: 'moveJump', wire: 'num', channel: 'sim', absent: null },
+      { name: 'moveSprint', wire: 'num', channel: 'sim', absent: null },
       { name: 'ski', wire: 'num', channel: 'sim', absent: null },
       { name: 'jet', wire: 'num', channel: 'sim', absent: null },
       { name: 'status', wire: 'num', channel: 'edge', absent: null },

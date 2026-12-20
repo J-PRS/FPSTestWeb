@@ -129,6 +129,10 @@ export class PlayerManager {
       ping: 0,
       skiing: 0,
       jetting: 0,
+      moveF: 0,
+      moveR: 0,
+      moveJump: 0,
+      moveSprint: 0,
       status: 0,
       lastFireSim: simMs(-Infinity),
       history: [],
@@ -416,6 +420,7 @@ export class PlayerManager {
       target.diedAt = wallNow();
       target.status = 0; // death strips every channel - a cloaked/mending corpse is a lie
       target.skiing = 0; target.jetting = 0; // held keys die too - the wire bit can't outlive the body
+      target.moveF = 0; target.moveR = 0; target.moveJump = 0; target.moveSprint = 0;
 target.deaths += 1;
       // Killstreak counts the current life - deaths++ without this let
       // a dead player's wire streak keep climbing across lives. The
@@ -516,6 +521,7 @@ target.deaths += 1;
     player.isDead = false;
     player.status = 0; // a corpse carries no channels - toggles died with them
     player.skiing = 0; player.jetting = 0; // respawn waits for a fresh inputMove - stale held bits would broadcast a ghost key until then
+    player.moveF = 0; player.moveR = 0; player.moveJump = 0; player.moveSprint = 0;
     player.lastFireSim = simMs(-Infinity); // respawn is a fresh cloak, not the old one's reveal
     player.armor = 0;
     player.regenUntil = simMs(0);

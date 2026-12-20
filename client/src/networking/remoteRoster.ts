@@ -33,6 +33,12 @@ export interface RemotePlayerState {
   ski?: number;
   /** Held jet input from the tick frame - remote DR burns thrust on it. */
   jet?: number;
+  /** Held directional keys from the tick frame - remote DR accelerates
+   *  along them instead of bleeding runners to a false stop mid-gap. */
+  moveF?: number;
+  moveR?: number;
+  moveJump?: number;
+  moveSprint?: number;
   /** Status bitmask - STATUS_* bits (shared/status.ts). */
   status?: number;
   team?: TeamId;

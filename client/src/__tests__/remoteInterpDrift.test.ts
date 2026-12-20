@@ -182,3 +182,45 @@ describe('remoteInterp simStep - stale frozen-feed ghost', (): void => {
     expect(d).toBeLessThan(1); // settled on the truth the rewind validates
   });
 });
+
+
+describe('remoteInterp traction - replicated input keys power the gap', (): void => {
+  const flatTerrain = {
+    getHeight: (): number => 0,
+    getRenderedHeight: (): number => 0,
+  };
+
+  const groundedHost = (yaw: number): InterpHost => ({
+    position: new THREE.Vector3(0, 2, 0), // eye height above flat ground (medium eye=2)
+    previousPosition: new THREE.Vector3(),
+    rotation: { yaw, pitch: 0, roll: 0 },
+    velocity: new THREE.Vector3(),
+    serverVelocity: new THREE.Vector3(),
+    terrain: flatTerrain as never, playerId: 'dbg', armorClass: 'medium',
+  });
+
+  it('a held forward key powers the walker toward walk speed instead of bleeding to a stop', (): void => {
+    const ri = new RemoteInterp(groundedHost(0));
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1;
+    (ri as never as { h: InterpHost }).h.wireMoveR = 0;
+    // Start from standstill: after a second of steps the body must be
+    //  moving along +z (yaw 0 faces +z) near the class walk cap - the
+    //  old friction-only bleed would have kept it parked.
+    for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const v = (ri as never as { simVelocity: THREE.Vector3 }).simVelocity ?? vel(ri);
+    const hz = Math.hypot(v.x, v.z);
+    const cap = MOVEMENT_CONFIG.maxVelocityGround * (11 / 12);
+    expect(hz).toBeGreaterThan(cap * 0.8);
+    expect(v.z).toBeGreaterThan(0);
+  });
+
+  it('released keys converge the runner to a stop', (): void => {
+    const ri = new RemoteInterp(groundedHost(0));
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    vel(ri).set(0, 0, 10);
+    for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const hz = Math.hypot(vel(ri).x, vel(ri).z);
+    expect(hz).toBeLessThan(2);
+  });
+});

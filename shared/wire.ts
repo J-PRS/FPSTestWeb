@@ -30,7 +30,7 @@ export * from './wireCore.js';
 export type { WireVec3, WireRot } from './wireCore.js';
 export * from './wireEv.js';
 
-const snap = (): V4Snap => ({ wireId: -1, velX: 0, velY: 0, velZ: 0, yaw: 0, pitch: 0, hp: -1, armor: -1, flags: -1, sheepJet: -1 });/** v4 = v3 records + per-field delta mask. Masked groups inherit the
+const snap = (): V4Snap => ({ wireId: -1, velX: 0, velY: 0, velZ: 0, yaw: 0, pitch: 0, hp: -1, armor: -1, flags: -1, sheepJet: -1, moveKeys: -1 });/** v4 = v3 records + per-field delta mask. Masked groups inherit the
  *  receiver's last-decoded value for that wireId; encode-side compares
  *  against last-ENCODED (not last-delivered) values, so a lost frame
  *  degrades to the staleness loss already tolerated, and periodic full
@@ -88,6 +88,14 @@ export interface WireTickPlayer {
    *  the high bit was dead space) at zero bytes-per-record cost. Remote
    *  dead-reckon burns thrust on it; absent on older frames. */
   jet?: number;
+  /** Held directional input, sign-quantized to -1/0/1: the v4 MOVEKEYS
+   *  group carries 2 bits each (analog fractions clamp to full - the
+   *  dead-reckoner needs the direction, not the magnitude). Inputs hold
+   *  for seconds, so the group emits only on edges. */
+  moveF?: number;
+  moveR?: number;
+  moveJump?: number;
+  moveSprint?: number;
   /** Armor pool points (0-255 quantized byte) - rides the v4 HP_PING
    *  group as its 4th byte. Changes only on hits/plating/respawn, so
    *  the delta mask keeps it nearly free; enemy healthbars read it for
@@ -490,14 +498,15 @@ export function encodeTickPlayer(p: WireTickPlayer): Uint8Array {
 export const TICK_PLAYER_V3_BYTES = 2 + 12 + 6 + 2 + 2 + 2 + 1 + 1 + 1;
 /** Reusable encode target for hot paths (one per pooled record slot):
  *  the returned Uint8Array aliases `into.buf` until the next encode. */
-interface V4Quant { velX: number; velY: number; velZ: number; yaw: number; pitch: number; hp: number; pingB: number; armorB: number; flags: number; sheepJet: number }
+interface V4Quant { velX: number; velY: number; velZ: number; yaw: number; pitch: number; hp: number; pingB: number; armorB: number; flags: number; sheepJet: number; moveKeys: number }
 export interface TickEncodeScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView; q: V4Quant }
 export function tickEncodeScratch(): TickEncodeScratch {
   // Sized for the largest record any encoder writes - v4's mask byte
   // pushes a full record to 30B (one over v3's fixed 29).
   // +1 mask byte +1 armor byte (armor rides the hpPing group since 2026-12-16)
-  const buf = new ArrayBuffer(TICK_PLAYER_V3_BYTES + 2);
-  return { buf, u8: new Uint8Array(buf), d: new DataView(buf), q: { velX: 0, velY: 0, velZ: 0, yaw: 0, pitch: 0, hp: 0, pingB: 0, armorB: 0, flags: 0, sheepJet: 0 } };
+  //  +1 moveKeys byte (directional input replication, 2026-12-20)
+  const buf = new ArrayBuffer(TICK_PLAYER_V3_BYTES + 3);
+  return { buf, u8: new Uint8Array(buf), d: new DataView(buf), q: { velX: 0, velY: 0, velZ: 0, yaw: 0, pitch: 0, hp: 0, pingB: 0, armorB: 0, flags: 0, sheepJet: 0, moveKeys: 0 } };
 }
 
 /** v3 record: u16 wireId replaces the idLen+string prefix (29B total). */
@@ -776,6 +785,21 @@ function v4DropRow(u: WireTickPlayer, mask: number, v4HadBase: boolean, pool: Ti
   return false;
 }
 
+/** The MOVEKEYS tail group: directional keys sign-decode through the
+ *  same enum the encoder quantized. Own function so the group table in
+ *  decodeV4Groups stays flat. */
+function decodeMoveKeysGroup(_d: DataView, u8: Uint8Array, oIn: number, u: WireTickPlayer, mask: number): number {
+  let o = oIn;
+  if ((mask & V4_MASK_MOVEKEYS) === 0) {return o;}
+  if (o + 1 > u8.length) {return -1;}
+  const keys = u8[((o += 1) - 1)]!;
+  u.moveF = bits2sign(keys & 3);
+  u.moveR = bits2sign((keys >> 2) & 3);
+  u.moveJump = (keys & 0x10) === 0 ? 0 : 1;
+  u.moveSprint = (keys & 0x20) === 0 ? 0 : 1;
+  return o;
+}
+
 /** v4 masked groups in wire order: pos is always present (i32xq x3),
  *  then VEL/ROT/HP_PING/FLAGS_SHEEP per mask bit, each bounds-checked as
  *  it decodes - a truncated frame must die, not read past the buffer.
@@ -811,7 +835,7 @@ function decodeV4Groups(d: DataView, u8: Uint8Array, oIn: number, u: WireTickPla
     u.jet = (sheep & 0x80) === 0 ? 0 : 1;
     u.sheep = (sheep & 0x7F) > 0 ? sheep & 0x7F : undefined;
   }
-  return o;
+  return decodeMoveKeysGroup(d, u8, o, u, mask);
 }
 
 /** v1/v3 fixed-layout record tail: pos (f32 or i32xq) + vel + rot +
@@ -891,9 +915,12 @@ export const V4_MASK_VEL = 0x02;
 export const V4_MASK_ROT = 0x04;
 export const V4_MASK_HP_PING = 0x08;
 export const V4_MASK_FLAGS_SHEEP = 0x10;
+/** Directional input keys - own group because inputs hold for seconds:
+ *  the byte costs nothing while a key is held, emitting only on edges. */
+export const V4_MASK_MOVEKEYS = 0x20;
 /** All groups present - the encoder's "fresh" record carries every bit,
  *  which is also the ONLY record a baseline-less decoder may accept. */
-export const V4_MASK_FULL = V4_MASK_VEL | V4_MASK_ROT | V4_MASK_HP_PING | V4_MASK_FLAGS_SHEEP;
+export const V4_MASK_FULL = V4_MASK_VEL | V4_MASK_ROT | V4_MASK_HP_PING | V4_MASK_FLAGS_SHEEP | V4_MASK_MOVEKEYS;
 
 /** Basis depth: each encode masks against the state from this many
  *  encodes ago, so a field that changed once rides the wire K times - 
@@ -907,7 +934,7 @@ interface V4Snap {
   wireId: number;
   velX: number; velY: number; velZ: number;
   yaw: number; pitch: number;
-  hp: number; armor: number; flags: number; sheepJet: number;
+  hp: number; armor: number; flags: number; sheepJet: number; moveKeys: number;
 }
 
 /** Encoder-side retained state per record slot - a ring of the last
@@ -930,7 +957,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
   // Quantize first - the mask compares wire values, so sub-LSB wiggle
   // doesn't churn bytes for nothing.
   const q = quantV4(p, into.q);
-  const { velX, velY, velZ, yaw, pitch, hp, pingB, armorB, flags, sheepJet } = q;
+  const { velX, velY, velZ, yaw, pitch, hp, pingB, armorB, flags, sheepJet, moveKeys } = q;
   const basis = last.slots[last.ringPos]!;
   const fresh = forceFull || basis.wireId !== wireId || basis.hp < 0;
   const mask = v4Mask(fresh, basis, q);
@@ -942,6 +969,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
   if (mask & V4_MASK_ROT) { d.setUint16(o, yaw, true); o += 2; d.setInt16(o, pitch, true); o += 2; }
   if (mask & V4_MASK_HP_PING) { d.setUint16(o, hp, true); o += 2; u8[((o += 1) - 1)] = pingB; u8[((o += 1) - 1)] = armorB; }
   if (mask & V4_MASK_FLAGS_SHEEP) { u8[((o += 1) - 1)] = flags; u8[((o += 1) - 1)] = sheepJet; }
+  if (mask & V4_MASK_MOVEKEYS) { u8[((o += 1) - 1)] = moveKeys; }
   seedV4Basis(last, basis, wireId, q, fresh);
   last.ringPos = (last.ringPos + 1) % last.slots.length;
   return new Uint8Array(buf, 0, o);
@@ -949,13 +977,42 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
 
 /** flags and sheepJet share the group: one byte each, splitting buys
  *  1B at the cost of another mask bit. */
-function v4Mask(fresh: boolean, basis: V4Last['slots'][number], q: V4Quant): number {
+function v4SimMask(fresh: boolean, basis: V4Last['slots'][number], q: V4Quant): number {
   let mask = 0;
   if (fresh || basis.velX !== q.velX || basis.velY !== q.velY || basis.velZ !== q.velZ) {mask |= V4_MASK_VEL;}
   if (fresh || basis.yaw !== q.yaw || basis.pitch !== q.pitch) {mask |= V4_MASK_ROT;}
+  return mask;
+}
+function v4MetaMask(fresh: boolean, basis: V4Last['slots'][number], q: V4Quant): number {
+  let mask = 0;
   if (fresh || basis.hp !== q.hp || basis.armor !== q.armorB) {mask |= V4_MASK_HP_PING;}
   if (fresh || basis.flags !== q.flags || basis.sheepJet !== q.sheepJet) {mask |= V4_MASK_FLAGS_SHEEP;}
+  if (fresh || basis.moveKeys !== q.moveKeys) {mask |= V4_MASK_MOVEKEYS;}
   return mask;
+}
+function v4Mask(fresh: boolean, basis: V4Last['slots'][number], q: V4Quant): number {
+  return v4SimMask(fresh, basis, q) | v4MetaMask(fresh, basis, q);
+}
+
+/** Sign to 2-bit wire enum: 0 neutral, 1 positive, 2 negative - analog
+ *  fractions clamp to their sign; the dead-reckoner consumes direction. */
+function sign2bits(v: number): number {
+  if (v > 0.25) {return 1;}
+  if (v < -0.25) {return 2;}
+  return 0;
+}
+function bits2sign(b: number): number {
+  if (b === 1) {return 1;}
+  if (b === 2) {return -1;}
+  return 0;
+}
+
+/** Sign-quantized directional keys byte: fwd/right 2 bits each, jump and
+ *  sprint one bit. Dead rows zero the keys like every other held-input
+ *  channel (corpse-no-channels). */
+function quantMoveKeys(p: WireTickPlayer): number {
+  if (p.isDead) {return 0;}
+  return sign2bits(p.moveF ?? 0) | (sign2bits(p.moveR ?? 0) << 2) | (p.moveJump ? 0x10 : 0) | (p.moveSprint ? 0x20 : 0);
 }
 
 /** Quantize to wire resolution first - the mask compares wire values,
@@ -969,6 +1026,7 @@ function quantV4(p: WireTickPlayer, out: V4Quant): V4Quant {
   out.armorB = Math.max(0, Math.min(255, Math.round(p.armor ?? 0)));
   out.flags = (p.isDead ? 1 : 0) | (p.ski ? 2 : 0) | ((p.status ?? 0) & STATUS_MASK);
   out.sheepJet = Math.max(0, Math.min(100, Math.round(p.sheep ?? 0))) | (p.jet ? 0x80 : 0);
+  out.moveKeys = quantMoveKeys(p);
   return out;
 }
 
@@ -979,12 +1037,12 @@ function seedV4Basis(last: V4Last, basis: V4Last['slots'][number], wireId: numbe
   if (fresh) {
     for (const s of last.slots) {
       s.wireId = wireId; s.velX = q.velX; s.velY = q.velY; s.velZ = q.velZ;
-      s.yaw = q.yaw; s.pitch = q.pitch; s.hp = q.hp; s.armor = q.armorB; s.flags = q.flags; s.sheepJet = q.sheepJet;
+      s.yaw = q.yaw; s.pitch = q.pitch; s.hp = q.hp; s.armor = q.armorB; s.flags = q.flags; s.sheepJet = q.sheepJet; s.moveKeys = q.moveKeys;
     }
     return;
   }
   basis.wireId = wireId; basis.velX = q.velX; basis.velY = q.velY; basis.velZ = q.velZ;
-  basis.yaw = q.yaw; basis.pitch = q.pitch; basis.hp = q.hp; basis.armor = q.armorB; basis.flags = q.flags; basis.sheepJet = q.sheepJet;
+  basis.yaw = q.yaw; basis.pitch = q.pitch; basis.hp = q.hp; basis.armor = q.armorB; basis.flags = q.flags; basis.sheepJet = q.sheepJet; basis.moveKeys = q.moveKeys;
 }
 
 /** Far-tier sparse variant: strip VEL|ROT groups from an encoded v4
@@ -1002,7 +1060,8 @@ export function sparseV4Record(rec: Uint8Array, into: TickEncodeScratch): Uint8A
   if (rec[2]! & V4_MASK_VEL) {i += 6;}
   if (rec[2]! & V4_MASK_ROT) {i += 4;}
   if (rec[2]! & V4_MASK_HP_PING) {out.set(rec.subarray(i, i + 4), o); o += 4; i += 4;}
-  if (rec[2]! & V4_MASK_FLAGS_SHEEP) {out.set(rec.subarray(i, i + 2), o); o += 2;}
+  if (rec[2]! & V4_MASK_FLAGS_SHEEP) {out.set(rec.subarray(i, i + 2), o); o += 2; i += 2;}
+  if (rec[2]! & V4_MASK_MOVEKEYS) {out.set(rec.subarray(i, i + 1), o); o += 1;}
   return out.subarray(0, o);
 }
 

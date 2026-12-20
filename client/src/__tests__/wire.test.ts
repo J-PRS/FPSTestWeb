@@ -435,7 +435,7 @@ describe('v4 delta-masked records', (): void => {
     const p = baseTickP();
     // First encode is always full (fresh slot).
     const full = encodeTickPlayerV4(7, p, enc, last, false);
-    expect(full.length).toBe(31); // +1B armor rides hpPing since 2026-12-16
+    expect(full.length).toBe(32); // +1B armor (2026-12-16), +1B moveKeys (2026-12-20)
     const d1 = decodeTickFrame(encodeTickFrame(0, 1, 0, [full], WIRE_TICK_V4), r.pool)!;
     expect(d1.updates[0]!.velocity.x).toBeCloseTo(10);
     expect(d1.updates[0]!.health).toBe(100);
@@ -499,7 +499,7 @@ describe('v4 delta-masked records', (): void => {
     // must encode all groups or the decoder inherits the old owner's
     // fields.
     const rec = encodeTickPlayerV4(9, baseTickP(), enc, last, false);
-    expect(rec.length).toBe(31);
+    expect(rec.length).toBe(32); // full carries the moveKeys group since 2026-12-20
   });
 
 });
@@ -696,5 +696,54 @@ describe('player wire codec - sparse tier', (): void => {
     const r2 = mkRoster();
     const d2 = decodeTickFrame(encodeTickFrame(0, 9, 0, [hpBytes], WIRE_TICK_V4), r2.pool)!;
     expect(d2.updates[0]!.playerId).toBe('');
+  });
+});
+
+
+describe('v4 moveKeys replication', (): void => {
+  const keysRow = (over: Partial<WireTickPlayer>): WireTickPlayer => Object.assign(
+    { playerId: '', position: { x: 1, y: 2, z: 3 }, rotation: { yaw: 0.5, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 }, health: 100, isDead: false, ski: 0 },
+    over) as WireTickPlayer;
+
+  it('round-trips directional keys on a fresh full record', (): void => {
+    const r = mkRoster();
+    const rec = encodeTickPlayerV4(7, keysRow({ moveF: 1, moveR: -1, moveJump: 1, moveSprint: 1 }), tickEncodeScratch(), v4Last(), true);
+    const d = decodeTickFrame(encodeTickFrame(0, 1, 0, [rec], WIRE_TICK_V4), r.pool)!;
+    const u = d.updates[0]!;
+    expect(u.moveF).toBe(1);
+    expect(u.moveR).toBe(-1);
+    expect(u.moveJump).toBe(1);
+    expect(u.moveSprint).toBe(1);
+  });
+
+  it('held keys inherit through deltas and re-emit only on edges', (): void => {
+    const r = mkRoster();
+    const last = v4Last();
+    const scratch = tickEncodeScratch();
+    const moving = keysRow({ moveF: 1, moveR: 0, moveJump: 0 });
+    encodeTickPlayerV4(7, moving, scratch, last, true);
+    // Same keys again: the delta must omit the group (shorter record),
+    //  yet the decoder inherits the held-forward truth.
+    const idle = keysRow({ moveF: 1, moveR: 0, moveJump: 0 });
+    const delta = encodeTickPlayerV4(7, idle, scratch, last, false);
+    const d = decodeTickFrame(encodeTickFrame(0, 2, 0, [delta], WIRE_TICK_V4), r.pool)!;
+    // The test frame carries ONLY this delta - no full preceded it in this
+    //  pool, so the row self-drops as baseline-less. Feed the full first.
+    const r2 = mkRoster();
+    decodeTickFrame(encodeTickFrame(0, 1, 0, [encodeTickPlayerV4(7, moving, tickEncodeScratch(), v4Last(), true)], WIRE_TICK_V4), r2.pool)!;
+    const d2 = decodeTickFrame(encodeTickFrame(0, 2, 0, [delta], WIRE_TICK_V4), r2.pool)!;
+    void d;
+    expect(d2.updates[0]!.moveF).toBe(1);
+  });
+
+  it('dead rows zero the keys', (): void => {
+    const r = mkRoster();
+    const rec = encodeTickPlayerV4(7, keysRow({ isDead: true, health: 0, moveF: 1, moveR: 1, moveJump: 1 }), tickEncodeScratch(), v4Last(), true);
+    const d = decodeTickFrame(encodeTickFrame(0, 1, 0, [rec], WIRE_TICK_V4), r.pool)!;
+    const u = d.updates[0]!;
+    expect(u.isDead).toBe(true);
+    expect(u.moveF).toBe(0);
+    expect(u.moveR).toBe(0);
+    expect(u.moveJump).toBe(0);
   });
 });

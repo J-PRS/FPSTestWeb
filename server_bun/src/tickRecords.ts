@@ -393,14 +393,7 @@ export class TickFanout {
     // past the shadow's modeled dry point is a forged channel - mask
     // it off the wire copy (the record keeps the claim for refill).
     // Computed before suppression so a transition breaks the window.
-    const tankDry = (room.moveSim.energyOf(playerId) ?? 1) <= 0;
-    const claimed = tankDry ? p.status & ~(STATUS.CLOAK | STATUS.SHIELD | STATUS.MEND) : p.status;
-    const smoked = simT < (p.smokeUntil ?? 0);
-    const wireStatus = claimed
-      | (smoked ? STATUS.CLOAK : 0)
-      | (simT < p.regenUntil ? STATUS.REGEN : 0)
-      | (simT < p.ddUntil ? STATUS.DD : 0)
-      | (lgChargeAt(p.charge, p.chargeT, simT / 1000) > 0 ? STATUS.CHARGED : 0);
+    const { claimed, smoked, wireStatus } = composeWireStatus(room, playerId, p, simT);
     // Wire-invisible cloak: the masked claim's CLOAK bit outside the
     // shoot-reveal window (lastFireSim is sim-ms domain, like simT)
     // means the record itself must not reach non-teammates - a hide
@@ -451,8 +444,8 @@ this.metrics.recordsSuppressed += 1;
     // Cross-field law: a dead row carries no channels and no held keys --
     // death strips all three at the kill edge, so a corpse claiming
     // cloak/jet/ski means a write path re-armed them post-mortem.
-    inv('corpse-no-channels', !p.isDead || (p.status === 0 && p.skiing === 0 && p.jetting === 0),
-      () => ({ id: playerId, status: p.status, ski: p.skiing, jet: p.jetting }));
+    inv('corpse-no-channels', !p.isDead || (p.status === 0 && p.skiing === 0 && p.jetting === 0 && p.moveF === 0 && p.moveR === 0 && p.moveJump === 0),
+      () => ({ id: playerId, status: p.status, ski: p.skiing, jet: p.jetting, mf: p.moveF, mr: p.moveR, mj: p.moveJump }));
     snap.x = p.position.x; snap.y = p.position.y; snap.z = p.position.z;
     snap.vx = p.velocity.x; snap.vy = p.velocity.y; snap.vz = p.velocity.z;
     snap.yaw = p.rotation.yaw; snap.pitch = p.rotation.pitch;
@@ -533,6 +526,10 @@ this.metrics.recordsSuppressed += 1;
     fields.ping = p.ping > 0 ? p.ping : undefined;
     fields.ski = p.skiing;
     fields.jet = p.jetting;
+    fields.moveF = p.moveF;
+    fields.moveR = p.moveR;
+    fields.moveJump = p.moveJump;
+    fields.moveSprint = p.moveSprint;
     fields.status = gate.snap.status;
     fields.sheep = gate.sheep;
     rec.data = encodeTickPlayerV4(wireId, fields, rec.enc, last, fullRecord);
@@ -1174,4 +1171,19 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       }
     }
   }
+}
+
+/** The wire status byte: server-owned buff bits OR-ed onto the energy-
+ *  masked claim - extracted so recordGate stays a skip/hide decision,
+ *  not a bit-composition table. */
+function composeWireStatus(room: Room, playerId: string, p: PlayerState, simT: number): { claimed: number; smoked: boolean; wireStatus: number } {
+  const tankDry = (room.moveSim.energyOf(playerId) ?? 1) <= 0;
+  const claimed = tankDry ? p.status & ~(STATUS.CLOAK | STATUS.SHIELD | STATUS.MEND) : p.status;
+  const smoked = simT < (p.smokeUntil ?? 0);
+  const wireStatus = claimed
+    | (smoked ? STATUS.CLOAK : 0)
+    | (simT < p.regenUntil ? STATUS.REGEN : 0)
+    | (simT < p.ddUntil ? STATUS.DD : 0)
+    | (lgChargeAt(p.charge, p.chargeT, simT / 1000) > 0 ? STATUS.CHARGED : 0);
+  return { claimed, smoked, wireStatus };
 }

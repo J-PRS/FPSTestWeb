@@ -130,8 +130,7 @@ export class MoveClaims {
     if (msg.input !== undefined && msg.seq !== undefined && msg.seq > player.lastSeq
         && (msg.inputSeq === undefined || msg.inputSeq >= (this.h.inputSeqOf?.(playerId) ?? -1))) {
       this.h.moveInput?.(playerId, msg.input, player.status & CLIENT_STATUS_MASK);
-      player.skiing = msg.input.ski ? 1 : 0;
-      player.jetting = msg.input.jet ? 1 : 0;
+      carryHeldKeys(player, msg.input);
     }
 
     // inputSeq (not the frame seq) anchors the probe: it's the count of
@@ -520,4 +519,15 @@ export class MoveClaims {
     player.correctionGraceUntil = wallMs(now + CONFIG.reportGraceMs);
     this.h.moveMute(playerId);
   }
+}
+
+/** Shadow the held-key wire bits off a position frame's input block -
+ *  extracted so carryInput stays a sequencing gate, not a field table. */
+function carryHeldKeys(player: PlayerState, input: NonNullable<Extract<ClientMessage, { type: 'position' }>['input']>): void {
+  player.skiing = input.ski ? 1 : 0;
+  player.jetting = input.jet ? 1 : 0;
+  player.moveF = Math.max(-1, Math.min(1, input.forward || 0));
+  player.moveR = Math.max(-1, Math.min(1, input.right || 0));
+  player.moveJump = input.jump ? 1 : 0;
+  player.moveSprint = input.sprint ? 1 : 0;
 }

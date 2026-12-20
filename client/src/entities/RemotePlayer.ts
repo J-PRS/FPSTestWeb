@@ -502,6 +502,12 @@ export class RemotePlayer {
    *  trusts it over the speed heuristic: a grounded non-skiing mover is
    *  running, not sliding, even at ski speeds (momentum outlives the key). */
   wireSki: boolean | undefined;
+  /** Held directional keys replicated on the tick frame - dead reckoning
+   *  accelerates the body along them (yaw-relative) instead of bleeding
+   *  every runner to a false stop mid-gap. */
+  wireMoveF = 0;
+  wireMoveR = 0;
+  wireMoveJump = false;
   // Real jet claim when a driver knows it (bots write their brain's jet
   // button). Network remotes leave it undefined - the wire has no
   // jet bit, so callers fall back to the vel.y heuristic.

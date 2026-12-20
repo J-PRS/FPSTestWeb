@@ -48,8 +48,15 @@ export interface DriveHost {
  *  body's facing (strafe decomposition: forward/right are the WASD a
  *  human holds while looking somewhere else). The arsenal's post-throw
  *  jet pin rides the same held bit as the brain's own jet key. */
-function commitMoveInput(h: DriveHost, id: string, p: { status: number }, out: BrainOut, move: { forward: number; right: number }, now: number): void {
+function commitMoveInput(h: DriveHost, id: string, p: { status: number; moveF?: number; moveR?: number; moveJump?: number; moveSprint?: number }, out: BrainOut, move: { forward: number; right: number }, now: number): void {
   const moving = (move.forward !== 0 || move.right !== 0) && !out.move?.park;
+  // Wire shadow mirrors the input keys exactly like a human's position-
+  //  report carry - remote dead-reckoners read these to power the body
+  //  through gaps instead of bleeding it to a false stop.
+  p.moveF = moving ? move.forward : 0;
+  p.moveR = moving ? move.right : 0;
+  p.moveJump = out.move?.jump ? 1 : 0;
+  p.moveSprint = 0;
   h.room.moveSim.setInput(id, moving ? {
     forward: move.forward, right: move.right,
     jumpPressed: Boolean(out.move?.jump), jumpHeld: Boolean(out.move?.jump),
