@@ -397,8 +397,10 @@ export class RemoteDeployables {
   else if (team === 'bravo') {teamColor = 0xFF_88_55;}
     const group = new THREE.Group();
     const glowMat = new THREE.MeshBasicMaterial({ color: teamColor });
-    const darkMat = industrialMat(0x39_42_4E, 1.4);
-    const hullMat = industrialMat(0x55_60_6E, 1.8);
+    // Lighter metal than the thrown gear: base assets must read against
+    //  dark roof decks and shadowed interiors at 100m+, not blend in.
+    const darkMat = industrialMat(0x52_5C_6C, 1.4);
+    const hullMat = industrialMat(0x7A_86_98, 1.8);
     // Mounting plinth - a low deck plate with team-lit trim that stays
     // intact when the asset dies, so the site reads as a socket even
     // while its hulk is dark. Sits below the slumped wreck.
@@ -417,6 +419,10 @@ export class RemoteDeployables {
     // it; stays a child of group so wreck slump still tilts the whole rig.
     const head = new THREE.Group();
     const spinMesh = this.buildAssetHull(kind, group, head, glowMat, darkMat, hullMat);
+    // Presence scale: T2 base hardware is massive - the gun must read as
+    //  an emplacement at 200m, not a dropped toy. Visual-only; server
+    //  collision solids are unchanged (slightly generous-to-shooter).
+    group.scale.setScalar(kind === 'baseturret' ? 1.6 : 1.35);
     group.position.copy(at);
     // Tower-mounted assets author a real y - terrain is a floor for the
     // buried-y convention, not a ceiling on rooftops.
