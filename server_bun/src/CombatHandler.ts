@@ -5,6 +5,7 @@ import { MELEE_FLAVORS, isMeleeFlavor } from '../../shared/meleeFlavors.ts';
 
 import { logger } from './logger.ts';
 import { LagWindow } from './lagWindow.ts';
+import { ShotOrderGates, type ShotMsg } from './shotOrder.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
 import { chargeFrac, serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
@@ -60,7 +61,7 @@ export interface BeamContact {
 
 type BroadcastFn = (msg: ServerMessage, excludePlayerId?: string) => void;
 type SendToPlayerFn = (playerId: string, msg: ServerMessage) => void;
-type ShotMsg = Extract<ClientMessage, { type: 'shotFired' }>;
+
 
 /** Mirror of client fire.ts's MUZZLE_LEAD: the claim's pos is the
  *  muzzle point (eye + dir*1), so a derived spawn frame applies the
@@ -299,9 +300,12 @@ export class CombatHandler {
   /** Per-player+weapon causal shot streams. Volatile delivery may reorder
    *  claims; a future claim waits briefly for its predecessor so pool ammo
    *  debits happen in trigger order instead of manufacturing dry rejects. */
-  private shotOrders = new Map<string, { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }>();
-  private static readonly SHOT_ORDER_WAIT_MS = 400;
-  private static readonly SHOT_ORDER_PENDING_CAP = 8;
+  private orderGates = new ShotOrderGates({
+    hb: (key): void => this.hb(key),
+    reject: (pid, kind, reason, targetId, weaponType, shotId): void => this.reject(pid, kind, reason, targetId, weaponType, shotId),
+    shotDup: (pid, shotId, now): boolean => this.shotDup(pid, shotId, now),
+    processNow: (pid, m): void => this.handleShotFiredNow(pid, m),
+  });
   private static readonly SHOT_DEDUPE_MS = 10_000; // resync replays ride the whole journal - >5s hidden gaps are normal
   /** Future-stamp tolerance in bloomTick - clock-error scale, not transit
    *  scale: beyond this the stamp is garbage, not fast. */
@@ -582,7 +586,7 @@ w.n += 1;
     this.lastFireNotify.delete(playerId);
     this.simmedFireTimes.delete(playerId);
     this.deleteKeys(this.fireWindows, (key): boolean => key.startsWith(`${playerId}:`));
-    this.deleteKeys(this.shotOrders, (key): boolean => key.startsWith(`${playerId}:`));
+    this.orderGates.dropPlayer(playerId);
     this.lastHeal.delete(playerId);
     this.deleteKeys(this.lastEnvCredit, (key): boolean => key.endsWith(`>${playerId}`) || key.startsWith(`${playerId}>`));
     this.chargeBank.delete(playerId);
@@ -647,68 +651,15 @@ w.n += 1;
   }
 
   handleShotFired(playerId: string, msg: ShotMsg): void {
-    const gate = this.shotOrderGate(playerId, msg, wallNow());
+    const gate = this.orderGates.gate(playerId, msg, wallNow());
     if (gate && !gate.process) {
-      this.flushShotOrder(playerId, gate.st);
+      this.orderGates.flush(playerId, gate.st);
       return;
     }
     this.handleShotFiredNow(playerId, msg);
     if (gate) {
       gate.st.next = Math.max(gate.st.next, (msg.shotSeq ?? 0) + 1);
-      this.flushShotOrder(playerId, gate.st);
-    }
-  }
-
-  /** Admit only the next causal pull per player+weapon. The first stamped
-   *  pull a connection shows us is the stream start - an inversion before
-   *  that is unknowable - but sustained fire self-orders after it. Held
-   *  claims are driven by the client's ordinary shot resends: after the
-   *  wait budget we skip forward once rather than deadlock the stream. */
-  private shotOrderGate(playerId: string, msg: ShotMsg, now: number): { st: { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }; process: boolean } | undefined {
-    const seq = msg.shotSeq;
-    if (seq === undefined || !Number.isSafeInteger(seq) || seq <= 0) {return undefined;}
-    if (!msg.shotId) {return undefined;} // no resend driver - holding it could deadlock the stream
-    const key = `${playerId}:${msg.weaponType ?? -1}`;
-    let st = this.shotOrders.get(key);
-    if (!st) {
-      st = { next: seq, pending: new Map() };
-      this.shotOrders.set(key, st);
-    }
-    if (seq === st.next) {return { st, process: true };}
-    if (seq < st.next) {
-      // Late predecessor recovered by the resend ledger: a shot that never
-      // processed is admitted rather than eaten - the pool bookkeeping
-      // noise of a backward debit is nothing next to a shell that never
-      // exists (WYSIWYG non-negotiable). Exact duplicates still drop.
-      if (this.shotDup(playerId, msg.shotId, now) || msg.shotId === undefined) {return { st, process: false };}
-      this.hb('shot.orderStaleAdmit');
-      return { st, process: true };
-    }
-    const held = st.pending.get(seq);
-    if (held) {
-      if (now - held.firstAt < CombatHandler.SHOT_ORDER_WAIT_MS) {return { st, process: false };}
-      st.pending.delete(seq);
-      this.hb('shot.orderTimeoutAdmit');
-      return { st, process: true };
-    }
-    if (st.pending.size >= CombatHandler.SHOT_ORDER_PENDING_CAP) {
-      st.next = seq + 1;
-      this.hb('drop.shotOrderCap');
-      this.reject(playerId, 'Shot', 'order backlog', undefined, msg.weaponType, msg.shotId);
-      return { st, process: false };
-    }
-    st.pending.set(seq, { msg, firstAt: now });
-    this.hb('shot.orderHeld');
-    return { st, process: false };
-  }
-
-  private flushShotOrder(playerId: string, st: { next: number; pending: Map<number, { msg: ShotMsg; firstAt: number }> }): void {
-    for (;;) {
-      const held = st.pending.get(st.next);
-      if (!held) {return;}
-      st.pending.delete(st.next);
-      st.next += 1;
-      this.handleShotFiredNow(playerId, held.msg);
+      this.orderGates.flush(playerId, gate.st);
     }
   }
 
