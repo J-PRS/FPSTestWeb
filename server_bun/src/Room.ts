@@ -903,7 +903,16 @@ export class Room {
       // Ride structure floors: a generator seeded inside a genhouse must
       // stand on its deck (seated high over terrain), not drown in it.
       // max() keeps authored elevations  -  tower sentries never descend.
-      this.deployables.seedBase(this.spec.deploys.map(e => Object.assign({}, e, {pos: Object.assign({}, e.pos, {y: Math.max(e.pos.y, this.flagPlacer.deployFloor(e.pos.x, e.pos.z, e.pos.y))})})));
+      this.deployables.seedBase(this.spec.deploys.map((e) => {
+        // y=0 means "ground me": open-field stations are authored by xz
+        //  only, seated on the live field at seed time. Explicit nonzero
+        //  y (rooftops, interior floors) passes through untouched.
+        const grounded = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
+        if (e.pos.y === 0 && this.field) {
+          grounded.y = Math.max(hmHeight(this.field, e.pos.x, e.pos.z), hmChord(this.field, e.pos.x, e.pos.z));
+        }
+        return Object.assign({}, e, { pos: Object.assign({}, grounded, { y: Math.max(grounded.y, this.flagPlacer.deployFloor(grounded.x, grounded.z, grounded.y)) }) });
+      }));
     }
   }
 
