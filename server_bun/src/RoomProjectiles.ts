@@ -35,15 +35,13 @@ import type { RoomMods } from '../../shared/protocol.ts';
 import { WORLD_MODEL, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
-import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry, topupGateDetail, type ContactEpoch } from './projContact.ts';
-import { logger } from './logger.ts';
-import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
+import { stepContact, dischargeRay, type ContactEpoch } from './projContact.ts';
+import { ExactLane } from './exactEvidence.ts';
 import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
 import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain, spawnClusterRain } from './projManualDet.ts';
 import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjGone, encodeProjBounce, SERVER_TICK_MS } from '../../shared/wire.ts';
-import { CONFIG } from './config.ts';
 import { wallNow } from "./wallClock.js";
 
 export interface LiveProj {
@@ -359,14 +357,7 @@ function spawnGate(room: { mods?: { instagib?: boolean; gungame?: boolean }; gun
 // outcome-time + 4s (+1s prune granularity), so a corpse that dies at the
 // evidence horizon always reports null there, and the conviction log
 // cannot tell a divergent shell from a pruned corpse.
-const PAINT_CORPSE_MS = AIM_GHOST_SHOT_MS + 3500;
-type GraveyardCorpse = { proj: LiveProj; diedAt: number; paid?: Set<string> };
-
-function exactVerdictName(verdict: number): string {
-  if (verdict === 2) {return 'splash';}
-  if (verdict === 1) {return 'direct';}
-  return 'unlabeled';
-}
+export type GraveyardCorpse = { proj: LiveProj; diedAt: number; paid?: Set<string> };
 
 export class RoomProjectiles {
   readonly room: ProjHost;
@@ -390,14 +381,6 @@ export class RoomProjectiles {
   /** Reused start-of-step position - feeds swept collision + detonate;
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
-  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; verdict: number; liveCand?: number; corpseCand?: number }>();
-  /** Spawn truth by pull id: exact terminal forensics distinguishes a
-   *  shell authority never spawned (refused or lost fire - the causal
-   *  split class) from one that flew but never threaded the paint
-   *  (trajectory divergence class). Bounded by the same prune clock as
-   *  the outcome rows that consult it. */
-  private readonly shotSpawns = new Map<string, { at: number; wt: number }>();
-  private exactOutcomeAcc = 0;
 
   constructor(room: ProjHost, field: Heightfield | null) {
     this.room = room;
@@ -651,7 +634,7 @@ export class RoomProjectiles {
    *  window otherwise can't be adjudicated at all - the voided-hit
    *  design gap (no splash fallback exists to upgrade). Corpses freeze
    *  pos/vel/age at death; diedAt makes the ballistic rewind death-aware. */
-  private readonly graveyard: GraveyardCorpse[] = [];;
+  readonly graveyard: GraveyardCorpse[] = [];;
 
   plant(proj: LiveProj, at: Vec3): void {
     const vl = dhypot3(proj.p.vel.x, proj.p.vel.y, proj.p.vel.z) || 1;
@@ -849,338 +832,24 @@ export class RoomProjectiles {
    *  arrived - retroactively test the reporter's live shells whose
    *  recent flight may have already swept past the body (close-range
    *  pops beat the ~20Hz report + uplink transit to the read window). */
-  private ghostLiveSweep(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined,
-      unusableEvidence: (proj: LiveProj) => boolean): boolean {
-    for (const proj of this.projs.values()) {
-      if (proj.ownerId !== shooterId || proj.stuck) {continue;}
-      if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
-      this.exactBump(namedShot, 'shot.exactLiveCandidate');
-      if (unusableEvidence(proj)) {continue;}
-      if (ghostLateTry(this, proj, victimId, victim, pt)) {return true;}
-    }
-    return false;
+
+  private readonly exactLane = new ExactLane(this);
+
+  ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
+    this.exactLane.ghostLateSweep(shooterId, victimId, pt);
   }
 
-  private exactKey(shooterId: string, victimId: string, namedShot: string | undefined): string | undefined {
-    return namedShot === undefined ? undefined : `${shooterId}|${victimId}|${namedShot}`;
+  /** Lane forwards - the exactEvidence cluster owns the ledgers. */
+  private noteSpawn(shotId: string | undefined, wt: number): void {
+    this.exactLane.noteSpawn(shotId, wt);
   }
-
-  private exactPruneOutcomes(): void {
-    const now = wallNow();
-    for (const [key, row] of this.exactOutcomes) {
-      if (!row.unresolved || now - row.at <= 4000) {continue;}
-      const [shooterId = '', victimId = '', shot] = key.split('|');
-      const fulfilled = row.verdict === 2
-        ? this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot)
-        : this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot);
-      if (fulfilled) {
-        // Payment landed after the copy that manufactured the row -
-        // a strict in-time hit retires the claim client-side, so no
-        // later copy ever arrives to clear it. Fulfilled evidence,
-        // never a conviction.
-        this.room.health?.set('shot.exactTerminalFulfilled', (this.room.health.get('shot.exactTerminalFulfilled') ?? 0) + 1);
-        this.exactOutcomes.delete(key);
-        continue;
-      }
-      this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
-      this.exactOutcomes.delete(key);
-      this.exactTerminalForensics(key, now, row.verdict, row);
-    }
-    // Outlive the full proof chain: retransmission window (~2.5s) plus
-    // the terminal outcome window (4s) plus margin - a spawn row that
-    // dies before the terminal forensic reads it manufactures the very
-    // "never spawned" misclassification it exists to disprove.
-    this.pruneLedgerRows(this.shotSpawns, now);
-    this.pruneLedgerRows(this.deathFates, now);
-  }
-
-  /** Death fate per pull: what the shell actually hit in server truth.
-   *  The terminal forensic reads it to split cross-victim divergence
-   *  (hit someone else) from reconstruction voids (terrain/fizzle). */
-  private readonly deathFates = new Map<string, { at: number; hit: string | null; planted: boolean; fizzle: boolean }>();
 
   private noteFate(proj: LiveProj, hit: string | null | undefined, planted: boolean, fizzle: boolean): void {
-    this.deathFates.set(proj.pull, { at: wallNow(), hit: hit ?? null, planted, fizzle });
-  }
-
-  private pruneLedgerRows(map: Map<string, { at: number }>, now: number): void {
-    for (const [pull, row] of map) {
-      if (now - row.at > 8000) {map.delete(pull);}
-    }
-  }
-
-  private exactFateSummary(shot: string | undefined): Record<string, unknown> | null {
-    if (shot === undefined) {return null;}
-    return this.deathFates.get(shot) ?? null;
-  }
-
-  /** Terminal unresolved is the proof-class hitreg tail: exact painted
-   *  evidence arrived, nothing ever paid it, and the retransmission
-   *  window is over. Log everything needed to convict the class -
-   *  victim state, team admission, whether the shell's corpse still
-   *  sits in the graveyard, and which payment ledgers fired. */
-  private exactTerminalForensics(key: string, now: number, verdict = 0, row?: { liveCand?: number; corpseCand?: number }): void {
-    const [shooterId = '', victimId = '', shot] = key.split('|');
-    const victim = this.room.players.getPlayer(victimId);
-    const shooter = this.room.players.getPlayer(shooterId);
-    const corpse = this.graveyard.find((c): boolean => c.proj.pull === shot && c.proj.ownerId === shooterId);
-    logger.warn('exact paint terminal-unresolved', {
-      shooter: shooterId, victim: victimId, shot, verdict: exactVerdictName(verdict),
-      victimDead: victim?.isDead, victimGone: victim == null,
-      teamVictim: victim?.team, teamShooter: shooter?.team,
-      corpse: corpse === undefined ? null : this.exactCorpseSummary(corpse, now),
-      spawn: this.exactSpawnSummary(shot, now),
-      graveN: this.graveyard.length,
-      splashPaid: this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot),
-      directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
-      topup: shot === undefined ? null : topupGateDetail.get(shot) ?? null,
-      liveCandAtFail: row?.liveCand ?? -1, corpseCandAtFail: row?.corpseCand ?? -1,
-      fate: this.exactFateSummary(shot),
-    });
-    if (shot !== undefined) {topupGateDetail.delete(shot);}
-  }
-
-  private noteSpawn(shotId: string | undefined, wt: number): void {
-    if (shotId !== undefined) {this.shotSpawns.set(shotId, { at: wallNow(), wt });}
-  }
-
-  /** Spawn-ledger lookup for terminal forensics: null means authority
-   *  never spawned the named shell - the painted hit was a causal split
-   *  (refused or lost fire), not a geometry miss. */
-  private exactSpawnSummary(shot: string | undefined, now: number): Record<string, unknown> | null {
-    if (shot === undefined) {return null;}
-    const row = this.shotSpawns.get(shot);
-    return row === undefined ? null : { wt: row.wt, ageMs: now - row.at };
-  }
-
-  /** Ledger membership for terminal forensics: did this exact shot's
-   *  payment land in the direct or splash ledger before going terminal. */
-  private exactLedgerPaid(kind: 'exactSplashPaidAt' | 'exactDirectPaidAt', shooterId: string, victimId: string, shot: string | undefined): boolean {
-    if (shot === undefined) {return false;}
-    const combat = this.room.messages?.combat as unknown as Record<string, unknown> | undefined;
-    const fn = combat?.[kind] as ((a: string, b: string, c: string) => number | undefined) | undefined;
-    return fn?.call(combat, shooterId, victimId, shot) !== undefined;
-  }
-
-  private exactCorpseSummary(corpse: GraveyardCorpse, now: number): Record<string, unknown> {
-    return {
-      wt: corpse.proj.weaponType, ageMs: now - corpse.diedAt,
-      splash: (corpse.proj.stats.aoeRadius ?? 0) > 0,
-      stuck: corpse.proj.stuck != null,
-      fuseOnly: corpse.proj.stats.fuseOnly === true,
-    };
+    this.exactLane.noteFate(proj, hit, planted, fizzle);
   }
 
   private exactOutcomeTick(dt: number): void {
-    this.exactOutcomeAcc += dt;
-    if (this.exactOutcomeAcc < 1) {return;}
-    this.exactOutcomeAcc = 0;
-    this.exactPruneOutcomes();
-  }
-
-  private exactUnresolved(shooterId: string, victimId: string, namedShot: string | undefined, verdict = 0): void {
-    const key = this.exactKey(shooterId, victimId, namedShot);
-    if (key === undefined) {return;}
-    // The bump rides the FIRST classification only: evidence retransmits
-    //  in copies for seconds, and each copy re-runs this sweep - counting
-    //  per arrival inflated the counter 3-5x over the number of distinct
-    //  painted hits it measures, which made quick census reads noise.
-    if (!this.exactOutcomes.has(key)) {
-      // Shell-side conviction key, captured at FIRST failure - the terminal
-      // forensic 4s later reads corpses/shells long gone. liveCand zero means
-      // authority's reconstruction never had the shell near the victim at
-      // evidence time (birth divergence / never spawned); nonzero means the
-      // shell WAS there and still refused - the gate chain is the suspect.
-      let liveCand = 0;
-      for (const proj of this.projs.values()) {
-        if (proj.ownerId !== shooterId && shooterId !== '') {continue;}
-        if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
-        if (!proj.stuck) {liveCand += 1;}
-      }
-      let corpseCand = 0;
-      for (const c of this.graveyard) {
-        if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
-        if (c.proj.ownerId === shooterId) {corpseCand += 1;}
-      }
-      this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict, liveCand, corpseCand });
-      this.exactBump(namedShot, 'shot.exactUnresolved');
-    }
-  }
-
-  private exactResolved(shooterId: string, victimId: string, namedShot: string | undefined): void {
-    const key = this.exactKey(shooterId, victimId, namedShot);
-    if (key === undefined) {return;}
-    if (this.exactOutcomes.get(key)?.unresolved === true) {
-      this.room.health?.set('shot.exactUnresolvedRecovered', (this.room.health.get('shot.exactUnresolvedRecovered') ?? 0) + 1);
-    }
-    this.exactOutcomes.delete(key);
-  }
-
-  private exactAlreadyPaid(shooterId: string, victimId: string, namedShot: string | undefined, splashEvidence = false): boolean {
-    if (namedShot === undefined) {return false;}
-    // Splash evidence is fulfilled by the blast's own splash payment, not
-    // the direct ledger - checking only exactDirectPaid stranded every
-    // correctly-paid splash hit into the unresolved census.
-    if (splashEvidence) {
-      const combat = this.room.messages?.combat as { exactSplashPaidAt?: (shooter: string, victim: string, shot: string) => number | undefined } | undefined;
-      if (combat?.exactSplashPaidAt?.(shooterId, victimId, namedShot) === undefined) {return false;}
-      this.exactBump(namedShot, 'shot.exactSplashAlreadyPaid');
-      this.exactResolved(shooterId, victimId, namedShot);
-      return true;
-    }
-    if (this.room.messages?.combat?.exactDirectPaidAt(shooterId, victimId, namedShot) === undefined) {return false;}
-    this.exactBump(namedShot, 'shot.exactAlreadyPaid');
-    this.exactResolved(shooterId, victimId, namedShot);
-    return true;
-  }
-
-  private exactBump(namedShot: string | undefined, key: string): void {
-    if (namedShot === undefined) {return;}
-    this.room.health?.set(key, (this.room.health.get(key) ?? 0) + 1);
-  }
-
-  /** Victim/team admission for exact evidence: dead or missing victims
-   *  and friendly-fire gates end the sweep before any shell test. */
-  private exactVictimGate(shooterId: string, victimId: string, namedShot: string | undefined): PlayerState | undefined {
-    const victim = this.room.players.getPlayer(victimId);
-    if (victim === undefined || victim === null || victim.isDead) {
-      this.exactBump(namedShot, 'shot.exactSweepVictimGate');
-      return undefined;
-    }
-    const shooter = this.room.players.getPlayer(shooterId);
-    if (!CONFIG.friendlyFire && victim.team !== undefined && shooter?.team === victim.team) {
-      this.exactBump(namedShot, 'shot.exactSweepTeamGate');
-      return undefined;
-    }
-    return victim;
-  }
-
-  ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
-    const namedShot = (pt as { shot?: string }).shot;
-    const splashEvidence = (pt as { d?: number }).d === 2;
-    this.exactBump(namedShot, 'shot.exactSweepReport');
-    if (this.exactAlreadyPaid(shooterId, victimId, namedShot, splashEvidence)) {return;}
-    const victim = this.exactVictimGate(shooterId, victimId, namedShot);
-    if (victim === undefined) {return;}
-    // Per-shell attribution: a report naming its shell tests THAT shell
-    // alone - one forged or stale spot can no longer cash in whichever
-    // live shell happens to thread the slack, and multi-shell flights
-    // stop cross-paying (a bolt in the air never absorbs the disc's hit).
-    // Exact-only shells cannot use an unlabeled report at all. Skip them
-    // before the per-shell/corpse loops: at Chaingun rates the old inner
-    // refusal turned one crosshair frame into dozens of pointless tests
-    // and multiplied the health counter into unusable noise.
-    let evidenceWithheld = false;
-    const unusableEvidence = (proj: LiveProj): boolean => {
-      if (namedShot !== undefined || proj.paintedOnly !== true) {return false;}
-      evidenceWithheld = true;
-      return true;
-    };
-    // Splash verdict evidence never proves body contact: the corpse lane
-    // re-adjudicates its blast envelope. Testing the live shell's contact
-    // geometry here could overpay a splash paint as a direct hit.
-    if (!splashEvidence && this.ghostLiveSweep(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
-    if (evidenceWithheld) {this.room.health?.set('shot.unlabeledEvidenceWithheld', (this.room.health?.get('shot.unlabeledEvidenceWithheld') ?? 0) + 1);}
-    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot, unusableEvidence)) {this.exactResolved(shooterId, victimId, namedShot); return;}
-    this.exactLateOutcome(shooterId, victimId, victim, pt, namedShot);
-  }
-
-  private exactLateOutcome(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined): void {
-    // A strict direct payment can consume the shell before the proof
-    // arrives. That evidence is already fulfilled; counting it as a
-    // missing shell would manufacture a false hitreg tail.
-    if (this.exactAlreadyPaid(shooterId, victimId, namedShot, (pt as { d?: number }).d === 2)) {return;}
-    // No live shell threaded it - the common case at real ping is the
-    // shell already popped as splash before the report landed. The blast
-    // ledger carries that payment; a direct-bit report upgrades the tier
-    // retroactively instead of stranding the partial.
-    if (ghostTopUpTry(this, shooterId, victimId, victim, pt, namedShot)) {
-      this.exactBump(namedShot, 'shot.exactTopUp');
-      this.exactResolved(shooterId, victimId, namedShot);
-    } else if (this.corpseSplashPaid(shooterId, victimId, namedShot, wallNow(), 4000)) {
-      // Splash-covered shortfall: the blast already paid this pull and only
-      // the direct-upgrade diff stranded (victim died of the splash, or the
-      // chord gate refused the marginal tier bump). Zero-payment evidence is
-      // the WYSIWYG conviction class; a partial shortfall is a degradation
-      // of magnitude, not a painted hit that never landed - mixing them
-      // dilutes the proof signal with moots.
-      this.exactBump(namedShot, 'shot.exactSplashCovered');
-    } else {
-      // Rewind-floored evidence is neither conviction nor exoneration:
-      //  the victim's journal does not reach the paint epoch (died+respawned
-      //  inside the window, or the copy outlived the journal), so the server
-      //  cannot know whether its track diverged or the world moved on. The
-      //  drawnSpot arithmetic in that state is spawn-anchor noise (the 700m
-      //  phantom class) - counting it unresolved manufactures false proof.
-      const detail = namedShot === undefined ? undefined : topupGateDetail.get(namedShot);
-      if (detail?.floor === true) {
-        this.exactBump(namedShot, 'shot.exactUnverifiable');
-      } else {
-        this.exactUnresolved(shooterId, victimId, namedShot, (pt as { d?: number }).d ?? 0);
-      }
-    }
-  }
-
-  private corpseCandidate(c: GraveyardCorpse, shooterId: string, victimId: string, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
-    if (c.proj.ownerId !== shooterId) {return false;}
-    if (namedShot !== undefined && c.proj.pull !== namedShot) {return false;}
-    if (c.paid?.has(victimId)) {return false;}
-    if (unusableEvidence?.(c.proj) === true) {return false;}
-    // Splash-capable corpses are exact-evidence-only: an unlabeled
-    // crosshair report cannot prove which of several already-popped
-    // shells the screen showed connecting.
-    return (c.proj.stats.aoeRadius ?? 0) === 0 || namedShot !== undefined;
-  }
-
-  /** A splash payment for this same pull is not unpaid evidence: the
-   *  top-up ledger owns its upgrade. Paying full corpse direct too would
-   *  count splash once and direct once for one painted contact. */
-  private corpseSplashPaid(shooterId: string, victimId: string, namedShot: string | undefined, nowW: number, windowMs = 1000): boolean {
-    const combat = this.room.messages?.combat as { exactSplashPaidAt?: (shooter: string, victim: string, shot: string) => number | undefined; payLedger?: { shooterId: string; victimId: string; shot?: string; at: number }[] } | undefined;
-    if (namedShot !== undefined && combat?.exactSplashPaidAt?.(shooterId, victimId, namedShot) !== undefined) {return true;}
-    return combat?.payLedger?.some((e): boolean =>
-      e.shooterId === shooterId && e.victimId === victimId
-      && (namedShot === undefined || e.shot === namedShot)
-      && nowW - e.at <= windowMs) === true;
-  }
-
-  private corpseSplashRescue(c: GraveyardCorpse, victimId: string, pt: Vec3, namedShot: string | undefined): boolean {
-    if (namedShot === undefined || (pt as { d?: number }).d !== 2 || c.proj.blast === undefined) {return false;}
-    const b = c.proj.blast;
-    const combat = this.room.messages?.combat as { retroSplashVictim?: (ownerId: string, victimId: string, blast: { pos: Vec3; weaponType: number; attribWeaponType?: number; radiusScale: number; dmgScale?: number; shotId?: string; air?: number; vel?: Vec3; stuckVictim?: string }) => boolean } | undefined;
-    const paid = combat?.retroSplashVictim?.(c.proj.ownerId, victimId, { pos: b.at, weaponType: b.weaponType, attribWeaponType: b.attribWeaponType, radiusScale: b.radiusScale, dmgScale: b.dmgScale, shotId: c.proj.pull, air: b.air, vel: b.vel, stuckVictim: b.stuckVictim }) === true;
-    if (paid) {this.exactBump(namedShot, 'shot.exactSplashRescue');}
-    return paid;
-  }
-
-  /** Corpses: the shell that already popped on terrain inside the
-   *  report's transit window - exactly the hits the live loop can't see.
-   *  `paid` is a per-victim set rather than consuming the corpse because
-   *  pierce shells thread several. */
-  private corpsePay(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined, unusableEvidence?: (proj: LiveProj) => boolean): boolean {
-    const nowW = wallNow();
-    while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > PAINT_CORPSE_MS) {this.graveyard.shift();}
-    for (const c of this.graveyard) {
-      if (!this.corpseCandidate(c, shooterId, victimId, namedShot, unusableEvidence)) {continue;}
-      this.exactBump(namedShot, 'shot.exactCorpseCandidate');
-      if (this.corpseSplashPaid(shooterId, victimId, namedShot, nowW)) {continue;}
-      if (namedShot !== undefined && (pt as { d?: number }).d === 2) {
-        // Exact absence of the direct bit means the screen painted splash,
-        // not body contact. Paying the direct line here would over-credit
-        // the hit the shooter saw; the corpse's terminal blast re-pays only
-        // the splash envelope, with no bystander replay.
-        if (this.corpseSplashRescue(c, victimId, pt, namedShot)) {
-          (c.paid ??= new Set()).add(victimId);
-          return true;
-        }
-        continue;
-      }
-      if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
-        (c.paid ??= new Set()).add(victimId);
-        return true;
-      }
-    }
-    return false;
+    this.exactLane.exactOutcomeTick(dt);
   }
 
   /** Fire the shell's hitscan beam along its velocity line. */
