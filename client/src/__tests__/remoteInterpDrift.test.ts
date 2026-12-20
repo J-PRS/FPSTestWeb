@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
-import { GRAVITY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
+import { GRAVITY, MOVEMENT_CONFIG, MoveSim, type MoveSurface } from '../../../shared/movement.js';
 import { classMass } from '../../../shared/botClasses.js';
 
 // Stryker flagged lines 799-830 (simStep's jet-hold integration + the
@@ -259,5 +259,70 @@ describe('remoteInterp traction - replicated input keys power the gap', (): void
     for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
     const hz = Math.hypot(vel(ri).x, vel(ri).z);
     expect(hz).toBeLessThan(2);
+  });
+});
+
+
+describe('remoteInterp traction conformance vs the real MoveSim', (): void => {
+  const flat: MoveSurface = {
+    getHeight: (): number => 0,
+    getNormal: (_x, _z, out): Vec3LikeT => { out.x = 0; out.y = 1; out.z = 0; return out; },
+  };
+  type Vec3LikeT = { x: number; y: number; z: number };
+
+  const flatHost = (): InterpHost => ({
+    position: new THREE.Vector3(0, 2, 0),
+    previousPosition: new THREE.Vector3(),
+    rotation: { yaw: 0, pitch: 0, roll: 0 },
+    velocity: new THREE.Vector3(),
+    serverVelocity: new THREE.Vector3(),
+    terrain: { getHeight: (): number => 0, getRenderedHeight: (): number => 0 } as never,
+    playerId: 'dbg', armorClass: 'medium',
+  });
+
+  it('a powered walker converges to the same speed the real sim reaches on flat ground', (): void => {
+    // Ground truth: the shared sim, medium, forward held, flat plane.
+    const truth = new MoveSim(flat, { pos: { x: 0, y: 2, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, onGround: true });
+    truth.speedScale = 11 / 12;
+    truth.mass = 1.15;
+    truth.eyeHeight = 2;
+    truth.bodyRadius = 0.65;
+    truth.setInput({ forward: 1, right: 0, jumpHeld: false, skiHeld: false, jetHeld: false });
+    for (let i = 0; i < 60; i += 1) { truth.update(1 / 60); }
+    const truthSpeed = Math.hypot(truth.state.vel.x, truth.state.vel.z);
+
+    // The DR ghost on the same keys.
+    const ri = new RemoteInterp(flatHost());
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1;
+    for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const v = vel(ri);
+    const drSpeed = Math.hypot(v.x, v.z);
+
+    // Same physics within 10% - the flat-plane assumption costs a little
+    //  band/contact nuance, it must not cost speed scale or direction.
+    expect(Math.abs(drSpeed - truthSpeed) / Math.max(truthSpeed, 1)).toBeLessThan(0.1);
+  });
+
+  it('a released walker stops on the same timescale as the real sim', (): void => {
+    const truth = new MoveSim(flat, { pos: { x: 0, y: 2, z: 0 }, vel: { x: 0, y: 0, z: 8 }, yaw: 0, pitch: 0, onGround: true });
+    truth.speedScale = 11 / 12;
+    truth.mass = 1.15;
+    truth.setInput({ forward: 0, right: 0, jumpHeld: false, skiHeld: false, jetHeld: false });
+    for (let i = 0; i < 60; i += 1) { truth.update(1 / 60); }
+    const truthSpeed = Math.hypot(truth.state.vel.x, truth.state.vel.z);
+
+    const host = flatHost();
+    const ri = new RemoteInterp(host);
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    vel(ri).set(0, 0, 8);
+    for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const drSpeed = Math.hypot(vel(ri).x, vel(ri).z);
+
+    // Both nearly stopped; absolute speeds small enough that the ratio
+    //  test is noise - assert both under 2 m/s and within 1 m/s of each other.
+    expect(truthSpeed).toBeLessThan(2);
+    expect(drSpeed).toBeLessThan(2);
+    expect(Math.abs(drSpeed - truthSpeed)).toBeLessThan(1);
   });
 });
