@@ -123,6 +123,11 @@ export class MapCatalog {
   private resolveSpec(name: string, mode: string, map: string): { spec: MapSpec | undefined; src: string } {
     let spec = this.loadMapSpec(name);
     let src = spec ? name : '';
+    // An explicit map ask outranks the room-name inheritance below it:
+    //  mode-named mints (ctf-2) otherwise inherit ctf.json before the
+    //  hosted map is ever consulted - hosting raindance_nef landed on
+    //  the hidden test ground (2026-12-20).
+    if (!spec && map) { spec = this.loadMapSpec(map); src = map; }
     if (!spec) {
       // Numbered ad-hoc rooms inherit their base spec - a bare --room
       // join must play the same rules quickRoom would, or numbered rooms
@@ -130,7 +135,6 @@ export class MapCatalog {
       const base = name.replace(/-\d+$/, '');
       if (base !== name) { spec = this.loadMapSpec(base); src = spec ? base : ''; }
     }
-    if (!spec && map) { spec = this.loadMapSpec(map); src = map; }
     if (!spec) { spec = this.loadMapSpec(mode); src = spec ? mode : ''; }
     // Bare-name joins (/pub/arena-1, quickplay mints) still get a REAL
     // map - a spec-less room serves maps/null terrain and traps every
