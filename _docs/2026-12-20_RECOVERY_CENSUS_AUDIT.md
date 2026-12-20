@@ -47,10 +47,14 @@ gaps.
 1. **Shot ledger recovery events server-side** - how often a shot arrives via
    resend rather than first try; would have made the pre-fix order-timeout
    class visible without a client dump.
-2. **`phantom` splash artifact** - plasma splash hits count as phantom
-   (damage never painted) though splash never intersects the victim by
-   design. Suspected measurement artifact, not anti-WYSIWYG harm - the
-   classifier should exclude aoe-only damage or count it separately.
+2. **`phantom` splash events** - CORRECTED 2026-12-20 evening: not a
+   measurement artifact. Self-hits never enter the confirm path at all
+   (NetworkManager only confirms remote victims), so phantom events are
+   REMOTE victims whose splash the local replica predicted outside the
+   envelope while the server judged them inside - victim-position
+   divergence flipping rim decisions on plasma's small 2.5m aoe. Real
+   divergence, victim-side per spec priority, shares the victim-rewind
+   root with the terminal class.
 
 ## Observability lessons recorded
 
