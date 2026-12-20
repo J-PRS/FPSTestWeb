@@ -479,7 +479,9 @@ export class CombatHandler {
     // quantization and OS batching residue there.
     const capFloor = Math.max(40, transit * 2 + 30);
     const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, capFloor, 1500));
-    this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, floor, bound, lagMs });
+    const upMs = typeof msg.arrivedAt === 'number' ? msg.arrivedAt - msg.fireAt : undefined;
+    const queueMs = typeof msg.arrivedAt === 'number' ? Math.max(wallNow() - msg.arrivedAt, 0) : undefined;
+    this.noteLagForensics(playerId, msg, { raw, bias, corrected, transit, floor, bound, lagMs, upMs, queueMs });
     return lagMs;
   }
 
@@ -488,13 +490,10 @@ export class CombatHandler {
    *  wt46 phantom-age class), floor rescues, collapses. Extracted from
    *  lagWindowMs for the complexity ratchet; pure observability, no
    *  verdict logic. */
-  private noteLagForensics(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; floor: number; bound: number; lagMs: number }): void {
-    const { raw, bias, corrected, transit, floor, bound, lagMs } = w;
+  private noteLagForensics(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; floor: number; bound: number; lagMs: number; upMs?: number; queueMs?: number }): void {
+    const { raw, bias, corrected, transit, floor, bound, lagMs, upMs, queueMs } = w;
     if ((lagMs > 80 || corrected > 80) && this.lagLogThrottle(playerId, 3000)) {
-      logger.warn('lag window inflated', { playerId, shot: msg.shotId, wt: msg.weaponType,
-        raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
-        corrected: Number(corrected.toFixed(1)), transit: Number(transit.toFixed(1)),
-        capped: corrected > Math.max(bound, 100) ? 1 : 0, lagMs: Number(lagMs.toFixed(1)) });
+      this.warnInflated(playerId, msg, { raw, bias, corrected, transit, bound, lagMs, upMs, queueMs });
     }
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
@@ -516,6 +515,19 @@ export class CombatHandler {
           corrected: Number(corrected.toFixed(1)), biasMissing: bias === undefined ? 1 : 0 });
       }
     }
+  }
+
+  /** Inflated-window warn, extracted for the complexity ratchet: the
+   *  up/queue decomposition convicts which stage inflated - uplink
+   *  carries client clock error, queue is pure server truth. */
+  private warnInflated(playerId: string, msg: { shotId?: string; weaponType?: number }, w: { raw: number; bias?: number; corrected: number; transit: number; bound: number; lagMs: number; upMs?: number; queueMs?: number }): void {
+    const { raw, bias, corrected, transit, bound, lagMs, upMs, queueMs } = w;
+    logger.warn('lag window inflated', { playerId, shot: msg.shotId, wt: msg.weaponType,
+      raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
+      corrected: Number(corrected.toFixed(1)), transit: Number(transit.toFixed(1)),
+      capped: corrected > Math.max(bound, 100) ? 1 : 0, lagMs: Number(lagMs.toFixed(1)),
+      ...(upMs === undefined ? {} : { upMs: Number(upMs.toFixed(1)) }),
+      ...(queueMs === undefined ? {} : { queueMs: Number(queueMs.toFixed(1)) }) });
   }
 
   /** Per-player warn throttle for the lag forensics - true when the
