@@ -390,7 +390,7 @@ export class RoomProjectiles {
   /** Reused start-of-step position - feeds swept collision + detonate;
    *  read synchronously each iteration, never retained. */
   private readonly stepScratch: Vec3 = { x: 0, y: 0, z: 0 };
-  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; verdict: number }>();
+  private readonly exactOutcomes = new Map<string, { at: number; unresolved: boolean; verdict: number; liveCand?: number; corpseCand?: number }>();
   /** Spawn truth by pull id: exact terminal forensics distinguishes a
    *  shell authority never spawned (refused or lost fire - the causal
    *  split class) from one that flew but never threaded the paint
@@ -875,7 +875,7 @@ export class RoomProjectiles {
       }
       this.room.health?.set('shot.exactUnresolvedTerminal', (this.room.health.get('shot.exactUnresolvedTerminal') ?? 0) + 1);
       this.exactOutcomes.delete(key);
-      this.exactTerminalForensics(key, now, row.verdict);
+      this.exactTerminalForensics(key, now, row.verdict, row);
     }
     // Outlive the full proof chain: retransmission window (~2.5s) plus
     // the terminal outcome window (4s) plus margin - a spawn row that
@@ -891,7 +891,7 @@ export class RoomProjectiles {
    *  window is over. Log everything needed to convict the class -
    *  victim state, team admission, whether the shell's corpse still
    *  sits in the graveyard, and which payment ledgers fired. */
-  private exactTerminalForensics(key: string, now: number, verdict = 0): void {
+  private exactTerminalForensics(key: string, now: number, verdict = 0, row?: { liveCand?: number; corpseCand?: number }): void {
     const [shooterId = '', victimId = '', shot] = key.split('|');
     const victim = this.room.players.getPlayer(victimId);
     const shooter = this.room.players.getPlayer(shooterId);
@@ -906,6 +906,7 @@ export class RoomProjectiles {
       splashPaid: this.exactLedgerPaid('exactSplashPaidAt', shooterId, victimId, shot),
       directPaid: this.exactLedgerPaid('exactDirectPaidAt', shooterId, victimId, shot),
       topup: shot === undefined ? null : topupGateDetail.get(shot) ?? null,
+      liveCandAtFail: row?.liveCand ?? -1, corpseCandAtFail: row?.corpseCand ?? -1,
     });
     if (shot !== undefined) {topupGateDetail.delete(shot);}
   }
@@ -956,7 +957,23 @@ export class RoomProjectiles {
     //  per arrival inflated the counter 3-5x over the number of distinct
     //  painted hits it measures, which made quick census reads noise.
     if (!this.exactOutcomes.has(key)) {
-      this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict });
+      // Shell-side conviction key, captured at FIRST failure - the terminal
+      // forensic 4s later reads corpses/shells long gone. liveCand zero means
+      // authority's reconstruction never had the shell near the victim at
+      // evidence time (birth divergence / never spawned); nonzero means the
+      // shell WAS there and still refused - the gate chain is the suspect.
+      let liveCand = 0;
+      for (const proj of this.projs.values()) {
+        if (proj.ownerId !== shooterId && shooterId !== '') {continue;}
+        if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
+        if (!proj.stuck) {liveCand += 1;}
+      }
+      let corpseCand = 0;
+      for (const c of this.graveyard) {
+        if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
+        if (c.proj.ownerId === shooterId) {corpseCand += 1;}
+      }
+      this.exactOutcomes.set(key, { at: wallNow(), unresolved: true, verdict, liveCand, corpseCand });
       this.exactBump(namedShot, 'shot.exactUnresolved');
     }
   }
