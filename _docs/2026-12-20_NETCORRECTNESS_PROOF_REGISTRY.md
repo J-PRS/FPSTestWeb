@@ -58,3 +58,19 @@ the row gets a postmortem link instead of being quietly deleted.
   requirements, not implementation tolerance (wireBudget.test.ts is the
   template).
 - Observability endpoints that cannot serve real data must fail loudly.
+
+## 2026-12-20 afternoon - plant-graveyard conviction + death-fate forensics
+
+The painted-hit payment row gained its first full red-to-green conviction
+cycle: painted longbow hits went terminal because arrows plant in terrain
+and the planted record bypassed the validation graveyard, leaving zero
+adjudication lanes (live empty, graveyard empty, no splash). Fixed in
+`plant()` (ff5f0d36): the validation corpse is stored alongside the visual
+one. Post-deploy volume: 450 paint events, zero terminals, corpseDirectPay
+paying hits that were the terminal class.
+
+Terminal forensics now capture the shell death fate per pull (76468d8):
+which victim the shell direct-hit in server truth, or terrain/plant/fizzle.
+The remaining terminal class (shell-reconstruction divergence - shooter
+replica vs server truth parting mid-flight) now convicts into three
+fate buckets instead of one mystery.
