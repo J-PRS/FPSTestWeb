@@ -229,7 +229,7 @@ export class RoomFactory {
     const needsAttach = Boolean(spec?.terrain || spec?.heightScale || spec?.tileSize);
     if (epochHint !== undefined && epochHint > this.epochSeq) {this.epochSeq = epochHint;}
     const room = new Room(name, this.host.field(), mode, spec, { moveAuthority: CONFIG.moveAuthority,
-      seed: Math.trunc(Math.random() * 0x1_00_00_00_00), deferBots: needsAttach,
+      seed: Math.trunc(Math.random() * 0x1_00_00_00_00), deferBots: needsAttach, mapSrc: src,
       epoch: epochHint ?? (this.epochSeq += 1) });
     this.applyGates(room, spec, gates);
     room.sessions = this.host.sessions;

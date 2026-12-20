@@ -705,9 +705,9 @@
   "atmosphere": {
     "timeOfDay": 0.62,
     "sunAzimuth": 35,
-    "sunIntensity": 0.85,
+    "sunIntensity": 1.4,
     "rayleigh": 1.15,
-    "mie": 2.6,
+    "mie": 2.2,
     "turbidity": 1.35
   }
 }

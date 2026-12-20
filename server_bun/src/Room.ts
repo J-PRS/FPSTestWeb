@@ -650,8 +650,12 @@ export class Room {
   readonly createdAt = wallNow();
 
   constructor(name: string, field: Heightfield | null, mode = '', spec?: MapSpec,
-      opts: { moveAuthority?: boolean; seed?: number; deferBots?: boolean; epoch?: number } = {}) {
+      opts: { moveAuthority?: boolean; seed?: number; deferBots?: boolean; epoch?: number; mapSrc?: string } = {}) {
     const { moveAuthority = false, seed, deferBots = false, epoch = 0 } = opts;
+    // mapSrc must land before any eff() below - the ctor's structure
+    //  merge resolves interior hullboxes by it, and the factory used to
+    //  assign it only after construction, freezing hull-less echoes.
+    if (opts.mapSrc) {this.mapSrc = opts.mapSrc;}
     if (seed !== undefined) {
       // A minted seed drives this room's draws  -  the spawn layout the
       // ctor below scatters is then part of the replay record.
