@@ -44,6 +44,10 @@ const REPAIR_LINGER = 0.4; // weld bar outlives the beam by a beat - no flicker 
 export interface RepairTarget {
   pos: THREE.Vector3;
   dead: boolean;
+  /** Base assets only - a downed generator/sensor/turret already reads
+   *  via its darkened hull + smoke; an empty vitals bar on top is noise.
+   *  While downed the bar only survives an active weld's ~100ms refresh. */
+  downed?: boolean;
   v: { health: number; armor: number; maxHealth: number };
 }
 
@@ -241,6 +245,11 @@ export class HealthBarSystem {
     // visibly knits the bar shut (and the armor sliver grows past full).
     for (const [item, r] of this.repairBars) {
       if (item.dead) { this.removeRepair(item); continue; }
+      // Downed base asset: suppress the idle vitals bar - the wrecked
+      // hull + smoke already say "dead". Cap life at the weld linger so
+      // a stale damage bar fades fast, while an active repair beam (which
+      // re-arms REPAIR_LINGER every tick) keeps the bar on screen.
+      if (item.downed) { r.bar.life = Math.min(r.bar.life, REPAIR_LINGER); }
       // The mirror diffs the drop itself - no wire event needed. Rises
       // (welding) never write the ghost: the white cap in paintBar is
       // missing-health-derived, so healing already collapses the trail.
