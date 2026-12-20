@@ -47,7 +47,7 @@
     ]
   },
   "terrain": "t2/raindance_nef/terrain.bin",
-  "terrainTex": "t2/raindance_nef/albedo.webp",
+  "terrainTex": "t2/raindance_nef/albedo_lit.webp",
   "sky": "sky/epicbluesunset",
   "fog": {
     "color": [
@@ -700,7 +700,6 @@
     }
   ],
   "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 96m, sd 14.0m, sat 0%]",
-  "skin": "modern",
   "terrainPreset": 2,
   "atmosphere": {
     "timeOfDay": 0.62,
@@ -712,5 +711,61 @@
   },
   "weather": {
     "rain": 0.8
-  }
+  },
+  "deploys": [
+    {
+      "kind": "generator",
+      "pos": {
+        "x": -235.0,
+        "y": 23.22,
+        "z": 211.0
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -244.9,
+        "y": 45.22,
+        "z": 230.5
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "pos": {
+        "x": -249.9,
+        "y": 45.22,
+        "z": 235.5
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "pos": {
+        "x": 5.0,
+        "y": 15.42,
+        "z": -500.0
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": 6.9,
+        "y": 37.42,
+        "z": -519.4
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "pos": {
+        "x": 11.9,
+        "y": 37.42,
+        "z": -524.4
+      },
+      "team": "bravo"
+    }
+  ]
 }
