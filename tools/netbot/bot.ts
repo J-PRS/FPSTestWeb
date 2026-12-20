@@ -433,7 +433,7 @@ export class NetBot {
     // Claimless: one fire intent carries aim only - the server sims the
     // shell and declares every outcome. No spawn claim, no hit claim,
     // no settle bookkeeping; a real client predicts and stops there.
-    nc.send({
+    const claim = {
       type: 'shotFired', weaponType,
       dir: { x: dir.x / dl, y: dir.y / dl, z: dir.z / dl },
       pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
@@ -443,7 +443,15 @@ export class NetBot {
       shotId,
       fireAt: nc.serverNowMs(),
       shotSeq,
-    } as ClientMessage);
+    } as ClientMessage;
+    nc.send(claim);
+    // Browser-parity fire-claim retries: a datagram-dropped claim leaves the
+    // predicted shell unborn server-side (spawn:null painted-hit class) AND
+    // permanently skews the shared bloom sequence. The browser bounded-resends
+    // until the spawn echo acks; the harness just caps the count - server-side
+    // dedupe by shotId makes every copy free.
+    this.fireClaims.push({ msg: claim, at: Date.now(), resends: 0 });
+    if (this.fireClaims.length > 24) {this.fireClaims.shift();}
     nc.tel.shots++;
     // Browser-parity predicted shell: the harness does not render, but it
     // still needs an independent local collision truth before exact paint
@@ -482,6 +490,7 @@ export class NetBot {
   }
 
   private readonly shells: BotShell[] = [];
+  private readonly fireClaims: { msg: ClientMessage; at: number; resends: number }[] = [];
   private readonly paintClaims: BotPaintClaim[] = [];
   // Browser-parity bloom prediction: the server owns the cone but seeds it
   // deterministically per pull, so an honest witness must jitter its
@@ -672,6 +681,13 @@ export class NetBot {
       nc.sendBin(encodeInputMove(this.inSeq, move), true);
     }
     this.posSeq++;
+    for (let i = this.fireClaims.length - 1; i >= 0; i -= 1) {
+      const c = this.fireClaims[i]!;
+      if (Date.now() - c.at >= 2800) {this.fireClaims.splice(i, 1); continue;}
+      if (c.resends >= 6 || Date.now() - c.at < 200 * (c.resends + 1)) {continue;}
+      c.resends += 1;
+      nc.send(c.msg);
+    }
     // Movement stays ordered (steady) - jitter lives on the claim channel,
     // matching how the real client keeps movement seq-gated.
     // Real clients ride their ping in every position frame - omitting it
