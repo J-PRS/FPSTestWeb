@@ -142,7 +142,9 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
 - `shared/` - sims + protocol (deterministic). `server_bun/src/` - authority.
   `client/src/` - render, prediction, HUD. `maps/` - spec JSONs.
   `_tools/` - soaks + headless capture. `ROADMAP.md` is the living
-  manifesto (read first). `changelog.txt` prepend `YYYY-MM-DD - <summary>`.
+  manifesto (read first). `changelog.txt` append `YYYY-MM-DD - <summary>`
+  via `node _tools/logline.mjs changelog.txt "<entry>"` - oldest->newest,
+  append-only (never rewrite the file; same for `.agents/memory/*.md`).
   `_docs/INDEX.md` is the catalog of all 200+ docs - read it before
   hunting in `_docs/`. Full layer map: `ARCHITECTURE.md`.
 - Filename prefixes are the clusters (flat dirs by design):

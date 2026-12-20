@@ -102,7 +102,7 @@ node _tools/docnames.mjs --check || {
 # can only see foreign in-flight files and the warning misattributes them.
 if [ "$FASTEST" -eq 0 ] && ! git diff --name-only HEAD | grep -qx 'changelog.txt'; then
   if git diff --name-only HEAD -- 'shared/' 'server_bun/src/' 'client/src/' 'maps/' | grep -q .; then
-    echo "check: WARNING - code changed but changelog.txt not updated (prepend 'YYYY-MM-DD - <summary>')"
+    echo "check: WARNING - code changed but changelog.txt not updated (append 'YYYY-MM-DD - <summary>' via _tools/logline.mjs)"
   fi
 fi
 

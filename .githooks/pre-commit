@@ -82,6 +82,25 @@ if [ "$EXPECT_DELTA" -gt "$EXPECT_ADD" ]; then
   exit 1
 fi
 
+# Append-only ledgers: changelog.txt and .agents/memory/*.md are
+# prepend/append logs shared by every agent. A stale-buffer whole-file
+# write silently drops lines other agents added - the 03905e89 sweep
+# truncated 42 changelog entries + 25 decision lines this way. Legit
+# line edits stay balanced (1 del / 1 add); net shrink means a rewrite
+# ate history. Deliberate prunes bypass with --no-verify.
+for LEDGER in changelog.txt .agents/memory/decisions.md .agents/memory/corrections.md; do
+  if git diff --cached --name-only | grep -qx "$LEDGER"; then
+    LDEL=$(git diff --cached -U0 -- "$LEDGER" | grep -c '^-[^-]')
+    LADD=$(git diff --cached -U0 -- "$LEDGER" | grep -c '^+[^+]')
+    if [ "$LDEL" -gt "$LADD" ]; then
+      echo "pre-commit: $LEDGER loses $((LDEL - LADD)) net lines - append-only" >&2
+      echo "  ledgers must not shrink (stale-buffer rewrite?). Prepend/append" >&2
+      echo "  instead of rewriting; --no-verify if a deliberate prune." >&2
+      exit 1
+    fi
+  fi
+done
+
 # Secrets: added lines only, cheap patterns that never belong in git.
 if git diff --cached -U0 | grep '^+' | grep -qE 'AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key["'"'"' ]*[:=]'; then
   echo "pre-commit: staged diff looks like it contains a secret/key." >&2
