@@ -166,7 +166,9 @@ export class ProjCollide {
     const solids = h.solids();
     const dyn = h.dynSolids();
     if (solids.length === 0 && dyn.length === 0) {return false;}
-    const sh = solids.length > 0 ? segSolidHit(h.prevPos, h.pos, solids, h.solidIdx() ?? undefined, h.shooterTeam ?? undefined) : null;
+    // Gate on the index like the server does - box count is zero on
+    //  triangle-baked maps and must not skip the triangle sweep.
+    const sh = h.solidIdx() ? segSolidHit(h.prevPos, h.pos, solids, h.solidIdx() ?? undefined, h.shooterTeam ?? undefined) : null;
     const dh = dyn.length > 0 ? segSolidHit(h.prevPos, h.pos, dyn, undefined, h.shooterTeam ?? undefined) : null;
     const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
     if (!hit || hit.t > (h.tMax ?? 1)) {return false;}

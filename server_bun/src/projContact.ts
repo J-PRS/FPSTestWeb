@@ -92,7 +92,10 @@ function terrainScan(r: ContactHost, proj: LiveProj, from: Vec3): { hit: Vec3 | 
 
 function hardScan(r: ContactHost, proj: LiveProj, from: Vec3): SolidHit | null {
   const to = proj.p.pos;
-  const sh = r.solids.length > 0 ? segSolidHit(from, to, r.solids, r.solidIndex ?? undefined, proj.ownerTeam) : null;
+  // Gate on the index, not the box count: interior boxes retire when
+  //  the triangle bake exists, and an empty box array must not skip the
+  //  triangle sweep with them.
+  const sh = r.solidIndex ? segSolidHit(from, to, r.solids, r.solidIndex, proj.ownerTeam) : null;
   const dyn = r.room.deployables?.hullCols;
   const dh = dyn?.length ? segSolidHit(from, to, dyn, undefined, proj.ownerTeam) : null;
   return dh && (!sh || dh.t < sh.t) ? dh : sh;
@@ -1237,8 +1240,8 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       const th = segFieldHit(p.pos, end, r.field);
       if (th) {bestT = segPointT(p.pos, end, th);}
     }
-    if (r.solids.length > 0) {
-      const sh = segSolidHit(p.pos, end, r.solids, r.solidIndex ?? undefined, proj.ownerTeam);
+    if (r.solidIndex) {
+      const sh = segSolidHit(p.pos, end, r.solids, r.solidIndex, proj.ownerTeam);
       if (sh) {bestT = Math.min(bestT, segPointT(p.pos, end, sh));}
     }
     const dcols = r.room.deployables?.hullCols;

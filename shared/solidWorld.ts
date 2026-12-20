@@ -223,6 +223,12 @@ export class SolidWorld {
     return new SolidWorld(structureColliders(list), dyn);
   }
 
+  /** Swept segment vs everything this world knows - boxes AND the
+   *  triangle layer. The standalone segSolidHit only reaches triangles
+   *  when handed the index; this method can't be misused that way. */
+  segHit(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, passTeam?: string): { x: number; y: number; z: number; t: number } | null {
+    return segSolidHit(from, to, this.cols, this.index, passTeam);
+  }
   /** Highest structure top face under (x,z) within the footprint - 
    *  -Infinity when no piece covers that point. `maxTop` caps which
    *  tops count as floor: a body clamping ground can only claim faces

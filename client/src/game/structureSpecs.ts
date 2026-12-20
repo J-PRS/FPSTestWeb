@@ -79,7 +79,7 @@ const _segDn = new THREE.Vector3();
  *  glance off walls instead of phasing through. */
 export function structureSegHit(from: THREE.Vector3, to: THREE.Vector3, outPos: THREE.Vector3, outN: THREE.Vector3): boolean {
   if (!live) {return false;}
-  const hit = segSolidHit(from, to, live.cols);
+  const hit = live.segHit(from, to);
   if (!hit) {return false;}
   outPos.set(hit.x, hit.y, hit.z);
   for (const c of live.cols) {
