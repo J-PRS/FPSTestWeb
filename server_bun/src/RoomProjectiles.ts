@@ -660,6 +660,13 @@ export class RoomProjectiles {
     // until ttl, so the reclaimable body ended up under the map where
     // no owner could ever walk within reach of it.
     this.projs.delete(proj.id);
+    // The planted record is the VISUAL corpse; the validation corpse is
+    // separate. Longbow arrows plant on every terrain death, so without
+    // this the graveyard never holds them: a painted hit whose arrow
+    // embedded in the report's transit window had no adjudication lane
+    // left - live sweep empty, graveyard empty, no splash to upgrade
+    // (the exactUnresolvedTerminal class, prod forensics 2026-12-20).
+    if (proj.stats.fuseOnly !== true && proj.stats.stick !== true && proj.stats.directDamage > 0) {this.graveyardCorpse(proj);}
     this.edgeGone(proj, at, proj.p.age, false, true);
   }
 

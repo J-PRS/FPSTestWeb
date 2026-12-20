@@ -692,6 +692,7 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
     expect(room.health?.get('ghostTopUp') ?? 0).toBe(1);
   });
 
+
   it('a shot report upgrades only its own splash ledger entry', () => {
     const own = splashThenReport(true, 'shotA');
     expect(own.finalDmg).toBeGreaterThan(own.splashDmg + 20);
@@ -993,3 +994,42 @@ describe('scenario: graveyard corpse consumption', () => {
     expect(hp0 - hp(room, 'vic')).toBeCloseTo(14, 1);
   });
 });
+
+describe('scenario: longbow moving-victim exact evidence (prod terminal repro 2026-12-20)', () => {
+  // Prod forensic: painted longbow hits going terminal - the arrow plants
+  // on terrain death and the planted record was never a validation corpse,
+  // leaving zero adjudication lanes (no live shell, empty graveyard, no
+  // splash to upgrade). Pin the convicted shape: shell dead before the
+  // evidence lands, the corpse lane must still pay.
+  it('pays a painted hit whose arrow planted before the evidence arrived', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const victim = room.players.getPlayer('vic')!;
+    victim.velocity = { x: 0, y: 0, z: 16.5 };
+    const now = wallNow();
+    victim.history.length = 0;
+    for (let i = 40; i >= 0; i -= 1) {
+      const t = now - i * 50;
+      victim.history.push({ t: wallMs(t), x: vic.x, y: vic.y, z: vic.z - (now - t) / 1000 * 16.5, vx: 0, vy: 0, vz: 16.5 });
+    }
+    const contactZ = vic.z;
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.Longbow,
+      { x: vic.x - 50, y: vic.y + 1.2, z: contactZ }, { x: 1, y: -0.008, z: 0 }, { x: 0, y: 0, z: 0 },
+      { shotId: 'shotBow1', speedMult: 140 / 160 });
+    // Step past the arrow's whole flight: it plants in terrain and leaves
+    // the live sweep empty before the evidence lands.
+    step(room, Math.round((50 / 140) * 20) + 10);
+    expect([...(room.projectiles as unknown as { projs: Map<string, unknown> }).projs.values()].length).toBe(0);
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: vic.x - 50, y: vic.y, z: contactZ }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: contactZ, d: 1, pt: wallNow() - 60, viewLagMs: 50, shot: 'shotBow1' },
+    });
+    step(room, 4);
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+    expect(room.health.get('shot.corpseDirectPay') ?? 0).toBeGreaterThan(0);
+  });
+});
+
