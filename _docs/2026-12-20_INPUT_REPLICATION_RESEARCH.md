@@ -107,3 +107,17 @@ extrapolation) caps every downside the sources warn about while removing
 the ice-skate artifact that is the last visible non-LAN-feel behavior.
 Tribes itself is the existence proof that the design fits this movement
 model.
+
+## Landed 2026-12-20
+
+Implemented as option 1 (gap-only): full directional input replication
+in a new v4 MOVEKEYS mask group (one byte, emits only on input edges;
+PROTOCOL_VERSION 17). Server shadows forward/right/jump/sprint like
+ski/jet (moveClaims + botDrive); the remote dead-reckoner consumes all
+of it: ground traction converge, sprint motor, air control, auto-hop
+jumps. Interpolation unchanged on healthy links. Deployed server
+0.1.1231 / client 1797743311; wire presence proven in-fleet (mk counter,
+tens of thousands of decoded rows/hour, zero corrections). Tests:
+wire.test.ts round-trip/inheritance/corpse-zeroing; remoteInterpDrift
+traction/sprint/air-control/jump cases.
+
