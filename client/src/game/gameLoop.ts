@@ -1331,7 +1331,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
     // Aerial framing needs the deep frustum + thinned haze: the gameplay
     //  rig clips/fogs for first person, so probe shots lost the skybox
     //  and read as soup. Once per fog object (map load replaces it).
-    if (camera.far < 8000) { camera.far = 8000; camera.updateProjectionMatrix(); }
+    if (camera.far < 40000) { camera.far = 40000; camera.near = Math.min(camera.near, 0.05); camera.updateProjectionMatrix(); }
     const rnd = rendererSetup.renderer as { toneMappingExposure?: number };
     if ((rnd.toneMappingExposure ?? 1) < 1.5) { rnd.toneMappingExposure = 1.7; }
   }
