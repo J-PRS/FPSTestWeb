@@ -2829,5 +2829,91 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 72m, sd 8.5m, sat 1%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 72m, sd 8.5m, sat 1%]",
+  "deploys": [
+    {
+      "kind": "invstation",
+      "x": 83.77,
+      "y": 39.87,
+      "z": 192.52,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 95.96,
+      "y": 39.88,
+      "z": 193.25,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 83.74,
+      "y": 32.37,
+      "z": 192.59,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 95.27,
+      "y": 32.37,
+      "z": 192.59,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -651.45,
+      "y": 34.55,
+      "z": 455.37,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -662.85,
+      "y": 34.55,
+      "z": 455.33,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -651.45,
+      "y": 27.06,
+      "z": 455.45,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -662.89,
+      "y": 27.05,
+      "z": 455.36,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -192.6,
+      "y": 35.52,
+      "z": 774.01,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -203.95,
+      "y": 35.52,
+      "z": 773.99,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -192.58,
+      "y": 28.02,
+      "z": 774.03,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -204.06,
+      "y": 28.03,
+      "z": 774.05,
+      "team": "bravo"
+    }
+  ]
 }

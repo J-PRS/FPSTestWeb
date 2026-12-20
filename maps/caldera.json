@@ -1,114 +1,276 @@
 {
-  "name": "Caldera",
   "mode": "ctf",
+  "modes": [
+    "ctf"
+  ],
   "bots": 8,
-  "botFill": 12,
+  "botFill": 10,
   "bases": {
     "alpha": {
-      "x": -330,
+      "x": 141.1,
       "y": 0,
-      "z": 0
+      "z": -482.0
     },
     "bravo": {
-      "x": 330,
+      "x": 155.8,
       "y": 0,
-      "z": 0
+      "z": 15.7
     }
   },
+  "spawns": [
+    {
+      "x": 141.1,
+      "y": 0,
+      "z": -482.0,
+      "r": 36.6
+    },
+    {
+      "x": 155.8,
+      "y": 0,
+      "z": 15.7,
+      "r": 51.3
+    }
+  ],
   "teamSpawns": {
     "alpha": [
       {
-        "x": -330,
+        "x": 141.1,
         "y": 0,
-        "z": -30,
-        "r": 40
-      },
-      {
-        "x": -360,
-        "y": 0,
-        "z": 35,
-        "r": 40
+        "z": -482.0,
+        "r": 36.6
       }
     ],
     "bravo": [
       {
-        "x": 330,
+        "x": 155.8,
         "y": 0,
-        "z": -30,
-        "r": 40
-      },
-      {
-        "x": 360,
-        "y": 0,
-        "z": 35,
-        "r": 40
+        "z": 15.7,
+        "r": 51.3
       }
     ]
   },
-  "spawns": [
-    {
-      "x": -330,
-      "y": 0,
-      "z": 0,
-      "r": 38
-    },
-    {
-      "x": 330,
-      "y": 0,
-      "z": 0,
-      "r": 38
-    },
-    {
-      "x": -170,
-      "y": 0,
-      "z": -220,
-      "r": 36
-    },
-    {
-      "x": 170,
-      "y": 0,
-      "z": 220,
-      "r": 36
-    },
-    {
-      "x": 0,
-      "y": 0,
-      "z": 0
-    }
-  ],
-  "arena": {
-    "x": 0,
-    "z": 0,
-    "radius": 700
-  },
-  "structures": [],
-  "terrain": "caldera.bin",
-  "heightScale": 1.6,
-  "terrainPreset": 4,
+  "terrain": "t2/caldera/terrain.bin",
+  "terrainTex": "t2/caldera/albedo.webp",
+  "sky": "t2/caldera/sky",
   "fog": {
     "color": [
-      0.28,
-      0.19,
-      0.16
+      0.85,
+      0.38,
+      0.1
     ],
-    "distance": 100,
-    "visible": 680
+    "distance": 300.0,
+    "visible": 500.0
   },
-  "atmosphere": {
-    "timeOfDay": 0.7,
-    "sunAzimuth": 55,
-    "rayleigh": 1.4,
-    "mie": 5,
-    "turbidity": 1.4,
-    "mieDirectionalG": 0.5,
-    "rayleighDirectional": 0.4,
-    "sunIntensity": 0.85,
-    "starIntensity": 0
-  },
-  "weather": {
-    "embers": 1.6,
-    "ash": 1.3,
-    "dust": 0.3
-  },
-  "_notes": "volcanic caldera - big smooth bowl with a central vent pit (relief shows one dominant crater + deep center). preset 4 volcanic. No recorded recipe. [audit: rel 200m, sd 35.9m, sat 0%]"
+  "interiors": [
+    {
+      "file": "dtowr1.dif",
+      "pos": {
+        "x": 136.04,
+        "y": 93.8,
+        "z": -484.01
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        49.0922
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.957,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "dvpad1.dif",
+      "pos": {
+        "x": 78.49,
+        "y": 75.05,
+        "z": -574.23
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        63.0253
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.957,
+        "z": 0.712
+      }
+    },
+    {
+      "file": "dbase3.dif",
+      "pos": {
+        "x": 154.51,
+        "y": 162.18,
+        "z": -2.02
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.957,
+        "z": 0.732
+      }
+    }
+  ],
+  "_t2": "ported from Tribes 2 'Caldera' - relief 131m -> 125m",
+  "_interiors": [
+    {
+      "file": "dtowr1.dif",
+      "pos": [
+        185.736,
+        -660.835,
+        148.274
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        49.0922
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "dvpad1.dif",
+      "pos": [
+        107.165,
+        -784.013,
+        128.692
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        63.0253
+      ],
+      "scale": [
+        1.0,
+        0.972192,
+        1.0
+      ]
+    },
+    {
+      "file": "dbase3.dif",
+      "pos": [
+        210.961,
+        -2.7616,
+        219.719
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "deploys": [
+    {
+      "kind": "invstation",
+      "x": 127.72,
+      "y": 93.76,
+      "z": -485.04,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 133.96,
+      "y": 93.78,
+      "z": -492.06,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 142.07,
+      "y": 116.66,
+      "z": -479.18,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": 154.48,
+      "y": 235.02,
+      "z": 17.78,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 154.56,
+      "y": 181.31,
+      "z": 9.47,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 154.75,
+      "y": 199.47,
+      "z": 23.47,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 163.43,
+      "y": 156.38,
+      "z": -22.91,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": 154.51,
+      "y": 162.12,
+      "z": -28.73,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 190.68,
+      "y": 162.12,
+      "z": 14.1,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 128.04,
+      "y": 162.13,
+      "z": 14.26,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 157.67,
+      "y": 170.76,
+      "z": -5.6,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 151.34,
+      "y": 170.76,
+      "z": -5.7,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 145.68,
+      "y": 156.38,
+      "z": -22.91,
+      "team": "bravo"
+    }
+  ]
 }

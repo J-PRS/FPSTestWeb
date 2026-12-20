@@ -1,0 +1,510 @@
+{
+  "mode": "ctf",
+  "modes": [
+    "ctf"
+  ],
+  "bots": 8,
+  "botFill": 10,
+  "bases": {
+    "alpha": {
+      "x": -4.3,
+      "y": 0,
+      "z": 385.9
+    },
+    "bravo": {
+      "x": 26.5,
+      "y": 0,
+      "z": -390.4
+    }
+  },
+  "spawns": [
+    {
+      "x": -10.3,
+      "y": 0,
+      "z": 436.6,
+      "r": 43.9
+    },
+    {
+      "x": 24.9,
+      "y": 0,
+      "z": -441.5,
+      "r": 43.9
+    }
+  ],
+  "teamSpawns": {
+    "alpha": [
+      {
+        "x": -10.3,
+        "y": 0,
+        "z": 436.6,
+        "r": 43.9
+      }
+    ],
+    "bravo": [
+      {
+        "x": 24.9,
+        "y": 0,
+        "z": -441.5,
+        "r": 43.9
+      }
+    ]
+  },
+  "terrain": "t2/shockridge/terrain.bin",
+  "terrainTex": "t2/shockridge/albedo.webp",
+  "fog": {
+    "color": [
+      0.4,
+      0.59,
+      0.6
+    ],
+    "distance": 200.0,
+    "visible": 500.0
+  },
+  "interiors": [
+    {
+      "file": "rilke_domain2_mainbase.dif",
+      "pos": {
+        "x": -10.63,
+        "y": 80.99,
+        "z": 402.66
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        173.606
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain_turretbase1.dif",
+      "pos": {
+        "x": -148.62,
+        "y": 106.48,
+        "z": 314.88
+      },
+      "rot": [
+        0.0,
+        0.0,
+        -1.0,
+        92.8192
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_boundrymarker2.dif",
+      "pos": {
+        "x": 73.14,
+        "y": 112.09,
+        "z": 310.82
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        180.091
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_boundrymarker2.dif",
+      "pos": {
+        "x": -54.04,
+        "y": 112.15,
+        "z": -304.0
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain_turretbase1.dif",
+      "pos": {
+        "x": 104.75,
+        "y": 95.48,
+        "z": -247.0
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        80.2141
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_mainbase.dif",
+      "pos": {
+        "x": 30.92,
+        "y": 89.22,
+        "z": -407.73
+      },
+      "rot": [
+        -0.0,
+        0.0,
+        -1.0,
+        0.181308
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_boundrymarker.dif",
+      "pos": {
+        "x": 489.71,
+        "y": 119.89,
+        "z": -35.42
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_boundrymarker.dif",
+      "pos": {
+        "x": -465.41,
+        "y": 117.26,
+        "z": -45.39
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "rilke_domain2_bridge1.dif",
+      "pos": {
+        "x": -24.93,
+        "y": 61.53,
+        "z": 31.23
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.417,
+        "z": 0.732
+      }
+    }
+  ],
+  "_t2": "ported from Tribes 2 'ShockRidge' - relief 300m -> 125m",
+  "_interiors": [
+    {
+      "file": "rilke_domain2_mainbase.dif",
+      "pos": [
+        -14.5112,
+        549.768,
+        344.373
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        173.606
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain_turretbase1.dif",
+      "pos": [
+        -202.912,
+        429.915,
+        405.545
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        -1.0,
+        92.8192
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_boundrymarker2.dif",
+      "pos": [
+        99.8649,
+        424.374,
+        419.011
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        180.091
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_boundrymarker2.dif",
+      "pos": [
+        -73.7835,
+        -415.066,
+        419.167
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain_turretbase1.dif",
+      "pos": [
+        143.024,
+        -337.236,
+        379.153
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        80.2141
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_mainbase.dif",
+      "pos": [
+        42.2208,
+        -556.693,
+        364.121
+      ],
+      "rot": [
+        -0.0,
+        0.0,
+        -1.0,
+        0.181308
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_boundrymarker.dif",
+      "pos": [
+        668.613,
+        -48.3587,
+        437.728
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_boundrymarker.dif",
+      "pos": [
+        -635.442,
+        -61.9776,
+        431.428
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "rilke_domain2_bridge1.dif",
+      "pos": [
+        -34.0445,
+        42.6388,
+        297.66
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "deploys": [
+    {
+      "kind": "generator",
+      "x": -9.33,
+      "y": 85.98,
+      "z": 458.82,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -10.5,
+      "y": 90.98,
+      "z": 406.37,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": -147.85,
+      "y": 107.72,
+      "z": 314.57,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": 81.94,
+      "y": 125.82,
+      "z": 299.99,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 1.19,
+      "y": 90.14,
+      "z": 461.48,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -2.24,
+      "y": 85.98,
+      "z": 407.31,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -2.82,
+      "y": 90.98,
+      "z": 407.23,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": -62.86,
+      "y": 125.89,
+      "z": -293.01,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": 103.96,
+      "y": 96.72,
+      "z": -246.81,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 23.53,
+      "y": 94.21,
+      "z": -463.42,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 22.08,
+      "y": 94.21,
+      "z": -411.42,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 12.75,
+      "y": 98.37,
+      "z": -464.94,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 30.37,
+      "y": 99.21,
+      "z": -411.41,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 22.69,
+      "y": 99.21,
+      "z": -411.41,
+      "team": "bravo"
+    }
+  ]
+}

@@ -1199,5 +1199,203 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 225m, sd 47.4m, sat 0%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 225m, sd 47.4m, sat 0%]",
+  "deploys": [
+    {
+      "kind": "generator",
+      "x": 345.28,
+      "y": 21.03,
+      "z": -197.48,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": 351.86,
+      "y": 21.03,
+      "z": -197.49,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 348.08,
+      "y": 63.04,
+      "z": -178.76,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 179.55,
+      "y": 46.34,
+      "z": -101.5,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 287.98,
+      "y": 46.04,
+      "z": -168.95,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 336.29,
+      "y": 21.03,
+      "z": -225.8,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 343.38,
+      "y": 21.02,
+      "z": -225.67,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 293.33,
+      "y": 30.03,
+      "z": -181.49,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 353.69,
+      "y": 30.03,
+      "z": -165.47,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 357.55,
+      "y": 46.03,
+      "z": -164.52,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 156.81,
+      "y": 110.87,
+      "z": -269.57,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -265.06,
+      "y": 113.63,
+      "z": -53.5,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -249.9,
+      "y": 113.63,
+      "z": -52.9,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": -257.53,
+      "y": 142.61,
+      "z": -53.22,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -602.32,
+      "y": 14.56,
+      "z": 356.05,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": -602.28,
+      "y": 14.54,
+      "z": 362.52,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": -453.28,
+      "y": 47.46,
+      "z": 355.91,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": -583.2,
+      "y": 56.54,
+      "z": 359.37,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -569.34,
+      "y": 39.54,
+      "z": 350.35,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -570.29,
+      "y": 23.53,
+      "z": 354.21,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -586.36,
+      "y": 23.54,
+      "z": 414.55,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -630.5,
+      "y": 14.53,
+      "z": 364.47,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -630.63,
+      "y": 14.54,
+      "z": 371.56,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -573.83,
+      "y": 39.56,
+      "z": 420.03,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -491.5,
+      "y": 119.46,
+      "z": 583.08,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": 62.79,
+      "y": 153.62,
+      "z": 287.0,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 55.15,
+      "y": 124.67,
+      "z": 287.05,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 70.32,
+      "y": 124.67,
+      "z": 286.91,
+      "team": "bravo"
+    }
+  ]
 }

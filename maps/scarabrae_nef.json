@@ -1,0 +1,338 @@
+{
+  "mode": "ctf",
+  "modes": [
+    "ctf"
+  ],
+  "bots": 8,
+  "botFill": 10,
+  "bases": {
+    "alpha": {
+      "x": -645.4,
+      "y": 0,
+      "z": 258.5
+    },
+    "bravo": {
+      "x": 368.4,
+      "y": 0,
+      "z": -124.2
+    }
+  },
+  "spawns": [
+    {
+      "x": -653.2,
+      "y": 0,
+      "z": 284.2,
+      "r": 87.9
+    },
+    {
+      "x": 381.7,
+      "y": 0,
+      "z": -155.0,
+      "r": 87.9
+    }
+  ],
+  "teamSpawns": {
+    "alpha": [
+      {
+        "x": -653.2,
+        "y": 0,
+        "z": 284.2,
+        "r": 87.9
+      }
+    ],
+    "bravo": [
+      {
+        "x": 381.7,
+        "y": 0,
+        "z": -155.0,
+        "r": 87.9
+      }
+    ]
+  },
+  "terrain": "t2/scarabrae_nef/terrain.bin",
+  "terrainTex": "t2/scarabrae_nef/albedo.webp",
+  "fog": {
+    "color": [
+      0.7,
+      0.75,
+      0.85
+    ],
+    "distance": 250.0,
+    "visible": 500.0
+  },
+  "interiors": [
+    {
+      "file": "dbase_tokrz_scarabrae.dif",
+      "pos": {
+        "x": -647.79,
+        "y": 90.44,
+        "z": 283.88
+      },
+      "rot": [
+        0.0,
+        0.0,
+        -1.0,
+        90.1369
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.438,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "dbase_tokrz_scarabrae.dif",
+      "pos": {
+        "x": 370.74,
+        "y": 86.46,
+        "z": -149.65
+      },
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        89.9544
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.438,
+        "z": 0.732
+      }
+    },
+    {
+      "file": "dbunk_nefdcbunk.dif",
+      "pos": {
+        "x": -116.94,
+        "y": 57.74,
+        "z": 67.01
+      },
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": {
+        "x": 0.732,
+        "y": 0.438,
+        "z": 0.732
+      }
+    }
+  ],
+  "_t2": "ported from Tribes 2 'Scarabrae_nef' - relief 285m -> 125m",
+  "_interiors": [
+    {
+      "file": "dbase_tokrz_scarabrae.dif",
+      "pos": [
+        -884.451,
+        387.593,
+        206.46
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        -1.0,
+        90.1369
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "dbase_tokrz_scarabrae.dif",
+      "pos": [
+        506.183,
+        -204.32,
+        197.372
+      ],
+      "rot": [
+        0.0,
+        0.0,
+        1.0,
+        89.9544
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "file": "dbunk_nefdcbunk.dif",
+      "pos": [
+        -159.664,
+        91.4854,
+        131.805
+      ],
+      "rot": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ],
+  "deploys": [
+    {
+      "kind": "baseturret",
+      "x": -622.35,
+      "y": 114.96,
+      "z": 319.57,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -678.19,
+      "y": 97.45,
+      "z": 238.05,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -667.95,
+      "y": 106.15,
+      "z": 262.05,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -661.14,
+      "y": 106.14,
+      "z": 262.13,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": -614.38,
+      "y": 103.84,
+      "z": 283.87,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -647.9,
+      "y": 80.37,
+      "z": 314.81,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -650.88,
+      "y": 80.36,
+      "z": 287.92,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -663.96,
+      "y": 90.44,
+      "z": 282.93,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": -620.17,
+      "y": 114.97,
+      "z": 250.98,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 345.24,
+      "y": 110.99,
+      "z": -185.29,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 401.21,
+      "y": 93.45,
+      "z": -103.87,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 390.93,
+      "y": 102.17,
+      "z": -127.85,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 384.12,
+      "y": 102.16,
+      "z": -127.92,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": 337.33,
+      "y": 99.85,
+      "z": -149.59,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 370.8,
+      "y": 76.39,
+      "z": -180.58,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 373.82,
+      "y": 76.38,
+      "z": -153.7,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 386.91,
+      "y": 86.46,
+      "z": -148.72,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": 343.17,
+      "y": 110.99,
+      "z": -116.7,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": -116.76,
+      "y": 71.31,
+      "z": 65.47,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": -116.93,
+      "y": 65.61,
+      "z": 57.15,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": -116.91,
+      "y": 65.62,
+      "z": 73.91,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -122.56,
+      "y": 57.73,
+      "z": 65.57,
+      "team": "bravo"
+    }
+  ]
+}

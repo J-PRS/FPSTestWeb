@@ -737,5 +737,119 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 424m, sd 69.9m, sat 0%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 424m, sd 69.9m, sat 0%]",
+  "deploys": [
+    {
+      "kind": "invstation",
+      "x": -350.23,
+      "y": 257.44,
+      "z": -642.75,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -365.27,
+      "y": 257.45,
+      "z": -637.21,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": -104.53,
+      "y": 186.38,
+      "z": -238.46,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": -399.24,
+      "y": 355.81,
+      "z": -454.77,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -510.55,
+      "y": 312.59,
+      "z": -361.75,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -510.99,
+      "y": 312.61,
+      "z": -345.73,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": -251.31,
+      "y": 246.45,
+      "z": -161.83,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 24.44,
+      "y": 184.38,
+      "z": -361.6,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 232.34,
+      "y": 186.45,
+      "z": 98.41,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 611.69,
+      "y": 265.44,
+      "z": 343.16,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 374.53,
+      "y": 313.06,
+      "z": 491.59,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 358.7,
+      "y": 313.04,
+      "z": 494.05,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": 444.16,
+      "y": 357.8,
+      "z": 394.12,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 605.21,
+      "y": 265.42,
+      "z": 357.82,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": 365.29,
+      "y": 184.51,
+      "z": -14.32,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": 151.29,
+      "y": 244.37,
+      "z": 240.59,
+      "team": "bravo"
+    }
+  ]
 }

@@ -165,5 +165,70 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 150m, sd 27.6m, sat 1%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 150m, sd 27.6m, sat 1%]",
+  "deploys": [
+    {
+      "kind": "invstation",
+      "x": -202.86,
+      "y": 72.08,
+      "z": -44.7,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -207.1,
+      "y": 47.59,
+      "z": -40.06,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -208.75,
+      "y": 47.59,
+      "z": -50.58,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -70.65,
+      "y": 76.66,
+      "z": -106.67,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": -101.04,
+      "y": 92.92,
+      "z": 26.3,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -115.12,
+      "y": 82.54,
+      "z": 27.46,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -90.41,
+      "y": 82.54,
+      "z": 27.44,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -60.2,
+      "y": 76.66,
+      "z": -115.78,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": -64.04,
+      "y": 85.48,
+      "z": -106.33,
+      "team": "bravo"
+    }
+  ]
 }

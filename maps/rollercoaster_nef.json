@@ -544,5 +544,77 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 125m, sd 23.8m, sat 0%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 125m, sd 23.8m, sat 0%]",
+  "deploys": [
+    {
+      "kind": "baseturret",
+      "x": 325.08,
+      "y": 96.11,
+      "z": 2.97,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 356.38,
+      "y": 89.7,
+      "z": 57.19,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 391.96,
+      "y": 89.7,
+      "z": 57.65,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": 350.64,
+      "y": 106.68,
+      "z": 47.48,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": 423.06,
+      "y": 89.07,
+      "z": 2.71,
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "x": -370.71,
+      "y": 93.61,
+      "z": -47.37,
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "x": -461.02,
+      "y": 87.67,
+      "z": -45.92,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -435.84,
+      "y": 88.93,
+      "z": 7.58,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": -400.26,
+      "y": 88.93,
+      "z": 8.02,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": -394.59,
+      "y": 105.91,
+      "z": -2.15,
+      "team": "bravo"
+    }
+  ]
 }

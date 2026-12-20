@@ -957,5 +957,105 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 125m, sd 32.4m, sat 3%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 125m, sd 32.4m, sat 3%]",
+  "deploys": [
+    {
+      "kind": "invstation",
+      "x": -271.46,
+      "y": 93.7,
+      "z": -20.97,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -349.61,
+      "y": 150.67,
+      "z": -129.6,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -353.85,
+      "y": 150.87,
+      "z": -121.09,
+      "team": "alpha"
+    },
+    {
+      "kind": "sensor",
+      "x": -331.22,
+      "y": 150.31,
+      "z": -140.38,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": -348.45,
+      "y": 150.71,
+      "z": -117.5,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -231.91,
+      "y": 70.45,
+      "z": 368.71,
+      "team": "alpha"
+    },
+    {
+      "kind": "generator",
+      "x": -231.59,
+      "y": 70.45,
+      "z": 357.34,
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "x": 690.54,
+      "y": 93.29,
+      "z": 79.39,
+      "team": "bravo"
+    },
+    {
+      "kind": "sensor",
+      "x": 630.92,
+      "y": 147.45,
+      "z": 184.65,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 622.25,
+      "y": 147.72,
+      "z": 201.9,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 625.44,
+      "y": 147.67,
+      "z": 213.39,
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "x": 619.61,
+      "y": 147.67,
+      "z": 210.76,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 629.77,
+      "y": 110.12,
+      "z": -231.54,
+      "team": "bravo"
+    },
+    {
+      "kind": "generator",
+      "x": 629.73,
+      "y": 110.12,
+      "z": -242.92,
+      "team": "bravo"
+    }
+  ]
 }

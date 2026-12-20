@@ -317,5 +317,14 @@
       ]
     }
   ],
-  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 225m, sd 30.2m, sat 13%]"
+  "_notes": "T2 port - ported terrain (retail game heightmap) - no gen recipe, the bin IS the source of truth [audit: rel 225m, sd 30.2m, sat 13%]",
+  "deploys": [
+    {
+      "kind": "generator",
+      "x": -484.42,
+      "y": -1263.13,
+      "z": 83.18,
+      "team": "alpha"
+    }
+  ]
 }
