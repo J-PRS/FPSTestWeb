@@ -206,7 +206,8 @@ export type ClientMessage =
   // packet's transit from the EMA: jitter then cancels out of edge
   // placement entirely (the harsh-tier correction driver, 2026-12-18).
   | { type: 'inputMove'; seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation;
-      prev?: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation } }
+      prev?: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation };
+      prev2?: { seq?: number; ageMs?: number; fireAt?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation } }
   | { type: 'projectileDestroy'; projectileId: string; shotId?: string; claimSeq?: number }
   // claimSeq stamps the claim kinds the client wants a verdict for -
   // every claim carrying one gets a claimAck back (applied vs rejected+

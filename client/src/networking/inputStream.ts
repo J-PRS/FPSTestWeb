@@ -19,6 +19,7 @@ export class InputStream {
   private lastInputState: MoveInput | null = null;
   private lastInputRotation: MoveRotation = { yaw: 0, pitch: 0 };
   private lastSentEdge: { seq: number; t: number; input: MoveInput; rotation: MoveRotation; fireAt?: number } | null = null;
+  private prevSentEdge: { seq: number; t: number; input: MoveInput; rotation: MoveRotation; fireAt?: number } | null = null;
   private inputJournal: { seq: number; t: number; input: MoveInput }[] = [];
   private static readonly INPUT_JOURNAL_MAX = 128;
 
@@ -58,12 +59,19 @@ export class InputStream {
     // for the fallback path.
     const tNow = performance.now();
     const fireAt = serverNow !== undefined && Number.isFinite(serverNow) ? serverNow : undefined;
-    const prev = this.lastSentEdge ? { seq: this.lastSentEdge.seq, ageMs: tNow - this.lastSentEdge.t, fireAt: this.lastSentEdge.fireAt, input: Object.assign({}, this.lastSentEdge.input), rotation: Object.assign({}, this.lastSentEdge.rotation) } : undefined;
+    const copy = (e: NonNullable<typeof InputStream.prototype.lastSentEdge>): { seq: number; ageMs: number; fireAt?: number; input: MoveInput; rotation: MoveRotation } => ({ seq: e.seq, ageMs: tNow - e.t, fireAt: e.fireAt, input: Object.assign({}, e.input), rotation: Object.assign({}, e.rotation) });
+    const prev = this.lastSentEdge ? copy(this.lastSentEdge) : undefined;
+    // Depth-2 redundancy: single-loss heals off prev, but the prod census
+    // (2026-12-20: thousands of edge gaps/hour) showed multi-loss bursts
+    // leaking straight through - the second copy covers the two-in-a-row
+    // class at a few bytes on a change-only stream.
+    const prev2 = this.prevSentEdge ? copy(this.prevSentEdge) : undefined;
     this.journal(seq, input);
     this.lastInputState = Object.assign({}, input);
     this.lastInputRotation = Object.assign({}, rotation);
+    this.prevSentEdge = this.lastSentEdge;
     this.lastSentEdge = { seq, t: tNow, input: Object.assign({}, input), rotation: Object.assign({}, rotation), fireAt };
-    send(Object.assign({}, {seq, ageMs: 0, fireAt, input, rotation}, (prev ? { prev } : {}), {type: 'inputMove' as const}));
+    send(Object.assign({}, {seq, ageMs: 0, fireAt, input, rotation}, (prev ? { prev } : {}), (prev2 ? { prev2 } : {}), {type: 'inputMove' as const}));
   }
 
   /** Hard-tolerance answer: the server's consumed input watermark fell
@@ -117,6 +125,7 @@ export class InputStream {
     this.lastSentInput = '';
     this.lastInputState = null;
     this.lastSentEdge = null;
+    this.prevSentEdge = null;
     this.lastInputRotation = { yaw: 0, pitch: 0 };
     this.inputJournal.length = 0;
   }

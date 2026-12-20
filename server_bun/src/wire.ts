@@ -341,7 +341,12 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
         const pe = parseEdge(obj.prev);
         if (typeof pe !== 'string') {prev = pe;}
       }
-      return { success: true, data: Object.assign({}, edge, {prev,type: 'inputMove' as const}) };
+      let prev2: typeof edge | undefined = undefined;
+      if (obj.prev2 != null) {
+        const pe2 = parseEdge(obj.prev2);
+        if (typeof pe2 !== 'string') {prev2 = pe2;}
+      }
+      return { success: true, data: Object.assign({}, edge, {prev, prev2, type: 'inputMove' as const}) };
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
@@ -350,6 +355,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
         // Corpse input must not move or toggle anything, but the edge
         // still exists in causal order. Consume its sequence alone so a
         // respawn does not look like permanent packet loss.
+        if (m.prev2) {h.roomInfo.noteInputSeq?.(id, m.prev2.seq);}
         if (m.prev) {h.roomInfo.noteInputSeq?.(id, m.prev.seq);}
         h.roomInfo.noteInputSeq?.(id, m.seq);
         return;
@@ -374,6 +380,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       // Redundant copy first: a lost packet's edge lands here instantly
       // instead of waiting the watchdog round-trip. seq gates inside
       // moveInput keep the double-apply a no-op on the happy path.
+      if (m.prev2) {apply(m.prev2);}
       if (m.prev) {apply(m.prev);}
       apply(m);
     },

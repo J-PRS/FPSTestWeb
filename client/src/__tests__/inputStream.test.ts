@@ -43,6 +43,32 @@ describe('InputStream.reset (reconnect epoch)', () => {
   });
 });
 
+describe('InputStream depth-2 redundancy', () => {
+  it('carries the two previous edges so two-in-a-row loss heals without a watchdog round-trip', () => {
+    const s = new InputStream();
+    const sent: { seq: number; prev?: { seq: number }; prev2?: { seq: number } }[] = [];
+    const collect = (m: unknown): void => { sent.push(m as never); };
+    s.sendMove(MOVE, ROT, collect);
+    s.sendMove({ ...MOVE, jump: 1 }, ROT, collect);
+    s.sendMove({ ...MOVE, jump: 0, ski: 1 }, ROT, collect);
+    expect(sent).toHaveLength(3);
+    expect(sent[2]!.prev?.seq).toBe(2);
+    expect(sent[2]!.prev2?.seq).toBe(1);
+  });
+
+  it('reset clears the redundancy memory - a new room never sees dead-epoch edges', () => {
+    const s = new InputStream();
+    const sent: { prev2?: unknown }[] = [];
+    const collect = (m: unknown): void => { sent.push(m as never); };
+    s.sendMove(MOVE, ROT, collect);
+    s.sendMove({ ...MOVE, jump: 1 }, ROT, collect);
+    s.reset();
+    s.sendMove({ ...MOVE, ski: 1 }, ROT, collect);
+    s.sendMove({ ...MOVE, jet: 1 }, ROT, collect);
+    expect(sent[sent.length - 1]!.prev2).toBeUndefined();
+  });
+});
+
 describe('InputStream.resend watermark adoption', () => {
   it('adopts a server watermark ahead of the local seq so reclaimed-seat edges are not stale-dropped', () => {
     const s = new InputStream();
