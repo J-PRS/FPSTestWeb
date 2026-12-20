@@ -496,8 +496,13 @@ def main():
             _NAMELIST[n.lower()] = (k, n)
 
     for mapname in args.maps:
-        hm, matmap, names, used, alpha = parse_ter(mapname)
         mis_text, flags, spawns, interiors = parse_mis(mapname)
+        # terrainFile override: twin missions share one terrain (Blastside
+        #  flies over Broadside's ground) - honor it or the named lookup
+        #  misses a .ter that was never shipped under the mission's name.
+        tf = re.search(r'terrainFile\s*=\s*"([^"]+)"', mis_text)
+        tername = tf.group(1)[:-4] if tf and tf.group(1).lower().endswith('.ter') else (tf.group(1) if tf else mapname)
+        hm, matmap, names, used, alpha = parse_ter(tername)
         key = mapname.lower()
         dest = OUT / key
         dest.mkdir(parents=True, exist_ok=True)
