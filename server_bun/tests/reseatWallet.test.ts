@@ -23,9 +23,11 @@ describe('reseatWallet', () => {
   beforeEach(() => { gs = new GameServer(); });
   afterEach(() => { gs.stop(); });
 
-  it('carries heldTokens/beltCharges/kills across a same-room re-seat', () => {
-    const join = (): string => JSON.stringify({ type: 'join', playerId: 'p1', room: 'wallet-room', bots: 0 });
+  it('carries heldTokens/beltCharges/kills across a same-room re-seat', async () => {
+    const join = (): string => JSON.stringify({ type: 'join', playerId: 'p1', room: 'wallet-room', mode: 'dm', bots: 0 });
     gs.onMessage(fakeWs(), join());
+    // Seating is async (terrain/spawn pipeline) - the row lands a tick later.
+    await new Promise((r) => setTimeout(r, 300));
     const {rooms} = (gs as unknown as { rooms: Map<string, { players: { getPlayer(id: string): { heldTokens: number; beltCharges: number; kills: number; deaths: number; streak: number; health: number; armor: number; charge: number } | undefined } }> });
     const room = rooms.get('wallet-room');
     expect(room).toBeTruthy();
@@ -45,6 +47,7 @@ describe('reseatWallet', () => {
     // F5: a fresh socket, same playerId, no token - the seat path, not
     // reclaim, so addPlayer runs over the live row.
     gs.onMessage(fakeWs(), join());
+    await new Promise((r) => setTimeout(r, 300));
 
     const after = room!.players.getPlayer('p1')!;
     expect(after.heldTokens).toBe(7);

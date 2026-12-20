@@ -453,6 +453,15 @@ export class SessionManager {
       try { oldSock.close(1000, 'replaced by reconnect'); } catch { /* gone */ }
     }
     room.markIntro(playerId); // reclaimer's decode baseline reset  -  fulls go to them only
+    // Position-seq rebase: a fresh-page rejoin also restarts the position
+    //  frame counter at 1 while the surviving seat's lastSeq sits at
+    //  thousands - without the reset every frame stale-drops and the
+    //  rejoined player is frozen server-side for minutes. Reclaim restores
+    //  the body IN PLACE, so the race this opens (old-lane straggler frames
+    //  passing the gate for a few hundred ms) applies positions that are
+    //  already near the seat - unlike the respawn case, where lastSeq must
+    //  survive because corpse-frame vs spawn-anchor diffs are catastrophic.
+    existingPlayer.lastSeq = 0;
     // Input-seq rebase: a fresh-page rejoin restarts the client's inputSeq
     // at 0 while the surviving shadow consumed hundreds - every edge would
     // stale-drop until the counter climbed back. The client adopts the
