@@ -453,15 +453,21 @@ export class NetBot {
       // Same cone the server draws: seeded by player id ^ pull counter,
       // radius from the lazy-decay/grow recurrence both sides mirror.
       const fireS = (nc.serverNowMs() ?? Date.now()) / 1000;
-      const bs = bloomRadius(this.bloom, this.bloomAt, weaponType, fireS);
       let jd = { x: dir.x / dl, y: dir.y / dl, z: dir.z / dl };
-      if (bs.radius > 0) {
-        const [u1, u2] = jitter01(idSeed(nc.id) ^ this.bloomSeq);
-        jd = coneDir(jd, u1 * Math.PI * 2, Math.sqrt(u2) * bs.radius);
+      // Mirror the server's bloomTick exactly: the recurrence and the pull
+      // counter advance ONLY for bloom-row weapons - a bolt fired between
+      // chaingun bursts must not move the chaingun's jitter sequence.
+      const st = WEAPONS[weaponType];
+      if (st?.bloomMax || st?.spreadBase) {
+        const bs = bloomRadius(this.bloom, this.bloomAt, weaponType, fireS);
+        if (bs.radius > 0) {
+          const [u1, u2] = jitter01(idSeed(nc.id) ^ this.bloomSeq);
+          jd = coneDir(jd, u1 * Math.PI * 2, Math.sqrt(u2) * bs.radius);
+        }
+        this.bloomSeq += 1;
+        this.bloom = bloomGrow(bs.bloom, weaponType);
+        this.bloomAt = Math.max(this.bloomAt, fireS);
       }
-      this.bloomSeq += 1;
-      this.bloom = bloomGrow(bs.bloom, weaponType);
-      this.bloomAt = Math.max(this.bloomAt, fireS);
       this.shells.push({
         pos: { x: nc.self.pos.x, y: nc.self.pos.y, z: nc.self.pos.z },
         vel: {
