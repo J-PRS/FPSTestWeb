@@ -86,6 +86,12 @@ export interface NetTelemetry {
   smoothLatSum: number;
   smoothLatMax: number;
   smoothOver10: number;
+  smoothBotN?: number;
+  smoothBotLat?: number;
+  smoothBotMax?: number;
+  smoothHumN?: number;
+  smoothHumLat?: number;
+  smoothHumMax?: number;
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -643,6 +649,18 @@ export class NetClient {
         const stepLen = Math.hypot(stepX, stepY, stepZ) || 1;
         const along = Math.abs((dx * stepX + dy * stepY + dz * stepZ) / stepLen);
         const lateral = Math.sqrt(Math.max(0, err * err - along * along));
+        // Split by mover class: server-native BOT-* rows are server truth
+        // (no uplink/no shadow in the path) - their floor exonerates or
+        // convicts the network by contrast. Humans+netbots ride reports.
+        if (playerId.startsWith('BOT-')) {
+          this.tel.smoothBotN = (this.tel.smoothBotN ?? 0) + 1;
+          this.tel.smoothBotLat = (this.tel.smoothBotLat ?? 0) + lateral;
+          if (lateral > (this.tel.smoothBotMax ?? 0)) {this.tel.smoothBotMax = lateral;}
+        } else {
+          this.tel.smoothHumN = (this.tel.smoothHumN ?? 0) + 1;
+          this.tel.smoothHumLat = (this.tel.smoothHumLat ?? 0) + lateral;
+          if (lateral > (this.tel.smoothHumMax ?? 0)) {this.tel.smoothHumMax = lateral;}
+        }
         this.tel.smoothN += 1;
         this.tel.smoothLatSum += lateral;
         if (lateral > (this.tel.smoothLatMax ?? 0)) {this.tel.smoothLatMax = lateral;}

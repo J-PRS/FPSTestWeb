@@ -39,17 +39,15 @@ gaps.
 
 | Mechanism | Failure counter | Status |
 |---|---|---|
-| statehash mismatch recovery | `mm`/`transient`/`req` rows client-side | covered client-side; server does not count how often full-state requests arrive - minor gap |
+| statehash mismatch recovery | `mm`/`transient`/`req` rows client-side, `resync` counter server-side | covered both ends (verified 2026-12-20 afternoon: wire.ts resync handle bumps health) |
 | tick delta vs forceFull cadence | client `tg` tick-gap histogram | covered client-side only |
 
 ## Remaining gaps (priority order)
 
-1. **Server-side full-state-request volume** - a rising req rate is an early
-   desync signal and currently only the client sees it.
-2. **Shot ledger recovery events server-side** - how often a shot arrives via
+1. **Shot ledger recovery events server-side** - how often a shot arrives via
    resend rather than first try; would have made the pre-fix order-timeout
    class visible without a client dump.
-3. **`phantom` splash artifact** - plasma splash hits count as phantom
+2. **`phantom` splash artifact** - plasma splash hits count as phantom
    (damage never painted) though splash never intersects the victim by
    design. Suspected measurement artifact, not anti-WYSIWYG harm - the
    classifier should exclude aoe-only damage or count it separately.
