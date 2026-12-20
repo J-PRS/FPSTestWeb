@@ -1332,6 +1332,8 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
     //  rig clips/fogs for first person, so probe shots lost the skybox
     //  and read as soup. Once per fog object (map load replaces it).
     if (camera.far < 8000) { camera.far = 8000; camera.updateProjectionMatrix(); }
+    const rnd = rendererSetup.renderer as { toneMappingExposure?: number };
+    if ((rnd.toneMappingExposure ?? 1) < 1.5) { rnd.toneMappingExposure = 1.7; }
     const fog = deps.sceneSetup.scene.fog as { near: number; far: number; __pcScaled?: boolean } | null;
     if (fog && !fog.__pcScaled) { fog.near *= 5; fog.far *= 5; fog.__pcScaled = true; }
   }
