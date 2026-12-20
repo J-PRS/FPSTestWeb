@@ -261,7 +261,12 @@ still *decides* rather than predicts.
   reclaim convicted in-place by code; input-seq rebase hole found
   (client seq restarts at 1, server watermark survives, no rebase in
   either direction); production netbot fleet now drops sockets every
-  5min/bot for continuous reclaim evidence. Prior ranking note:
+  5min/bot for continuous reclaim evidence. R0 CLOSED same night:
+  input-seq rebase (ee0e36fa) + position-seq rebase (de86ea77) shipped,
+  harness simulates fresh-page rejoins (drop-churn resets both seq
+  spaces), zero corrections/rejects across continuous 2min reclaim
+  cycles. Server-side continuity proven; what remains is the client
+  rebuild path below - that is R1. Prior ranking note:
   (wt flap at t=322s). First cover-slice landed same day (a8090362:
   mid-game session veil + fast first retry) - that is the bandage this
   candidate retires, not the cure.
