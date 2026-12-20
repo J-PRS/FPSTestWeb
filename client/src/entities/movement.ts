@@ -106,6 +106,12 @@ export class MovementController {
   /** Watersphere pocket the body wades in - mirrors the server's
    *  per-tick setWaterDome so prediction bleeds the same sea drag. */
   setWaterDome(dome?: { x: number; y: number; z: number; r: number }): void { this.sim.waterDome = dome; }
+  /** Swinging chain rope - set/cleared off the wire 'chain' edge; the
+   *  sim runs the same taut-only spring the server shadow does. */
+  setRope(rope?: { x: number; y: number; z: number; len: number }): void { this.sim.rope = rope; }
+  /** The rope the sim currently holds, if any - the rope visual + the
+   *  release-edge watcher read it. */
+  get rope(): { x: number; y: number; z: number; len: number } | undefined { return this.sim.rope; }
   /** Other players' capsules for contact resolve - the frame fills this
    *  from the remote roster (server shadows resolve the same bodies). */
   get bodies(): BodyCapsule[] { return this.sim.bodies; }

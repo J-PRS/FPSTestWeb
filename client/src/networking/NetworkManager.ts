@@ -211,6 +211,9 @@ export class NetworkManager {
   /** Server measured a hard landing on a shadow - remote slam dressing
    *  (thud + dust); the owner already predicted theirs locally. */
   public onLanded: ((playerId: string, pos: { x: number; y: number; z: number }, impact: number) => void) | null = null;
+  /** Swinging chain edge: anchor set = rope attached (cosmetic), null =
+   *  released. The movement constraint itself rides the shadows. */
+  public onChain: ((playerId: string, anchor: { x: number; y: number; z: number } | null, len?: number) => void) | null = null;
   /** Server's vitals table for a deployable - repair heals echo back
    *  through this; armor is the repair-tool overheal pool. */
   public onDeployHp: ((id: number, hp: number, armor: number, src?: string) => void) | null = null;

@@ -9,7 +9,7 @@ import {
   GRENADE_CONFIG, BELT_DISC_CONFIG, BELT_DISC_PUSH_CONFIG, BELT_STICKY_CONFIG,
   CLUSTER_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, REMOTE_RAILGUN_CONFIG,
   ARMORNADE_CONFIG, PROXY_CONFIG, SATCHEL_CONFIG, HEALNADE_CONFIG,
-  CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG, SMOKE_CONFIG,
+  CONC_CONFIG, HOOK_CONFIG, CHAIN_CONFIG, EMP_CONFIG, STONE_CONFIG, SMOKE_CONFIG,
 } from '../../projectiles/index.js';
 import { weaponDef, type WeaponDef } from '../../weapons.js';
 import { MELEE_REVEAL_S, SHOOT_REVEAL_S } from '../../../../shared/status.js';
@@ -348,10 +348,29 @@ const BELT_THROWS: Record<BeltItem, ProjectileConfig> = {
   satchel: SATCHEL_CONFIG,
   heal: HEALNADE_CONFIG,
   hook: HOOK_CONFIG,
+  chain: CHAIN_CONFIG,
   emp: EMP_CONFIG,
   stone: STONE_CONFIG,
   smoke: SMOKE_CONFIG,
 };
+
+// Chamber/loose lane race: loadItem rides the reliable lane, shotFired
+// volatile - a loose inside the transit skew reaches the server first
+// and spawns a PLAIN shell (arrow damage paid, no tip blast; the
+// predicted blast was already suppressed waiting on the wire). Hold
+// the host weapon's trigger until the toggle has had time to land.
+const CHAMBER_SETTLE_MS = 150;
+let lastLoadItem: { wt: number; at: number } | null = null;
+
+/** Ms left in the chamber-settle window for this weapon's loadable
+ *  host, else 0 - only the INTO weapon's shots can reorder against the
+ *  toggle, so every other trigger passes untouched. */
+function chamberSettleDelay(deps: CombatDeps, wt: number): number {
+  const pend = lastLoadItem;
+  if (pend === null || deps.lazyNetworkManager()?.isConnected() !== true) {return 0;}
+  if (getWeaponStats(pend.wt)?.loadable?.into !== wt) {return 0;}
+  return Math.max(0, CHAMBER_SETTLE_MS - (performance.now() - pend.at));
+}
 
 function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
   const p = deps.lazyPlayer();
@@ -383,6 +402,7 @@ function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
         pl.loadedShell = config.weaponType;
       } else {return;}
       deps.lazyNetworkManager()?.sendLoadItem(config.weaponType);
+      lastLoadItem = { wt: config.weaponType, at: performance.now() };
       deps.lazyViewModel()?.setLoadedSpear(pl.loadedShell !== undefined, pl.loadedShell);
     }, THROW_RELEASE * timeScale * 1000);
     return;
@@ -528,6 +548,21 @@ function fireChamberedShell(deps: CombatDeps, def: WeaponDef, e: FireArgs): bool
 }
 
 function fireWeapon(deps: CombatDeps, def: WeaponDef, e: FireArgs): void {
+  // A chamber toggle still in flight: defer the whole pull (gates,
+  // kick, claim) until the reliable copy has had time to beat the
+  // volatile shotFired. fireTimer was already spent by the trigger
+  // tick, so the delay can't stack into a burst.
+  const settleIn = chamberSettleDelay(deps, def.config.weaponType);
+  if (settleIn > 0) {
+    setTimeout((): void => {
+      const pl = deps.lazyPlayer();
+      // The bank may have been swapped or the body died during the
+      // wait - a stale def must not loose the weapon no longer held.
+      if (pl.isDead || weaponDef(pl.currentWeapon).weaponType !== def.config.weaponType) {return;}
+      fireWeapon(deps, def, e);
+    }, settleIn);
+    return;
+  }
   if (!spendFireGates(deps, def, e)) {return;}
   if (fireChamberedShell(deps, def, e)) {return;}
   if (def.pellets) { spawnFan(deps, def.config, e, def.pellets.count, def.pellets.spread); return; }

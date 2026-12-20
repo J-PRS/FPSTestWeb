@@ -172,6 +172,18 @@ function tickRemoteCosmetics(deps: RemotesDeps, playerId: string, remotePlayer: 
   // pair of spawn calls, so a remote's trail matches anyone else's.
   const jetting = isJetting(remotePlayer, playerState.isDead);
   emitLocomotionFx(deps.lazyEffects(), remotePlayer.position, v, grounded, ski, jetting);
+  // Sprint tell - wireMoveSprint + real speed + feet down kicks the wide
+  // dust wake, the same read the local burn leaves underfoot. The stream
+  // keys on the remote's own position vector, so each sprinter owns one
+  // emitter and it reaps itself ~180ms after they stop.
+  const hSpeed = Math.hypot(v.x, v.z);
+  if (remotePlayer.wireMoveSprint && hSpeed > 10) {
+    const terrain = deps.lazyTerrain();
+    const gy = Math.max(terrain.getHeight(remotePlayer.position.x, remotePlayer.position.z), terrain.getRenderedHeight(remotePlayer.position.x, remotePlayer.position.z));
+    if (remotePlayer.feetY - gy < 0.8) {
+      deps.lazyEffects().spawnMoveDust(remotePlayer.position, v, hSpeed, 0.95, true);
+    }
+  }
   const skiing = isCarvingSki(v, grounded, ski);
   sfxWorld.remoteMoveAudio(playerId, remotePlayer.position, jetting, skiing, v, remotePlayer.armorClass);
   markIndicator(deps, hud, playerId, remotePlayer, playerState);

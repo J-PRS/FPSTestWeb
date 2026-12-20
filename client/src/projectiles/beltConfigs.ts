@@ -86,3 +86,21 @@ export const HOOK_CONFIG: ProjectileConfig = Object.assign({}, beltBall(37, 0x16
   trailOpacity: 0,
   glowShell: false,
 });
+
+// Chain: the swinging chain dart - same flight as the hook, steel-blue
+// head, no trail (the rope line IS the read). Contact anchors a rope in
+// the movement sim instead of yanking; the wire 'chain' edge draws the
+// line for every client. quiet retire on impact - no blast, no claim.
+export const CHAIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(54, 0x2A_32_3C, 0x7A_D8_FF, {
+  displayName: 'Chain',
+  damageColor: '#7ad8ff',
+  meshType: 'grapnel',
+}), {
+  bodyMaterial: bodyMat,
+  noExplosion: true,
+  chain: true,
+  ribbonTrail: false,
+  trailParticlesPerUnit: 0,
+  trailOpacity: 0,
+  glowShell: false,
+});

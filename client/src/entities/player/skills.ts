@@ -12,8 +12,8 @@ import { WarpBeacon } from './skillBeacon.js';
 const _blinkA = new THREE.Vector3(); // blink march scratch - no per-press alloc
 const _blinkB = new THREE.Vector3();
 
-const BLINK_RANGE = 20;      // metres along the crosshair
-const BLINK_TIME = 0.16;     // lerp duration - reads as a flash, not a slide
+export const BLINK_RANGE = 20;      // metres along the crosshair
+export const BLINK_TIME = 0.16;     // lerp duration - reads as a flash, not a slide
 // Cooldowns are a spam-breaker, not the economy - the ENERGY.skillCost
 // ante is what actually prices skill use, so every one-shot gets a
 // uniform 1s floor.
@@ -55,6 +55,7 @@ export interface SkillsCtx {
   emitDash(pos: THREE.Vector3, dir: THREE.Vector3): void;
   emitWarpThrow(pos: THREE.Vector3, vel: THREE.Vector3): void;
   emitWarpTick(pos: THREE.Vector3): void;
+  emitWarpFizzle(pos: THREE.Vector3): void;
   emitWarp(from: THREE.Vector3, to: THREE.Vector3): void;
   emitSlam(pos: THREE.Vector3, impactSpeed: number): void;
   emitBounce(pos: THREE.Vector3, dir: THREE.Vector3): void;
@@ -63,6 +64,9 @@ export interface SkillsCtx {
   /** Damage landed while shielded → drains energy (dmg/10), breaks at 0. */
   shieldAbsorb(dmg: number): void;
   emitMend(on: boolean): void;
+  /** Sprint burn edge - true when the motor engages, false when the
+   *  channel drops (key release, dry tank, leaving the ground band). */
+  emitSprint(on: boolean): void;
   /** Medkit trickle - offline only; MP heals through the server tick. */
   healSelf(hp: number): void;
   /** True once a server owns health - mend stops self-healing. */
@@ -119,6 +123,7 @@ export class PlayerSkills {
 
   reset(): void {
     this.sprintHeld = false;
+    this.sprintWasBurning = false; // suppress the release edge on death/respawn
     this.bounceArmed = false;
     this.bounceHeld = this.bounceArmed;
     this.blinkActive = false;
@@ -152,12 +157,18 @@ export class PlayerSkills {
   // is the clock, dry tank drops the flag even mid-hold, and regen is
   // suppressed while held (Player.tickTank), so the burn is monotonic.
   sprintHeld = false;
+  private sprintWasBurning = false;
 
   /** True while the sprint input should reach the sim - held AND fueled. */
   get sprinting(): boolean { return this.sprintHeld && this.ctx.energy() > 0; }
 
   updateSprint(dt: number): void {
-    if (!this.sprinting || !this.ctx.sprintEngaged()) {return;}
+    const burning = this.sprinting && this.ctx.sprintEngaged();
+    if (burning !== this.sprintWasBurning) {
+      this.sprintWasBurning = burning;
+      this.ctx.emitSprint(burning);
+    }
+    if (!burning) {return;}
     this.ctx.drainEnergy(ENERGY.sprintDrain * dt);
   }
 

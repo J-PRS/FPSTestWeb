@@ -105,9 +105,13 @@ export class WarpBeacon {
   }
 
   fizzle(): void {
+    const b = this.beacon;
     this.beacon = null;
     this.ribbon?.stop();
     if (this.mesh) {this.mesh.visible = false;}
+    // The anchor dies on the 6s hold cap / death / reset - collapse it
+    // instead of blinking the mesh out silently.
+    if (b) {this.ctx.emitWarpFizzle(b.pos);}
   }
 
   /** Ribbon lifecycle - ticks even with no live beacon, since a stopped

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import * as sfx from '../../core/sfx.js';
 import { LightningBeam } from '../../effects/lightningBeam.js';
 import { lgMuzzleAnchor } from '../lgAnchor.js';
 import { HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, WeaponType } from '../../../../shared/weapons.js';
@@ -107,6 +108,7 @@ export function createHealBeam(deps: CombatDeps) {
     if (hit.hitId) {p.energy = Math.max(0, p.energy - HEALBEAM_ENERGY);}
     muzzle(cam);
     st.beam.fire(_muzzle, st.beamTo, cam.position, hit.hitId === null ? 0 : 3, null, hit.hitId ? st.bend : null);
+    sfx.shoot(WeaponType.HealBeam); // the beam path bypasses fireWeapon, so the tick owns its chirp
   }
 
   function updateBeamVisual(): void {

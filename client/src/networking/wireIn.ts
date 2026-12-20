@@ -738,6 +738,7 @@ this.handlerThrows += 1;
     hopperLand: (data): void | undefined => this.h.onHopperLand?.(data.id, data.pos),
     hopperShot: (data): void | undefined => this.h.onHopperShot?.(data.id, data.owner, data.vx, data.vy, data.vz),
     landed: (data): void | undefined => this.h.onLanded?.(data.playerId, data.pos, data.impact),
+    chain: (data): void | undefined => this.h.onChain?.(data.playerId, data.anchor, data.len),
     deployHp: (data): void | undefined => this.h.onDeployHp?.(data.id, data.hp, data.armor, data.src),
     // Server refused a hit claim - worth surfacing: a healthy client
     // should basically never see this, so it's a desync tell.

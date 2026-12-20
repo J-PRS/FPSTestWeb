@@ -68,6 +68,9 @@ export interface LoadoutHost {
   scene: THREE.Scene;
   movement: MovementController;
   input: PlayerInput;
+  /** Banked charge-draw wid - cleared at the weapon-switch edge so a
+   *  skipped fireWeapons tick can't leave the ring on the next gun. */
+  bowDrawWid?: number | null;
   onWeaponSwitch: ((index: number) => void) | null;
 }
 
@@ -638,6 +641,15 @@ export class PlayerLoadout {
     // Fire lock for the full swap cycle - a pull-out isn't shootable
     // until the gun is back up (same window SIDEARM_DRAW_TIME paints).
     this.h.weaponDrawT = SIDEARM_DRAW_TIME;
+    // A banked draw dies with the weapon that took it. fireWeapons clears
+    // the same state next tick, but a skipped update (terrain swap, blink,
+    // death gate) can leave the HUD ring up on the new weapon - kill it
+    // at the edge. Unconditional: respawn/team locks re-emit the same wid
+    // and a stale bank must not survive into the next life either.
+    if (this.h.bowDrawWid != null) {
+      this.h.bowDrawWid = null;
+      this.h.movement.getState().bowDrawing = false;
+    }
     this.h.onWeaponSwitch?.(wid);
     // The model's hand prop keys on the WIRE weaponType (remote fires feed
     // it enums) - a raw wid would look the slot index up as an enum and

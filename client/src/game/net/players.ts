@@ -20,6 +20,8 @@ import { parityMiss, kbEchoHorizon, kbStampDeadline, kbMissFields, noteWireHitGa
 import { stalledRecently } from '../../core/frameHealth.js';
 import { ExplosionTracker } from '../../utils/ExplosionTracker.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
+import { edgeFeel } from '../../effects/edgeFeel.js';
+import { chainRopes } from '../../effects/chainRope.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
@@ -36,6 +38,57 @@ import { ammoEchoCensus } from '../../networking/claimLedger.js';
  *  must never rewrite class state. */
 function wireArmorClass(c?: string): ArmorClass | undefined {
   return c === 'light' || c === 'medium' || c === 'heavy' ? c : undefined;
+}
+
+/** Materialize poof both respawn lanes share - observers see the body
+ *  arrive instead of pop in; the local seat gets a small FOV beat too. */
+function respawnPoof(deps: NetCtx['deps'], position: { x: number; y: number; z: number }, local: boolean): void {
+  deps.lazyEffects().spawnJumpDust(new THREE.Vector3(position.x, position.y, position.z));
+  if (local) {edgeFeel.add(0.3);}
+}
+
+/** Swinging chain edge: anchor set = rope attached, null = released.
+ *  Self ropes inside the predicted MoveSim (the wire edge is the ONLY
+ *  attach truth - a predicted anchor the server whiffed would rope the
+ *  body to a phantom, and the ~RTT delay is the honest cost of
+ *  authority); every client draws the cosmetic line. */
+function wireChain(ctx: NetCtx): void {
+  const { deps, networkManager, nm } = ctx;
+  networkManager.onChain = (playerId: string, anchor: { x: number; y: number; z: number } | null, len?: number): void => {
+    const isSelf = playerId === nm().getLocalPlayerId();
+    const bodyPos = (): THREE.Vector3 | undefined =>
+      isSelf ? deps.lazyPlayer().pos : deps.world.remotePlayers.get(playerId)?.position;
+    if (anchor === null) {
+      chainRopes.release(playerId);
+      const p = bodyPos();
+      if (p) {sfx.at(p, 'hg_clang', 0.5, 1.5);} // chain clatter on detach
+      if (isSelf) {deps.lazyPlayer().movement.setRope(undefined);}
+      return;
+    }
+    if (!finiteVec(anchor)) {return;}
+    if (isSelf && len !== undefined) {
+      deps.lazyPlayer().movement.setRope({ x: anchor.x, y: anchor.y, z: anchor.z, len });
+    }
+    // Embed axis for the anchor head: the head's +Z points INTO the
+    // surface, so a piton stands out of the face along the terrain
+    // normal regardless of shot angle. Dart travel dir is the fallback
+    // for a degenerate normal.
+    const n = deps.lazyTerrain().getNormal(anchor.x, anchor.z);
+    const bp0 = bodyPos();
+    let dir: { x: number; y: number; z: number } | undefined;
+    if (n.lengthSq() > 1e-6) {
+      dir = { x: -n.x, y: -n.y, z: -n.z };
+    } else if (bp0) {
+      dir = { x: anchor.x - bp0.x, y: anchor.y - bp0.y, z: anchor.z - bp0.z };
+    }
+    chainRopes.attach(playerId, anchor, deps.lazyScene(), dir);
+    // Bite tell: spark burst + clang at the anchor for everyone who can
+    // hear it - you can read a good catch vs a whiffed dart.
+    const bite = new THREE.Vector3(anchor.x, anchor.y, anchor.z);
+    const bp = bodyPos();
+    deps.lazyEffects().spawnImpact(bite, bp ? bite.clone().sub(bp).setLength(12) : new THREE.Vector3(0, 12, 0));
+    sfx.at(bite, 'hg_clang', 0.8, 1.25);
+  };
 }
 
 /** Updates, respawns, join/leave, movement events - the presence wire. */
@@ -69,6 +122,8 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
     sfx.at(pos, 'slam_thud', Math.min(1.2, Math.max(0.4, impact / 60)));
     deps.lazyEffects().spawnSlamDust(pos, impact);
   };
+
+  wireChain(ctx);
 
   networkManager.onPlayerUpdate = (playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, serverMs: number, velocity?: { x: number; y: number; z: number }): void => {
     // Safety: never process local player as a remote player
@@ -124,12 +179,10 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
       if (!isSessionVeiled()) {nm().sendReady();} // veil-less seats release the spawn-hold immediately; held-or-not, 'ready' no-ops
       noteLocalSnap();
       deps.setLastSentPos({ x: position.x, y: position.y, z: position.z });
-      if (Number.isFinite(rotation.yaw + rotation.pitch)) {
-        player.yaw = rotation.yaw;
-        player.pitch = rotation.pitch;
-      }
+      if (Number.isFinite(rotation.yaw + rotation.pitch)) {player.yaw = rotation.yaw; player.pitch = rotation.pitch;}
       player.syncMovement(); // reseat controller or its snapshot overwrites the respawn
       player.markTeleport(); // spawn point can sit >50m from the corpse
+      respawnPoof(deps, position, true);
       deps.lazyHud().show();
       deps.lazyHud().setDeathOverlay(false);
       return;
@@ -146,6 +199,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
       const internalId = playerData?.internalId || 'unknown';
       if (armorClass) {remotePlayer.setClass(armorClass);} // respawn may carry a banked tier swap
       remotePlayer.respawn(position);
+      respawnPoof(deps, position, false);
       logger.info(`Player ${playerId} (internalId: ${internalId}) respawned at ${JSON.stringify(position)}`);
     } else {
       // Create new remote player if they don't exist (shouldn't happen but safety check)

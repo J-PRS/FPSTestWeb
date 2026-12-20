@@ -181,4 +181,8 @@ export interface ProjectileConfig {
    *  the victim toward the shooter, anything else yanks the shooter
    *  toward the anchor. Impact resolves the pull + rope FX itself. */
   hook?: boolean;
+  /** Swinging chain (Chain): contact anchors a persistent rope on the
+   *  owner - the movement sim owns the constraint until release. Impact
+   *  just retires the dart quietly; the wire 'chain' edge draws it. */
+  chain?: boolean;
 }

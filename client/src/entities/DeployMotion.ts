@@ -34,6 +34,9 @@ export class DeployMotion {
   private glow: THREE.Sprite;
   private eye: THREE.Mesh;
   private ring: FieldRing | null = null;
+  /** The range envelope is team-private intel - the spawn paths clear
+   *  this for enemy sensors so they get the mast, not the coverage map. */
+  showRange = true;
   private animT = 0;
   unfoldT = 0;
   armed = false;
@@ -83,12 +86,12 @@ export class DeployMotion {
     if (this.dead) {return;}
     this.animT += dt;
     if (!this.armed && this.animT >= DEPLOY_ITEMS.motion.armS!) {this.armed = true;}
-    if (!this.ring) {this.buildRing();}
+    if (!this.ring && this.showRange) {this.buildRing();}
     // The eye sweeps - a slow yaw reads "sensor" without any state wire.
     this.eye.rotation.y = this.animT * 1.4;
     const pulse = this.armed ? Math.sin(this.animT * 3.2) * 0.5 + 0.5 : 0;
     this.glow.material.opacity = this.armed ? 0.4 + pulse * 0.5 : 0.15;
-    this.ring!.intensity = this.armed ? 0.2 + pulse * 0.25 : 0.08;
+    if (this.ring) {this.ring.intensity = this.armed ? 0.12 + pulse * 0.15 : 0.04;}
   }
 
   tickUnfold(dt: number): void { tickUnfold(this, dt); }

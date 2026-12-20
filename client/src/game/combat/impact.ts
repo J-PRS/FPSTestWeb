@@ -1034,7 +1034,16 @@ export function handleProjectileImpact(c: CombatCtx, p: Projectile): void {
 
   if (p.isRemote) {handleRemoteImpact(c, p); return;}
 
-
+  // Chain dart: contact anchors a rope, and the AUTHORITY owns the
+  // attach - the wire 'chain' edge arrives ~RTT later and is the only
+  // source of truth (a predicted anchor the server whiffed would rope
+  // the player to a phantom). Local paint is just the bite spark; no
+  // blast, no victim claim - the chain is mobility-only.
+  if (p.config.chain) {
+    kineticHitFx(c.deps, p, p.hitPointValid ? p.hitPoint : p.pos);
+    sendDestroyLast(c, p);
+    return;
+  }
 
   const fx0 = performance.now();
   presentImpactFx(c, p);

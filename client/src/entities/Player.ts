@@ -51,7 +51,7 @@ export const SKILL_ORDER: SkillId[] = ['bounce', 'blink', 'dash', 'slam', 'warp'
 // Belt loadout slot - one throwable on the belt key; fire.ts maps each id
 // to its projectile config. Order is the loadout-menu order.
 // 'remoterailgun' = capacitor slug that discharges a hitscan rail mid-flight.
-export const BELT_ITEMS = ['disc', 'pushdisc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal', 'hook', 'emp', 'stone', 'smoke'] as const;
+export const BELT_ITEMS = ['disc', 'pushdisc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal', 'hook', 'chain', 'emp', 'stone', 'smoke'] as const;
 
 /** Per-item throw-anim stretch - the satchel plant is a deliberate
  *  two-beat reach, not a flick; multiplies THROW_RELEASE/THROW_TOTAL. */
@@ -308,6 +308,10 @@ export class Player {
   }
   markTeleport(): void {
     this.pendingTeleport = true;
+    // A declared snap kills the rope locally too - the server resync does
+    // the same on its shadow; waiting for the release edge would let the
+    // constraint yank the body back toward the anchor for an RTT.
+    this.movement.setRope(undefined);
     // Declared snaps also re-arm the spinout detector - a respawn/skill
     // teleport legitimately jumps the camera, which isn't a spinout.
     this.spinout.reset();
@@ -492,8 +496,10 @@ export class Player {
   onBounce: ((pos: THREE.Vector3, dir: THREE.Vector3) => void) | null = null; // skill FX hook
   onBlink: ((from: THREE.Vector3, to: THREE.Vector3) => void) | null = null;  // fires at blink start
   onDash: ((pos: THREE.Vector3, dir: THREE.Vector3) => void) | null = null;   // fires on dash impulse
+  onSprint: ((on: boolean) => void) | null = null;   // sprint burn edge - juggernaut engage/release FX
   onWarpThrow: ((pos: THREE.Vector3, vel: THREE.Vector3) => void) | null = null; // beacon launch
   onWarpTick: ((pos: THREE.Vector3) => void) | null = null; // trail emitter while beacon flies
+  onWarpFizzle: ((pos: THREE.Vector3) => void) | null = null; // beacon dies unclaimed (hold cap, death, reset)
   onWarp: ((from: THREE.Vector3, to: THREE.Vector3) => void) | null = null; // the warp itself
   onSlam: ((pos: THREE.Vector3, impactSpeed: number) => void) | null = null;  // fires on slam impact - speed scales the blast
   /** T1 collision damage - fires only when the server doesn't own

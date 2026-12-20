@@ -24,7 +24,7 @@ export { REVOLVER_CONFIG } from './revolverConfig.js';
 export { BLASTER_CONFIG } from './blasterConfig.js';
 export { STICKY_CONFIG, BELT_STICKY_CONFIG } from './stickyConfig.js';
 export { HORNET_CONFIG } from './hornetConfig.js';
-export { CLUSTER_CONFIG, BOMBLET_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, HOOK_CONFIG } from './beltConfigs.js';
+export { CLUSTER_CONFIG, BOMBLET_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, HOOK_CONFIG, CHAIN_CONFIG } from './beltConfigs.js';
 export { ARMORNADE_CONFIG } from './armornadeConfig.js';
 export { MRV_CONFIG, MRV_BOMBLET_CONFIG } from './mrvConfig.js';
 export { PROXY_CONFIG } from './proxyConfig.js';
