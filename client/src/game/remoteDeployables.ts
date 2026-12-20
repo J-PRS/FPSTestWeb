@@ -230,6 +230,8 @@ export class RemoteDeployables {
     } else if (kind === 'generator' || kind === 'sensor' || kind === 'baseturret') {
       item = this.baseAssetItem(kind, at, hp, armor, team);
       item.owner = owner;
+    } else if (kind === 'invstation' && owner.startsWith('base')) {
+      item = this.invKioskItem(id, owner, at, hp, armor, team);
     } else {
       item = this.fallbackItem(id, kind, owner, at, { hp, armor });
     }
@@ -286,6 +288,59 @@ export class RemoteDeployables {
    *  station): a colored sphere on terrain. Drones chase their owner's
    *  shadow server-side - mirror that anchor or the visual parks at the
    *  pod's landing spot. */
+  /** Base-owned inventory station - the T2 walk-up kiosk, not the
+   *  throwable canister: waist-high cabinet with a sloped terminal face,
+   *  team-lit screen and trim. Permanent fixture reads, so it seats on
+   *  the wire pos exactly (interior floors, no terrain re-seat). */
+  private invKioskItem(id: number, owner: string, at: THREE.Vector3, hp?: number, armor?: number, team?: string): Item {
+    const teamColor = team === 'alpha' ? 0x55_AA_FF : team === 'bravo' ? 0xFF_88_55 : 0x99_AA_BB;
+    const group = new THREE.Group();
+    const hullMat = industrialMat(0x4E_58_66, 1.2);
+    const darkMat = industrialMat(0x33_3A_44, 1);
+    const mats: THREE.Material[] = [hullMat, darkMat];
+    const geos: THREE.BufferGeometry[] = [];
+    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0): THREE.Mesh => {
+      geos.push(geo);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      if (rx !== 0) {m.rotation.x = rx;}
+      m.castShadow = true;
+      group.add(m);
+      return m;
+    };
+    // Cabinet - tall enough to walk up to, slight taper via two stacked boxes.
+    mk(new THREE.BoxGeometry(1.3, 1.1, 0.9), darkMat, 0, 0.55, 0);
+    mk(new THREE.BoxGeometry(1.1, 1.0, 0.75), hullMat, 0, 1.55, 0);
+    // Sloped terminal face with the lit screen.
+    mk(new THREE.BoxGeometry(1.0, 0.55, 0.1), darkMat, 0, 1.7, 0.42, -0.5);
+    const screenMat = new THREE.MeshBasicMaterial({ color: teamColor });
+    mats.push(screenMat);
+    const screen = mk(new THREE.PlaneGeometry(0.8, 0.4), screenMat, 0, 1.72, 0.48, -0.5);
+    screen.castShadow = false;
+    // Team trim bar across the cabinet waist.
+    const trimMat = new THREE.MeshBasicMaterial({ color: teamColor });
+    mats.push(trimMat);
+    mk(new THREE.BoxGeometry(1.32, 0.07, 0.92), trimMat, 0, 1.06, 0).castShadow = false;
+    group.position.copy(at);
+    this.deps.scene.add(group);
+    let t = Math.random() * 6;
+    const update = (dt: number): void => {
+      // Screen breathe - a live terminal pulses gently; cheap opacity sin.
+      t += dt;
+      screenMat.color.setHex(teamColor).multiplyScalar(0.75 + 0.25 * Math.sin(t * 2.2));
+    };
+    const dispose = (): void => {
+      this.deps.scene.remove(group);
+      for (const g of geos) {g.dispose();}
+      for (const m of mats) {m.dispose();}
+    };
+    return {
+      kind: 'invstation', candId: `rdep:${id}`, pos: group.position, dead: false,
+      hurt: (): void => { return; }, update, dispose,
+      v: { health: hp ?? 100, armor: armor ?? 0, maxHealth: 100 },
+      owner,
+    };
+  }
   private fallbackItem(id: number, kind: DeployKind, owner: string, at: THREE.Vector3, vit: SpawnVitals): Item {
     const group = new THREE.Group();
     const geo = new THREE.SphereGeometry(kind === 'mine' ? 0.3 : 0.5, 8, 6);

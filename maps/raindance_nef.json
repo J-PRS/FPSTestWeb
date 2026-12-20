@@ -820,6 +820,24 @@
         "z": -527.3
       },
       "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -322.9,
+        "y": 108.03,
+        "z": -277.9
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": 68.3,
+        "y": 109.0,
+        "z": 252.7
+      },
+      "team": "alpha"
     }
   ]
 }
