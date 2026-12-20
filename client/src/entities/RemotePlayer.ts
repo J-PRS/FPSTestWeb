@@ -508,6 +508,7 @@ export class RemotePlayer {
   wireMoveF = 0;
   wireMoveR = 0;
   wireMoveJump = false;
+  wireMoveSprint = false;
   // Real jet claim when a driver knows it (bots write their brain's jet
   // button). Network remotes leave it undefined - the wire has no
   // jet bit, so callers fall back to the vel.y heuristic.

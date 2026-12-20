@@ -215,6 +215,18 @@ describe('remoteInterp traction - replicated input keys power the gap', (): void
     expect(v.z).toBeGreaterThan(0);
   });
 
+  it('a sprinting runner blows PAST the walk cap instead of converging to it', (): void => {
+    const ri = new RemoteInterp(groundedHost(0));
+    (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();
+    (ri as never as { h: InterpHost }).h.wireMoveF = 1;
+    (ri as never as { h: InterpHost }).h.wireMoveSprint = true;
+    vel(ri).set(0, 0, 10);
+    const cap = MOVEMENT_CONFIG.maxVelocityGround * (11 / 12);
+    for (let i = 0; i < 60; i += 1) { (ri as never as { simStep: (dt: number) => void }).simStep(1 / 60); }
+    const hz = Math.hypot(vel(ri).x, vel(ri).z);
+    expect(hz).toBeGreaterThan(cap);
+  });
+
   it('released keys converge the runner to a stop', (): void => {
     const ri = new RemoteInterp(groundedHost(0));
     (ri as never as { lastUpdateTime: number }).lastUpdateTime = Date.now();

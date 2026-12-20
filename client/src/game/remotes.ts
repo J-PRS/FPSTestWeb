@@ -158,6 +158,7 @@ function tickRemoteCosmetics(deps: RemotesDeps, playerId: string, remotePlayer: 
   remotePlayer.wireMoveF = playerState.isDead ? 0 : (playerState.moveF ?? 0);
   remotePlayer.wireMoveR = playerState.isDead ? 0 : (playerState.moveR ?? 0);
   remotePlayer.wireMoveJump = !playerState.isDead && playerState.moveJump === 1;
+  remotePlayer.wireMoveSprint = !playerState.isDead && playerState.moveSprint === 1;
   // The wire has no onGround bit - same feet-vs-ground read the ski dust
   // always used. Only needed when carving, so idle frames skip the probes.
   let grounded = false;

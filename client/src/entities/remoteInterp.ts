@@ -44,6 +44,7 @@ export interface InterpHost {
    *  few hundred ms into a loss burst. */
   wireMoveF?: number;
   wireMoveR?: number;
+  wireMoveSprint?: boolean;
   /** Server-declared stale feed (playerStale) - the victim's client
    *  stopped reporting, so wire truth is frozen and every further meter
    *  of dead reckoning is fiction the hit server will NOT validate:
@@ -1100,6 +1101,49 @@ export class RemoteInterp {
     }
   }
 
+  /** The replicated keys rotated into world space by the wire yaw -
+   *  same fwd/right decomposition the shared sim's inputDirection uses. */
+  private wishDirXZ(): { x: number; z: number; len: number } {
+    const { yaw } = this.h.rotation;
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const x = fwdX * (this.h.wireMoveF ?? 0) - fwdZ * (this.h.wireMoveR ?? 0);
+    const z = fwdZ * (this.h.wireMoveF ?? 0) + fwdX * (this.h.wireMoveR ?? 0);
+    return { x, z, len: Math.hypot(x, z) };
+  }
+
+  /** Sprint motor mirror of the shared sim's applySprintMotor: traction
+   *  is suspended wholesale - the heading rotates toward the wish at the
+   *  capped rate and accel builds along it UNCAPPED. Traction-converging
+   *  a sprinter instead would bleed them to walk speed mid-gap, the exact
+   *  artifact the movekeys lane exists to kill. */
+  private sprintMotorXZ(wx2: number, wz2: number, scale: number, dt: number): void {
+    const v = this.simulatedVelocity;
+    const hs = Math.hypot(v.x, v.z);
+    if (hs > 0.5) {
+      const hx = v.x / hs, hz = v.z / hs;
+      const dot = Math.max(-1, Math.min(1, hx * wx2 + hz * wz2));
+      const cross = hx * wz2 - hz * wx2;
+      const ang = Math.atan2(cross, dot);
+      const maxTurn = MOVEMENT_CONFIG.sprintTurnRate * dt;
+      const turn = Math.max(-maxTurn, Math.min(maxTurn, ang));
+      if (turn !== 0) {
+        const cosT = Math.cos(turn), sinT = Math.sin(turn);
+        const rx = v.x * cosT - v.z * sinT;
+        const rz = v.x * sinT + v.z * cosT;
+        v.x = rx; v.z = rz;
+      }
+    }
+    const acc = MOVEMENT_CONFIG.sprintAccel * scale * dt;
+    const hs2 = Math.hypot(v.x, v.z);
+    if (hs2 > 0.5) {
+      v.x += (v.x / hs2) * acc;
+      v.z += (v.z / hs2) * acc;
+    } else {
+      v.x += wx2 * acc;
+      v.z += wz2 * acc;
+    }
+  }
+
   /** Ground traction on the flat-plane assumption (no surface normal in
    *  the DR): horizontal velocity converges toward the replicated wish
    *  velocity at the shared sim's bounded accel. A held key POWERS the
@@ -1114,11 +1158,11 @@ export class RemoteInterp {
     const scale = cls === 'light' || cls === 'medium' || cls === 'heavy' ? CLASS_STATS[cls].speedScale : 1;
     const maxGround = MOVEMENT_CONFIG.maxVelocityGround * scale;
     if (this.h.wireSki === true && hSpeed > maxGround) {return;}
-    const { yaw } = this.h.rotation;
-    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
-    const inX = fwdX * (this.h.wireMoveF ?? 0) - fwdZ * (this.h.wireMoveR ?? 0);
-    const inZ = fwdZ * (this.h.wireMoveF ?? 0) + fwdX * (this.h.wireMoveR ?? 0);
-    const inLen = Math.hypot(inX, inZ);
+    const { x: inX, z: inZ, len: inLen } = this.wishDirXZ();
+    if (this.h.wireMoveSprint === true && inLen > 0) {
+      this.sprintMotorXZ(inX / inLen, inZ / inLen, scale, dt);
+      return;
+    }
     const wx = inLen > 0 ? (inX / inLen) * maxGround : 0;
     const wz = inLen > 0 ? (inZ / inLen) * maxGround : 0;
     const dx = wx - this.simulatedVelocity.x, dz = wz - this.simulatedVelocity.z;
