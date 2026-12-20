@@ -766,6 +766,42 @@
         "z": -524.4
       },
       "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -244.0,
+        "y": 23.22,
+        "z": 209.0
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -236.0,
+        "y": 23.22,
+        "z": 220.0
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 12.0,
+        "y": 15.42,
+        "z": -503.0
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 4.0,
+        "y": 15.42,
+        "z": -493.0
+      },
+      "team": "bravo"
     }
   ]
 }
