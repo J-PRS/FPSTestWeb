@@ -76,6 +76,14 @@ export class RoomMoveSim {
   /** Body dropped below the map's kill zone - the Room turns it into an
    *  environment kill (the "fell out of the arena" death). */
   onKillZone?: (playerId: string) => void;
+  /** Swinging chain released (jump hop-off, timeout, death, teleport) -
+   *  the Room broadcasts the 'chain' release edge so rope visuals die
+   *  on every client. Fires once per attach. */
+  onChainRelease?: (playerId: string) => void;
+  /** Player-record dead flag - a corpse's rope dies with the body
+   *  (respawn's resync would release it eventually, but a corpse
+   *  shouldn't swing first). Consulted only while a rope is live. */
+  deadOf?: (playerId: string) => boolean;
   /** Live player capsules for body-vs-body contact - the Room supplies
    *  records each tick (corpses excluded upstream); each shadow gets a
    *  self-less view so its own sim does the pushing. */
@@ -148,6 +156,7 @@ export class RoomMoveSim {
       sh.sim.bodyRadius = old.bodyRadius;
       sh.sim.waterLevel = old.waterLevel;
       sh.sim.tether = old.tether;
+      sh.sim.rope = old.rope; // world-space anchor survives the surface swap
       Object.assign(sh.sim.input, old.input);
       const pos = reportedPos?.(pid);
       if (pos && Number.isFinite(pos.x + pos.y + pos.z)) {
@@ -292,6 +301,12 @@ this.structEpoch += 1;
 
   untrack(playerId: string): void {
     this.jev({ kind: 'untrack', pid: playerId });
+    const sh = this.shadows.get(playerId);
+    if (sh?.rope !== undefined && sh.rope.untilTick === undefined) {
+      sh.rope.untilTick = sh.simTicks;
+      this.onChainRelease?.(playerId);
+    }
+    if (sh) {sh.sim.rope = undefined;}
     this.shadows.delete(playerId); this.pendingTrack.delete(playerId);
   }
 
@@ -408,6 +423,26 @@ this.structEpoch += 1;
 
   tetherSlowOf(playerId: string): number {
     return this.shadows.get(playerId)?.sim.tetherSlowNow ?? 0;
+  }
+
+  /** Swinging chain (belt Chain): attach a rope constraint to the shadow,
+   *  or clear it (null). The sim applies the taut-only spring per step;
+   *  self-releases (jump hop-off, timeout) latch untilTick off
+   *  ropeReleased in tickShadow so the probe replay and the release
+   *  broadcast agree on the window. */
+  setRope(playerId: string, rope: { x: number; y: number; z: number; len: number } | null): void {
+    const sh = this.shadows.get(playerId);
+    if (!sh) {return;}
+    if (rope === null) {
+      if (sh.rope !== undefined && sh.rope.untilTick === undefined) {
+        sh.rope.untilTick = sh.simTicks;
+        this.onChainRelease?.(playerId);
+      }
+      sh.sim.rope = undefined;
+      return;
+    }
+    sh.sim.rope = { x: rope.x, y: rope.y, z: rope.z, len: rope.len };
+    sh.rope = { x: rope.x, y: rope.y, z: rope.z, len: rope.len, fromTick: sh.simTicks };
   }
 
   /** Armor-class body - mass divides jet thrust/impulses, eyeHeight sets
@@ -688,6 +723,7 @@ this.structEpoch += 1;
       bodiesNear: ((x: number, z: number) => BodyCapsule[]) | undefined): boolean {
     const s = sh.sim.state, inp = sh.sim.input;
     return s.onGround
+      && sh.sim.rope === undefined // a roped body keeps stepping: the spring + release clock live in update()
       && Math.abs(s.vel.x) + Math.abs(s.vel.y) + Math.abs(s.vel.z) < 0.05
       && !inp.forward && !inp.right && !inp.jumpHeld && !inp.jumpPressed && !inp.skiHeld && !inp.jetHeld
       && (!edges || edges.every((e): boolean => !e.input.forward && !e.input.right && !e.input.jumpHeld && !e.input.jumpPressed && !e.input.skiHeld && !e.input.jetHeld))
@@ -860,6 +896,13 @@ sh.gapStreak += 1;
     // coast the shadow away from the anchor until kick-scale divergence.
     sh.sim.setInput({ forward: 0, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: false, jetHeld: false });
     sh.jetWanted = false;
+    // A declared discontinuity kills the rope - teleporting while roped
+    // would yank the body back to the anchor on the next step.
+    if (sh.rope !== undefined && sh.rope.untilTick === undefined) {
+      sh.rope.untilTick = sh.simTicks;
+      this.onChainRelease?.(playerId);
+    }
+    sh.sim.rope = undefined;
     sh.resyncSeq = sh.lastInputSeq;
     sh.resyncAt = wallNow();
     sh.resyncPos = { x: pos.x, y: pos.y, z: pos.z };
@@ -1001,6 +1044,18 @@ sh.gapStreak += 1;
       // pays (impact - 25) * 0.005 of the bar - the funnel lives one
       // layer up so respawn/killfeed ride the same path as any death.
       if (landing * sh.sim.fallBoost > MOVEMENT_CONFIG.fallDamageMinSpeed) {this.onLanding?.(pid, landing * sh.sim.fallBoost);}
+    }
+    // Death drops the rope with the body - clearing sim.rope here lets
+    // the state-diff latch below fire the release edge on the same tick.
+    if (sh.sim.rope !== undefined && this.deadOf?.(pid) === true) {sh.sim.rope = undefined;}
+    // Chain self-release (jump hop-off / timeout): the record stays live
+    // while the sim's rope goes undefined - a state diff, not the
+    // transient ropeReleased flag, because replayEdges slices update()
+    // and the flag resets per call. Latch the window end for the probe
+    // replay and tell the Room to broadcast the edge.
+    if (sh.rope !== undefined && sh.rope.untilTick === undefined && sh.sim.rope === undefined) {
+      sh.rope.untilTick = sh.simTicks;
+      this.onChainRelease?.(pid);
     }
     // Kill zone: the deck ran out and the void starts. Checked on the
     // shadow, not on a claim - the client can't argue its way out of

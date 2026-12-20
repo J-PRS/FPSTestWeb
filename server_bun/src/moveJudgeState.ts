@@ -128,6 +128,13 @@ export interface Shadow {
    *  journal was cleared so they have no anchor to compare against and
    *  would read the discarded trajectory as a blow-through divergence. */
   resyncSeq: number;
+  /** Swinging chain (belt Chain): the rope lifecycle record the probe
+   *  replay and the release broadcast read. fromTick/untilTick are in
+   *  simTicks (MoveSim.STEP quanta); untilTick stays undefined while the
+   *  rope is live. The force itself lives on sim.rope - this record is
+   *  the wire/judge half, kept after release so replayWindow can gate
+   *  the probe's rope window. */
+  rope?: { x: number; y: number; z: number; len: number; fromTick: number; untilTick?: number };
   /** Position of the last declared discontinuity (respawn/teleport) -
    *  the adoption guard's anchor: for a short post-resync window a live
    *  client physically cannot be farther from this point than speed x

@@ -825,6 +825,13 @@ export class Room {
       if (!p || p.isDead) {return;}
       this.messages.killZone(pid, p.maxHealth);
     };
+    // Swinging chain release - cosmetic edge only; the constraint itself
+    // already ended inside the shadow. anchor:null tells every client's
+    // rope visual to drop the line.
+    this.moveSim.onChainRelease = (pid): void => {
+      this.connections.broadcast({ type: 'chain', playerId: pid, anchor: null } as ServerMessage);
+    };
+    this.moveSim.deadOf = (pid): boolean => this.players.getPlayer(pid)?.isDead === true;
   }
 
   /** connections.on* room-health telemetry hooks. */

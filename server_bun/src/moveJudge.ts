@@ -656,6 +656,9 @@ export class MoveJudge {
     probe.mass = sh.sim.mass; probe.eyeHeight = sh.sim.eyeHeight;
     probe.waterLevel = sh.sim.waterLevel;
     probe.tether = sh.sim.tether;
+    // Rope is NOT copied wholesale: snapshots don't carry it, so the
+    // replayWindow tick-gate re-derives the attach window from sh.rope.
+    probe.rope = undefined;
     probe.restore(anchor.snap);
     // The report is a snapshot from one uplink-transit ago - replaying to
     // simTicks overshoots the probe past the report's true comparison
@@ -699,6 +702,15 @@ export class MoveJudge {
     // the real sim ran dry (~18m false divergence at spawn jet windows).
     let {e} = anchor;
     let lockT = 0;
+    // Chain rope window: the probe must feel the constraint on exactly
+    // the simTicks the live shadow did. sh.rope carries fromTick/
+    // untilTick in the same quanta `tick` counts; the probe self-releases
+    // on the same jump inputs, untilTick covers non-input releases.
+    // One persistent object - a fresh literal per step would reset the
+    // sim's ropeAge identity tracking every quantum.
+    const rope = sh.rope;
+    const probeRope = rope === undefined ? undefined : { x: rope.x, y: rope.y, z: rope.z, len: rope.len };
+    let ropeDone = false;
     for (const seg of segs) {
       const steps = Math.min(seg.tick - tick, budget);
       if (steps > 0) {
@@ -712,7 +724,16 @@ export class MoveJudge {
           if (sh.skillDrainPerSec > 0) {e -= sh.skillDrainPerSec * MoveSim.STEP;}
           e = Math.max(0, e);
           if (e <= 0) {lockT = ENERGY.jetLockout;}
+          if (rope !== undefined && !ropeDone) {
+            const t = tick + i + 1;
+            if (t >= rope.fromTick && (rope.untilTick === undefined || t < rope.untilTick)) {
+              probe.rope = probeRope;
+            } else if (rope.untilTick !== undefined && t >= rope.untilTick) {
+              ropeDone = true; probe.rope = undefined;
+            }
+          }
           probe.update(MoveSim.STEP);
+          if (probe.ropeReleased) {ropeDone = true;}
           onStep?.(tick + i + 1);
         }
         tick += steps;

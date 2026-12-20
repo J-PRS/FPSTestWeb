@@ -235,7 +235,10 @@ export class RoomDeployables {
     // behavior, keeps the feel without an unbounded pile.
     if (owned.length >= MAX_PER_PLAYER[k]) {
       owned.sort((a, b): number => a.ttl - b.ttl);
-      this.remove(owned[0]!.id);
+      // 'recycled' not 'destroyed': the cap swap is a retirement, not a
+      // kill - clients crumble it into debris either way, but the cause
+      // stays honest for anything reading the edge later.
+      this.remove(owned[0]!.id, 'recycled');
     }
     const id = ((this.nextId += 1) - 1);
     const armDelay = armDelayFor(k, this.room.rng);
@@ -591,7 +594,7 @@ export class RoomDeployables {
     return true;
   }
 
-  remove(id: number, cause?: 'destroyed'): void {
+  remove(id: number, cause?: 'destroyed' | 'recycled'): void {
     const gone = this.items.get(id);
     if (!this.items.delete(id)) {return;}
     // Dead ids must drop their rate-limit keys - otherwise every planted

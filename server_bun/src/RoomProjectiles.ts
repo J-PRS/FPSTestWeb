@@ -28,7 +28,7 @@ import { HM_DIVISOR, HM_HEIGHT_SCALE, type Heightfield } from '../../shared/heig
 import { getWeaponStats, WeaponType, idSeed, jitteredTtl, roomDirectDamage, directHitAoeBonus, RIDE_CATCH_R, tipSourceWeapon, PROJVAR_TIPPED, canHostRide, BELT_THROW_WEAPONS, isInstagibWeapon, BELT_MAX, beltThrowCost } from '../../shared/weapons.ts';
 import { waterDomeDrag, type WaterDome } from '../../shared/deployItems.ts';
 
-import { GRAVITY } from '../../shared/movement.ts';
+import { GRAVITY, type Vec3Like } from '../../shared/movement.ts';
 import { dhypot3, segSegDistSq } from '../../shared/dmath.ts';
 import type { Vec3, ServerMessage, PlayerState } from './types.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
@@ -240,7 +240,9 @@ export interface ProjHost {
      *  drag, no team check). Absent = dry map. */
     waterDomes?(): readonly WaterDome[];
   };
-  moveSim?: { structureTop(x: number, z: number): number; transitOf?(playerId: string): number; transitVarOf?(playerId: string): number };
+  moveSim?: { structureTop(x: number, z: number): number; transitOf?(playerId: string): number; transitVarOf?(playerId: string): number;
+    /** Swinging chain attach - shadow rope constraint + release edge. */
+    simPos?(playerId: string): Vec3Like | null; setRope?(playerId: string, rope: { x: number; y: number; z: number; len: number } | null): void };
 }
 
 /** Pellet-fan shape: burst count + cone spread, single-shell default. */
@@ -998,6 +1000,12 @@ export class RoomProjectiles {
       this.hookPayload(proj, at, directHitId, ballId !== undefined || crawlerId !== undefined);
       return;
     }
+    // Swinging chain: contact anchors a rope on the owner - the movement
+    // sim owns the constraint from here; this edge is the attach tell.
+    if (proj.weaponType === WeaponType.Chain) {
+      this.chainPayload(proj, at, directHitId, ballId !== undefined || crawlerId !== undefined);
+      return;
+    }
     this.resolveBlast(proj, at, hit);
   }
 
@@ -1101,6 +1109,26 @@ export class RoomProjectiles {
     if (directHitId != null || (proj.p.age < proj.ttl && at.y > FLOOR_Y + 1)) {
       this.room.messages.grapple(proj.ownerId, at, directHitId ?? null);
     }
+  }
+
+  /** Chain pop: a world contact anchors a swinging rope on the owner.
+   *  Same gates as the hook (live line, real contact, no creature
+   *  anchors, no void plane) but bodies are a snapped line too - the
+   *  chain is mobility-only, the Hook already owns victim yanks. The
+   *  paid-out length is the attach distance, the QuakeC hook's own
+   *  convention: taut from the start, the pendulum does the rest. */
+  private chainPayload(proj: LiveProj, at: Vec3, directHitId?: string | null, preyContact = false): void {
+    if (preyContact || directHitId != null) {return;}
+    if (!(proj.p.age < proj.ttl && at.y > FLOOR_Y + 1)) {return;}
+    const { moveSim } = this.room;
+    if (!moveSim?.simPos || !moveSim.setRope) {return;}
+    const ownerPos = moveSim.simPos(proj.ownerId);
+    if (!ownerPos) {return;}
+    const dx = at.x - ownerPos.x, dy = at.y - ownerPos.y, dz = at.z - ownerPos.z;
+    const len = dhypot3(dx, dy, dz);
+    if (!(len > 0.5) || !Number.isFinite(len)) {return;}
+    moveSim.setRope(proj.ownerId, { x: at.x, y: at.y, z: at.z, len });
+    this.room.broadcast({ type: 'chain', playerId: proj.ownerId, anchor: { x: at.x, y: at.y, z: at.z }, len } as ServerMessage);
   }
 
 
