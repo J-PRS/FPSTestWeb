@@ -525,18 +525,38 @@ this.structEpoch += 1;
     sh.lastInputSeq = Math.max(sh.lastInputSeq, seq);
   }
 
+  private bumpHealth(key: string): void {
+    if (this.health) {this.health.set(key, (this.health.get(key) ?? 0) + 1);}
+  }
+
+  /** Edge-gap census: a jump past lastSeq+1 means edges never arrived even
+   *  after prev-piggyback recovery - the suspect class behind stale-input
+   *  victim drift (2026-12-20 terminals/choppiness convergence). lastSeq 0
+   *  is stream start, not a gap. */
+  private noteEdgeGap(lastSeq: number, seq: number): void {
+    if (!this.health || lastSeq === 0) {return;}
+    const gap = seq - lastSeq - 1;
+    if (gap <= 0) {return;}
+    this.bumpHealth('input.edgeGap');
+    this.health.set('input.edgeMissed', (this.health.get('input.edgeMissed') ?? 0) + gap);
+  }
+
   /** inputMove → sim input. Rotation/yaw comes from position reports.
    *  `status` is the claimed toggle bits - used to model skill energy
    *  drain and activation antes (rising-edge costs). */
   setInput(playerId: string, input: Partial<MoveInput>, status = 0, seq?: number): boolean {
     const sh = this.shadows.get(playerId);
     if (!sh) {return true;} // no field → no sim → nothing to order
-    if (seq !== undefined && seq <= sh.lastInputSeq) {return false;}
+    if (seq !== undefined && seq <= sh.lastInputSeq) {
+      this.bumpHealth('input.staleDrop'); // reorder/piggyback-dupe volume: normal, but a flood means heavy disorder
+      return false;
+    }
     if (this.journal) {this.jev({ kind: 'input', pid: playerId, input: Object.assign({}, input), status, seq });}
     if (seq === undefined) {
       if (input.jetHeld !== undefined) {sh.jetWanted = input.jetHeld;}
       this.applyInput(sh, input, sh.jetWanted && sh.energy > 0);
     } else {
+      this.noteEdgeGap(sh.lastInputSeq, seq);
       sh.lastInputSeq = seq;
       if (input.jetHeld !== undefined) {sh.jetWanted = input.jetHeld;}
       this.applyInput(sh, input, sh.jetWanted && sh.energy > 0);
