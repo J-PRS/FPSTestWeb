@@ -1,110 +1,119 @@
 import * as THREE from 'three';
 
-/** Scrolling-texture shell rain - the GPU Gems precipitation idiom:
- *  nested camera-following cylinders painted with a streak texture,
- *  scrolled downward per layer. Constant cost at any intensity (3 draw
- *  calls, zero per-frame CPU beyond a texture offset), and the streaks
- *  read as rain where dot particles read as snow. Layered radii scroll
- *  at different speeds for free parallax. */
+/** GPU-driven particle rain: every drop's position is computed in the
+ *  vertex shader purely from time, so the CPU does nothing per frame
+ *  at any drop count (one draw call, ~800 points). This is the cheap
+ *  correct answer for sparse summer rain - the earlier scrolling-shell
+ *  idiom (GPU Gems, dense storm rain circa 2004) reads as a hollow
+ *  cylinder sliding with the camera, which is exactly what it is.
+ *  Drops live in a cylinder around the camera and wrap vertically:
+ *  fall out the bottom, re-enter at the top, world-anchored in x/z so
+ *  flying forward moves you THROUGH the rain instead of dragging it. */
 
-interface RainLayer {
-  mesh: THREE.Mesh;
-  tex: THREE.Texture;
-  speed: number; // uv per second
-  baseOpacity: number;
+const COUNT = 800;
+const RADIUS = 22; // horizontal half-extent of the rain volume, metres
+const HEIGHT = 30; // vertical extent; drops wrap over this
+const FALL_SPEED = 13; // m/s - light summer rain, not a storm
+const WIND_X = 2.2; // the summer-rain slant
+const WIND_Z = 0.7;
+
+const VERT = /* glsl */ `
+uniform float uTime;
+uniform vec3 uCamPos;
+uniform float uPixelRatio;
+attribute vec3 seed; // x/z: unit-square position, y: phase 0..1
+varying float vFade;
+
+void main() {
+  // World-anchored x/z: the drop's horizontal position is fixed in
+  //  world space modulo the volume, then re-centred on the camera, so
+  //  lateral camera motion sweeps drops past instead of carrying them.
+  float span = ${RADIUS.toFixed(1)} * 2.0;
+  vec2 base = seed.xz * span + vec2(uTime * ${WIND_X.toFixed(2)}, uTime * ${WIND_Z.toFixed(2)});
+  vec2 rel = mod(base - uCamPos.xz, span) - ${RADIUS.toFixed(1)};
+  // Fall: phase-wrapped descent, height band relative to the camera so
+  //  rain exists above and below the eye regardless of altitude.
+  float fall = mod(seed.y * ${HEIGHT.toFixed(1)} + uTime * ${FALL_SPEED.toFixed(1)}, ${HEIGHT.toFixed(1)});
+  float y = uCamPos.y + ${HEIGHT.toFixed(1)} * 0.5 - fall;
+  vec3 world = vec3(uCamPos.x + rel.x, y, uCamPos.z + rel.y);
+  vec4 mv = modelViewMatrix * vec4(world, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float dist = max(0.1, -mv.z);
+  gl_PointSize = clamp(38.0 / dist, 1.0, 22.0) * uPixelRatio;
+  // Fade far drops into the fog instead of popping at the volume edge.
+  vFade = 1.0 - smoothstep(${(RADIUS * 0.7).toFixed(1)}, ${(RADIUS * 1.35).toFixed(1)}, length(rel));
 }
+`;
 
-function streakTexture(seed: number): THREE.Texture {
-  const S = 256;
-  const cv = document.createElement('canvas');
-  cv.width = S; cv.height = S;
-  const ctx = cv.getContext('2d')!;
-  ctx.clearRect(0, 0, S, S);
-  // Streaks: thin slightly-diagonal verticals, alpha varied per drop.
-  //  Both axes wrap (draw the wrapped copy) so the scroll never seams.
-  let rng = seed >>> 0;
-  const rand = (): number => { rng = (rng * 1664525 + 1013904223) >>> 0; return rng / 0xFFFFFFFF; };
-  const N = 70;
-  for (let i = 0; i < N; i += 1) {
-    const x = rand() * S;
-    const y = rand() * S;
-    const len = 14 + rand() * 30;
-    const slant = 1.5 + rand() * 2.5; // px of x drift over the drop - the summer-rain diagonal
-    const w = 0.7 + rand() * 0.9;
-    const a = 0.14 + rand() * 0.3;
-    const draw = (ox: number, oy: number): void => {
-      const grad = ctx.createLinearGradient(x + ox, y + oy, x + slant + ox, y + len + oy);
-      grad.addColorStop(0, 'rgba(190,205,235,0)');
-      grad.addColorStop(0.35, `rgba(190,205,235,${a})`);
-      grad.addColorStop(1, `rgba(215,228,248,${a * 0.85})`);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(x + ox, y + oy);
-      ctx.lineTo(x + slant + ox, y + len + oy);
-      ctx.stroke();
-    };
-    for (const ox of [0, -S, S]) {
-      for (const oy of [0, -S, S]) { draw(ox, oy); }
-    }
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+const FRAG = /* glsl */ `
+uniform float uOpacity;
+varying float vFade;
+
+void main() {
+  // Streak sprite drawn in-shader: a thin vertical gradient, brighter
+  //  toward the bottom (the drop head), nothing at the edges. Cheaper
+  //  than a texture fetch and resolution-free.
+  vec2 uv = gl_PointCoord - vec2(0.5);
+  float thin = 1.0 - smoothstep(0.04, 0.16, abs(uv.x));
+  float tall = smoothstep(0.5, 0.1, abs(uv.y));
+  float head = smoothstep(-0.1, -0.45, uv.y) * 0.45 + 0.55;
+  float a = thin * tall * head * uOpacity * vFade;
+  if (a < 0.004) { discard; }
+  gl_FragColor = vec4(0.72, 0.79, 0.92, a);
 }
-
-const LAYERS: { r: number; h: number; repX: number; repY: number; speed: number; opacity: number }[] = [
-  { r: 7, h: 16, repX: 5, repY: 1.6, speed: 1.9, opacity: 0.55 },
-  { r: 15, h: 22, repX: 7, repY: 1.8, speed: 1.4, opacity: 0.42 },
-  { r: 28, h: 30, repX: 9, repY: 2.0, speed: 1.0, opacity: 0.3 },
-];
+`;
 
 export class RainSheet {
-  private layers: RainLayer[] = [];
-  private group = new THREE.Group();
+  private points: THREE.Points;
+  private mat: THREE.ShaderMaterial;
   private intensity = 0;
   private active = true;
+  private time = 0;
 
   constructor(scene: THREE.Scene) {
-    LAYERS.forEach((cfg, i) => {
-      const tex = streakTexture(1337 + i * 7919);
-      tex.repeat.set(cfg.repX, cfg.repY);
-      const mat = new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-      });
-      const geo = new THREE.CylinderGeometry(cfg.r, cfg.r * 0.92, cfg.h, 24, 1, true);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 998; // weather layer - after world, before hud-less vfx
-      this.group.add(mesh);
-      this.layers.push({ mesh, tex, speed: cfg.speed, baseOpacity: cfg.opacity });
+    const geo = new THREE.BufferGeometry();
+    const seeds = new Float32Array(COUNT * 3);
+    const pos = new Float32Array(COUNT * 3); // dummy - the shader owns position
+    for (let i = 0; i < COUNT; i += 1) {
+      seeds[i * 3] = Math.random();
+      seeds[i * 3 + 1] = Math.random();
+      seeds[i * 3 + 2] = Math.random();
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('seed', new THREE.BufferAttribute(seeds, 3));
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uCamPos: { value: new THREE.Vector3() },
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: Math.min(2, window.devicePixelRatio || 1) },
+      },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
     });
-    this.group.visible = false;
-    scene.add(this.group);
+    this.points = new THREE.Points(geo, this.mat);
+    this.points.frustumCulled = false; // positions are shader-computed
+    this.points.renderOrder = 998;
+    this.points.visible = false;
+    scene.add(this.points);
   }
 
   setIntensity(v: number): void {
     this.intensity = v;
-    for (const l of this.layers) {
-      (l.mesh.material as THREE.MeshBasicMaterial).opacity = l.baseOpacity * Math.min(1.6, v);
-    }
+    this.mat.uniforms.uOpacity.value = 0.55 * Math.min(1.6, v);
   }
 
   setActive(on: boolean): void { this.active = on; }
 
   update(dt: number, camPos: THREE.Vector3, _terrain?: unknown): void {
     const on = this.active && this.intensity > 0;
-    this.group.visible = on;
+    this.points.visible = on;
     if (!on) {return;}
-    this.group.position.copy(camPos);
-    for (const l of this.layers) {
-      l.tex.offset.y = (l.tex.offset.y + dt * l.speed) % 1;
-    }
+    this.time += dt;
+    this.mat.uniforms.uTime.value = this.time;
+    (this.mat.uniforms.uCamPos.value as THREE.Vector3).copy(camPos);
   }
 }
