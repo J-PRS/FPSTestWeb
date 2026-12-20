@@ -101,3 +101,18 @@ OPEN: rttProbe end-to-end failure (serverTransitEma never populated in
 harness) - RoomMoveSim was foreign-dirty at dig time, needs a clean tree
 to convict. If the unforgeable channel is genuinely dead, the lag-window
 fraud floor is dead with it.
+
+## Netbot-artifact terminal class (convicted 2026-12-20 evening)
+
+Cross-victim terminals (shell direct-hit a different victim in server
+truth, victim reconstruction perfect, vicAtDeathDist ~7.5m) fire ONLY
+for netbot-on-netbot pairs, never once for a human client across ~2900
+paint events since the plant fix. Cause: netbots are claimless - the
+server sims their shells end to end and their paint evidence is derived
+from wire replicas rather than true client-side prediction, so their
+evidence quality is inherently weaker than any browser's. READING
+DISCIPLINE: shot.exactUnresolvedTerminal counts artifact noise whenever
+the netbot fleet is in the room; the human proof signal is terminals
+with non-netbot shooter ids (zero to date). A browser-terminal firing
+is the only terminal that convicts the product; the vicAtDeathDist
+forensic now measures the design datum when one does.
