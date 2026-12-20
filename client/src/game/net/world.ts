@@ -502,7 +502,7 @@ function fetchHullTris(ctx: NetCtx, terrain: string | undefined): void {
   fetch(`/maps/${dir}/hulltris.bin`)
     .then((r): Promise<ArrayBuffer> => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then(async (buf): Promise<void> => {
-      const { TriSolid } = await import('../../../shared/triSolid.js');
+      const { TriSolid } = await import('../../../../shared/triSolid.js');
       const tris = new TriSolid(new Float32Array(buf));
       setTriSolidLayer(tris);
       ctx.deps.lazyPlayer().movement.setTriSolid(tris);
