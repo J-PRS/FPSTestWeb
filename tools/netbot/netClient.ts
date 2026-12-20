@@ -82,6 +82,10 @@ export interface NetTelemetry {
   paintTx: number;
   paintWidMiss: number;
   moveKeysRx: number;
+  smoothN: number;
+  smoothLatSum: number;
+  smoothLatMax: number;
+  smoothOver10: number;
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -105,12 +109,20 @@ export class NetClient {
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
     gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
     fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0, pingRx: 0, srvPingRx: 0, paintPaints: 0, paintTx: 0, paintWidMiss: 0, moveKeysRx: 0,
+    smoothN: 0, smoothLatSum: 0, smoothLatMax: 0, smoothOver10: 0,
   };
 
   /** Self state - pos driven by bot locomotion (position channel), the
    *  rest adopted from server events exactly like the browser client. */
   self = { pos: { x: 0, y: 60, z: 0 } as Vec3, vel: { x: 0, y: 0, z: 0 } as Vec3, health: 100, isDead: false, team: undefined as string | undefined };
   roster = new Map<string, RemoteEntry>();
+  /** Remote-motion smoothness probe: last two tick positions per remote.
+   *  Constant-velocity extrapolation error decomposed lateral/along -
+   *  lateral noise is what reads as choppiness in straight-line motion
+   *  (2026-12-20: JP's remote-jitter hunt needed the motion itself as
+   *  a number, not another proxy). Real turns legitimately deviate, so
+   *  the distribution floor (not the max) is the noise signal. */
+  private smoothPrev = new Map<string, { p1: Vec3; p2: Vec3 }>();
   /** shotId → server projectile id, learned from projectileCreated echoes. */
   projectiles = new Map<string, string>();
   /** Deployables visible in this room - deploySpawn/Gone/Hp plus the
@@ -609,7 +621,36 @@ export class NetClient {
       e.isDead = u.isDead;
       e.posAt = Date.now();
       this.roster.set(u.playerId, e);
+      this.noteSmoothness(u.playerId, u.position);
     }
+  }
+
+  private noteSmoothness(playerId: string, pos: Vec3): void {
+    const prev = this.smoothPrev.get(playerId);
+    if (prev) {
+      const stepX = prev.p2.x - prev.p1.x;
+      const stepY = prev.p2.y - prev.p1.y;
+      const stepZ = prev.p2.z - prev.p1.z;
+      const speed = Math.hypot(stepX, stepY, stepZ) * 20; // steps are 50ms ticks
+      if (speed >= 10) {
+        const ex = prev.p2.x + stepX;
+        const ey = prev.p2.y + stepY;
+        const ez = prev.p2.z + stepZ;
+        const dx = pos.x - ex;
+        const dy = pos.y - ey;
+        const dz = pos.z - ez;
+        const err = Math.hypot(dx, dy, dz);
+        const stepLen = Math.hypot(stepX, stepY, stepZ) || 1;
+        const along = Math.abs((dx * stepX + dy * stepY + dz * stepZ) / stepLen);
+        const lateral = Math.sqrt(Math.max(0, err * err - along * along));
+        this.tel.smoothN += 1;
+        this.tel.smoothLatSum += lateral;
+        if (lateral > (this.tel.smoothLatMax ?? 0)) {this.tel.smoothLatMax = lateral;}
+        if (lateral > 0.1) {this.tel.smoothOver10 = (this.tel.smoothOver10 ?? 0) + 1;}
+      }
+    }
+    const old2 = this.smoothPrev.get(playerId);
+    this.smoothPrev.set(playerId, { p1: old2 ? old2.p2 : { x: pos.x, y: pos.y, z: pos.z }, p2: { x: pos.x, y: pos.y, z: pos.z } });
   }
 
   onMessage(m: ServerMessage): void {
