@@ -8,6 +8,7 @@ import { logger } from './logger.ts';
 import { CONFIG } from './config.ts';
 import { AIM_GHOST_SHOT_MS } from './aimGhostPolicy.ts';
 import { ghostLateTry, ghostTopUpTry, topupGateDetail } from './projContact.ts';
+import { rewindPos } from './claimLedger.ts';
 import type { Vec3, PlayerState } from './types.ts';
 import type { RoomProjectiles, LiveProj, GraveyardCorpse } from './RoomProjectiles.ts';
 
@@ -78,11 +79,13 @@ export class ExactLane {
 
   /** Death fate per pull: what the shell actually hit in server truth.
    *  The terminal forensic reads it to split cross-victim divergence
-   *  (hit someone else) from reconstruction voids (terrain/fizzle). */
-  deathFates = new Map<string, { at: number; hit: string | null; planted: boolean; fizzle: boolean }>();
+   *  (hit someone else) from reconstruction voids (terrain/fizzle).
+   *  pos is the death position - cross-victim conviction needs it to
+   *  measure whether the painted victim was even near the true path. */
+  deathFates = new Map<string, { at: number; hit: string | null; planted: boolean; fizzle: boolean; pos: { x: number; y: number; z: number } }>();
 
   noteFate(proj: LiveProj, hit: string | null | undefined, planted: boolean, fizzle: boolean): void {
-    this.deathFates.set(proj.pull, { at: wallNow(), hit: hit ?? null, planted, fizzle });
+    this.deathFates.set(proj.pull, { at: wallNow(), hit: hit ?? null, planted, fizzle, pos: { x: proj.p.pos.x, y: proj.p.pos.y, z: proj.p.pos.z } });
   }
 
   pruneLedgerRows(map: Map<string, { at: number }>, now: number): void {
@@ -118,8 +121,24 @@ export class ExactLane {
       topup: shot === undefined ? null : topupGateDetail.get(shot) ?? null,
       liveCandAtFail: row?.liveCand ?? -1, corpseCandAtFail: row?.corpseCand ?? -1,
       fate: this.exactFateSummary(shot),
+      vicAtDeathDist: this.exactFateDist(victim, shot, now),
     });
     if (shot !== undefined) {topupGateDetail.delete(shot);}
+  }
+
+  /** Victim-to-death-point distance, victim rewound to the shell's true
+   *  death time: small means the painted victim stood next to whatever
+   *  the shell really hit (divergence is centimeters-to-meters - the
+   *  favor-shooter close is geometrically honest); large means replica
+   *  and truth parted wholesale. */
+  exactFateDist(victim: PlayerState | undefined, shot: string | undefined, now: number): number | null {
+    if (victim === undefined || shot === undefined) {return null;}
+    const fate = this.deathFates.get(shot);
+    if (fate === undefined) {return null;}
+    const back = now - fate.at;
+    if (back < 0) {return null;}
+    const vp = rewindPos(victim, back);
+    return Math.round(Math.hypot(vp.x - fate.pos.x, vp.y - fate.pos.y, vp.z - fate.pos.z) * 10) / 10;
   }
 
   noteSpawn(shotId: string | undefined, wt: number): void {
