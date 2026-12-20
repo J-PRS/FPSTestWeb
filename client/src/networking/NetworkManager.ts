@@ -562,6 +562,35 @@ export class NetworkManager {
     this.udpLane.close();
   }
 
+  private teamlessSince = new Map<string, number>();
+  private teamlessResyncAt = 0;
+
+  /** Teamless-remote watchdog: the server assigns alpha/bravo to every
+   *  player unconditionally, so a live roster row without a team is
+   *  always corruption - minted from the tick stream after its join
+   *  feed was consumed-then-wiped by a roster reset or coalesced in a
+   *  hidden-tab stall (2026-12-20: BOT-HALO-13 team=-, IFF/healthbar
+   *  missing, painted hits unpaid). The 5s grace covers the legit
+   *  cross-lane join race (early tick rows ahead of playerJoined);
+   *  past it the only heal is a fresh gameState roster. */
+  private checkTeamlessRoster(now: number): void {
+    let teamless = false;
+    for (const [id, p] of this.players) {
+      if (p.team !== undefined) {this.teamlessSince.delete(id); continue;}
+      const since = this.teamlessSince.get(id) ?? now;
+      this.teamlessSince.set(id, since);
+      if (now - since > 5000) {teamless = true;}
+    }
+    if (this.teamlessSince.size > this.players.size + 8) {
+      for (const id of this.teamlessSince.keys()) {if (!this.players.has(id)) {this.teamlessSince.delete(id);}}
+    }
+    if (teamless && now - this.teamlessResyncAt > 30_000) {
+      this.teamlessResyncAt = now;
+      logger.warn('teamless remote past grace - requesting resync');
+      this.sendResync();
+    }
+  }
+
   private checkStall(): void {
     // Outer reconnect driver: when the transport-level connect() fails
     // outright - crashed/blocked worker spawn, a dead endpoint - nothing
@@ -591,6 +620,7 @@ export class NetworkManager {
     // control lost the same tick seqs at the same milliseconds as WT.
     // Benching WT for shared loss would trade partial datagram delivery
     // for TCP head-of-line stalls with no network benefit.
+    this.checkTeamlessRoster(now);
     this.maybeNackTickStarvation(now);
     const stall = this.laneStall();
     if (!stall.laneDead && (stall.lastRx === 0 || stall.silent < NetworkManager.STALL_MS)) {
