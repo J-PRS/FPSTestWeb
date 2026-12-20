@@ -328,7 +328,11 @@ function syncFog(deps: GameLoopDeps, terrain: Terrain): void {
   // patch on the collider lattice around the player.
   const pp = deps.lazyPlayer().pos;
   terrain.setDebugWire(urlParams.debug, pp.x, pp.z);
-  terrain.updateFog(fog.color, fog.near, fog.far);
+  // photoCam aerials sit 10x further from the action than the first-person
+  //  fog envelope was authored for - scale the haze for probe frames only,
+  //  reading fresh authored values each frame so nothing compounds.
+  const pcFog = (window as unknown as { __photoCam?: unknown }).__photoCam ? 6 : 1;
+  terrain.updateFog(fog.color, fog.near * pcFog, fog.far * pcFog);
   syncFxFog(fog); // world-space ShaderMaterials share the same range
 }
 
