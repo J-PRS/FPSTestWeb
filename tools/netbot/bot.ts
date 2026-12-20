@@ -79,6 +79,13 @@ export class NetBot {
     // the surviving server watermark.
     nc.onInputSync = (lastSeq) => {
       if (lastSeq > this.inSeq) {this.inSeq = lastSeq;}
+      // Browser resend() parity: adopting the watermark is only half the
+      // recovery - the client also re-emits its current input as a fresh
+      // edge so the server shadow stops free-running the stale one.
+      const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: this.forceTarget ? 0 : 1, jet: this.jetting ? 1 : 0 };
+      this.inSeq++;
+      nc.sendBin(encodeInputMove(this.inSeq, move), true);
+      this.lastSentMoveKey = `${move.forward},${move.right},${move.jump},${move.ski},${move.jet}`;
     };
     if (opts.hopEveryMs) {
       this.hopTimer = setInterval(() => {
