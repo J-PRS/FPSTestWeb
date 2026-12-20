@@ -187,6 +187,40 @@ function buildColliderGizmos(list: StructureSpec[], scene: THREE.Scene): void {
 
 
 
+let triGizmos: THREE.LineSegments | null = null;
+/** Interior triangle-collision wireframe - the F1-visible proof of the
+ *  post-box collision world. Drawn straight from the same bytes the sim
+ *  resolves, so the overlay IS the truth rather than a guess at it. */
+export function buildTriGizmos(data: Float32Array, scene: THREE.Scene): void {
+  if (triGizmos) {
+    scene.remove(triGizmos);
+    triGizmos.geometry.dispose();
+    (triGizmos.material as THREE.Material).dispose();
+    triGizmos = null;
+  }
+  const n = data.length / 9;
+  if (n === 0) {return;}
+  const pos = new Float32Array(n * 18); // 3 edges x 2 verts x 3 coords
+  for (let t = 0; t < n; t += 1) {
+    const o = t * 9, w = t * 18;
+    for (let e = 0; e < 3; e += 1) {
+      const a = e * 3, b = ((e + 1) % 3) * 3;
+      pos[w + e * 6] = data[o + a]!; pos[w + e * 6 + 1] = data[o + a + 1]!; pos[w + e * 6 + 2] = data[o + a + 2]!;
+      pos[w + e * 6 + 3] = data[o + b]!; pos[w + e * 6 + 4] = data[o + b + 1]!; pos[w + e * 6 + 5] = data[o + b + 2]!;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  triGizmos = new THREE.LineSegments(
+    geo,
+    new THREE.LineBasicMaterial({ color: 0x33_FF_88, transparent: true, opacity: 0.4, depthTest: false }),
+  );
+  triGizmos.renderOrder = 999;
+  triGizmos.matrixAutoUpdate = false;
+  triGizmos.matrixWorldAutoUpdate = false;
+  triGizmos.visible = urlParams.debug;
+  scene.add(triGizmos);
+}
 /** Sediment-lip radius per structure kind - the apron mound heightmap.ts
  *  draws around the footprint. 'shield' skipped: a pane is a wall, not a
  *  mass that collects soil. 'kit' pieces get a fixed modest lip (their
