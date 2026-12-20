@@ -77,6 +77,7 @@ export interface NetTelemetry {
   paintPaints: number;
   paintTx: number;
   paintWidMiss: number;
+  moveKeysRx: number;
 }
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
@@ -99,7 +100,7 @@ export class NetClient {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
     gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, tickArriveGaps: [0, 0, 0, 0, 0, 0], tickArriveGapMax: 0, hops: 0, dedupDrops: 0,
-    fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0, pingRx: 0, srvPingRx: 0, paintPaints: 0, paintTx: 0, paintWidMiss: 0,
+    fireIntents: 0, fireBlocked: new Map(), projCreated: [], udpRx: 0, udpTx: 0, pingRx: 0, srvPingRx: 0, paintPaints: 0, paintTx: 0, paintWidMiss: 0, moveKeysRx: 0,
   };
 
   /** Self state - pos driven by bot locomotion (position channel), the
@@ -593,6 +594,10 @@ export class NetClient {
       // wid aliased to a dying teammate). Log it: that's the phantom
       // death the wsFight desync hunt is after.
       if (u.health === 0 && !u.isDead) {this.logEv(`tick-phantom ${u.playerId} wid=${(u as { wireId?: number }).wireId} hp=0 alive`);}
+      // Input-replication proof: rows carrying nonzero directional keys
+      //  prove the MOVEKEYS group survives the wire end-to-end. Absence
+      //  while remotes visibly move would convict the replication chain.
+      if ((u.moveF ?? 0) !== 0 || (u.moveR ?? 0) !== 0) {this.tel.moveKeysRx = (this.tel.moveKeysRx ?? 0) + 1;}
       const e = this.roster.get(u.playerId) ?? { pos: { ...u.position }, vel: { x: 0, y: 0, z: 0 }, health: 100, isDead: false };
       e.pos = { ...u.position };
       e.vel = { ...u.velocity };
