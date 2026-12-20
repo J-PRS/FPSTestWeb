@@ -104,7 +104,7 @@ export class RainSheet {
     if (!on) {return;}
     this.group.position.copy(camPos);
     for (const l of this.layers) {
-      l.tex.offset.y = (l.tex.offset.y - dt * l.speed) % 1;
+      l.tex.offset.y = (l.tex.offset.y + dt * l.speed) % 1;
     }
   }
 }
