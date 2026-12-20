@@ -95,7 +95,7 @@ def main(spec_path):
                         #  then scale, then translate. The old order
                         #  (scale-rot positive-no swap) put every hullbox
                         #  somewhere the visual wasn't.
-                        p = [cx, cy, cz]
+                        p = [cx, -cz, cy]  # G_GLB_TO_T2: rotX(+90) first - innermost matrix
                         if rot[3] % 360:
                             p = aa_rotate(p, rot[:3], -rot[3])
                         p = [p[0], p[2], p[1]]  # SWAP_YZ
