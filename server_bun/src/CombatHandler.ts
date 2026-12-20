@@ -634,9 +634,15 @@ w.n += 1;
     this.draws.delete(playerId);
     this.deps.setBowDrawing?.(playerId, false); // the loose frees the feet
     if (drawMs !== undefined && Number.isFinite(drawMs)) {
+      this.hb('shot.bowChargeDrawMs');
       return chargeFrac(cd, Math.max(0, Math.min(5000, drawMs)) / 1000);
     }
-    if (d === undefined || d.wt !== weaponType) {return 0;}
+    // Fallback census: a bow loose WITHOUT the causal drawMs either rides
+    // the cross-lane edge stamp (disorder-prone) or nothing at all - frac 0,
+    // a minimum-speed arrow the shooter never predicted. Either path is a
+    // divergence suspect, so the census has to separate them.
+    if (d === undefined || d.wt !== weaponType) {this.hb('shot.bowChargeZero'); return 0;}
+    this.hb('shot.bowChargeEdgeFallback');
     return chargeFrac(cd, (simNow() - d.start) / 1000);
   }
 
