@@ -63,14 +63,20 @@ for (let i = 0; i < BOTS; i++) {
 // tunnel/loopback dropped joins entirely in live testing (sockets open,
 // no gameState ever). The bun test staggers for the same reason.
 for (const b of bots) {
+  // Backoff, not a fixed 2s: the worker join throttle is 20/min/IP, so a
+  //  hot retry loop against a rate-limited reject self-starves the bucket
+  //  forever (each attempt spends the budget the window would refill).
+  let fails = 0;
   for (;;) {
     try {
       await b.nc.connect();
       break;
     } catch (error) {
       if (!RECONNECT) {throw error;}
-      console.log(`netbot ${b.nc.id} initial connect failed: ${error instanceof Error ? error.message : String(error)} - retrying`);
-      await new Promise((r) => setTimeout(r, 2000));
+      fails += 1;
+      const waitMs = Math.min(2000 * 2 ** Math.min(fails - 1, 4), 30_000);
+      console.log(`netbot ${b.nc.id} initial connect failed: ${error instanceof Error ? error.message : String(error)} - retrying in ${waitMs / 1000}s`);
+      await new Promise((r) => setTimeout(r, waitMs));
     }
   }
   if (STAGGER > 0) {await new Promise((r) => setTimeout(r, STAGGER));}
@@ -82,6 +88,8 @@ for (const b of bots) {b.bot.start();}
 // intervals keep running while NetClient re-handshakes with its session
 // token, and gameplay sends stay gated until the fresh gameState lands.
 const reconnecting = new Set<string>();
+const rejoinFails = new Map<string, number>();
+const rejoinBackoffUntil = new Map<string, number>();
 const reconnectTimer = RECONNECT ? setInterval(() => {
   for (const { nc } of bots) {
     if (!nc.closed && nc.tickStarved(Date.now(), 5000)) {
@@ -91,9 +99,22 @@ const reconnectTimer = RECONNECT ? setInterval(() => {
     if (!nc.closed || reconnecting.has(nc.id)) {continue;}
     reconnecting.add(nc.id);
     const priorClose = nc.closeInfo;
+    // Same throttle-aware backoff as the initial connect: hold the bot out
+    //  of the rotation while the join bucket refills instead of hammering it.
+    const fails = rejoinFails.get(nc.id) ?? 0;
+    if (fails > 0) {
+      reconnecting.delete(nc.id);
+      if (Date.now() - (rejoinBackoffUntil.get(nc.id) ?? 0) < 0) {continue;}
+    }
     void nc.connect()
-      .then(() => console.log(`netbot ${nc.id} rejoined after ${priorClose}`))
-      .catch((error: unknown) => console.log(`netbot ${nc.id} rejoin failed: ${error instanceof Error ? error.message : String(error)}`))
+      .then(() => { console.log(`netbot ${nc.id} rejoined after ${priorClose}`); rejoinFails.delete(nc.id); })
+      .catch((error: unknown) => {
+        const n = (rejoinFails.get(nc.id) ?? 0) + 1;
+        rejoinFails.set(nc.id, n);
+        const waitMs = Math.min(2000 * 2 ** Math.min(n - 1, 4), 30_000);
+        rejoinBackoffUntil.set(nc.id, Date.now() + waitMs);
+        console.log(`netbot ${nc.id} rejoin failed: ${error instanceof Error ? error.message : String(error)} - backing off ${waitMs / 1000}s`);
+      })
       .finally(() => reconnecting.delete(nc.id));
   }
 }, 2000) : null;
