@@ -9,8 +9,9 @@ import { ShotOrderGates, type ShotMsg } from './shotOrder.ts';
 import { ShotJournal } from './shotJournal.ts';
 import { BowDrawLedger } from './bowDraw.ts';
 import { BeamIntents } from './beamIntents.ts';
+import { CadenceGate } from './cadenceGate.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
+import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, LANCE_RANGE, LANCE_CADENCE_S, PROJVAR_LOADED, PROJVAR_TIPPED, TIP_FLAT_DIRECT, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm, AMMO_AUTHORITY_SLACK_S} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import { waterSubmerged, WATER_KINETIC_TAKEN, WATER_SHOCK_TAKEN, type WaterDome } from '../../shared/deployItems.ts';
 import { MELEE_REVEAL_S } from '../../shared/status.ts';
@@ -279,8 +280,6 @@ export class CombatHandler {
   /** Cosmetic relay gate for shotFired - a hitscan pull has no damage
    *  semantics, so excess ones are silently dropped instead of rejected. */
   private lastFireNotify = new Map<string, number>();
-  /** 1s sliding window of server-simmed fire intents - the flood gate. */
-  private simmedFireTimes = new Map<string, number[]>();
   /** In-progress bow draws (chargeDraw weapons): playerId -> weapon +
    *  server-clock draw start. The stamped start is causal truth: bowDraw
    *  rides the reliable JSON lane while the loose rides the fast shot lane,
@@ -288,6 +287,7 @@ export class CombatHandler {
    *  Consumed by the loose; cleared on death/swap so a banked draw never
    *  survives into a later tap. */
   private bowDraws = new BowDrawLedger({ uplinkBiasOf: (pid): number => this.deps.uplinkBiasOf?.(pid) ?? 0, setBowDrawing: (pid, dr): void => this.deps.setBowDrawing?.(pid, dr), hb: (k): void => this.hb(k) });
+  private cadence = new CadenceGate({ reject: (pid, kind, reason, targetId, weaponType, shotId): void => this.reject(pid, kind, reason, targetId, weaponType, shotId) });
   private beams = new BeamIntents({
     // Every entry is a lazy call-through: field initializers run before
     // constructor-parameter properties land, so deps itself is unreadable here.
@@ -331,7 +331,6 @@ export class CombatHandler {
    *  claims (fan weapons fire all pellets in one pull); hits don't need
    *  gating - the ledger already caps them at one per registered
    *  projectile. */
-  fireWindows = new Map<string, { start: number; count: number; lastTs?: number; arr: { t: number; id?: string }[]; violations: number }>();
   /** Heal-beam tick law - per `shooter|patient` pair last-tick stamp,
    *  the same rate shape the repair beam enforces. */
   /** Heal-beam latch (hysteresis): the latched patient sweeps at the
@@ -592,8 +591,7 @@ w.n += 1;
     // warn keys - a leaver's entry otherwise sits in the map for the
     // room's life.
     this.lastFireNotify.delete(playerId);
-    this.simmedFireTimes.delete(playerId);
-    this.deleteKeys(this.fireWindows, (key): boolean => key.startsWith(`${playerId}:`));
+    this.cadence.dropPlayer(playerId);
     this.orderGates.dropPlayer(playerId);
     this.shotJournal.dropPlayer(playerId);
     this.lastHeal.delete(playerId);
@@ -1075,57 +1073,7 @@ w.n += 1;
   /** Simmed-intent flood + cadence gates. Returns false when a reject
    *  already went out (the handler must not relay the shot). */
   private simmedFireGate(playerId: string, msg: ShotMsg, now: number): boolean {
-    const recent = (this.simmedFireTimes.get(playerId) ?? []).filter((t): boolean => now - t < 1000);
-    if (recent.length >= 20) { this.reject(playerId, 'Shot', 'fire rate (flood)', undefined, msg.weaponType, msg.shotId); return false; }
-    recent.push(now);
-    this.simmedFireTimes.set(playerId, recent);
-    // Per-weapon cadence law - revived from the retired shotClaims: the
-    // flat 20/s flood gate alone lets a mortar (2.0s interval) claim
-    // ~13 simmed shells/sec. Rolling-second bound per
-    // `${playerId}:${weaponType}`; 0.85× interval slack absorbs input
-    // bunching under loss, so legit burst catch-up passes.
-    // The window judges the DECLARED fire instant (fireAt, client
-    // server-clock estimate), never arrival time: a stall-and-drain
-    // link delivers seconds of legit-paced shots in one burst, and
-    // arrival judging rejected every one of them (2026-11-20 report,
-    // ping>1200ms jitter spikes). fireAt clamps into [now-3s, now] - a
-    // constant or deep-past stamp still crowds the same window and
-    // rejects, and the 20/s flood gate above stays the spam bound.
-    const interval = msg.weaponType === undefined ? undefined : WEAPON_FIRE_INTERVAL_S[msg.weaponType as WeaponType];
-    if (interval !== undefined) {
-      const key = `${playerId}:${msg.weaponType}`;
-      const win = this.fireWindows.get(key) ?? { start: now, count: 0, lastTs: undefined, arr: [] as { t: number; id?: string }[], violations: 0 };
-      this.fireWindows.set(key, win);
-      const t = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt)
-        ? Math.min(Math.max(msg.fireAt, now - 3000), now)
-        : now;
-      win.arr = win.arr.filter((v): boolean => t - v.t < 1000 && v.t <= t);
-      // A resend/wire-dup of an already-judged claim re-enters this gate
-      // (noteShot only stamps spawned shells) - the same shotId must
-      // count once or a retry burst inflates the window into self-rejects.
-      // fireAt is the second dedupe key: a multi-lane dup whose id didn't
-      // survive the lane (the cadence log's '?' entries) still collapses
-      // onto its twin instead of double-counting the pull. Distinct pulls
-      // never share a millisecond-stamped trigger instant in practice -
-      // the fire interval is two orders of magnitude wider.
-      // Stamped claims only: an unstamped claim's t is the arrival-now
-      // fallback, not a trigger instant - collapsing on it merged every
-      // distinct pull of a same-ms delivery burst into one window entry
-      // and blinded the cadence gate entirely.
-      const stamped = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt);
-      if (!win.arr.some((v): boolean => (msg.shotId !== undefined && v.id === msg.shotId) || (stamped && Math.abs(v.t - t) < 1))) {
-        win.arr.push({ t, id: msg.shotId });
-      }
-      if (win.arr.length >= Math.ceil(1000 / (interval * 850)) + 2) {
-win.violations += 1;
-        // Name the colliding claims in the reject - a dup-minted pull and a
-        // genuinely-fast trigger read identically without the shotIds.
-        const ids = win.arr.slice(-6).map((v): string => v.id ?? '?').join(',');
-        this.reject(playerId, 'Shot', `fire rate (cadence: ${win.arr.length}/s ids=${ids})`, undefined, msg.weaponType, msg.shotId);
-        return false;
-      }
-    }
-    return true;
+    return this.cadence.admit(playerId, msg, now);
   }
 
   /** Launcher recoil (howitzer): authority applies the same kick the
