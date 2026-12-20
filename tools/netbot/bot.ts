@@ -74,6 +74,12 @@ export class NetBot {
       const i = this.paintClaims.findIndex((c): boolean => c.id === targetId && c.shot === shotId);
       if (i >= 0) {this.paintClaims.splice(i, 1);}
     };
+    // Browser-shaped watermark adoption: without it a fresh-page rejoin
+    // (or the drop-churn simulation of one) stale-drops every edge below
+    // the surviving server watermark.
+    nc.onInputSync = (lastSeq) => {
+      if (lastSeq > this.inSeq) {this.inSeq = lastSeq;}
+    };
     if (opts.hopEveryMs) {
       this.hopTimer = setInterval(() => {
         // Hold fire for the jitter window first, THEN send the switch - 
@@ -96,6 +102,11 @@ export class NetBot {
           this.nc.ws?.close();
           await new Promise((r) => setTimeout(r, 300));
           await this.nc.connect().catch((error: unknown): void => console.log(`netbot ${this.nc.id} drop-churn reconnect FAILED: ${String(error)}`));
+          // Fresh-page rejoin simulation: a crashed browser restarts both
+          // seq spaces at zero. Server-side rebases (position lastSeq
+          // reset, inputSync watermark adoption) are what should carry
+          // the seat through - the drop churn validates them continuously.
+          this.inSeq = 0;
         })();
       }, opts.dropEveryMs);
     }

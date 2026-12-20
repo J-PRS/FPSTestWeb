@@ -214,6 +214,9 @@ export class NetClient {
   closeInfo = '';
   /** Authoritative confirmation for one of this client's shots. */
   onHitConfirm: ((targetId: string, shotId?: string) => void) | null = null;
+  /** Server inputSync hint - the bot adopts the watermark like the browser
+   *  client's InputStream.resend (fresh-page rejoins depend on it). */
+  onInputSync?: (lastSeq: number) => void;
   private lastTickAt = 0;
   private lastAcceptedTickAt = 0;
 
@@ -598,6 +601,10 @@ export class NetClient {
 
   onMessage(m: ServerMessage): void {
     switch (m.type) {
+      case 'inputSync': {
+        if (typeof (m as { lastSeq?: number }).lastSeq === 'number') {this.onInputSync?.((m as { lastSeq?: number }).lastSeq!);}
+        break;
+      }
       case 'gameState': {
         this.tel.gameStates++;
         this.joined = true;
