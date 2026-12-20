@@ -648,7 +648,7 @@ w.n += 1;
     }
     this.handleShotFiredNow(playerId, msg);
     if (gate) {
-      gate.st.next += 1;
+      gate.st.next = Math.max(gate.st.next, (msg.shotSeq ?? 0) + 1);
       this.flushShotOrder(playerId, gate.st);
     }
   }
@@ -670,20 +670,20 @@ w.n += 1;
     }
     if (seq === st.next) {return { st, process: true };}
     if (seq < st.next) {
-      if (!this.shotDup(playerId, msg.shotId, now) && msg.shotId !== undefined) {
-        this.hb('drop.shotOrderStale');
-        this.reject(playerId, 'Shot', 'order stale', undefined, msg.weaponType, msg.shotId);
-      }
-      return { st, process: false };
+      // Late predecessor recovered by the resend ledger: a shot that never
+      // processed is admitted rather than eaten - the pool bookkeeping
+      // noise of a backward debit is nothing next to a shell that never
+      // exists (WYSIWYG non-negotiable). Exact duplicates still drop.
+      if (this.shotDup(playerId, msg.shotId, now) || msg.shotId === undefined) {return { st, process: false };}
+      this.hb('shot.orderStaleAdmit');
+      return { st, process: true };
     }
     const held = st.pending.get(seq);
     if (held) {
       if (now - held.firstAt < CombatHandler.SHOT_ORDER_WAIT_MS) {return { st, process: false };}
       st.pending.delete(seq);
-      st.next = seq + 1;
-      this.hb('drop.shotOrderLost');
-      this.reject(playerId, 'Shot', 'order timeout', undefined, msg.weaponType, msg.shotId);
-      return { st, process: false };
+      this.hb('shot.orderTimeoutAdmit');
+      return { st, process: true };
     }
     if (st.pending.size >= CombatHandler.SHOT_ORDER_PENDING_CAP) {
       st.next = seq + 1;

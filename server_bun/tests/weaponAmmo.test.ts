@@ -177,7 +177,7 @@ describe('weapon ammo pool authority', () => {
     }
   });
 
-  it('times out a missing causal predecessor once instead of deadlocking later shots', () => {
+  it('admits shots recovered past the causal wait instead of eating them', () => {
     const base = 1_800_000_000_000;
     let now = base;
     setWallNow(() => now);
@@ -209,14 +209,17 @@ describe('weapon ammo pool authority', () => {
       const simmedAfterWarmup = room.health.get('shot.serverSim') ?? 0;
       now = base + 100;
       fire(3, base + 100);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup); // held for missing predecessor
       now = base + 550;
       fire(3, base + 100); // ordinary reliable/ledger duplicate after the wait budget
-      expect(rejected.some((m) => m.type === 'shotRejected' && m.reason === 'Shot: order timeout' && m.shotId === 'timeout-3')).toBe(true);
+      expect(rejected.some((m) => m.type === 'shotRejected' && m.shotId === 'timeout-3')).toBe(false);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 1); // timeout admits, never eats
       now = base + 650;
       fire(4, base + 200);
-      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 1);
-      fire(2, base);
-      expect(rejected.some((m) => m.type === 'shotRejected' && m.reason === 'Shot: order stale' && m.shotId === 'timeout-2')).toBe(true);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 2);
+      fire(2, base); // the lost predecessor, finally recovered by the ledger
+      expect(rejected.some((m) => m.type === 'shotRejected' && m.shotId === 'timeout-2')).toBe(false);
+      expect(room.health.get('shot.serverSim') ?? 0).toBe(simmedAfterWarmup + 3); // stale admit - the shell exists
     } finally {
       setWallNow();
     }
