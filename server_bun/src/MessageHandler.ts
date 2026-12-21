@@ -561,7 +561,7 @@ export class MessageHandler {
     const ri = this.roomInfo;
     const carried = [ri.bases, ri.structures, ri.arena, ri.terrain, ri.heightScale, ri.tileSize, ri.fog, ri.water, ri.weather, ri.atmosphere, ri.spawns?.(), ri.teamSpawns?.()];
     if (!carried.some((f): boolean => Boolean(f))) {return undefined;}
-    const m = { mode: ri.mode || undefined, bases: ri.bases, structures: ri.structures, arena: ri.arena, killY: ri.killY, ambient: ri.ambient, terrain: ri.terrain, heightScale: ri.heightScale, tileSize: ri.tileSize, fog: ri.fog, water: ri.water, spawns: ri.spawns?.() ?? undefined, teamSpawns: ri.teamSpawns?.() ?? undefined, terrainTex: ri.terrainTex, terrainPreset: ri.terrainPreset, sky: ri.sky, skin: ri.skin, weather: ri.weather, atmosphere: ri.atmosphere, interiors: ri.interiors };
+    const m = { mode: ri.mode || undefined, bases: ri.bases, structures: ri.structures, arena: ri.arena, killY: ri.killY, ambient: ri.ambient, terrain: ri.terrain, heightScale: ri.heightScale, tileSize: ri.tileSize, fog: ri.fog, water: ri.water, spawns: ri.spawns?.() ?? undefined, teamSpawns: ri.teamSpawns?.() ?? undefined, terrainTex: ri.terrainTex, terrainPreset: ri.terrainPreset, sky: ri.sky, clouds: ri.clouds, skin: ri.skin, weather: ri.weather, atmosphere: ri.atmosphere, interiors: ri.interiors };
     logger.debug(`roomEcho map keys: ${Object.keys(m).join(',')} interiors=${m.interiors?.length}`);
     return m;
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { UNGRADE_GLSL } from '../core/gradeGlsl.js';
-import type { AtmosphereSpec } from '../../../shared/mapSpec.js';
+import type { AtmosphereSpec, CloudSpec } from '../../../shared/mapSpec.js';
 
 // Atmospheric scattering shader based on wwwtyro/glsl-atmosphere
 // Rayleigh and Mie scattering for realistic sky colors
@@ -190,6 +190,9 @@ export class AtmosphericSky {
   // rejoin until bloom washed it out).
   private sunSpecMult = 1;
 
+  private cloudLayers: { mesh: THREE.Mesh; tex: THREE.Texture; speed: number }[] = [];
+  private cloudScene: THREE.Scene | null = null;
+
   constructor(scene: THREE.Scene, params: AtmosphericSkyParams = {}) {
     const geometry = new THREE.SphereGeometry(4000, 64, 32);
     
@@ -220,6 +223,7 @@ export class AtmosphericSky {
     // (mapAssets has only the scene) - same trick as the baked-sky hide.
     this.mesh.userData.sky = this;
     scene.add(this.mesh);
+    this.cloudScene = scene;
     
     // Mid-morning sun: high enough for bright light, angled enough to be
     // visible in the sky and to give directional shading.
@@ -325,13 +329,62 @@ export class AtmosphericSky {
     return this.timeOfDay > 0.25 && this.timeOfDay < 0.75;
   }
 
-  followCamera(cameraPosition: THREE.Vector3): void {
-    this.mesh.position.copy(cameraPosition);
+  /** T2 scrolling cloud overlay - up to three textured domes inside the
+   *  sky sphere, each scrolling its texture at the mission-authored speed.
+   *  undefined clears the layers (baked-skybox maps and cloudless specs). */
+  setClouds(spec: CloudSpec | undefined, httpUrl = ''): void {
+    for (const l of this.cloudLayers) {
+      this.cloudScene?.remove(l.mesh);
+      l.mesh.geometry.dispose();
+      (l.mesh.material as THREE.Material).dispose();
+      l.tex.dispose();
+    }
+    this.cloudLayers = [];
+    if (!spec || !this.cloudScene) {return;}
+    const loader = new THREE.TextureLoader();
+    spec.textures.forEach((name, i) => {
+      const radius = 3900 - i * 150;
+      const tex = loader.load(`${httpUrl}/maps/${spec.dir}/${name}.webp`);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        side: THREE.BackSide,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), mat);
+      mesh.name = `__clouds${i}`;
+      mesh.renderOrder = 1;
+      mesh.position.copy(this.mesh.position);
+      mesh.visible = this.mesh.visible;
+      this.cloudScene!.add(mesh);
+      // T2 cloudSpeed is a slow drift; scale up so motion is perceptible
+      // on gameplay timescales but still ambient.
+      const speed = (spec.speeds?.[i] ?? 0.0002) * 400;
+      this.cloudLayers.push({ mesh, tex, speed });
+    });
   }
 
-  update(_dt: number): void {
-    // Optional: auto-advance time
+  followCamera(cameraPosition: THREE.Vector3): void {
+    this.mesh.position.copy(cameraPosition);
+    for (const l of this.cloudLayers) {l.mesh.position.copy(cameraPosition);}
   }
+
+  update(dt: number): void {
+    for (const l of this.cloudLayers) {
+      l.tex.offset.x = (l.tex.offset.x + l.speed * dt) % 1;
+      l.mesh.visible = this.mesh.visible;
+    }
+  }
+
+  disposeCloudsOnly(): void {
+    this.setClouds(undefined);
+  }
+
 
   dispose(): void {
     this.mesh.geometry.dispose();

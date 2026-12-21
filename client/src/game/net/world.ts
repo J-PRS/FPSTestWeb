@@ -368,7 +368,7 @@ export function wireWorld(ctx: NetCtx): void {
       //  pointed at any other dir (sky/epicbluesunset...) is a deliberate
       //  modern pick and survives.
       const museumSky = typeof map.sky === 'string' && /^(?:t1|t2)\//.test(map.sky);
-      applyTerrain(ctx, { file: map.terrain ?? null, texPath: modern ? undefined : map.terrainTex, skyDir: modern && museumSky ? undefined : map.sky, heightScale: map.heightScale, tileSize: map.tileSize, terrainPreset: map.terrainPreset })
+      applyTerrain(ctx, { file: map.terrain ?? null, texPath: modern ? undefined : map.terrainTex, skyDir: modern && museumSky ? undefined : map.sky, clouds: map.clouds, heightScale: map.heightScale, tileSize: map.tileSize, terrainPreset: map.terrainPreset })
         .catch((error): void => ctx.deps.logger.warn(`applyTerrain failed: ${error instanceof Error ? error.message : String(error)}`));
     }
     applyMapFog(ctx, map.fog);
@@ -386,7 +386,7 @@ export function wireWorld(ctx: NetCtx): void {
   };
 
   // Initial connection and reconnection - full roster + local restore.
-  networkManager.onGameState = (players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number; vel?: { x: number; y: number; z: number } }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] } }): void => {
+  networkManager.onGameState = (players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number; vel?: { x: number; y: number; z: number } }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; clouds?: import('../../../shared/mapSpec.js').CloudSpec; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] } }): void => {
     logger.info(`gameState room=${roomInfo?.room} mapKeys=${roomInfo?.map ? Object.keys(roomInfo.map).join(',') : 'none'}`);
     resetVitalsAdmission(); // every join/reclaim re-pends server spawn admission
     // The snapshot replaces the world - any volatile layer still alive
@@ -548,7 +548,7 @@ function atmoRecord(map?: MapSnapshot): NonNullable<NetCtx['deps']['world']['las
 function applyMapTail(ctx: NetCtx, map?: MapSnapshot): void {
   applyWater(ctx, map?.water);
   applyKillZone(ctx, map?.killY);
-  applyTerrain(ctx, { file: map?.terrain ?? null, texPath: map?.terrainTex, skyDir: map?.sky, heightScale: map?.heightScale, tileSize: map?.tileSize, terrainPreset: map?.terrainPreset })
+  applyTerrain(ctx, { file: map?.terrain ?? null, texPath: map?.terrainTex, skyDir: map?.sky, clouds: map?.clouds, heightScale: map?.heightScale, tileSize: map?.tileSize, terrainPreset: map?.terrainPreset })
     .catch((error): void => ctx.deps.logger.warn(`applyTerrain failed: ${error instanceof Error ? error.message : String(error)}`));
   applyInteriors(ctx, map?.interiors)
     .catch((error): void => ctx.deps.logger.warn(`applyInteriors failed: ${error instanceof Error ? error.message : String(error)}`));

@@ -68,6 +68,7 @@ function infoBase(room: Room, roomName: string): Partial<RoomInfo> {
     terrainTex: room.spec.terrainTex,
     terrainPreset: room.spec.terrainPreset,
     sky: room.spec.sky,
+    clouds: room.spec.clouds,
     weather: room.spec.weather,
     atmosphere: room.spec.atmosphere,
     interiors: room.spec.interiors,

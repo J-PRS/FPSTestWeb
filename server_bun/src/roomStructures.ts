@@ -162,6 +162,7 @@ export class RoomStructures {
       terrainTex: spec.terrainTex,
       terrainPreset: spec.terrainPreset,
       sky: spec.sky,
+      clouds: spec.clouds,
       weather: spec.weather,
       atmosphere: spec.atmosphere,
       interiors: spec.interiors,

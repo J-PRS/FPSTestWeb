@@ -49,7 +49,7 @@ const _q = new THREE.Quaternion();
 
 
 
-export type MapSnapshot = { structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number } | null; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number]; dirTint?: boolean; ramp?: [number, number, number, number][]; mistAnim?: boolean; volumes?: { x: number; z: number; r: number; d: number; y?: number }[] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; skin?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] };
+export type MapSnapshot = { structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number } | null; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number]; dirTint?: boolean; ramp?: [number, number, number, number][]; mistAnim?: boolean; volumes?: { x: number; z: number; r: number; d: number; y?: number }[] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; clouds?: import('../../../shared/mapSpec.js').CloudSpec; skin?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] };
 
 
 
@@ -273,7 +273,7 @@ async function applyTerrainTex(deps: NetCtx['deps'], httpUrl: string, texPath: s
 
  *  are ProgressEvents, which used to surface as "undefined" here. */
 
-async function applySky(deps: NetCtx['deps'], httpUrl: string, skyDir: string | undefined): Promise<void> {
+async function applySky(deps: NetCtx['deps'], httpUrl: string, skyDir: string | undefined, clouds?: import('../../../shared/mapSpec.js').CloudSpec): Promise<void> {
 
   const skyMesh = deps.lazyScene().getObjectByName('__sky');
 
@@ -285,9 +285,13 @@ async function applySky(deps: NetCtx['deps'], httpUrl: string, skyDir: string | 
 
     if (skyMesh) {skyMesh.visible = true;}
 
+    (skyMesh?.userData.sky as { setClouds?: (c: unknown, h?: string) => void } | undefined)?.setClouds?.(clouds, httpUrl);
+
     return;
 
   }
+
+  (skyMesh?.userData.sky as { setClouds?: (c: unknown, h?: string) => void } | undefined)?.setClouds?.(undefined);
 
   // Baked ports ship .webp faces; .png is the fallback for a sky
 
@@ -366,6 +370,7 @@ export interface TerrainReq {
   file: string | null;
   texPath?: string;
   skyDir?: string;
+  clouds?: import('../../../shared/mapSpec.js').CloudSpec;
   heightScale?: number;
   tileSize?: number;
   terrainPreset?: number;
@@ -409,7 +414,7 @@ export async function applyTerrain(ctx: NetCtx, req: TerrainReq): Promise<void> 
 // wanted-checks bracket every await - a newer request supersedes this
 // one and this task must leave no half-commit behind.
 async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
-  const { ctx, key, file, texPath, skyDir, mult, wscale, terrainPreset } = req;
+  const { ctx, key, file, texPath, skyDir, clouds, mult, wscale, terrainPreset } = req;
   const { deps } = ctx;
   if (terrainActive === key || terrainWanted !== key) {return;}
   performance.mark('load:terrainApplyStart');
@@ -436,7 +441,7 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     // its dedupe check must not skip reloading over our stale data.
     if (terrainWanted !== key) {if (swappedBin) {fieldLoaded = null;} return;}
 
-    await applyTerrainSurface(deps, httpUrl, texPath, skyDir);
+    await applyTerrainSurface(deps, httpUrl, texPath, skyDir, clouds);
 
     terrainActive = key;
 
@@ -528,7 +533,7 @@ async function swapBinIfNeeded(deps: NetCtx['deps'], httpUrl: string, file: stri
   return true;
 }
 
-async function applyTerrainSurface(deps: NetCtx['deps'], httpUrl: string, texPath: string | undefined, skyDir: string | undefined): Promise<void> {
+async function applyTerrainSurface(deps: NetCtx['deps'], httpUrl: string, texPath: string | undefined, skyDir: string | undefined, clouds?: import('../../../shared/mapSpec.js').CloudSpec): Promise<void> {
   // Baked albedo (T2 ports) replaces the procedural palette entirely.
   // Isolated from the terrain swap: a missing texture shouldn't leave
   // the old heightfield-resident-but-unbuilt state behind.
@@ -541,7 +546,7 @@ async function applyTerrainSurface(deps: NetCtx['deps'], httpUrl: string, texPat
   }
   // Cube skybox faces extracted as px/nx/py/ny/pz/nz.png; maps
   // without one fall back to the procedural atmosphere.
-  await applySky(deps, httpUrl, skyDir);
+  await applySky(deps, httpUrl, skyDir, clouds);
   performance.mark('load:terrainSky');
 }
 

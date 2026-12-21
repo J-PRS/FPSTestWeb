@@ -1560,6 +1560,7 @@ export class Room {
       terrainTex: spec.terrainTex,
       terrainPreset: spec.terrainPreset,
       sky: spec.sky,
+      clouds: spec.clouds,
       skin: spec.skin,
       weather: spec.weather,
       atmosphere: spec.atmosphere,

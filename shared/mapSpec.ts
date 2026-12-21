@@ -80,6 +80,19 @@ export interface WaterSpec {
   swim?: boolean;
 }
 
+export interface CloudSpec {
+  /** Cloud texture filenames (webp) under dir, one per layer (up to 3). */
+  textures: string[];
+  /** Directory under maps/ holding the cloud textures. */
+  dir: string;
+  /** Per-layer height fractions (T2 cloudHeightPer) - informational. */
+  heights?: number[];
+  /** Per-layer scroll speeds (T2 cloudSpeed, world units/sec scaled). */
+  speeds?: number[];
+  /** Wind vector as "x y z" string from the mission sky block. */
+  wind?: string;
+}
+
 export interface MapSpec {
   /** Human title for HUD/chrome ("Dangerous Crossing"). Absent = the
    *  spec's filename, prettified client-side. */
@@ -173,6 +186,7 @@ export interface MapSpec {
   fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] };
   /** Gameplay water - one global sea level (see WaterSpec). Absent = dry. */
   water?: WaterSpec;
+  clouds?: CloudSpec;
   /** Baked terrain albedo under maps/ (e.g. "t2/escalade/albedo.png") -
    *  client-only dressing; the sims never read it. */
   terrainTex?: string;
@@ -607,6 +621,24 @@ function parseWater(raw: unknown): MapSpec['water'] {
     swim: (w as { swim?: unknown }).swim === false ? false : undefined };
 }
 
+/** Cloud overlay layers - validated loosely; missing/bad pieces just
+ *  drop layers client-side. dir is filename-safe enforced. */
+function parseClouds(raw: unknown): MapSpec['clouds'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {return undefined;}
+  const c = raw as { textures?: unknown; dir?: unknown; heights?: unknown; speeds?: unknown; wind?: unknown };
+  if (!Array.isArray(c.textures) || c.textures.length === 0 || typeof c.dir !== 'string') {return undefined;}
+  if (!/^[\w/-]{1,128}$/.test(c.dir) || c.dir.includes('..')) {
+    specWarn('clouds.dir: unsafe path dropped');
+    return undefined;
+  }
+  const textures = c.textures.filter((t): t is string => typeof t === 'string' && /^[\w-]{1,64}$/.test(t)).slice(0, 3);
+  if (textures.length === 0) {return undefined;}
+  const nums = (v: unknown): number[] | undefined =>
+    Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 3) : undefined;
+  return { textures, dir: c.dir, heights: nums(c.heights), speeds: nums(c.speeds),
+    wind: typeof c.wind === 'string' ? c.wind.slice(0, 32) : undefined };
+}
+
 /** Weather intensities - known kinds only, clamped 0..2. An empty result
  *  is undefined so the client falls back to the default trio. */
 function parseWeather(raw: unknown): WeatherSpec | undefined {
@@ -801,6 +833,7 @@ export function resolveMapSpec(raw: unknown): MapSpec {
     skin: (src as { skin?: unknown }).skin === 'modern' ? 'modern' : undefined,
     weather: parseWeather((src as { weather?: unknown }).weather),
     water: parseWater((src as { water?: unknown }).water),
+    clouds: parseClouds((src as { clouds?: unknown }).clouds),
     atmosphere: parseAtmosphere((src as { atmosphere?: unknown }).atmosphere),
     structures: parseStructures((src as { structures?: unknown }).structures),
     deploys: parseDeploys((src as { deploys?: unknown }).deploys),
