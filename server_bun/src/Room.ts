@@ -914,22 +914,34 @@ export class Room {
   private wireDeploySeed(): void {
     // Deployables are solid  -  the move shadows push bodies out of gear.
     this.moveSim.setDynamic(this.deployables.solidCols);
-    if (this.spec.deploys) {
-      // Ride structure floors: a generator seeded inside a genhouse must
-      // stand on its deck (seated high over terrain), not drown in it.
-      // max() keeps authored elevations  -  tower sentries never descend.
-      this.deployables.seedBase(this.spec.deploys.map((e) => {
-        // y=0 means "ground me": open-field stations are authored by xz
-        //  only, seated on the live field at seed time. Explicit nonzero
-        //  y (rooftops, interior floors) passes through untouched.
-        const grounded = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
-        if (e.pos.y === 0 && this.field) {
-          grounded.y = Math.max(hmHeight(this.field, e.pos.x, e.pos.z), hmChord(this.field, e.pos.x, e.pos.z));
-        }
-        return Object.assign({}, e, { pos: Object.assign({}, grounded, { y: Math.max(grounded.y, this.flagPlacer.deployFloor(grounded.x, grounded.z, grounded.y)) }) });
-      }));
-    }
+    // Terrain-map rooms seed at attachTerrain time, not here: the ctor
+    // field is the host default (or null), and y=0 grounding against the
+    // wrong field buried every base asset under the real terrain (seeded
+    // once, never re-seated - JP's under-terrain stations 2026-12-21).
+    if (!this.spec.terrain) {this.seedSpecDeploys();}
   }
+
+  /** Mint the spec's base gear against the live field. Idempotent - the
+   *  ctor path (terrain-less rooms) and the attachTerrain path both end
+   *  here, exactly once per room. */
+  seedSpecDeploys(): void {
+    if (!this.spec.deploys || this.specDeploysSeeded) {return;}
+    this.specDeploysSeeded = true;
+    // Ride structure floors: a generator seeded inside a genhouse must
+    // stand on its deck (seated high over terrain), not drown in it.
+    // max() keeps authored elevations  -  tower sentries never descend.
+    this.deployables.seedBase(this.spec.deploys.map((e) => {
+      // y=0 means "ground me": open-field stations are authored by xz
+      //  only, seated on the live field at seed time. Explicit nonzero
+      //  y (rooftops, interior floors) passes through untouched.
+      const grounded = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
+      if (e.pos.y === 0 && this.field) {
+        grounded.y = Math.max(hmHeight(this.field, e.pos.x, e.pos.z), hmChord(this.field, e.pos.x, e.pos.z));
+      }
+      return Object.assign({}, e, { pos: Object.assign({}, grounded, { y: Math.max(grounded.y, this.flagPlacer.deployFloor(grounded.x, grounded.z, grounded.y)) }) });
+    }));
+  }
+  private specDeploysSeeded = false;
 
   /** ballSim spec wiring: population, killY, colliders, spawns. */
   private wireBallConfig(field: Heightfield | null): void {

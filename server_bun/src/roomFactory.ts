@@ -112,6 +112,10 @@ export class RoomFactory {
         // Lift them now; the alternative is every first-joiner paying a
         // 40m+ correction snap on a terrain map.
         room.unburySeats();
+        // Base gear seeds NOW for terrain rooms, not the ctor: y=0
+        // grounding against the pre-terrain default field buried every
+        // generator/station/turret under the real surface with no reseat.
+        room.seedSpecDeploys();
         logger.info('Room terrain attached', { room: roomName, terrain: spec.terrain ?? 'default' });
       } catch (error) {
         // Room stays up on the null field rather than crashing the boot -

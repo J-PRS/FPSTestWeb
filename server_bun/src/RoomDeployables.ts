@@ -175,9 +175,10 @@ export class RoomDeployables {
       const solid = deploySolid(d.kind);
       if (!solid && !deployShellHit(d.kind)) {continue;}
       const def = DEPLOY_ITEMS[d.kind];
+      const colR = def.colR ?? def.bodyR, colH = def.colH ?? def.bodyH;
       const col = {
-        cx: d.pos.x, cy: d.pos.y + def.bodyH / 2, cz: d.pos.z,
-        hx: def.bodyR, hy: def.bodyH / 2, hz: def.bodyR, cos: 1, sin: 0,
+        cx: d.pos.x, cy: d.pos.y + colH / 2, cz: d.pos.z,
+        hx: colR, hy: colH / 2, hz: colR, cos: 1, sin: 0,
       };
       if (solid) {this.solidCols.push(col);}
       this.hullCols.push(col);
@@ -276,7 +277,7 @@ export class RoomDeployables {
       const owner = e.team ? `base:${e.team}` : 'base';
       this.items.set(id, { id, owner, kind: k, pos: Object.assign({}, e.pos), ttl: Infinity, fireCd: 0, hp: HP[k], armor: 0, base: true, team: e.team, respawnT: 0 });
       this.room.broadcast(spawnPayload(WORLD_MODEL.deploy!, id, 'id', { owner, kind: k, pos: Object.assign({}, e.pos), team: e.team }) as ServerMessage);
-      logger.info('Base asset seeded', { id, kind: k, team: e.team, x: Number(e.pos.x.toFixed(1)), z: Number(e.pos.z.toFixed(1)) });
+      logger.warn('Base asset seeded', { id, kind: k, team: e.team, x: Number(e.pos.x.toFixed(1)), y: Number(e.pos.y.toFixed(2)), z: Number(e.pos.z.toFixed(1)) });
     }
     this.refreshSolids();
   }
