@@ -58,7 +58,140 @@
       "r": 34
     }
   ],
-  "structures": [],
+  "structures": [
+    {
+      "kind": "kit",
+      "piece": "flagtower",
+      "pos": {
+        "x": 140,
+        "y": 0,
+        "z": 140
+      },
+      "rotY": -2.3562,
+      "scale": 1
+    },
+    {
+      "kind": "kit",
+      "piece": "flagtower",
+      "pos": {
+        "x": -294,
+        "y": 0,
+        "z": -304
+      },
+      "rotY": 0.7854,
+      "scale": 1
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": 133.6,
+        "y": 0,
+        "z": 109.6
+      },
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": 109.6,
+        "y": 0,
+        "z": 133.6
+      },
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": -287.6,
+        "y": 0,
+        "z": -273.6
+      },
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": -263.6,
+        "y": 0,
+        "z": -297.6
+      },
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "kind": "kit",
+      "piece": "genhouse",
+      "pos": {
+        "x": 156.3,
+        "y": 0,
+        "z": 156.3
+      },
+      "rotY": -2.3562,
+      "scale": 1
+    },
+    {
+      "kind": "kit",
+      "piece": "genhouse",
+      "pos": {
+        "x": -310.3,
+        "y": 0,
+        "z": -320.3
+      },
+      "rotY": 0.7854,
+      "scale": 1
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": 132.2,
+        "y": 0,
+        "z": 144.9
+      },
+      "rotY": 0,
+      "scale": 0.6
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": -298.9,
+        "y": 0,
+        "z": -296.2
+      },
+      "rotY": 0,
+      "scale": 0.6
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": 34,
+        "y": 0,
+        "z": 34
+      },
+      "rotY": 0,
+      "scale": 0.8
+    },
+    {
+      "kind": "kit",
+      "piece": "tower",
+      "pos": {
+        "x": -188,
+        "y": 0,
+        "z": -198
+      },
+      "rotY": 0,
+      "scale": 0.8
+    }
+  ],
   "conquest": {
     "n": 3,
     "span": 600
@@ -143,32 +276,188 @@
   "_notes": "badlands rimrock - flow-channeled field with pale mesa buttes and a dark pool (preset 5). No recorded recipe. [audit: rel 150m, sd 16.9m, sat 0%]",
   "bases": {
     "alpha": {
-      "x": 160,
+      "x": 140,
       "y": 0,
-      "z": -160
+      "z": 140
     },
     "bravo": {
-      "x": -264,
+      "x": -294,
       "y": 0,
-      "z": 264
+      "z": -304
     }
   },
   "teamSpawns": {
     "alpha": [
       {
-        "x": 160,
+        "x": 148,
         "y": 0,
-        "z": -160,
-        "r": 50.0
+        "z": 148
+      },
+      {
+        "x": 197,
+        "y": 0,
+        "z": 83
+      },
+      {
+        "x": 83,
+        "y": 0,
+        "z": 197
+      },
+      {
+        "x": 183,
+        "y": 0,
+        "z": 183
       }
     ],
     "bravo": [
       {
-        "x": -264,
+        "x": -302,
         "y": 0,
-        "z": 264,
-        "r": 50.0
+        "z": -312
+      },
+      {
+        "x": -351,
+        "y": 0,
+        "z": -247
+      },
+      {
+        "x": -237,
+        "y": 0,
+        "z": -361
+      },
+      {
+        "x": -337,
+        "y": 0,
+        "z": -347
       }
     ]
-  }
+  },
+  "deploys": [
+    {
+      "kind": "generator",
+      "team": "alpha",
+      "pos": {
+        "x": 156.3,
+        "y": 0,
+        "z": 156.3
+      }
+    },
+    {
+      "kind": "baseturret",
+      "team": "alpha",
+      "pos": {
+        "x": 133.6,
+        "y": 0,
+        "z": 109.6
+      }
+    },
+    {
+      "kind": "baseturret",
+      "team": "alpha",
+      "pos": {
+        "x": 109.6,
+        "y": 0,
+        "z": 133.6
+      }
+    },
+    {
+      "kind": "sensor",
+      "team": "alpha",
+      "pos": {
+        "x": 132.2,
+        "y": 0,
+        "z": 144.9
+      }
+    },
+    {
+      "kind": "generator",
+      "team": "bravo",
+      "pos": {
+        "x": -310.3,
+        "y": 0,
+        "z": -320.3
+      }
+    },
+    {
+      "kind": "baseturret",
+      "team": "bravo",
+      "pos": {
+        "x": -287.6,
+        "y": 0,
+        "z": -273.6
+      }
+    },
+    {
+      "kind": "baseturret",
+      "team": "bravo",
+      "pos": {
+        "x": -263.6,
+        "y": 0,
+        "z": -297.6
+      }
+    },
+    {
+      "kind": "sensor",
+      "team": "bravo",
+      "pos": {
+        "x": -298.9,
+        "y": 0,
+        "z": -296.2
+      }
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 158.8,
+        "y": 0,
+        "z": 153.8
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": 153.8,
+        "y": 0,
+        "z": 158.8
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -312.8,
+        "y": 0,
+        "z": -317.8
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "invstation",
+      "pos": {
+        "x": -307.8,
+        "y": 0,
+        "z": -322.8
+      },
+      "team": "bravo"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": 34,
+        "y": 0,
+        "z": 34
+      },
+      "team": "alpha"
+    },
+    {
+      "kind": "baseturret",
+      "pos": {
+        "x": -188,
+        "y": 0,
+        "z": -198
+      },
+      "team": "bravo"
+    }
+  ]
 }

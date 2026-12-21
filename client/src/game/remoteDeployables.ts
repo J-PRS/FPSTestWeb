@@ -237,11 +237,6 @@ export class RemoteDeployables {
     }
     item.serverId = id;
     item.team = team;
-    // Motion envelope is team-private intel: enemy sensors paint the mast
-    // only - their coverage ring would hand us their detection radius.
-    if (kind === 'motion') {
-      (item.v as unknown as DeployMotion).showRange = team !== undefined && team === this.deps.world.localTeam;
-    }
     this.remote.set(id, item);
     this.byId.set(id, item);
   }
@@ -444,6 +439,11 @@ export class RemoteDeployables {
     const spin = spinMesh;
     const isSentry = kind === 'baseturret';
     let scanT = Math.random() * 6;
+    // Slewed head state - the wire writes aimYaw per shot; assigning it
+    // straight to rotation.y snapped the bore every fireInterval. Same
+    // rule as DeployTurret: rate-limited traverse, wire aim runs the
+    // fast catch-up rate since the server already fired.
+    let headYaw = 0;
     // Joined mid-wreck: snapshot hp 0 → spawn it already dark.
     const wrecked = hp !== undefined && hp <= 0;
     let downed = wrecked;
@@ -461,7 +461,14 @@ export class RemoteDeployables {
           // Engaged yaw wins over the patrol sweep - the offline
           // authority writes aimYaw when it has a firing solution.
           if (item.aimUntil !== undefined && performance.now() > item.aimUntil) { item.aimYaw = undefined; item.aimUntil = undefined; }
-          head.rotation.y = item.aimYaw ?? Math.sin(scanT * 0.5) * 0.7;
+          const engaged = item.aimYaw !== undefined;
+          const targetYaw = engaged ? item.aimYaw! : Math.sin(scanT * 0.5) * 0.7;
+          let dy = targetYaw - headYaw;
+          while (dy > Math.PI) {dy -= Math.PI * 2;}
+          while (dy < -Math.PI) {dy += Math.PI * 2;}
+          const step = (engaged ? 13 : 2.6) * dt;
+          headYaw += Math.abs(dy) <= step ? dy : Math.sign(dy) * step;
+          head.rotation.y = headYaw;
         }
         // Burnout wisp - a downed asset smokes gently so the site reads
         // "weld me" from across the field, not just "darker box".
@@ -516,10 +523,10 @@ export class RemoteDeployables {
     }
     if (kind === 'baseturret') {
       // Base defense gun - must read at 200m atop its pillar: tapered
-      // armored collar, slab mantlet with a hood brow, twin heavy
-      // barrels with muzzle sleeves, rear ammo drum. ~2x the thrown
-      // pod-sentry's mass so "emplaced base gun" and "field turret"
-      // never blur in silhouette.
+      // armored collar, faceted octagonal gun house, ONE long heavy
+      // barrel with recoil shroud and muzzle brake, rear bustle.
+      // Single centered bore - the silhouette reads artillery piece,
+      // not a stapler, and the aim sweep turns on the bore line.
       const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.5, 1.2, 8), darkMat);
       collar.position.y = 0.95;
       group.add(collar);
@@ -530,26 +537,45 @@ export class RemoteDeployables {
       collarRing.position.y = 1.55;
       group.add(collarRing);
       head.position.y = 2.4;
-      const mantlet = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.7, 2.4), hullMat);
-      head.add(mantlet);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.45, 2.6), darkMat);
-      brow.position.y = 1.05;
-      head.add(brow);
-      for (const sx of [-0.6, 0.6]) {
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 3.6, 8), darkMat);
-        barrel.rotation.x = Math.PI / 2;
-        barrel.position.set(sx, 0.15, 2.4);
-        head.add(barrel);
-        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.7, 8), hullMat);
-        sleeve.rotation.x = Math.PI / 2;
-        sleeve.position.set(sx, 0.15, 3.9);
-        head.add(sleeve);
+      // Gun house - a horizontal octagonal drum reads cast armor where
+      // the old slab read shipping crate.
+      const house = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 2.5, 8), hullMat);
+      house.rotation.x = Math.PI / 2;
+      head.add(house);
+      // Sloped roof casting over the drum.
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.4, 2.2), darkMat);
+      roof.position.y = 1.15;
+      head.add(roof);
+      // Trunnion cheeks - the barrel visibly pivots out of armored
+      // side plates instead of floating off a flat face.
+      for (const sx of [-0.75, 0.75]) {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 1.6), darkMat);
+        cheek.position.set(sx, 0.1, 1.5);
+        head.add(cheek);
       }
+      // The one barrel: long tapered bore, fat recoil shroud at the
+      // root, ringed muzzle brake at the tip.
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 4.6, 10), darkMat);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.1, 3.6);
+      head.add(barrel);
+      const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.4, 10), hullMat);
+      shroud.rotation.x = Math.PI / 2;
+      shroud.position.set(0, 0.1, 1.9);
+      head.add(shroud);
+      const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.8, 10), hullMat);
+      brake.rotation.x = Math.PI / 2;
+      brake.position.set(0, 0.1, 5.6);
+      head.add(brake);
+      const brakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 6, 12), darkMat);
+      brakeRing.position.set(0, 0.1, 5.75);
+      head.add(brakeRing);
       const optic = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), glowMat);
-      optic.position.set(0, 0.6, 1.3);
+      optic.position.set(0, 0.85, 0.9);
       head.add(optic);
-      const ammo = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.5), darkMat);
-      ammo.position.set(0, 0.1, -1.6);
+      const ammo = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, 1.1, 8), darkMat);
+      ammo.rotation.x = Math.PI / 2;
+      ammo.position.set(0, 0, -1.7);
       head.add(ammo);
       group.add(head);
       return null;
@@ -737,11 +763,12 @@ export class RemoteDeployables {
   // pure intel, same read as a motion-tracker blip.
 
   /** sensorPing - only OUR team's mast intel is drawn; enemy sweeps are
-   *  broadcast openly but painting them would hand their radar to us. */
+   *  broadcast openly but painting them would hand their radar to us.
+   *  localTeam is the authority - getPlayers() excludes the local player,
+   *  so the old roster lookup read undefined and this gate never fired:
+   *  every mast's pings painted on every client. */
   sensorPing(_id: number, team: string | undefined, targets: { id: string; x: number; y: number; z: number }[]): void {
-    const nm = this.deps.lazyNetworkManager();
-    const mine = nm.getPlayers().get(nm.getLocalPlayerId() ?? '')?.team;
-    if (team && mine && team !== mine) {return;}
+    if (team !== this.deps.world.localTeam) {return;}
     for (const t of targets) {
       const ring = new THREE.Mesh(
         PING_GEO,
@@ -942,6 +969,13 @@ export class RemoteDeployables {
   update(dt: number): void {
     this.resolveAimOverrides();
     for (const i of this.remote.values()) {
+      // Motion envelope is team-private intel: enemy sensors paint the
+      // mast only - their coverage ring would hand us their detection
+      // radius. Re-evaluated live (not once at spawn) so a team hop or a
+      // late localTeam retracts a painted ring instead of freezing it.
+      if (i.kind === 'motion') {
+        (i.v as unknown as DeployMotion).showRange = i.team !== undefined && i.team === this.deps.world.localTeam;
+      }
       // Same isolation as the local item loop - one throwing replica
       // must not freeze the rest of the chain.
       try { i.update(dt); }

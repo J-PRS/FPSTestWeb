@@ -1,4 +1,5 @@
 import { noteFrame } from '../core/frameHealth.js';
+import { authorPing } from './authorPing.js';
 import * as THREE from 'three';
 import Stats from 'stats.js';
 
@@ -100,6 +101,7 @@ const JUMP_FRAME_M = 8;
 // burst + downhill ski can legitimately clear 8m mid-frame - spam once/s
 // max, the jump itself still counts every time via _posPrev tracking.
 let _posJumpLastAt = 0;
+let altPingConsumed = false;
 const _birdPosBuf: THREE.Vector3[] = []; // scratch - minimap debug blips
 const _selfShadowOwner = { swarmSlot: -1, shadowSlot: -1 }; // self blob - shared instanced pool slot
 const _selfShadowPos = new THREE.Vector3();
@@ -1086,6 +1088,11 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     return rows;
   };
   document.addEventListener('keydown', (e): void => {
+    // LeftAlt - authoring ping: crosshair raycast drops a temporary marker
+    // and logs the world coords to logs/pings.log via /dev/pinglog. Fires
+    // on keyUP, and only if no Alt+combo keypress consumed the hold (else
+    // every Alt+W would ping first).
+    if (e.altKey && e.code !== 'AltLeft' && e.code !== 'AltRight') {altPingConsumed = true;}
     // Alt+W - bot weapon audit: last gun each bot drew + its shot count,
     // so "do they fire real weapons" is a one-keypress read. Alt+Shift+W
     // keeps the old hard-reload hatch (F5 is flaky under pointer lock).
@@ -1117,6 +1124,12 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
       // Debug chrome changes the corner stack - audit for collisions the
       // frame after the layout settles.
       if (show) {requestAnimationFrame((): number => requestAnimationFrame(reportHudOverlap));}
+    }
+  });
+  document.addEventListener('keyup', (e): void => {
+    if (e.code === 'AltLeft' && isDevHost()) {
+      if (!altPingConsumed) {authorPing(deps.camera, deps.sceneSetup.scene);}
+      altPingConsumed = false;
     }
   });
 }

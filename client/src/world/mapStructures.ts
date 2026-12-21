@@ -251,7 +251,9 @@ export function structureBumps(list: StructureSpec[]): TerrainBump[] {
 }
 
 export function buildStructures(list: StructureSpec[], scene: THREE.Scene, terrain?: Pick<Terrain, 'heightU' | 'reloadHeightmap'>): void {
-  setTerrainBumps('structs', structureBumps(list));
+  // Sediment aprons BENCHED 2026-12-21: the auto-raised mounds clip through
+  // structures more than they blend. Opt back in with ?structbumps=1.
+  setTerrainBumps('structs', urlParams.get('structbumps') === '1' ? structureBumps(list) : null);
   terrain?.reloadHeightmap();
   // Sand-creep seam blend - patch the shared kit palette (idempotent)
   // and this build's spec-box mats so every wall/kit foot fades into

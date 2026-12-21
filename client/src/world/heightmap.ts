@@ -158,6 +158,10 @@ export function sampleHeight(wx: number, wz: number): number {
 // same few 1m cells every frame while skimming ground. ~slope×1m error is
 // invisible for decoration; sim code must keep calling sampleHeight above.
 const _hvc = new Map<number, number>();
+let activeTerrainFile = '';
+export function noteActiveTerrain(f: string): void { activeTerrainFile = f; }
+export function getActiveTerrain(): string { return activeTerrainFile; }
+
 export function sampleHeightVisual(wx: number, wz: number): number {
   const k = (Math.trunc(wx)) * 131_072 + (Math.trunc(wz));
   let v = _hvc.get(k);

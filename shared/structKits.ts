@@ -204,11 +204,12 @@ export const KIT_PIECES = Object.keys(KIT_HULLS);
 
 /** Pieces that may carry a flag home - local Y of the STANDING surface
  *  (× spec scale). katastand's slab tops at 3.2; flagtower's flag perch
- *  is the mid ledge (4.75 + half its 0.7 thickness), not the shaft top.
+ *  is the spire cap top (~11.1) - JP's authoring call 2026-12-21: the
+ *  flag rides the tower crown, not the mid ledge.
  *  flagStandTop snaps bases onto these; every other kit is ignored. */
 export const KIT_STAND_TOP: Record<string, number> = {
   katastand: 3.2,
-  flagtower: 5.1,
+  flagtower: 11.1,
   // Sky-arena deck tile - a flag authored on a panel homes on its deck
   // rather than being read as a terrain mesa and walked downhill.
   arenapanel: 2.2,

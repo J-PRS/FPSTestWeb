@@ -309,6 +309,21 @@ export default defineConfig(({ mode }) => ({
           .then((r) => {res.statusCode = r.ok ? 200 : 502; res.end(String(r.status));})
           .catch(() => {res.statusCode = 503; res.end('no local server');});
       });
+      // Authoring pings (LeftAlt in-game): one JSON line per ping, so the
+      // agent can read "put the flag at ping N" straight into a map spec.
+      server.middlewares.use('/dev/pinglog', (req, res) => {
+        if (!isLoopback(req)) {res.statusCode = 403; res.end('loopback only'); return;}
+        if (req.method !== 'POST') {res.statusCode = 404; res.end(); return;}
+        let body = '';
+        req.on('data', (c) => { body += c; if (body.length > 4096) {req.destroy();} });
+        req.on('end', () => {
+          try {
+            mkdirSync(join(root, 'logs'), { recursive: true });
+            appendFileSync(join(root, 'logs', 'pings.log'), `${body}\n`);
+          } catch { /* logging must never break the game */ }
+          res.statusCode = 200; res.end('ok');
+        });
+      });
       // Alt+R is the user's explicit "only this preview matters" gesture:
       // reap orphaned probe/vite/test trees through the same ownership
       // rules as _tools/procs.mjs. The reaper itself protects whatever

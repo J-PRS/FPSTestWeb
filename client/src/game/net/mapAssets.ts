@@ -23,7 +23,7 @@ import { Ball } from '../../entities/balls.js';
 import type { NetCtx } from './ctx.js';
 import { compileAtSpawn } from '../../core/compileHook.js';
 
-import { loadHeightfieldBin, setHeightScale, setWorldScale, setTerrainBumps, sampleHeight, type TerrainBump } from '../../world/heightmap.js';
+import { loadHeightfieldBin, setHeightScale, setWorldScale, setTerrainBumps, sampleHeight, noteActiveTerrain, type TerrainBump } from '../../world/heightmap.js';
 
 import { TERRAIN_HEIGHT_SCALE, TERRAIN_WORLD_SCALE, FOG_COLOR, FOG_START, FOG_END } from '../../core/config.js';
 
@@ -444,6 +444,7 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     await applyTerrainSurface(deps, httpUrl, texPath, skyDir, clouds);
 
     terrainActive = key;
+    noteActiveTerrain(file);
 
     // Join-time compile storm fix: the veil only covers boot, so a player
     // joining from menu had every map prop/compound material compile live
