@@ -111,7 +111,7 @@ export class Lobby {
   private mapsFailed = false;
   // MAP picker family filter - [T2]/[T1]/[Q3] badges mark ports;
   // 'custom' is our own spec. All on = the full list.
-  private mapFam = { t2: true, q3: true, custom: true };
+  private mapFam = { t2: settings.get('fps-fam-t2') !== 0, q3: settings.get('fps-fam-q3') !== 0, custom: settings.get('fps-fam-custom') !== 0 };
   private timer: ReturnType<typeof setInterval> | null = null;
   /** SOLO tab's pickers - same fill rules as HOST's, bound from the
    *  panel builder once it exists. */
@@ -295,6 +295,7 @@ export class Lobby {
 
   toggleMapFam(kind: 't2' | 'q3' | 'custom'): void {
     this.mapFam[kind] = !this.mapFam[kind];
+    settings.set(`fps-fam-${kind}`, this.mapFam[kind] ? 1 : 0);
     this.fillMapSelect();
   }
 
