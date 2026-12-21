@@ -386,7 +386,14 @@ export class RoomFactory {
    *  room is live. Instagib/gun-game are hard room properties, not
    *  preferences - a normal room can never become one mid-match. */
   private quickFits(room: Room, map: string, mode: string, g: RoomGates): boolean {
-    if (map && this.host.maps.mapNameOf(room.name) !== map) {return false;}
+    // Room truth, not the note table: names recycle across mints and
+    //  noteSource outlives disposes by design, so a live room can carry
+    //  a stale map identity - probes and players alike got dealt into
+    //  the wrong map. mapSrc is the room's own word for what it plays.
+    if (map) {
+      const truth = room.mapSrc || room.spec.terrain?.split('/').pop()?.replace(/\.bin$/, '') || this.host.maps.mapNameOf(room.name);
+      if (truth !== map) {return false;}
+    }
     if (mode && room.mode !== mode) {return false;}
     if ((g.noBalls && room.mods.noBalls !== true) || (g.noCreatures && room.mods.noCreatures !== true)) {return false;}
     if (g.instagib !== (room.mods.instagib === true)
