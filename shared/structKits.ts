@@ -89,11 +89,11 @@ const GENHOUSE: KitHull[] = [
   ]),
   box(0, -10.5, 0, 14.8, 23, 12.8), // deck → foundation fill
   box(0, 7.5, 0, 16, 1, 14),        // roof
-  // NOTE: a 'comms mast' hull (2.2x2.2, y 9.8..16.2) used to ride the
-  // vent crown with NO visual anywhere in mkGenHouse - pure phantom
-  // collision in open sky above the vault. JP hit it aiming at the sky
-  // on rimrock 2026-12-21. Removed; if a mast visual is ever authored,
-  // its hull comes back with it.
+  // Comms mast - the antenna IS rendered (mkCommsMast on the vent crown)
+  // but the visual is 0.3 thin; the hull used to be a 2.2-wide column of
+  // invisible sky-collision (JP hit it aiming at open sky 2026-12-21).
+  // Tightened to 0.7 - still forgiving for a needle, no longer a wall.
+  box(0, 13.25, 0, 0.7, 6.9, 0.7),   // comms mast on the vent crown - covers the antenna tip
   box(0, 9, 0, 4.4, 1.6, 3.2),      // vent stack
 ];
 
@@ -135,7 +135,7 @@ export const KIT_HULLS: Record<string, KitHull[]> = {
   // the head) - one 4.2 box put collision 0.7m proud of the visible head, so
   // a body flying past the shaft's neck hit invisible geometry.
   arenapier: [box(0, 5.4, 0, 4.2, 10.8, 4.2), box(0, 15.3, 0, 2.9, 9, 2.9)],
-  commast:   [box(0, 5.7, 0, 2.2, 11.4, 2.2)],
+  commast:   [box(0, 5.95, 0, 2.2, 11.9, 2.2)], // covers the antenna tip decor
   ramp:      [box(0, 1.25, 6, 5, 2.5, 12)],
   wallgate:  fold([
     [[box(0, 2.1, 0, 6, 4.6, 1.8)], -6, 0],
@@ -156,15 +156,15 @@ export const KIT_HULLS: Record<string, KitHull[]> = {
       [[box(0, 2.4, 0, 2, 4.8, 2)], 1.9, 4],
     ]),
     box(0, 4.75, 0, 10.9, 0.7, 10.9), // ledge
-    box(0, 7.45, 0, 5.76, 6.1, 5.76), // shaft
+    box(0, 7.8, 0, 5.76, 6.8, 5.76), // shaft - extends over the spire cap so the 11.1 perch stands on collision, not air
   ],
   // Power vault - mirrors mkGenHouse (16×14, h=7, rear door on -Z).
   // Deck + roof hulls ride with the folded walls so the interior floor
   // is structure, not terrain.
   genhouse: GENHOUSE,
   // Midfield scatter
-  pillar:  [box(0, 5.3, 0, 3, 10.6, 3)],
-  obelisk: [box(0, 7.1, 0, 3.36, 14.2, 3.36)],
+  pillar:  [box(0, 5.55, 0, 3, 11.1, 3)], // covers the cap plate (thick 0.5) - was sinking into the cap
+  obelisk: [box(0, 7.35, 0, 3.36, 14.7, 3.36)], // covers the needle tip
   shard:   [box(1, 4.6, 0, 4.08, 9.2, 4.08)], // w=3.4 × 1.2 visual pad
   boulder: [box(0, 1, 0, 3.6, 2, 3.6)],
   // mkArch feet are leaning slabs (w=2.6, h=7.4), not end posts.
@@ -180,11 +180,11 @@ export const KIT_HULLS: Record<string, KitHull[]> = {
     // genhouse straddles the rear wall - half out, door face in midfield.
     [GENHOUSE, 0, -23],
     // West column tower+dome, east column bunker+pad, comms on the axis.
-    [[box(0, 7, 0, 10, 14, 10)], -13, -9],
+    [[box(0, 7.3, 0, 10, 14.6, 10)], -13, -9], // +0.6 covers the column tower cap plate
     [BUNKER, 13, -9, -Math.PI / 2],
     [domeHulls(4.6), -13, 9],
     [[box(0, 0.9, 0, 8.82, 1.8, 8.82)], 13, 9],
-    [[box(0, 5.7, 0, 2.2, 11.4, 2.2)], 0, -14],
+    [[box(0, 5.95, 0, 2.2, 11.9, 2.2)], 0, -14], // commast cover incl. tip
     // Front: gatehouse + curtains ending at the corner towers.
     [GATEHOUSE, 0, 18],
     [[box(0, 2.1, 0, 9.4, 4.6, 1.8)], -15.5, 18],

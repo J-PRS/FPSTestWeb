@@ -66,7 +66,7 @@ export function mkBaseTower(w = 9, h = 12, teamGlow = 0x59_F2_FF): THREE.Group {
   const cap = capPlate(w * 0.9);
   cap.position.y = h;
   g.add(cap);
-  g.userData.hulls = [{ pos: { x: 0, y: h / 2, z: 0 }, size: { x: w, y: h, z: w } } satisfies HullBox];
+  g.userData.hulls = [{ pos: { x: 0, y: (h + 0.6) / 2, z: 0 }, size: { x: w, y: h + 0.6, z: w } } satisfies HullBox]; // +0.6 covers the cap plate
   return g;
 }
 
@@ -238,7 +238,7 @@ export function mkCommsMast(h = 10, teamGlow = 0x59_F2_FF): THREE.Group {
   m.position.y = 1.4;
   g.add(m);
   // Skirt + shaft as one slim box - bare mast, no dish dressing.
-  g.userData.hulls = [{ pos: { x: 0, y: (1.4 + h) / 2, z: 0 }, size: { x: 2.2, y: 1.4 + h, z: 2.2 } } satisfies HullBox];
+  g.userData.hulls = [{ pos: { x: 0, y: (1.4 + h + 0.5) / 2, z: 0 }, size: { x: 2.2, y: 1.4 + h + 0.5, z: 2.2 } } satisfies HullBox]; // +0.5 covers the antenna tip
   return g;
 }
 
@@ -321,7 +321,7 @@ export function mkGenHouse(w = 16, d = 14, h = 7, teamGlow = 0x59_F2_FF, door = 
   (g.userData.hulls as HullBox[]).push(
     { pos: { x: 0, y: -10.5, z: 0 }, size: { x: w - 1.2, y: 23, z: d - 1.2 } }, // deck + foundation fill (-22...1)
     { pos: { x: 0, y: h + 0.5, z: 0 }, size: { x: w, y: 1, z: d } },          // roof
-    { pos: { x: 0, y: h + 2.8 + 3.2, z: 0 }, size: { x: 2.2, y: 6.4, z: 2.2 } }, // roof mast on the vent
+    { pos: { x: 0, y: h + 2.8 + 3.45, z: 0 }, size: { x: 0.7, y: 6.9, z: 0.7 } }, // roof mast - tightened to the thin antenna visual, covers the tip
     { pos: { x: 0, y: h + 1.2 + 0.8, z: 0 }, size: { x: 4.4, y: 1.6, z: 3.2 } },   // vent stack
   );
   return g;
@@ -379,7 +379,7 @@ export function mkFlagTower(w = 8, h = 10.5, teamGlow = 0x59_F2_FF, door = 3): T
   g.add(cap);
   (g.userData.hulls as HullBox[]).push(
     { pos: { x: 0, y: roomH + 0.35, z: 0 }, size: { x: w + 2.9, y: 0.7, z: w + 2.9 } },
-    { pos: { x: 0, y: (roomH + h) / 2, z: 0 }, size: { x: w * 0.72, y: h - roomH, z: w * 0.72 } },
+    { pos: { x: 0, y: (roomH + h + 0.7) / 2, z: 0 }, size: { x: w * 0.72, y: h - roomH + 0.7, z: w * 0.72 } }, // +0.7 covers the spire cap - the perch stands on collision
   );
   return g;
 }
@@ -513,7 +513,7 @@ export function mkPillar(w = 3, h = 9, teamGlow = 0x59_F2_FF): THREE.Group {
   const cap = capPlate(w * 0.95, 0.15, 0.5);
   cap.position.y = 1.6 + h;
   g.add(cap);
-  g.userData.hulls = [{ pos: { x: 0, y: (1.6 + h) / 2, z: 0 }, size: { x: w, y: 1.6 + h, z: w } } satisfies HullBox];
+  g.userData.hulls = [{ pos: { x: 0, y: (1.6 + h + 0.5) / 2, z: 0 }, size: { x: w, y: 1.6 + h + 0.5, z: w } } satisfies HullBox]; // +0.5 covers the cap plate
   return g;
 }
 
@@ -572,7 +572,7 @@ export function mkObelisk(w = 2.4, h = 12, teamGlow = 0x59_F2_FF): THREE.Group {
   );
   tip.position.y = 2.7 + h + w * 0.1;
   g.add(tip);
-  g.userData.hulls = [{ pos: { x: 0, y: (2.2 + h) / 2, z: 0 }, size: { x: w * 1.4, y: 2.2 + h, z: w * 1.4 } } satisfies HullBox];
+  g.userData.hulls = [{ pos: { x: 0, y: (2.2 + h + 0.5) / 2, z: 0 }, size: { x: w * 1.4, y: 2.2 + h + 0.5, z: w * 1.4 } } satisfies HullBox]; // +0.5 covers the needle tip
   return g;
 }
 
