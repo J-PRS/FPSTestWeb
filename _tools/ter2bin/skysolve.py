@@ -72,7 +72,7 @@ def solve(d):
 if __name__ == '__main__':
     name = sys.argv[1]
     write = '--write' in sys.argv
-    d = rf'C:\TEMP\_WEB\FPSWebTest\maps	2\{name}\sky'
+    d = 'C:/TEMP/_WEB/FPSWebTest/maps/t2/' + name + '/sky'
     faces = load(d)
     before = seam_cost(faces)
     cur, _ = solve(d)
