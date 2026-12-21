@@ -19,6 +19,14 @@ def acc_read(js, binbuf, idx):
     ncomp = {'VEC3': 3, 'SCALAR': 1, 'VEC2': 2, 'VEC4': 4}[a['type']]
     ctype = a.get('componentType', 5126)
     fmt = {5126: 'f', 5123: 'H', 5125: 'I', 5121: 'B'}[ctype]
+    size = {'f': 4, 'H': 2, 'I': 4, 'B': 1}[fmt]
+    stride = bv.get('byteStride')
+    if stride and stride != size * ncomp:
+        # interleaved buffer: walk element by element honoring the stride
+        vals = []
+        for i in range(a['count']):
+            vals.extend(struct.unpack_from('<' + fmt * ncomp, binbuf, off + i * stride))
+        return vals, a['count'], ncomp
     n = a['count'] * ncomp
     vals = struct.unpack_from('<' + fmt * n, binbuf, off)
     return vals, a['count'], ncomp
