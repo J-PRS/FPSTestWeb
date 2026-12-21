@@ -56,8 +56,8 @@ import type { TargetCandidate } from './targeting.js';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, type DeployKind } from '../../../shared/deployables.js';
 import { RemoteDeployables } from './remoteDeployables.js';
-import { DEPLOY_ITEMS, type WaterDome } from '../../../shared/deployItems.js';
-import { writeSolidCols } from './deploySolids.js';
+import { DEPLOY_ITEMS, weldBoxT, type WaterDome } from '../../../shared/deployItems.js';
+import { writeSolidCols, syncDeploySolidGizmo } from './deploySolids.js';
 import { tetherInVerticalReach } from '../../../shared/movementForces.js';
 import { structureNormalAt, structureTopAt, structureSegHit } from './structureSpecs.js';
 import { canThrowPack, packCost } from './deployEconomy.js';
@@ -736,15 +736,19 @@ export class Deployables {
    *  complexity ratchet - behavior identical. */
   private repairCandidate(i: Item, origin: THREE.Vector3, dir: THREE.Vector3, range: number,
       pad: number, coneSin: number): { direct: boolean; t: number; ang: number } | null {
-    _repTo.copy(i.pos).sub(origin);
-    _repTo.y += 0.7; // body center - turret mast / pad crystal / drone hull
+    // Direct = ray enters the weld hull (colR/colH box, shared weldBoxT -
+    // mirrors the server's repairTarget exactly).
+    const entry = weldBoxT(i.kind, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z,
+      i.pos.x, i.pos.y, i.pos.z, pad, range);
+    if (entry !== null) {return { direct: true, t: entry, ang: 0 };
+    }
+    // Cone assist measures to the hull center - near-miss forgiveness.
+    const def = DEPLOY_ITEMS[i.kind];
+    const bcy = i.pos.y + (def.colH ?? def.bodyH) / 2;
+    _repTo.set(i.pos.x - origin.x, bcy - origin.y, i.pos.z - origin.z);
     const proj = _repTo.dot(dir);
     if (proj < 0 || proj > range) {return null;}
     const perp2 = _repTo.lengthSq() - proj * proj;
-    const r = pad;
-    if (perp2 < r * r) {
-      return { direct: true, t: Math.max(proj - Math.sqrt(r * r - perp2), 0), ang: 0 };
-    }
     const ang = perp2 / (proj * proj);
     if (ang < coneSin * coneSin) {return { direct: false, t: proj, ang };}
     return null;
@@ -1183,6 +1187,7 @@ export class Deployables {
    *  them - environmental obstacle, no team check, matching the server. */
   private syncColliders(): void {
     this.refreshSolidCols();
+    syncDeploySolidGizmo(this.deps.scene, this.solidCols, this.hullCols, urlParams.debug);
     const mv = this.deps.lazyPlayer()?.movement as unknown as { setDynamicCols(c: readonly StructureCollider[]): void } | undefined;
     if (mv && mv !== this.solidMv) { mv.setDynamicCols(this.solidCols); this.solidMv = mv; }
     if (Projectile.dynColliders !== this.hullCols) {Projectile.dynColliders = this.hullCols;}
