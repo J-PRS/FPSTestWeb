@@ -5,6 +5,7 @@ import type { Vec3 } from './types.ts';
 import type { RoomFlags } from './RoomFlags.ts';
 import type { BallSim } from './BallSim.ts';
 import { loadHullTris } from './roomStructures.ts';
+import { logger } from './logger.ts';
 
 /** Where flags and seeded deploys legally stand - the room's placement
  *  domain. Homes snap to walkable surfaces (kit stand decks, structure
@@ -309,7 +310,11 @@ export class FlagPlacer {
   snapFlagBases(bases: { alpha: Vec3like; bravo: Vec3like }): { alpha: Vec3; bravo: Vec3 } {
     const snapBase = (v: Vec3like): Vec3 => {
       const p = this.deShelf(v);
-      return Object.assign({}, v, {x: p.x,z: p.z,y: this.standTop(p.x, p.z)});
+      const out = Object.assign({}, v, {x: p.x,z: p.z,y: this.standTop(p.x, p.z)});
+      // TEMP diag 2026-12-21: JP sees the flag inside the 3x katastand -
+      // log the snap chain numbers vs the seat math.
+      logger.warn(`[flagsnap] home (${out.x.toFixed(1)},${out.y.toFixed(2)},${out.z.toFixed(1)}) terrain ${(this.host.field ? hmHeight(this.host.field, out.x, out.z) : -1).toFixed(2)} specs ${(this.host.spec.structures ?? []).filter((s) => s.kind === 'kit' && Math.abs(s.pos.x - out.x) < 30 && Math.abs(s.pos.z - out.z) < 30).map((s) => `${s.piece}@y${s.pos.y.toFixed(2)}k${s.scale ?? 1}`).join(',')}`);
+      return out;
     };
     return { alpha: snapBase(bases.alpha), bravo: snapBase(bases.bravo) };
   }
@@ -323,6 +328,13 @@ export class FlagPlacer {
   refreshHomes(broadcastUpdate = true): void {
     const {host} = this;
     if (!host.flags) {return;}
+    // Seat kit pieces BEFORE any snap reads their pos.y: seating lives in
+    // structs.attach (relayout), and the terrain-attach ordering used to
+    // snap first - standTop read unseated y=0, the terrain beat the stand
+    // lift, and the flag homed INSIDE the slab (JP's 3x katastand burial
+    // 2026-12-21). attach is idempotent; the broadcast relayout below
+    // still runs for the wire echo.
+    this.relayout(false);
     if (host.mode === 'rabbit') {
       host.flags.retargetHomes({ alpha: this.rabbitFlagHome() });
       this.relayout(broadcastUpdate);

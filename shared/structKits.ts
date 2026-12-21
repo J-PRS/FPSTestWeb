@@ -89,7 +89,11 @@ const GENHOUSE: KitHull[] = [
   ]),
   box(0, -10.5, 0, 14.8, 23, 12.8), // deck → foundation fill
   box(0, 7.5, 0, 16, 1, 14),        // roof
-  box(0, 13, 0, 2.2, 6.4, 2.2),     // comms mast on the vent crown
+  // NOTE: a 'comms mast' hull (2.2x2.2, y 9.8..16.2) used to ride the
+  // vent crown with NO visual anywhere in mkGenHouse - pure phantom
+  // collision in open sky above the vault. JP hit it aiming at the sky
+  // on rimrock 2026-12-21. Removed; if a mast visual is ever authored,
+  // its hull comes back with it.
   box(0, 9, 0, 4.4, 1.6, 3.2),      // vent stack
 ];
 
@@ -112,7 +116,11 @@ export const KIT_HULLS: Record<string, KitHull[]> = {
   // Deck box above grade + a necked root piling below (mirrors the
   // loft's taper) - fat footing underground would clash with neighbors.
   katastand: [box(0, 1.95, 0, 6.4, 2.5, 6.4), box(0, -6.5, 0, 4, 13, 4)],
-  tower:     [box(0, 6, 0, 9, 12, 9)],
+  // Hull top rides 0.6 past the shaft top: the cap plate visual (thick
+  // 0.6) sits ON the shaft at h, so a hull ending at h let feet and
+  //  turret bases sink into the black cap - JP's 'no collision on the
+  //  top slab' 2026-12-21.
+  tower:     [box(0, 6.3, 0, 9, 12.6, 9)],
   wallrun:   WALLRUN_18,
   wallstub:  WALLSTUB_8,
   curtain:   CURTAIN_6,

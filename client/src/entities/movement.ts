@@ -55,10 +55,10 @@ export class MovementController {
   private tris: TriSolid | null = null;
   /** Interior triangle layer - arrives async (the bin fetches after the
    *  echo); re-attach preserves whatever specs the echo already gave. */
-  setTriSolid(tris: TriSolid): void {
+  setTriSolid(tris: TriSolid | null): void {
     this.tris = tris;
     if (this.surface.solid) {
-      this.surface.solid = new SolidWorld(this.surface.solid.cols, this.dyn, tris);
+      this.surface.solid = new SolidWorld(this.surface.solid.cols, this.dyn, tris ?? undefined);
     }
   }
   /** Map structures for collision - swap on gameState/mapUpdate. */

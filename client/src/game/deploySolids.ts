@@ -39,7 +39,16 @@ export function writeSolidCols(items: Iterable<SolidItem>, remotes: Iterable<Sol
   for (const i of remotes) {push(i);}
   solidOut.length = ns;
   hullOut.length = nh;
+  pingHulls.length = 0;
+  for (const i of items) {if (!i.dead) {pingHulls.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, kind: i.kind });}}
+  for (const i of remotes) {if (!i.dead) {pingHulls.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, kind: i.kind });}}
 }
+
+/** Authoring-ping truth: every live deployable's body anchor + kind.
+ *  The ping ray tests these as the same AABBs the sim resolves (colR/colH
+ *  boxes) - a projectile that 'hits air' against the sky is usually one
+ *  of these hulls, and mesh raycasts can't see them (JP 2026-12-21). */
+export const pingHulls: { x: number; y: number; z: number; kind: DeployKind }[] = [];
 
 // --- F1 debug wireframe -------------------------------------------------
 // The invisible-wall blind spot JP hit on rimrock (2026-12-21): structure

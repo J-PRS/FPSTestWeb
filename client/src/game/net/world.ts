@@ -508,7 +508,15 @@ function fetchHullTris(ctx: NetCtx, terrain: string | undefined): void {
       ctx.deps.lazyPlayer().movement.setTriSolid(tris);
       import('../../world/mapStructures.js').then((ms): void => { ms.buildTriGizmos(tris.data, ctx.deps.lazyScene()); }).catch((): void => { /* debug viz is optional */ });
     })
-    .catch((): void => { /* no bake - boxes or nothing */ });
+    .catch((): void => {
+      // No bake for this map - the layer MUST clear or the previous map's
+      // interior triangles stay live as invisible foreign collision in
+      // this map's sky (JP's phantom structure:mesh hits on rimrock, which
+      // has no interiors at all, 2026-12-21).
+      setTriSolidLayer(null);
+      ctx.deps.lazyPlayer().movement.setTriSolid(null);
+      import('../../world/mapStructures.js').then((ms): void => { ms.buildTriGizmos(new Float32Array(0), ctx.deps.lazyScene()); }).catch((): void => { /* debug viz is optional */ });
+    });
 }
 function applyMapStructures(ctx: NetCtx, map?: MapSnapshot): void {
   const { deps } = ctx;

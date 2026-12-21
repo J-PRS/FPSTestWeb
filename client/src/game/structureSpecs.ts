@@ -38,7 +38,7 @@ let triLayer: TriSolid | null = null;
 function withTris(idx: ColliderIndex): ColliderIndex { if (triLayer) {idx.tris = triLayer;} return idx; }
 /** Interior triangle bytes fetched once per map - re-applies the spec
  *  list so every collision world picks the layer up atomically. */
-export function setTriSolidLayer(tris: TriSolid): void {
+export function setTriSolidLayer(tris: TriSolid | null): void {
   triLayer = tris;
   applyStructureSpecs(specList, move);
 }
@@ -151,6 +151,10 @@ export function extraStructGen(): number { return extraGen; }
  *  mapUpdate / solo re-pick) call this before their own apply, so mode
  *  geometry dies with its world instead of leaking onto the next map. */
 export function clearExtraStructures(): void { extraList = []; extraGen += 1; }
+
+/** Live spec list for the authoring ping's per-piece hit labels -
+ *  read-only echo of what applyStructureSpecs last loaded. */
+export function liveSpecList(): readonly StructureSpec[] { return [...specList, ...extraList]; }
 
 /** Generator power edge - a team's gate panes drop while its generator
  *  is a hulk (collider AND visual), and come back on revive. */
