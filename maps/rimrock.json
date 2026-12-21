@@ -1,7 +1,11 @@
 {
   "name": "Rimrock",
   "mode": "dm",
-  "modes": ["dm", "headhunt"],
+  "modes": [
+    "dm",
+    "headhunt",
+    "ctf"
+  ],
   "bots": 10,
   "botFill": 12,
   "spawns": [
@@ -102,10 +106,30 @@
       ]
     ],
     "volumes": [
-      { "x": 0, "z": 0, "r": 60, "d": 0.004 },
-      { "x": 0, "z": -70, "r": 50, "d": 0.005 },
-      { "x": 70, "z": 0, "r": 50, "d": 0.005 },
-      { "x": -70, "z": 70, "r": 50, "d": 0.005 }
+      {
+        "x": 0,
+        "z": 0,
+        "r": 60,
+        "d": 0.004
+      },
+      {
+        "x": 0,
+        "z": -70,
+        "r": 50,
+        "d": 0.005
+      },
+      {
+        "x": 70,
+        "z": 0,
+        "r": 50,
+        "d": 0.005
+      },
+      {
+        "x": -70,
+        "z": 70,
+        "r": 50,
+        "d": 0.005
+      }
     ]
   },
   "atmosphere": {
@@ -116,5 +140,35 @@
   "weather": {
     "dust": 1.2
   },
-  "_notes": "badlands rimrock - flow-channeled field with pale mesa buttes and a dark pool (preset 5). No recorded recipe. [audit: rel 150m, sd 16.9m, sat 0%]"
+  "_notes": "badlands rimrock - flow-channeled field with pale mesa buttes and a dark pool (preset 5). No recorded recipe. [audit: rel 150m, sd 16.9m, sat 0%]",
+  "bases": {
+    "alpha": {
+      "x": 160,
+      "y": 0,
+      "z": -160
+    },
+    "bravo": {
+      "x": -264,
+      "y": 0,
+      "z": 264
+    }
+  },
+  "teamSpawns": {
+    "alpha": [
+      {
+        "x": 160,
+        "y": 0,
+        "z": -160,
+        "r": 50.0
+      }
+    ],
+    "bravo": [
+      {
+        "x": -264,
+        "y": 0,
+        "z": 264,
+        "r": 50.0
+      }
+    ]
+  }
 }
